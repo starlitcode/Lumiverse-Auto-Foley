@@ -294,7 +294,7 @@ With no performance in the Studio, the preview shows an example clip, about 25 s
 
 Leaving **Templates** or closing the Studio while you try one puts your look back. A template you try is not saved, to your account or to the open project, until you press **Use this template**.
 
-The chips above the templates show one group at a time: **All**, **Moods**, **Scenes**, **Styles**, **Colors**, **Pets**, **Aesthetics**, **Pride**, **Holidays**, **Parties**, **History** and **Future**.
+The chips above the templates show one group at a time: **All**, **Moods**, **Scenes**, **Styles**, **Colors**, **Pets**, **Aesthetics**, **Pride**, **Holidays**, **Parties**, **History**, **Future** and **Supernatural**.
 
 **Moods**
 
@@ -310,7 +310,7 @@ The chips above the templates show one group at a time: **All**, **Moods**, **Sc
 | Template | What it suits | Transition |
 | --- | --- | --- |
 | **Dialogue box** | Roleplay, with the words in a box at the bottom like a story game. | Dissolve, 0.25 seconds |
-| **Terminal** | Hackers, robots and anything that happens on a screen. | Cut, with no movement |
+| **Terminal** | Hackers, robots and anything that happens on a screen. | Dissolve, 0.3 seconds |
 | **Rain on the window** | Quiet, sad or thoughtful scenes on a gray day. | Fade out, then in, 0.6 seconds |
 | **By the fire** | Quiet talks indoors: kitchens, taverns, a fire at night. | Fade and rise, 0.5 seconds |
 | **On the radio** | Talk shows, phone calls and stories told as a broadcast. | Dissolve, 0.4 seconds |
@@ -416,7 +416,19 @@ Each shows its flag's colors as a band of stripes near the bottom, on a dark bac
 | **Solarpunk** | A bright green future: a city with gardens, a big sun and leaves, and the words on a white card. | Fade and rise, 0.5 seconds |
 | **Hologram** | A blue screen of light from the future, with circles and grid lines, and the words typed out in glowing letters. | Dissolve, 0.3 seconds |
 
-The lights in **Nightclub** and the neon in **Cyberpunk city** stay still. No template flashes.
+**Supernatural**
+
+| Template | What it suits | Transition |
+| --- | --- | --- |
+| **Hellfire** | Demons and the underworld: a red glow, flames rising from below and horns overhead. | Through black, 0.7 seconds |
+| **Monster in the dark** | Something is out there: eyes glowing between dark trees, and claw marks. | Soft focus, 0.6 seconds |
+| **Vampire** | A blood-red moon over a castle on a hill, with bats crossing the night and words in deep red. | Through black, 0.8 seconds |
+| **Werewolf** | A full moon over the pines, with a wolf howling against it in a silver-blue night. | Fade out, then in, 0.6 seconds |
+| **Samurai** | Old Japan in ink: a big red sun, a torii gate, cherry blossoms and a katana, on paper. | Soft wipe, 0.6 seconds |
+| **Action** | Fights and chases: speed lines from the edges, bright bursts and bold words with a hard shadow. | Slide across, 0.3 seconds |
+| **Sorcery** | Magic and spells: a glowing circle of light behind the words, with stars and sparkles. | Soft focus, 0.6 seconds |
+
+The lights in **Nightclub**, the neon in **Cyberpunk city** and the flames in **Hellfire** stay still. No template flashes.
 
 **Colors**
 
@@ -433,7 +445,7 @@ If a later update changes the templates, **Templates** says so, to someone who u
 - **Size of the words, in percent**: 100 by default, from 60 to 160.
 - **Color of the words**: a warm white by default.
 - **Fill of the words**: **One color** by default. See [Gradients](#gradients).
-- **How the words show**: **Fade in as they are said** by default, which fades each word in as it is said. **Light up as they are said** shows the words not said yet dimmer. **Appear as they are said** shows each word only once it is said. **Blur in as they are said** fades each word in from a blur. **All at once** shows the whole line.
+- **How the words show**: **Fade in as they are said** by default, which fades each word in as it is said. **Light up as they are said** shows the words not said yet dimmer, and brightens each over a short fade. **Appear as they are said** shows each word only once it is said, over a short fade, so no word pops in. **Blur in as they are said** fades each word in from a blur. **All at once** shows the whole line.
 - **Where the words sit**: **Middle** by default, or **Lower third**, which leaves the picture behind them clear.
 - **Quotation marks around speech**: on by default. Narration never has them.
 - **A shadow behind the words**: on by default, the soft dark shadow the words always had. Sound captions have it too. Under it: **Color of the shadow**, black by default, and **How dark** (65%), **How soft** (18) and **How far below** (2), set by eye on the preview. Sizes are in pixels of a 1080-pixel frame.
@@ -545,9 +557,9 @@ The built-in animations are calm. None of them flashes, and each is checked fram
 | Through a heart, Through a star | It shows through a heart or a star that opens from the middle. |
 | Box opening, Diamond opening | A box or a diamond opens from the middle. |
 | Clock sweep | It shows through a sweep like a clock's hand, from the top. |
-| Typewriter, Word by word | The letters or the words show one at a time. Text only. |
-| Word by word, rising | The words show one at a time as the line rises. Text only. |
-| Letters falling in | The letters show one at a time as the line drops into place. Text only. |
+| Typewriter, Word by word | The letters or the words show one at a time, each with a short fade. Text only. |
+| Word by word, rising | The words show one at a time, each with a short fade, as the line rises. Text only. |
+| Letters falling in | The letters show one at a time, each with a short fade, as the line drops into place. Text only. |
 | Color split, Slice shift, Scanline wobble, Pixel shuffle, Signal lost | Calm glitches, which settle smoothly. Signal lost is for the whole frame. |
 | None | Shows and goes at once. |
 
@@ -652,7 +664,7 @@ To put it back, tick the same part under what to take from a file, and press **I
 
 ### In short
 
-- **A design of your own** is a background made of shapes: rectangles, rounded rectangles, ellipses, triangles, lines, text boxes, hearts, stars, polygons, diamonds, arrows, speech bubbles, rings, crescent moons, clouds, sparkles, cat, dog and bunny faces, paw prints, bones, fish, carrots, bats, roses, checkerboard strips, broken hearts, stripes, snowflakes, ornaments, holly, pumpkins, ghosts, autumn leaves, fireworks, lanterns, diya lamps, menorahs, shamrocks, eggs, flowers, balloons, birthday cakes, gifts, confetti, music notes, disco balls, microphones, masquerade masks, mushrooms, butterflies, bows, books, candles, palm trees, beach umbrellas, seashells, waves, columns, laurel wreaths, castles, art deco fans, planets, city skylines and gears.
+- **A design of your own** is a background made of shapes: rectangles, rounded rectangles, ellipses, triangles, lines, text boxes, hearts, stars, polygons, diamonds, arrows, speech bubbles, rings, crescent moons, clouds, sparkles, cat, dog and bunny faces, paw prints, bones, fish, carrots, bats, roses, checkerboard strips, broken hearts, stripes, snowflakes, ornaments, holly, pumpkins, ghosts, autumn leaves, fireworks, lanterns, diya lamps, menorahs, shamrocks, eggs, flowers, balloons, birthday cakes, gifts, confetti, music notes, disco balls, microphones, masquerade masks, mushrooms, butterflies, bows, books, candles, palm trees, beach umbrellas, seashells, waves, columns, laurel wreaths, castles, art deco fans, planets, city skylines, gears, flames, horns, glowing eyes, claw marks, katanas, torii gates and howling wolves.
 - The shapes stay where you put them for the whole video.
 - You place them on the preview with a finger or the mouse, or type exact numbers.
 - Each shape has its own color, an optional gradient, and how see-through it is.

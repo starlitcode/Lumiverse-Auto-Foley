@@ -885,7 +885,7 @@ function cleanStops(v: any, dflt: string, max = 5): string[] {
 // At most 12 backgrounds, and 40 shapes in each.
 const BACKS_MAX = 12;
 const SHAPES_MAX = 40;
-const SHAPE_KINDS = ['rect', 'round', 'ellipse', 'tri', 'line', 'text', 'heart', 'star', 'poly', 'diamond', 'arrow', 'bubble', 'ring', 'moon', 'cloud', 'sparkle', 'cat', 'dog', 'bunny', 'paw', 'bone', 'fish', 'carrot', 'bat', 'rose', 'checker', 'broken', 'stripes', 'snowflake', 'ornament', 'holly', 'pumpkin', 'ghost', 'leaf', 'firework', 'lantern', 'diya', 'menorah', 'shamrock', 'egg', 'flower', 'balloon', 'cake', 'gift', 'confetti', 'note', 'disco', 'mic', 'mask', 'mushroom', 'butterfly', 'bow', 'book', 'candle', 'palm', 'umbrella', 'shell', 'waves', 'column', 'laurel', 'castle', 'fan', 'planet', 'skyline', 'gear'] as const;
+const SHAPE_KINDS = ['rect', 'round', 'ellipse', 'tri', 'line', 'text', 'heart', 'star', 'poly', 'diamond', 'arrow', 'bubble', 'ring', 'moon', 'cloud', 'sparkle', 'cat', 'dog', 'bunny', 'paw', 'bone', 'fish', 'carrot', 'bat', 'rose', 'checker', 'broken', 'stripes', 'snowflake', 'ornament', 'holly', 'pumpkin', 'ghost', 'leaf', 'firework', 'lantern', 'diya', 'menorah', 'shamrock', 'egg', 'flower', 'balloon', 'cake', 'gift', 'confetti', 'note', 'disco', 'mic', 'mask', 'mushroom', 'butterfly', 'bow', 'book', 'candle', 'palm', 'umbrella', 'shell', 'waves', 'column', 'laurel', 'castle', 'fan', 'planet', 'skyline', 'gear', 'flame', 'horns', 'eyes', 'claws', 'katana', 'torii', 'wolf'] as const;
 function cleanShape(v: any): VideoShapeDef | null {
   if (!v || typeof v !== 'object') return null;
   const kind = pick(v.kind, SHAPE_KINDS, 'rect');
@@ -2883,20 +2883,42 @@ function sentence(t: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? '' : '.');
 }
 
+// The number Google gives for the limit on requests. It can list a limit on
+// tokens first, so the one whose metric names requests is used.
+function requestsLimit(raw: string): string {
+  const pairs = /metric:\s*([^\s,]+)\s*,\s*limit:\s*(\d+)/gi;
+  let first = '';
+  for (let m = pairs.exec(raw); m; m = pairs.exec(raw)) {
+    if (/request/i.test(m[1])) return m[2];
+    if (!first) first = m[2];
+  }
+  if (first) return first;
+  const one = /\blimit:\s*(\d+)/i.exec(raw);
+  return one ? one[1] : '';
+}
+
 // Credits and rate limits, said the same way as for speech in the panel.
 // "Quota" alone is a rate limit: Google answers "You exceeded your current
 // quota" for its requests per minute and per day, whatever is in the
-// account. Returns '' when the error is neither.
+// account, and names the limit or links its page on rate limits. OpenAI
+// answers an account with no money in the same words and names no limit.
+// Google's own answer is always read as a limit. OpenRouter's free limit
+// per day says to add credits, and is a limit.
+// Returns '' when the error is neither.
 function limitTrouble(raw: string, who: string): string {
-  if (/\bcredits?\b|insufficient[_ ](?:balance|funds|quota)|payment required|\b402\b|balance (?:is )?too low/i.test(raw))
-    return who + ' says your account is out of credits';
-  if (!/\b429\b|rate.?limit|too many requests|quota|resource.?exhausted/i.test(raw)) return '';
+  const perDay = /per[ _-]?(?:model[ _]?per[ _]?)?day|daily/i.test(raw);
+  const perMinute = /per[ _-]?minute/i.test(raw);
+  const namesLimit = perDay || perMinute || /rate-limits|metric|\blimit:|generativelanguage/i.test(raw);
+  const credits = /\bcredits?\b|insufficient[_ ](?:balance|funds|quota)|payment required|\b402\b|balance (?:is )?too low/i.test(raw);
+  const quota = /exceeded your current quota/i.test(raw) && !/google|gemini/i.test(raw);
+  if (!namesLimit && (credits || quota)) return who + ' says your account is out of credits';
+  if (!/\b429\b|rate.?limit|too many requests|quota|resource.?exhausted/i.test(raw) && !perDay) return '';
   const notMoney = '. This is not about the money in your account';
-  const m = /\blimit:\s*(\d+)/i.exec(raw);
-  const n = m ? m[1] + ' ' : '';
-  if (/per[ _]?(?:model[ _]?per[ _]?)?day|daily/i.test(raw))
+  const count = requestsLimit(raw);
+  const n = count ? count + ' ' : '';
+  if (perDay)
     return who + ' reached its limit of ' + n + 'requests a day for your account' + notMoney + (/google|gemini/i.test(raw) ? '. Google\u2019s resets at midnight Pacific time' : '');
-  if (/per[ _]?minute/i.test(raw)) return who + ' reached its limit of ' + n + 'requests a minute for your account' + notMoney + '. Try again in a minute';
+  if (perMinute) return who + ' reached its limit of ' + n + 'requests a minute for your account' + notMoney + '. Try again in a minute';
   if (/concurren/i.test(raw)) return who + ' was asked for more at the same time than your plan allows. Try again in a moment';
   if (/quota|resource.?exhausted/i.test(raw))
     return who + ' reached its limit on requests in a minute or a day for your account' + notMoney + '. If it keeps happening, the limit may be for the day';

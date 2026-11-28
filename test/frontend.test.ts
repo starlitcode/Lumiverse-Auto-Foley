@@ -548,6 +548,45 @@ describe("the mood of a line, for a mood picture", () => {
   });
 });
 
+describe("the templates mark", () => {
+  const { markOfTemplates, templateMarksBefore, revealPart } = __testing as any;
+  const base = [
+    { id: "lantern", look: { videoInk: "#ffffff" }, back: { color: "#101010" } },
+    { id: "harbor", look: { videoInk: "#eeeeee" }, back: { color: "#202020" } },
+  ];
+  test("a mark saved before templates were only added is still counted as seen", () => {
+    const old = markOfTemplates(base);
+    const now = base.concat([{ id: "orchard", look: { videoInk: "#dddddd" }, back: { color: "#303030" }, added: "1.12.0" } as any]);
+    expect(markOfTemplates(now)).not.toBe(old);
+    expect(templateMarksBefore(now)).toContain(old);
+  });
+  test("a mark saved before a template that was there changed is not", () => {
+    const old = markOfTemplates(base);
+    const changed = [{ ...base[0], look: { videoInk: "#000000" } }, base[1], { id: "orchard", look: {}, back: {}, added: "1.12.0" } as any];
+    expect(templateMarksBefore(changed)).not.toContain(old);
+  });
+  test("Appear and Light up bring a word in over a short fade, not between two frames", () => {
+    const { wordShown } = __testing as any;
+    expect(wordShown("appear", -1)).toBe(0);
+    const mid = wordShown("appear", 0.06);
+    expect(mid).toBeGreaterThan(0.2);
+    expect(mid).toBeLessThan(0.8);
+    expect(wordShown("appear", 0.2)).toBe(1);
+    expect(wordShown("light", -1)).toBeCloseTo(0.45);
+    const lit = wordShown("light", 0.06);
+    expect(lit).toBeGreaterThan(0.5);
+    expect(lit).toBeLessThan(0.95);
+    expect(wordShown("light", 0.2)).toBe(1);
+    expect(wordShown("fade", 0.35)).toBe(1);
+    expect(wordShown("all", -1)).toBe(1);
+  });
+  test("a reveal shows whole letters, and the next one partway into its fade", () => {
+    expect(revealPart("ember", 2.25)).toEqual({ text: "em", tail: "b", tailA: 0.25 });
+    expect(revealPart("ember", 5)).toEqual({ text: "ember", tail: "", tailA: 0 });
+    expect(revealPart("ember", 0.5)).toEqual({ text: "", tail: "e", tailA: 0.5 });
+  });
+});
+
 describe("templates", () => {
   test("every template gives a value for every look setting, so nothing is left from the look before", () => {
     const src = readFileSync(new URL("../src/frontend.ts", import.meta.url), "utf8");

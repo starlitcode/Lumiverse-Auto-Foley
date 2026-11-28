@@ -12,20 +12,30 @@ _2026-11-28_
 
 ### Added
 
-- **21 new templates, each a scene of its own.** They differ in where the words sit, the box behind them, the shape of the pictures, the fonts and the colors of the words.
+- **28 new templates, each a scene of its own.** They differ in where the words sit, the box behind them, the shape of the pictures, the fonts and the colors of the words.
   - **Parties**, a new group: Nightclub, Birthday party, Pool party, Wedding, Karaoke night and Masquerade ball.
   - **History**, a new group: Ancient marble, Medieval, Roaring twenties and Steampunk.
   - **Future**, a new group: Cyberpunk city, Deep space, Solarpunk and Hologram.
+  - **Supernatural**, a new group: Hellfire, Monster in the dark, Vampire, Werewolf, Samurai, Action and Sorcery.
   - **Aesthetics** has six more: Cottagecore, Coquette, Y2K, Fairycore, Dark academia and Witchy.
   - **Scenes** has Beach.
 
   See [Templates](docs/studio.md#templates).
-- **24 new shapes for a design of your own**: a balloon, a birthday cake, a gift, confetti, music notes, a disco ball, a microphone, a masquerade mask, a mushroom, a butterfly, a bow, a book, a candle, a palm tree, a beach umbrella, a seashell, waves, a column, a laurel wreath, a castle, an art deco fan, a planet, a city skyline and a gear.
+- **31 new shapes for a design of your own**: a balloon, a birthday cake, a gift, confetti, music notes, a disco ball, a microphone, a masquerade mask, a mushroom, a butterfly, a bow, a book, a candle, a palm tree, a beach umbrella, a seashell, waves, a column, a laurel wreath, a castle, an art deco fan, a planet, a city skyline, a gear, a flame, horns, glowing eyes, claw marks, a katana, a torii gate and a howling wolf.
 
 ### Fixed
 
-- **An outline on a shape with a face or other details follows the shape.** On a shape such as a cat face or a holly sprig, **Outline, in pixels** traced the last detail drawn, such as the mouth or the berries, instead of the edge of the shape.
+- **An outline on a shape with a face or other details follows the shape.** On a shape such as a cat face or a holly sprig, **Outline, in pixels** traced the last detail drawn, such as the mouth or the berries, instead of the edge of the shape. Stripes traced the shape drawn before them.
+- **An account with no money is said as out of credits.** Some voice services, such as OpenAI, answer an empty account in the words Google uses for a rate limit, "You exceeded your current quota", with no limit named. Auto Foley waited it out, held up the other lines, and said it was not about the money. It now says the account is out of credits at once. The Director and the Decision model say the same.
+- **A free limit per day is said as a limit.** A free limit per day that says to add credits, such as OpenRouter's, was said as the account being out of credits. It now says the limit for the day was reached.
+- **Too many lines at the same time no longer stops later lines.** When ElevenLabs or Cartesia said too many lines were asked for at the same time, every limit for the next five minutes was given up on at once. It is now waited out as a busy service, and holds up no other line.
+- **A limit on one connection no longer holds up another.** A rate limit is now waited out only for the connection that reached it, and the player says it is waiting. A line that comes back clears the limit.
+- **The limit given is the one on requests.** When Google lists a limit on tokens before the one on requests, the Log gave the number for tokens as the number of lines.
 
+### Changed
+
+- **Words and letters come in smoothly.** **Appear as they are said** and **Light up as they are said** now bring each word in over a short fade, where it popped in between two frames. Typewriter, Word by word and the other animations that show letters or words one at a time fade each one in.
+- **Terminal and Emo move smoothly.** Terminal changes lines with a short dissolve, where it cut. Emo's lines rise in, where they shifted in slices. Templates tells someone who used a template before that the templates changed.
 ---
 
 ## 1.11.0

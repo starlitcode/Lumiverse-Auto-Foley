@@ -1377,6 +1377,15 @@ describe("the Decision model", () => {
       expect(unnamed).not.toContain("credits");
       expect(trouble(new Error("Lantern stream failed (402): Insufficient credits on this account"))).toContain("out of credits");
       expect(trouble(new Error("Lantern stream failed (429): Too Many Requests"))).toContain("busy");
+      // An account with no money, in a limit's words and with no limit named.
+      expect(trouble(new Error("Lantern generate failed (429): You exceeded your current quota, please check your plan and billing details."))).toContain("out of credits");
+      // A free limit per day that says to add credits is a limit.
+      const free = trouble(new Error("Lantern generate failed (429): Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day"));
+      expect(free).toContain("requests a day");
+      expect(free).not.toContain("out of credits");
+      // A limit on tokens listed before the one on requests.
+      const tokensFirst = "Google AI Studio generate failed (429): You exceeded your current quota. https://ai.google.dev/gemini-api/docs/rate-limits * Quota exceeded for metric: generativelanguage.googleapis.com/input_token_count_per_minute, limit: 250000, model: lantern-9 * Quota exceeded for metric: generativelanguage.googleapis.com/generate_requests_per_minute, limit: 15, model: lantern-9";
+      expect(trouble(new Error(tokensFirst))).toContain("limit of 15 requests a minute");
     }
     expect(h.box.elevenTrouble(401, JSON.stringify({ detail: { status: "quota_exceeded", message: "This request exceeds your quota of 500. You have 12 credits remaining, while 40 credits are required." } }))).toContain("no credits left");
     expect(h.box.elevenTrouble(401, JSON.stringify({ detail: { status: "invalid_api_key", message: "Invalid API key" } }))).toContain("refused the key");
