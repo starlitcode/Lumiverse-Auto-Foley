@@ -20697,7 +20697,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
       back: backOf('Y2K', {
-        kind: 'design', color: '#6a3cff', fill: 'linear', stops: ['#ff4fb8'], dir: 'diag',
+        kind: 'design', color: '#4a1fb8', fill: 'linear', stops: ['#b8247e'], dir: 'diag',
         shapes: [
           shape('star', 0.86, 0.18, 260, 260, '#ffe28a', { clear: 30, points: 4, depth: 70 }),
           shape('star', 0.12, 0.84, 220, 220, '#9fe8ff', { clear: 35, points: 4, depth: 70 }),
