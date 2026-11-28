@@ -1036,21 +1036,43 @@ async function hostTrouble(res: Response, what: string): Promise<string> {
 // A service out of money, as against one at its rate limit. "Quota" alone
 // is a rate limit: Google answers "You exceeded your current quota" (429,
 // RESOURCE_EXHAUSTED) for its requests per minute and per day, whatever is
-// in the account.
-const OUT_OF_CREDITS = /\bcredits?\b|insufficient (?:balance|funds)|payment required|\b402\b|balance (?:is )?too low/i;
+// in the account, and names the limit or links its page on rate limits.
+// OpenAI answers an account with no money in the same words and names no
+// limit. Google's own answer is always read as a limit. OpenRouter's free
+// limit per day says to add credits, and is a limit. The backend's
+// limitTrouble reads them the same way.
+const OUT_OF_CREDITS = /\bcredits?\b|insufficient[_ ](?:balance|funds|quota)|payment required|\b402\b|balance (?:is )?too low/i;
+const QUOTA_WORDS = /exceeded your current quota/i;
+const NAMES_A_LIMIT = /per[ _-]?(?:model[ _]?per[ _]?)?(?:day|minute)|perday|perminute|daily|rate-limits|metric|\blimit:|generativelanguage/i;
 const RATE_LIMITED = /\b429\b|rate.?limit|too many requests|quota|resource.?exhausted/i;
+function outOfCredits(said: string): boolean {
+  if (NAMES_A_LIMIT.test(said)) return false;
+  return OUT_OF_CREDITS.test(said) || (QUOTA_WORDS.test(said) && !/google|gemini/i.test(said));
+}
+// Too many lines asked for at the same time on the plan. ElevenLabs and
+// Cartesia answer 429 for it, and it clears as soon as one line is done.
+const CROWDED = /concurren/i;
 
 // Google names the limit that was reached, such as "Quota exceeded for
 // metric: ...generate_requests_per_model_per_day, limit: 100". A limit per
 // day cannot be waited out, and one per minute can.
 function limitSpan(said: string): 'day' | 'minute' | '' {
-  if (/per_?day|perday|per day|daily/i.test(said)) return 'day';
-  if (/per_?minute|perminute|per minute/i.test(said)) return 'minute';
+  if (/per[ _-]?(?:model[ _]?per[ _]?)?day|perday|daily/i.test(said)) return 'day';
+  if (/per[ _-]?minute|perminute/i.test(said)) return 'minute';
   return '';
 }
+// The number Google gives for the limit on requests. It can list a limit on
+// tokens first, so the one whose metric names requests is used.
 function limitCount(said: string): number {
-  const m = /\blimit:\s*(\d+)/i.exec(said);
-  return m ? Number(m[1]) : 0;
+  const pairs = /metric:\s*([^\s,]+)\s*,\s*limit:\s*(\d+)/gi;
+  let first = 0;
+  for (let m = pairs.exec(said); m; m = pairs.exec(said)) {
+    if (/request/i.test(m[1])) return Number(m[2]);
+    if (!first) first = Number(m[2]);
+  }
+  if (first) return first;
+  const one = /\blimit:\s*(\d+)/i.exec(said);
+  return one ? Number(one[1]) : 0;
 }
 
 // The words for a failed call, and the same failure in the shape errorKind
@@ -1072,14 +1094,12 @@ async function readTrouble(res: Response, what: string, who = 'the voice service
   if (res.status === 401) return wrap(what + ' failed because Lumiverse says you are signed out. Reload the page and sign in.' + tail);
   if (res.status === 404) return wrap(what + ' failed because Lumiverse could not find it.' + tail);
   if (/No API key/i.test(said)) return wrap(what + ' failed because your connection to ' + who + ' in Lumiverse has no key saved.' + tail);
-  if (OUT_OF_CREDITS.test(said)) return wrap(what + ' failed because your account with ' + who + ' is out of credits.' + tail);
-  if (res.status === 429 || RATE_LIMITED.test(said)) {
+  if (outOfCredits(said)) return wrap(what + ' failed because your account with ' + who + ' is out of credits.' + tail);
+  if (res.status === 429 || RATE_LIMITED.test(said) || limitSpan(said)) {
     const span = limitSpan(said);
     const n = limitCount(said);
     const notMoney = ' This is not about the money in your account.';
-    // ElevenLabs and Cartesia answer 429 for too many lines being made at
-    // the same time on the plan, which clears as soon as one is done.
-    if (/concurren/i.test(said)) return wrap(what + ' failed because ' + who + ' was asked for more lines at the same time than your plan allows.' + notMoney + tail);
+    if (CROWDED.test(said)) return wrap(what + ' failed because ' + who + ' was asked for more lines at the same time than your plan allows.' + notMoney + tail);
     if (span === 'day')
       return wrap(what + ' failed because ' + who + ' reached its limit of ' + (n ? n + ' ' : '') + 'lines a day for your account.' + notMoney + (/gemini/i.test(who) ? ' It resets at midnight Pacific time.' : ' It resets tomorrow.') + tail);
     if (span === 'minute') return wrap(what + ' failed because ' + who + ' reached its limit of ' + (n ? n + ' ' : '') + 'lines a minute for your account.' + notMoney + tail);
@@ -1094,6 +1114,43 @@ async function readTrouble(res: Response, what: string, who = 'the voice service
 
 // Whether a chat's title is the date and time Lumiverse gives a new chat, in
 // any language's format: a year and a time of day.
+// How much of a word shows in a line, from how the words show and the
+// seconds since it was said (below 0 while it is not said yet). Fade in and
+// Blur in take WORD_IN_S. Appear and Light up take WORD_QUICK_S, so a word
+// never pops in between two frames.
+const WORD_IN_S = 0.35;
+const WORD_QUICK_S = 0.12;
+const easeInOut = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+function wordShown(mode: string, since: number): number {
+  if (mode === 'all') return 1;
+  const k = (secs: number) => (since < 0 ? 0 : easeInOut(Math.min(1, since / secs)));
+  if (mode === 'fade' || mode === 'blur') return k(WORD_IN_S);
+  if (mode === 'appear') return k(WORD_QUICK_S);
+  return 0.45 + 0.55 * k(WORD_QUICK_S);
+}
+
+// A reveal at a share of a word's letters: the letters fully shown, and the
+// next one with how far into its fade it is.
+function revealPart(word: string, at: number): { text: string; tail: string; tailA: number } {
+  const whole = Math.max(0, Math.min(word.length, Math.floor(at + 1e-6)));
+  if (whole >= word.length) return { text: word, tail: '', tailA: 0 };
+  return { text: word.slice(0, whole), tail: word.charAt(whole), tailA: Math.max(0, Math.min(1, at - whole)) };
+}
+
+// The mark of a list of templates: their ids, looks and backgrounds.
+function markOfTemplates(list: Array<{ id: string; look: any; back: any }>): string {
+  return markText(JSON.stringify(list.map((t) => [t.id, t.look, t.back])));
+}
+// The mark each earlier version would have saved: every template but the
+// ones added since. A mark saved by one of them means templates were only
+// added, and none that was there before changed.
+function templateMarksBefore(list: Array<{ id: string; look: any; back: any; added?: string }>): string[] {
+  const versionNum = (v: string) => v.split('.').reduce((n, p) => n * 1000 + (Number(p) || 0), 0);
+  return Array.from(new Set(list.map((t) => t.added || '').filter(Boolean))).map((v) =>
+    markOfTemplates(list.filter((t) => !t.added || versionNum(t.added) < versionNum(v))),
+  );
+}
+
 function looksLikeDate(t: string): boolean {
   return /\b(19|20)\d{2}\b/.test(t) && /\b\d{1,2}[:.]\d{2}([:.]\d{2})?\b/.test(t);
 }
@@ -3642,12 +3699,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     // to Wait out a provider that will not take the call. A refused key or an
     // empty account is said at once, since waiting cannot change it.
     let madeAgain = false;
+    const limitKey = String((conn && conn.id) || body.connection_id || '');
     for (let wait = 0; ; wait++) {
       let raw = '';
       let why = '';
-      // While another line waits out a rate limit, this one waits too.
-      if (Date.now() < rateUntil) {
-        const went = await pause(rateUntil - Date.now(), signal);
+      // While another line waits out a rate limit on this connection, this
+      // one waits too, and says so.
+      const until = rateUntil.get(limitKey) || 0;
+      if (Date.now() < until) {
+        if (onWait) onWait(until - Date.now(), wait + 1);
+        const went = await pause(until - Date.now(), signal);
+        if (onWait) onWait(0, 0);
         if (!went) return { why: what + ' was stopped.' };
       }
       try {
@@ -3685,6 +3747,8 @@ export function setup(ctx: Ctx, overrides?: any) {
               return { blob };
             }
             if (sig) keepClip(sig, blob, line.i + 1);
+            // A line that came back means any limit has cleared.
+            rateGaveUp.delete(limitKey);
             return { blob };
           }
           why = who.charAt(0).toUpperCase() + who.slice(1) + ' sent back no sound for line ' + (line.i + 1) + '.';
@@ -3702,14 +3766,19 @@ export function setup(ctx: Ctx, overrides?: any) {
       // An account out of credits, or a limit per day, is said at once,
       // since waiting cannot change it. Any other rate limit is waited out,
       // as a busy service is.
-      const limited = !OUT_OF_CREDITS.test(raw) && RATE_LIMITED.test(raw);
+      // Too many lines at the same time is waited out as a busy service,
+      // and holds up no other line.
+      const crowded = CROWDED.test(raw);
+      const broke = outOfCredits(raw);
+      const limited = !broke && !crowded && (RATE_LIMITED.test(raw) || !!limitSpan(raw));
       const span = limited ? limitSpan(raw) : '';
-      const kind = OUT_OF_CREDITS.test(raw) || span === 'day' ? 'hard' : raw === 'empty' || limited ? 'wait' : errorKind(raw);
+      const kind = broke || span === 'day' ? 'hard' : raw === 'empty' || limited || crowded ? 'wait' : errorKind(raw);
       // A limit still there after one line waited it out is most likely
-      // for the day, so the other lines stop at once rather than wait too.
-      const stuck = limited && kind === 'wait' && Date.now() - rateGaveUp < 300000;
+      // for the day, so the other lines on that connection stop at once
+      // rather than wait too.
+      const stuck = limited && kind === 'wait' && Date.now() - (rateGaveUp.get(limitKey) || 0) < 300000;
       if (kind !== 'wait' || stuck || wait >= (Number(S.rateWaits) || 0)) {
-        if (limited && kind === 'wait' && span !== 'minute') rateGaveUp = Date.now();
+        if (limited && kind === 'wait' && span !== 'minute') rateGaveUp.set(limitKey, Date.now());
         if (limited && kind === 'wait' && !span)
           return { why: why + ' If it keeps happening, the limit may be for the day.' + (/gemini/i.test(who) ? ' Gemini\u2019s resets at midnight Pacific time.' : '') };
         return { why };
@@ -3723,7 +3792,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       const ms = noAudio ? 1500 : Math.min(limited ? 65000 : 30000, rateWait(wait + 1, raw));
       // The other lines being made wait as well, rather than meet the same
       // limit again.
-      if (limited) rateUntil = Math.max(rateUntil, Date.now() + ms);
+      if (limited) rateUntil.set(limitKey, Math.max(rateUntil.get(limitKey) || 0, Date.now() + ms));
       if (onWait) onWait(ms, wait + 1);
       log(
         who.charAt(0).toUpperCase() + who.slice(1) + (noAudio ? ' sent back no audio' : limited ? (span === 'minute' ? ' reached its limit on lines in a minute' : ' reached its limit on lines in a minute or a day') : ' is busy') + ' for line ' + (line.i + 1) + '. Trying again in ' + Math.max(1, Math.round(ms / 1000)) + ' s (wait ' + (wait + 1) + ' of ' + S.rateWaits + ').',
@@ -3734,11 +3803,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
   }
 
-  // Until when the voice service is being waited out for its rate limit.
-  // Every line waits until then before it asks.
-  let rateUntil = 0;
-  // When a line last gave up on a rate limit after waiting it out.
-  let rateGaveUp = 0;
+  // Until when each connection is being waited out for its rate limit,
+  // by connection id. Every line on it waits until then before it asks.
+  const rateUntil = new Map<string, number>();
+  // When a line on each connection last gave up on a rate limit after
+  // waiting it out. A line that comes back clears it.
+  const rateGaveUp = new Map<string, number>();
 
   // The sounds already said to have nothing to play.
   const soundMissSaid = new Set<string>();
@@ -4787,7 +4857,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // grad is none, linear or radial. stops are the colors after fill, so a
   // gradient has fill and then each stop, spread evenly. dir is a linear
   // gradient's direction.
-  type ShapeKind = 'rect' | 'round' | 'ellipse' | 'tri' | 'line' | 'text' | 'heart' | 'star' | 'poly' | 'diamond' | 'arrow' | 'bubble' | 'ring' | 'moon' | 'cloud' | 'sparkle' | 'cat' | 'dog' | 'bunny' | 'paw' | 'bone' | 'fish' | 'carrot' | 'bat' | 'rose' | 'checker' | 'broken' | 'stripes' | 'snowflake' | 'ornament' | 'holly' | 'pumpkin' | 'ghost' | 'leaf' | 'firework' | 'lantern' | 'diya' | 'menorah' | 'shamrock' | 'egg' | 'flower' | 'balloon' | 'cake' | 'gift' | 'confetti' | 'note' | 'disco' | 'mic' | 'mask' | 'mushroom' | 'butterfly' | 'bow' | 'book' | 'candle' | 'palm' | 'umbrella' | 'shell' | 'waves' | 'column' | 'laurel' | 'castle' | 'fan' | 'planet' | 'skyline' | 'gear';
+  type ShapeKind = 'rect' | 'round' | 'ellipse' | 'tri' | 'line' | 'text' | 'heart' | 'star' | 'poly' | 'diamond' | 'arrow' | 'bubble' | 'ring' | 'moon' | 'cloud' | 'sparkle' | 'cat' | 'dog' | 'bunny' | 'paw' | 'bone' | 'fish' | 'carrot' | 'bat' | 'rose' | 'checker' | 'broken' | 'stripes' | 'snowflake' | 'ornament' | 'holly' | 'pumpkin' | 'ghost' | 'leaf' | 'firework' | 'lantern' | 'diya' | 'menorah' | 'shamrock' | 'egg' | 'flower' | 'balloon' | 'cake' | 'gift' | 'confetti' | 'note' | 'disco' | 'mic' | 'mask' | 'mushroom' | 'butterfly' | 'bow' | 'book' | 'candle' | 'palm' | 'umbrella' | 'shell' | 'waves' | 'column' | 'laurel' | 'castle' | 'fan' | 'planet' | 'skyline' | 'gear' | 'flame' | 'horns' | 'eyes' | 'claws' | 'katana' | 'torii' | 'wolf';
   // points and depth are a star's, sides a polygon's, tail the side a
   // speech bubble's tail points to, thick a ring's thickness in percent.
   // line and lineW are an outline, flipX and flipY mirror it. ink is the
@@ -5660,6 +5730,84 @@ export function setup(ctx: Ctx, overrides?: any) {
       g.ellipse(0, 0, 0.13 * w, 0.13 * h, 0, 0, Math.PI * 2, true);
       g.closePath();
     }],
+    flame: (w, h) => [flamePath(w, h, 1)],
+    // Two horns that bow out from their bases and turn in at the tips.
+    horns: (w, h) => [
+      (g) => {
+        g.moveTo(-0.28 * w, 0.5 * h);
+        g.bezierCurveTo(-0.52 * w, 0.2 * h, -0.5 * w, -0.25 * h, -0.26 * w, -0.5 * h);
+        g.bezierCurveTo(-0.34 * w, -0.15 * h, -0.24 * w, 0.2 * h, -0.06 * w, 0.5 * h);
+        g.closePath();
+      },
+      (g) => {
+        g.moveTo(0.06 * w, 0.5 * h);
+        g.bezierCurveTo(0.24 * w, 0.2 * h, 0.34 * w, -0.15 * h, 0.26 * w, -0.5 * h);
+        g.bezierCurveTo(0.5 * w, -0.25 * h, 0.52 * w, 0.2 * h, 0.28 * w, 0.5 * h);
+        g.closePath();
+      },
+    ],
+    eyes: (w, h) => [-1, 1].map((side) => (g: CanvasRenderingContext2D) => {
+      const cx = side * 0.26 * w;
+      g.moveTo(cx - 0.2 * w, 0);
+      g.quadraticCurveTo(cx, -0.7 * h, cx + 0.2 * w, 0);
+      g.quadraticCurveTo(cx, 0.7 * h, cx - 0.2 * w, 0);
+      g.closePath();
+    }),
+    // Three long slashes, thin at each end.
+    claws: (w, h) => [-1, 0, 1].map((i) => {
+      const o = i * 0.28;
+      return pts([[(-0.15 + o) * w, -0.48 * h], [(0.07 + o) * w, 0], [(0.17 + o) * w, 0.48 * h], [(-0.03 + o) * w, 0]]);
+    }),
+    katana: (w, h) => [
+      (g) => {
+        g.moveTo(-0.2 * w, -0.04 * h);
+        g.quadraticCurveTo(0.2 * w, -0.12 * h, 0.5 * w, -0.2 * h);
+        g.quadraticCurveTo(0.2 * w, 0, -0.2 * w, 0.05 * h);
+        g.closePath();
+      },
+      oval(-0.22 * w, 0, 0.03 * w, 0.3 * h),
+      pts([[-0.5 * w, -0.06 * h], [-0.24 * w, -0.06 * h], [-0.24 * w, 0.06 * h], [-0.5 * w, 0.06 * h]]),
+    ],
+    torii: (w, h) => [
+      (g) => {
+        g.moveTo(-0.5 * w, -0.5 * h);
+        g.quadraticCurveTo(0, -0.34 * h, 0.5 * w, -0.5 * h);
+        g.lineTo(0.46 * w, -0.36 * h);
+        g.quadraticCurveTo(0, -0.24 * h, -0.46 * w, -0.36 * h);
+        g.closePath();
+      },
+      pts([[-0.4 * w, -0.18 * h], [0.4 * w, -0.18 * h], [0.4 * w, -0.1 * h], [-0.4 * w, -0.1 * h]]),
+      pts([[-0.33 * w, -0.32 * h], [-0.24 * w, -0.32 * h], [-0.24 * w, 0.5 * h], [-0.33 * w, 0.5 * h]]),
+      pts([[0.24 * w, -0.32 * h], [0.33 * w, -0.32 * h], [0.33 * w, 0.5 * h], [0.24 * w, 0.5 * h]]),
+      pts([[-0.03 * w, -0.32 * h], [0.03 * w, -0.32 * h], [0.03 * w, -0.18 * h], [-0.03 * w, -0.18 * h]]),
+    ],
+    // A wolf sitting with its head thrown back to howl, facing left: a long
+    // snout, an ear laid back, a ruff of fur on the chest and a bushy tail.
+    // The outline runs through the middle of each pair of points, so its
+    // corners are rounded, except at the snout, the ear and the ruff.
+    wolf: (w, h) => [smoothOutline(WOLF.map(([x, y, sharp]) => [x * w, y * h, sharp] as [number, number, number]))],
+  };
+  // The wolf's outline, clockwise from the tip of its nose. A 1 marks a
+  // sharp point.
+  const WOLF: [number, number, number][] = [
+    [-0.45, -0.48, 1], [-0.38, -0.44, 0], [-0.3, -0.39, 0], [-0.25, -0.36, 0], [-0.2, -0.37, 0], [-0.17, -0.41, 0], [-0.1, -0.49, 1], [-0.08, -0.37, 0], [-0.04, -0.3, 0], [0.0, -0.22, 0], [0.06, -0.1, 0], [0.14, 0.02, 0], [0.22, 0.14, 0], [0.3, 0.24, 0], [0.34, 0.34, 0], [0.38, 0.36, 0], [0.45, 0.37, 0], [0.5, 0.42, 1], [0.45, 0.47, 0], [0.36, 0.47, 0], [0.32, 0.5, 0], [0.1, 0.5, 0], [-0.14, 0.5, 0], [-0.22, 0.5, 1], [-0.2, 0.45, 0], [-0.17, 0.3, 0], [-0.18, 0.16, 0], [-0.21, 0.08, 0], [-0.24, 0.02, 1], [-0.21, -0.01, 0], [-0.26, -0.06, 1], [-0.23, -0.09, 0], [-0.28, -0.15, 1], [-0.31, -0.21, 0], [-0.35, -0.28, 0], [-0.43, -0.36, 1], [-0.35, -0.38, 1], [-0.43, -0.43, 0],
+  ];
+  // A closed outline through points: a point marked sharp is a corner, and
+  // the others are rounded through the middle of each side.
+  const smoothOutline = (list: [number, number, number][]): Piece => (g) => {
+    const n = list.length;
+    const mid = (a: [number, number, number], b: [number, number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const start = mid(list[n - 1], list[0]);
+    g.moveTo(start[0], start[1]);
+    for (let i = 0; i < n; i++) {
+      const p = list[i];
+      const next = mid(p, list[(i + 1) % n]);
+      if (p[2]) {
+        g.lineTo(p[0], p[1]);
+        g.lineTo(next[0], next[1]);
+      } else g.quadraticCurveTo(p[0], p[1], next[0], next[1]);
+    }
+    g.closePath();
   };
   // An umbrella's canopy: a half circle with a scalloped edge.
   const canopy = (w: number, h: number): Piece => (g) => {
@@ -5667,6 +5815,18 @@ export function setup(ctx: Ctx, overrides?: any) {
     g.ellipse(0, -0.05 * h, 0.48 * w, 0.4 * h, 0, Math.PI, Math.PI * 2);
     const xs = [0.48, 0.16, -0.16, -0.48];
     for (let i = 1; i < xs.length; i++) g.quadraticCurveTo(((xs[i - 1] + xs[i]) / 2) * w, -0.14 * h, xs[i] * w, -0.05 * h);
+    g.closePath();
+  };
+  // A flame: a drop that comes to a point at the top. k shrinks it toward
+  // its base, for the lighter flame inside.
+  const flamePath = (w: number, h: number, k: number): Piece => (g) => {
+    const b = 0.5 * h;
+    const y = (v: number) => b - (b - v * h) * k;
+    g.moveTo(0, y(-0.5));
+    g.bezierCurveTo(0.12 * w * k, y(-0.25), 0.48 * w * k, y(-0.05), 0.42 * w * k, y(0.22));
+    g.bezierCurveTo(0.38 * w * k, y(0.45), 0.12 * w * k, y(0.5), 0, y(0.5));
+    g.bezierCurveTo(-0.12 * w * k, y(0.5), -0.38 * w * k, y(0.45), -0.42 * w * k, y(0.22));
+    g.bezierCurveTo(-0.48 * w * k, y(-0.05), -0.12 * w * k, y(-0.25), 0, y(-0.5));
     g.closePath();
   };
   // The top of each building in a skyline, as a share of the shape's height
@@ -6031,6 +6191,34 @@ export function setup(ctx: Ctx, overrides?: any) {
       g.beginPath();
       oval(0, 0, 0.26 * w, 0.26 * h)(g);
       g.stroke();
+    } else if (k === 'flame') {
+      g.fillStyle = 'rgba(255,224,130,0.75)';
+      g.beginPath();
+      flamePath(w, h, 0.55)(g);
+      g.fill();
+    } else if (k === 'eyes') {
+      // A narrow dark pupil in each eye.
+      g.fillStyle = 'rgba(0,0,0,0.75)';
+      g.beginPath();
+      oval(-0.26 * w, 0, 0.025 * w, 0.3 * h)(g);
+      oval(0.26 * w, 0, 0.025 * w, 0.3 * h)(g);
+      g.fill();
+    } else if (k === 'katana') {
+      // A dark wrapped handle, a gold guard, and a light edge on the blade.
+      g.fillStyle = '#2a1a1a';
+      g.beginPath();
+      pts([[-0.5 * w, -0.06 * h], [-0.24 * w, -0.06 * h], [-0.24 * w, 0.06 * h], [-0.5 * w, 0.06 * h]])(g);
+      g.fill();
+      g.fillStyle = '#b8862b';
+      g.beginPath();
+      oval(-0.22 * w, 0, 0.03 * w, 0.3 * h)(g);
+      g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.6)';
+      g.lineWidth = Math.max(1, 0.03 * h);
+      g.beginPath();
+      g.moveTo(-0.18 * w, 0.03 * h);
+      g.quadraticCurveTo(0.2 * w, -0.02 * h, 0.48 * w, -0.18 * h);
+      g.stroke();
     } else if (k === 'flower') {
       g.fillStyle = '#ffd54a';
       g.beginPath();
@@ -6132,9 +6320,9 @@ export function setup(ctx: Ctx, overrides?: any) {
         // An outline of its own, drawn over the fill.
         const lw = Math.min(40, Math.max(0, numOr(sh.lineW, 0)));
         if (lw > 0) {
-          // The details leave their own path behind, so the shape's outline
-          // is made again first.
-          if (sh.kind in SHAPE_PARTS) shapePath(g, sh, w, h);
+          // The details leave their own path behind, and stripes are filled
+          // with no path, so the shape's outline is made again first.
+          if (sh.kind in SHAPE_PARTS || sh.kind === 'stripes') shapePath(g, sh, w, h);
           g.lineWidth = lw * u;
           g.lineJoin = 'round';
           g.strokeStyle = hexOr(sh.line, '#ffffff');
@@ -6758,13 +6946,24 @@ export function setup(ctx: Ctx, overrides?: any) {
       const rowFill = textFill(g, 'Word', ink, x, base - size, x + rowW, base + size * 0.25);
       row.forEach((k, n) => {
         let text = words[k];
+        // The letter or word a reveal is partway through fades in, so the
+        // reveal does not jump a whole letter or word at a time.
+        let tail = '';
+        let tailA = 0;
+        let wordA = 1;
         if (rev) {
-          const shownNow = rev.kind === 'words' ? k < Math.floor(rev.frac * words.length + 1e-6) : startChar[k] < rev.frac * totalChars - 1e-6;
-          if (!shownNow) {
+          const at = rev.kind === 'words' ? rev.frac * words.length - k : rev.frac * totalChars - startChar[k];
+          if (at <= 1e-6) {
             x += ws[n] + sp;
             return;
           }
-          if (rev.kind === 'chars') text = text.slice(0, Math.max(1, Math.round(rev.frac * totalChars - startChar[k])));
+          if (rev.kind === 'words') wordA = Math.min(1, at);
+          else {
+            const part = revealPart(text, at);
+            text = part.text;
+            tail = part.tail;
+            tailA = part.tailA;
+          }
           if (rev.cursor != null) caret = { x: x + g.measureText(text).width + size * 0.08, base };
         }
         const on = k <= said;
@@ -6772,8 +6971,13 @@ export function setup(ctx: Ctx, overrides?: any) {
           const inW = on ? (wu.secs > 0 ? (local - (p.times[k] || 0) - wu.delay) / wu.secs : 1) : 0;
           if (inW > 0) {
             const ws2 = animAt(wu.def, 'in', Math.min(1, inW));
-            if (wu.def.reveal === 'chars') text = text.slice(0, Math.max(1, Math.round(text.length * ws2.p)));
-            const wa = alpha * ws2.o;
+            if (wu.def.reveal === 'chars') {
+              const part = revealPart(text, text.length * ws2.p);
+              text = part.text;
+              tail = part.tail;
+              tailA = part.tailA;
+            }
+            const wa = alpha * ws2.o * wordA;
             if (wa > 0) {
               if (p.hidden[k]) coverWord(g, words[k], x, base, size, ink, wa);
               else {
@@ -6789,6 +6993,10 @@ export function setup(ctx: Ctx, overrides?: any) {
                   g.globalAlpha = wa;
                   g.fillStyle = rowFill;
                   g.fillText(text, x, base);
+                  if (tail && tailA > 0) {
+                    g.globalAlpha = wa * tailA;
+                    g.fillText(tail, x + g.measureText(text).width, base);
+                  }
                 }
                 g.restore();
               }
@@ -6800,8 +7008,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         // How far a word is into its fade, from 0 when it is said to 1 a
         // moment later. Only Fade in and Blur in use it.
         const into = on ? Math.min(1, Math.max(0, (local - (p.times[k] || 0)) / WORD_IN_S)) : 0;
-        const soft = mode === 'fade' || mode === 'blur';
-        const a = alpha * (mode === 'all' ? 1 : soft ? ease(into) : on ? 1 : mode === 'appear' ? 0 : 0.45);
+        const since = on ? local - (p.times[k] || 0) : -1;
+        const a = wordA * alpha * wordShown(mode, since);
         if (a > 0) {
           if (p.hidden[k]) coverWord(g, words[k], x, base, size, ink, a);
           else if (mode === 'blur' && into < 1) blurWord(g, text, x, base, rowFill, a, (1 - ease(into)) * WORD_BLUR * u);
@@ -6809,6 +7017,10 @@ export function setup(ctx: Ctx, overrides?: any) {
             g.globalAlpha = a;
             g.fillStyle = rowFill;
             g.fillText(text, x, base);
+            if (tail && tailA > 0) {
+              g.globalAlpha = a * tailA;
+              g.fillText(tail, x + g.measureText(text).width, base);
+            }
           }
         }
         x += ws[n] + sp;
@@ -6828,9 +7040,8 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   const ease = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
 
-  // Fade in and Blur in: how long a word takes to come in once it is said,
-  // and how blurred it starts, in pixels at 1080 high.
-  const WORD_IN_S = 0.35;
+  // How blurred a word starts with Blur in, in pixels at 1080 high. It
+  // comes in over WORD_IN_S.
   const WORD_BLUR = 14;
   // A word drawn blurred by r pixels. It is drawn small on a canvas of its
   // own and stretched back to size, which softens it as a blur does. A
@@ -7007,19 +7218,33 @@ export function setup(ctx: Ctx, overrides?: any) {
       let text = wd;
       const from = before;
       before += wd.length;
+      // The letter or word a reveal is partway through fades in.
+      let tail = '';
+      let tailA = 0;
+      let wordA = 1;
       if (rev) {
-        const on = rev.kind === 'words' ? n < Math.floor(rev.frac * words.length + 1e-6) : from < rev.frac * allChars - 1e-6;
-        if (!on) {
+        const at = rev.kind === 'words' ? rev.frac * words.length - n : rev.frac * allChars - from;
+        if (at <= 1e-6) {
           x += ws[n] + sp;
           return;
         }
-        if (rev.kind === 'chars') text = wd.slice(0, Math.max(1, Math.round(rev.frac * allChars - from)));
+        if (rev.kind === 'words') wordA = Math.min(1, at);
+        else {
+          const part = revealPart(wd, at);
+          text = part.text;
+          tail = part.tail;
+          tailA = part.tailA;
+        }
       }
-      if (hide[n]) coverWord(g, wd, x, H / 2, size, ink, a);
+      if (hide[n]) coverWord(g, wd, x, H / 2, size, ink, a * wordA);
       else {
-        g.globalAlpha = a;
+        g.globalAlpha = a * wordA;
         g.fillStyle = ink;
         g.fillText(text, x, H / 2);
+        if (tail && tailA > 0) {
+          g.globalAlpha = a * wordA * tailA;
+          g.fillText(tail, x + g.measureText(text).width, H / 2);
+        }
       }
       x += ws[n] + sp;
     });
@@ -17610,6 +17835,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     { id: 'planet', label: 'Planet' },
     { id: 'skyline', label: 'City skyline' },
     { id: 'gear', label: 'Gear' },
+    { id: 'flame', label: 'Flame' },
+    { id: 'horns', label: 'Horns' },
+    { id: 'eyes', label: 'Glowing eyes' },
+    { id: 'claws', label: 'Claw marks' },
+    { id: 'katana', label: 'Katana' },
+    { id: 'torii', label: 'Torii gate' },
+    { id: 'wolf', label: 'Howling wolf' },
   ];
   const SHAPES_MAX = 40;
   // Whether the Background is set to a design while the Studio is drawn, so
@@ -17679,7 +17911,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   });
   function newShape(kind: VideoShapeDef['kind']): VideoShapeDef {
     const n = shapesNow().length;
-    const size: Record<string, [number, number]> = { rect: [520, 300], round: [520, 300], ellipse: [360, 360], tri: [420, 360], line: [640, 14], text: [760, 120], heart: [340, 320], star: [360, 360], poly: [360, 360], diamond: [300, 380], arrow: [480, 220], bubble: [520, 340], ring: [360, 360], moon: [300, 300], cloud: [520, 300], sparkle: [260, 260], cat: [300, 300], dog: [320, 300], bunny: [280, 340], paw: [240, 240], bone: [300, 120], fish: [300, 180], carrot: [160, 320], bat: [420, 220], rose: [260, 260], checker: [900, 80], broken: [320, 300], stripes: [900, 120], snowflake: [260, 260], ornament: [220, 260], holly: [300, 200], pumpkin: [300, 260], ghost: [240, 300], leaf: [220, 280], firework: [320, 320], lantern: [220, 300], diya: [300, 200], menorah: [420, 300], shamrock: [240, 280], egg: [200, 260], flower: [260, 260], balloon: [200, 300], cake: [300, 280], gift: [260, 260], confetti: [360, 360], note: [240, 260], disco: [260, 260], mic: [160, 320], mask: [320, 180], mushroom: [240, 240], butterfly: [300, 240], bow: [320, 200], book: [300, 240], candle: [120, 300], palm: [300, 420], umbrella: [340, 300], shell: [220, 200], waves: [1200, 200], column: [160, 700], laurel: [300, 300], castle: [520, 360], fan: [420, 220], planet: [360, 280], skyline: [1400, 360], gear: [260, 260] };
+    const size: Record<string, [number, number]> = { rect: [520, 300], round: [520, 300], ellipse: [360, 360], tri: [420, 360], line: [640, 14], text: [760, 120], heart: [340, 320], star: [360, 360], poly: [360, 360], diamond: [300, 380], arrow: [480, 220], bubble: [520, 340], ring: [360, 360], moon: [300, 300], cloud: [520, 300], sparkle: [260, 260], cat: [300, 300], dog: [320, 300], bunny: [280, 340], paw: [240, 240], bone: [300, 120], fish: [300, 180], carrot: [160, 320], bat: [420, 220], rose: [260, 260], checker: [900, 80], broken: [320, 300], stripes: [900, 120], snowflake: [260, 260], ornament: [220, 260], holly: [300, 200], pumpkin: [300, 260], ghost: [240, 300], leaf: [220, 280], firework: [320, 320], lantern: [220, 300], diya: [300, 200], menorah: [420, 300], shamrock: [240, 280], egg: [200, 260], flower: [260, 260], balloon: [200, 300], cake: [300, 280], gift: [260, 260], confetti: [360, 360], note: [240, 260], disco: [260, 260], mic: [160, 320], mask: [320, 180], mushroom: [240, 240], butterfly: [300, 240], bow: [320, 200], book: [300, 240], candle: [120, 300], palm: [300, 420], umbrella: [340, 300], shell: [220, 200], waves: [1200, 200], column: [160, 700], laurel: [300, 300], castle: [520, 360], fan: [420, 220], planet: [360, 280], skyline: [1400, 360], gear: [260, 260], flame: [200, 300], horns: [360, 240], eyes: [300, 120], claws: [300, 360], katana: [600, 120], torii: [420, 360], wolf: [280, 320] };
     const [w, h] = size[kind] || [400, 240];
     return {
       id: rid('sh').replace(/[^a-z0-9]/gi, '').slice(0, 24),
@@ -19475,6 +19707,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     { id: 'parties', label: 'Parties' },
     { id: 'history', label: 'History' },
     { id: 'future', label: 'Future' },
+    { id: 'supernatural', label: 'Supernatural' },
   ];
   let tplCat = 'all';
   const shape = (kind: VideoShapeDef['kind'], x: number, y: number, w: number, h: number, fill: string, more: Partial<VideoShapeDef> = {}): VideoShapeDef =>
@@ -19855,7 +20088,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         
         videoAnims: { open: { id: 'wobble', secs: 0.7, delay: 0 }, title: { id: 'type', secs: 1.2, delay: 0 }, lines: { id: 'type', secs: 1.2, delay: 0 } },
-        videoEdges: 20, videoEdgeColor: '#000000', videoMove: 'cut', videoMoveSecs: 0.3,
+        videoEdges: 20, videoEdgeColor: '#000000', videoMove: 'dissolve', videoMoveSecs: 0.3,
         videoTitleOn: true, videoFadeOut: 1, videoBylineInk: '#b8ffcb', videoBylineFont: 'type', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#00ff55', videoBylineShadowDark: 45,
         videoBylineShadowSoft: 10, videoBylineShadowFar: 0,
@@ -20525,7 +20758,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2,
         videoPicShape: 'rounded', videoPicSize: 140, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true,
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
-        videoAnims: { lines: { id: 'slice', secs: 0.6, delay: 0 } },
+        videoAnims: { lines: { id: 'rise', secs: 0.5, delay: 0 } },
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'slide', videoMoveSecs: 0.35,
         videoTitleOn: true, videoFadeOut: 1, videoBylineInk: '#ff2d8a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18,
@@ -22095,7 +22328,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
         videoNameShadowFar: 2, videoPicShape: 'rounded', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
-        videoAnims: { open: { id: 'wobble', secs: 0.7, delay: 0 }, title: { id: 'split', secs: 0.6, delay: 0 }, lines: { id: 'slice', secs: 0.6, delay: 0 } },
+        videoAnims: { open: { id: 'wipe-l', secs: 0.7, delay: 0 }, title: { id: 'split', secs: 0.6, delay: 0 }, lines: { id: 'blur-rise', secs: 0.5, delay: 0 } },
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'zoom', videoMoveSecs: 0.4, videoTitleOn: true, videoFadeOut: 1.5,
         videoBylineInk: '#f9f871', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
         videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
@@ -22246,6 +22479,301 @@ export function setup(ctx: Ctx, overrides?: any) {
       cat: 'future',
       added: '1.12.0',
     },
+    {
+      id: 'hellfire',
+      name: 'Hellfire',
+      suits: 'Demons and the underworld: a red glow, flames rising from below and horns overhead.',
+      look: {
+        videoFont: 'book', videoSize: 108, videoInk: '#ffe2c4', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'linear',
+        videoWordStops: ['#ff8a4d'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#ff2a00', videoWordShadowDark: 80,
+        videoWordShadowSoft: 22, videoWordShadowFar: 0, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
+        videoBoxWidth: 'fit', videoOwnColors: true,
+        videoKindColors: { narrator: '#ff6a3d', character: '#ff3d3d', persona: '#ffb03d', npc: '#ff7ab0' }, videoBackRules: false,
+        videoCaptions: true, videoCaptionInk: '#ff8a4d', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+        videoNameFont: 'book', videoNameSize: 104, videoNameColor: 'kind', videoNameFill: 'solid', videoNameStops: ['#f2b880'], videoNameDir: 'right',
+        videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18, videoNameShadowFar: 2,
+        videoPicShape: 'circle', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 4, videoPicMove: true, videoTwo: true, videoMoodPics: true,
+        videoQuiet: 'fade', videoQuietStrength: 45,
+        videoAnims: { open: { id: 'iris', secs: 0.8, delay: 0 }, title: { id: 'focus', secs: 0.6, delay: 0 }, lines: { id: 'blur-rise', secs: 0.6, delay: 0 } },
+        videoEdges: 50, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.7, videoTitleOn: true, videoFadeOut: 1.5,
+        videoBylineInk: '#ff8a4d', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
+        videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
+        studioMusic: true,
+      },
+      back: backOf('Hellfire', {
+        kind: 'design', color: '#2e0606', fill: 'radial', stops: ['#050000'], dir: 'down',
+        shapes: [
+          shape('ellipse', 0.5, 1.05, 2200, 700, '#a3200a', { grad: 'radial', stops: ['#2e0606'], clear: 20 }),
+          shape('horns', 0.5, 0.13, 420, 260, '#8a1414'),
+          shape('flame', 0.04, 0.901, 180, 300, '#ff4d1a', { clear: 10 }),
+          shape('flame', 0.13, 0.934, 140, 230, '#ff8a1a', { clear: 20 }),
+          shape('flame', 0.22, 0.887, 200, 330, '#ff4d1a', { clear: 15 }),
+          shape('flame', 0.33, 0.943, 130, 210, '#ffb01a', { clear: 25 }),
+          shape('flame', 0.67, 0.943, 130, 210, '#ffb01a', { clear: 25 }),
+          shape('flame', 0.78, 0.887, 200, 330, '#ff4d1a', { clear: 15 }),
+          shape('flame', 0.87, 0.934, 140, 230, '#ff8a1a', { clear: 20 }),
+          shape('flame', 0.96, 0.901, 180, 300, '#ff4d1a', { clear: 10 }),
+          shape('ellipse', 0.2, 0.6, 10, 10, '#ffb066', { clear: 20 }),
+          shape('ellipse', 0.3, 0.45, 10, 10, '#ffb066', { clear: 40 }),
+          shape('ellipse', 0.72, 0.55, 10, 10, '#ffb066', { clear: 30 }),
+          shape('ellipse', 0.8, 0.4, 10, 10, '#ffb066', { clear: 45 }),
+          shape('ellipse', 0.62, 0.7, 10, 10, '#ffb066', { clear: 25 }),
+          shape('ellipse', 0.4, 0.75, 10, 10, '#ffb066', { clear: 35 }),
+          shape('ellipse', 0.9, 0.6, 10, 10, '#ffb066', { clear: 40 }),
+          shape('ellipse', 0.1, 0.42, 10, 10, '#ffb066', { clear: 45 }),
+        ],
+      }),
+      cat: 'supernatural',
+      added: '1.12.0',
+    },
+    {
+      id: 'monster',
+      name: 'Monster in the dark',
+      suits: 'Something is out there: eyes glowing between dark trees, and claw marks.',
+      look: {
+        videoFont: 'clean', videoSize: 104, videoInk: '#e8f2e8', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
+        videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 85,
+        videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
+        videoBoxWidth: 'fit', videoOwnColors: true,
+        videoKindColors: { narrator: '#b8ff3f', character: '#ffd23f', persona: '#7fd6ff', npc: '#ff6b3f' }, videoBackRules: false,
+        videoCaptions: true, videoCaptionInk: '#b8ff3f', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+        videoNameFont: 'clean', videoNameSize: 104, videoNameColor: 'kind', videoNameFill: 'solid', videoNameStops: ['#f2b880'],
+        videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
+        videoNameShadowFar: 2, videoPicShape: 'circle', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true,
+        videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
+        videoAnims: { open: { id: 'focus', secs: 0.8, delay: 0 }, lines: { id: 'focus', secs: 0.6, delay: 0 } }, videoEdges: 60,
+        videoEdgeColor: '#000000', videoMove: 'focus', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#b8ff3f',
+        videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true,
+        videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
+      },
+      back: backOf('Monster in the dark', {
+        kind: 'design', color: '#101a14', fill: 'radial', stops: ['#000000'], dir: 'down',
+        shapes: [
+          shape('eyes', 0.12, 0.2, 220, 88, '#ffd23f', { clear: 0, rot: -4 }),
+          shape('eyes', 0.86, 0.32, 160, 64, '#b8ff3f', { clear: 10, rot: 5 }),
+          shape('eyes', 0.2, 0.62, 120, 48, '#ffd23f', { clear: 35, rot: 0 }),
+          shape('eyes', 0.78, 0.7, 190, 76, '#ff6b3f', { clear: 15, rot: -6 }),
+          shape('eyes', 0.5, 0.08, 100, 40, '#b8ff3f', { clear: 40, rot: 0 }),
+          shape('tri', 0.03, 0.826, 220, 420, '#16301f'),
+          shape('tri', 0.12, 0.867, 180, 330, '#16301f'),
+          shape('tri', 0.24, 0.798, 240, 480, '#16301f'),
+          shape('tri', 0.76, 0.798, 240, 480, '#16301f'),
+          shape('tri', 0.88, 0.867, 180, 330, '#16301f'),
+          shape('tri', 0.97, 0.826, 220, 420, '#16301f'),
+          shape('tri', 0.5, 0.9, 300, 260, '#16301f'),
+          shape('claws', 0.9, 0.12, 200, 240, '#8a1212', { rot: -12, clear: 10 }),
+        ],
+      }),
+      cat: 'supernatural',
+      added: '1.12.0',
+    },
+    {
+      id: 'vampire',
+      name: 'Vampire',
+      suits: 'A blood-red moon over a castle on a hill, with bats crossing the night and words in deep red.',
+      look: {
+        videoFont: 'book', videoSize: 108, videoInk: '#ffe6e6', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'linear',
+        videoWordStops: ['#ff6b7a'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 85,
+        videoWordShadowSoft: 14, videoWordShadowFar: 0, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
+        videoBoxWidth: 'fit', videoOwnColors: true,
+        videoKindColors: { narrator: '#c8102e', character: '#ff6b7a', persona: '#e8d6d6', npc: '#a0102e' }, videoBackRules: false,
+        videoCaptions: true, videoCaptionInk: '#ff6b7a', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+        videoNameFont: 'book', videoNameSize: 104, videoNameColor: 'kind', videoNameFill: 'solid', videoNameStops: ['#f2b880'], videoNameDir: 'right',
+        videoNameShadow: true, videoNameShadowInk: '#000000', videoNameShadowDark: 85, videoNameShadowSoft: 10, videoNameShadowFar: 0,
+        videoPicShape: 'circle', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true, videoMoodPics: true,
+        videoQuiet: 'fade', videoQuietStrength: 45,
+        videoAnims: { open: { id: 'iris', secs: 0.8, delay: 0 }, title: { id: 'focus', secs: 0.6, delay: 0 }, lines: { id: 'blur-rise', secs: 0.6, delay: 0 } },
+        videoEdges: 45, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.8, videoTitleOn: true, videoFadeOut: 1.5,
+        videoBylineInk: '#ff6b7a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
+        videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
+        studioMusic: true,
+      },
+      back: backOf('Vampire', {
+        kind: 'design', color: '#2a0610', fill: 'linear', stops: ['#08020a'], dir: 'down',
+        shapes: [
+          shape('ellipse', 0.74, 0.32, 460, 460, '#d4182f', { grad: 'radial', stops: ['#7a0a1c'] }),
+          shape('ellipse', 0.5, 1.12, 2600, 520, '#140308'),
+          shape('ellipse', 0.76, 0.78, 900, 300, '#0a0204'),
+          shape('castle', 0.75, 0.52, 400, 320, '#0a0204'),
+          shape('bat', 0.68, 0.2, 200, 104, '#0a0204', { rot: -8 }),
+          shape('bat', 0.82, 0.12, 140, 73, '#0a0204', { rot: 10 }),
+          shape('bat', 0.58, 0.1, 110, 57, '#0a0204', { rot: -14 }),
+          shape('bat', 0.22, 0.14, 140, 73, '#0a0204', { rot: 8 }),
+          shape('bat', 0.12, 0.28, 90, 47, '#0a0204', { rot: -6 }),
+          shape('rose', 0.08, 0.9, 90, 90, '#7a0d22', { clear: 10 }),
+          shape('rose', 0.15, 0.94, 60, 60, '#7a0d22', { clear: 20 }),
+        ],
+      }),
+      cat: 'supernatural',
+      added: '1.12.0',
+    },
+    {
+      id: 'werewolf',
+      name: 'Werewolf',
+      suits: 'A full moon over the pines, with a wolf howling against it in a silver-blue night.',
+      look: {
+        videoFont: 'book', videoSize: 106, videoInk: '#eaf2ff', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
+        videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 85,
+        videoWordShadowSoft: 14, videoWordShadowFar: 0, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
+        videoBoxWidth: 'fit', videoOwnColors: true,
+        videoKindColors: { narrator: '#ffb84d', character: '#c9d6e8', persona: '#ffb84d', npc: '#9fc4ff' }, videoBackRules: false,
+        videoCaptions: true, videoCaptionInk: '#ffb84d', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+        videoNameFont: 'book', videoNameSize: 104, videoNameColor: 'kind', videoNameFill: 'solid', videoNameStops: ['#f2b880'], videoNameDir: 'right',
+        videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18, videoNameShadowFar: 2,
+        videoPicShape: 'circle', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true, videoMoodPics: true,
+        videoQuiet: 'fade', videoQuietStrength: 45,
+        videoAnims: { open: { id: 'thru-circle', secs: 0.8, delay: 0 }, lines: { id: 'rise', secs: 0.6, delay: 0 } }, videoEdges: 50,
+        videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffb84d',
+        videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true,
+        videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
+      },
+      back: backOf('Werewolf', {
+        kind: 'design', color: '#12264a', fill: 'radial', stops: ['#02060e'], dir: 'down',
+        shapes: [
+          shape('ellipse', 0.78, 0.3, 520, 520, '#dfe8f2', { grad: 'radial', stops: ['#b8c6d8'] }),
+          shape('cloud', 0.62, 0.4, 300, 80, '#12264a', { clear: 40 }),
+          shape('ellipse', 0.82, 0.7, 600, 200, '#060b14'),
+          shape('wolf', 0.8, 0.46, 300, 380, '#060b14'),
+          shape('tri', 0.03, 0.844, 200, 380, '#060b14'),
+          shape('tri', 0.11, 0.881, 160, 300, '#060b14'),
+          shape('tri', 0.2, 0.826, 220, 420, '#060b14'),
+          shape('tri', 0.32, 0.9, 150, 260, '#060b14'),
+          shape('tri', 0.5, 0.918, 180, 220, '#060b14'),
+          shape('tri', 0.95, 0.853, 200, 360, '#060b14'),
+        ],
+      }),
+      cat: 'supernatural',
+      added: '1.12.0',
+    },
+    {
+      id: 'samurai',
+      name: 'Samurai',
+      suits: 'Old Japan in ink: a big red sun, a torii gate, cherry blossoms and a katana, on paper.',
+      look: {
+        videoFont: 'book', videoSize: 108, videoInk: '#1a1410', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
+        videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
+        videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
+        videoBoxWidth: 'fit', videoOwnColors: true,
+        videoKindColors: { narrator: '#c8102e', character: '#c8102e', persona: '#3a3a3a', npc: '#c8102e' }, videoBackRules: false,
+        videoCaptions: true, videoCaptionInk: '#8a0f22', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+        videoNameFont: 'book', videoNameSize: 104, videoNameColor: 'kind', videoNameFill: 'solid', videoNameStops: ['#f2b880'], videoNameDir: 'right',
+        videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18, videoNameShadowFar: 2,
+        videoPicShape: 'circle', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true, videoMoodPics: true,
+        videoQuiet: 'fade', videoQuietStrength: 45,
+        videoAnims: { title: { id: 'wipe-l', secs: 0.8, delay: 0 }, lines: { id: 'wipe-l', secs: 0.7, delay: 0 } }, videoEdges: 0, videoEdgeColor: '',
+        videoMove: 'wipe', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#8a0f22', videoBylineFont: '',
+        videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '',
+        videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
+      },
+      back: backOf('Samurai', {
+        kind: 'design', color: '#f4ecd9', fill: 'linear', stops: ['#e3d3b2'], dir: 'down',
+        shapes: [
+          shape('ellipse', 0.76, 0.3, 460, 460, '#c8102e', { clear: 5 }),
+          shape('tri', 0.62, 0.9, 1200, 420, '#d9ccb0'),
+          shape('tri', 0.9, 0.88, 900, 360, '#cdbf9f'),
+          shape('torii', 0.13, 0.7, 330, 300, '#1a1a1a'),
+          shape('flower', 0.06, 0.08, 70, 70, '#f5b8c8', { clear: 0 }),
+          shape('flower', 0.13, 0.16, 50, 50, '#f5b8c8', { clear: 10 }),
+          shape('flower', 0.2, 0.06, 40, 40, '#f5b8c8', { clear: 20 }),
+          shape('flower', 0.9, 0.6, 46, 46, '#f5b8c8', { clear: 15 }),
+          shape('flower', 0.82, 0.74, 36, 36, '#f5b8c8', { clear: 25 }),
+          shape('flower', 0.6, 0.12, 30, 30, '#f5b8c8', { clear: 30 }),
+          shape('flower', 0.36, 0.84, 34, 34, '#f5b8c8', { clear: 30 }),
+          shape('flower', 0.95, 0.84, 52, 52, '#f5b8c8', { clear: 10 }),
+          shape('katana', 0.5, 0.95, 760, 120, '#c9ccd6', { rot: -4 }),
+        ],
+      }),
+      cat: 'supernatural',
+      added: '1.12.0',
+    },
+    {
+      id: 'action',
+      name: 'Action',
+      suits: 'Fights and chases: speed lines from the edges, bright bursts and bold words with a hard shadow.',
+      look: {
+        videoFont: 'clean', videoSize: 116, videoInk: '#ffffff', videoWords: 'all', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'linear',
+        videoWordStops: ['#ffe14d'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 95,
+        videoWordShadowSoft: 0, videoWordShadowFar: 6, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
+        videoBoxWidth: 'fit', videoOwnColors: true,
+        videoKindColors: { narrator: '#ffe14d', character: '#ff5a3d', persona: '#4dd2ff', npc: '#7dff6b' }, videoBackRules: false,
+        videoCaptions: true, videoCaptionInk: '#ffe14d', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+        videoNameFont: 'clean', videoNameSize: 104, videoNameColor: 'kind', videoNameFill: 'solid', videoNameStops: ['#f2b880'],
+        videoNameDir: 'right', videoNameShadow: true, videoNameShadowInk: '#000000', videoNameShadowDark: 90, videoNameShadowSoft: 0,
+        videoNameShadowFar: 4, videoPicShape: 'rounded', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 6, videoPicMove: true,
+        videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
+        videoAnims: { title: { id: 'grow', secs: 0.4, delay: 0 }, lines: { id: 'slide-angle', secs: 0.4, delay: 0 } }, videoEdges: 30,
+        videoEdgeColor: '#000000', videoMove: 'slide', videoMoveSecs: 0.3, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffe14d',
+        videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true,
+        videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
+      },
+      back: backOf('Action', {
+        kind: 'design', color: '#2a3a8a', fill: 'radial', stops: ['#0a1030'], dir: 'down',
+        shapes: [
+          shape('star', 0.85, 0.2, 420, 420, '#ffcc00', { points: 12, depth: 45, clear: 15 }),
+          shape('star', 0.85, 0.2, 240, 240, '#ff5a1a', { points: 12, depth: 40 }),
+          shape('star', 0.12, 0.82, 320, 320, '#ff5a1a', { points: 10, depth: 45, clear: 20 }),
+          shape('line', 0.97, 0.5, 340, 7, '#ffffff', { rot: 0, clear: 45 }),
+          shape('line', 0.942, 0.661, 340, 7, '#ffffff', { rot: 20, clear: 45 }),
+          shape('line', 0.86, 0.802, 340, 7, '#ffffff', { rot: 40, clear: 45 }),
+          shape('line', 0.735, 0.907, 340, 7, '#ffffff', { rot: 60, clear: 45 }),
+          shape('line', 0.582, 0.963, 340, 7, '#ffffff', { rot: 80, clear: 45 }),
+          shape('line', 0.418, 0.963, 340, 7, '#ffffff', { rot: 100, clear: 45 }),
+          shape('line', 0.265, 0.907, 340, 7, '#ffffff', { rot: 120, clear: 45 }),
+          shape('line', 0.03, 0.5, 340, 7, '#ffffff', { rot: 180, clear: 45 }),
+          shape('line', 0.058, 0.339, 340, 7, '#ffffff', { rot: 200, clear: 45 }),
+          shape('line', 0.14, 0.198, 340, 7, '#ffffff', { rot: 220, clear: 45 }),
+          shape('line', 0.265, 0.093, 340, 7, '#ffffff', { rot: 240, clear: 45 }),
+          shape('line', 0.418, 0.037, 340, 7, '#ffffff', { rot: 260, clear: 45 }),
+          shape('line', 0.582, 0.037, 340, 7, '#ffffff', { rot: 280, clear: 45 }),
+        ],
+      }),
+      cat: 'supernatural',
+      added: '1.12.0',
+    },
+    {
+      id: 'sorcery',
+      name: 'Sorcery',
+      suits: 'Magic and spells: a glowing circle of light behind the words, with stars and sparkles.',
+      look: {
+        videoFont: 'book', videoSize: 106, videoInk: '#f4efff', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
+        videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#8a5cff', videoWordShadowDark: 85,
+        videoWordShadowSoft: 24, videoWordShadowFar: 0, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
+        videoBoxWidth: 'fit', videoOwnColors: true,
+        videoKindColors: { narrator: '#b9a6ff', character: '#ffd27f', persona: '#7fe8ff', npc: '#ff9fd6' }, videoBackRules: false,
+        videoCaptions: true, videoCaptionInk: '#b9a6ff', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+        videoNameFont: 'book', videoNameSize: 104, videoNameColor: 'kind', videoNameFill: 'solid', videoNameStops: ['#f2b880'], videoNameDir: 'right',
+        videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18, videoNameShadowFar: 2,
+        videoPicShape: 'circle', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true, videoMoodPics: true,
+        videoQuiet: 'fade', videoQuietStrength: 45,
+        videoAnims: { open: { id: 'thru-circle', secs: 0.8, delay: 0 }, title: { id: 'blur-rise', secs: 0.6, delay: 0 }, lines: { id: 'blur-rise', secs: 0.6, delay: 0 } },
+        videoEdges: 40, videoEdgeColor: '#000000', videoMove: 'focus', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5,
+        videoBylineInk: '#b9a6ff', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
+        videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
+        studioMusic: true,
+      },
+      back: backOf('Sorcery', {
+        kind: 'design', color: '#160c36', fill: 'radial', stops: ['#04020c'], dir: 'down',
+        shapes: [
+          shape('ring', 0.5, 0.5, 980, 980, '#b9a6ff', { thick: 5, clear: 55 }),
+          shape('ring', 0.5, 0.5, 840, 840, '#b9a6ff', { thick: 3, clear: 65 }),
+          shape('star', 0.5, 0.5, 780, 780, '#7a5cff', { points: 6, depth: 45, clear: 85 }),
+          shape('ellipse', 0.74, 0.5, 22, 22, '#e0d4ff', { clear: 30 }),
+          shape('ellipse', 0.67, 0.797, 22, 22, '#e0d4ff', { clear: 30 }),
+          shape('ellipse', 0.5, 0.92, 22, 22, '#e0d4ff', { clear: 30 }),
+          shape('ellipse', 0.33, 0.797, 22, 22, '#e0d4ff', { clear: 30 }),
+          shape('ellipse', 0.26, 0.5, 22, 22, '#e0d4ff', { clear: 30 }),
+          shape('ellipse', 0.33, 0.203, 22, 22, '#e0d4ff', { clear: 30 }),
+          shape('ellipse', 0.5, 0.08, 22, 22, '#e0d4ff', { clear: 30 }),
+          shape('ellipse', 0.67, 0.203, 22, 22, '#e0d4ff', { clear: 30 }),
+          shape('sparkle', 0.1, 0.15, 50, 50, '#ffd27f'),
+          shape('sparkle', 0.9, 0.12, 40, 40, '#ffffff', { clear: 20 }),
+          shape('sparkle', 0.08, 0.85, 36, 36, '#ffffff', { clear: 20 }),
+          shape('sparkle', 0.92, 0.84, 48, 48, '#ffd27f', { clear: 10 }),
+        ],
+      }),
+      cat: 'supernatural',
+      added: '1.12.0',
+    },
   ];
   // Every setting that changes the drawn frame, and music on or off. The
   // reader's own content stays: the words of the line under the title and
@@ -22253,15 +22781,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   // it goes, so a template keeps it too. Each template gives a value for
   // every one of these, so nothing is left from the look before.
   const TEMPLATE_KEYS = LOOK_KEYS.filter((k) => k !== 'videoByline' && k !== 'videoMarks' && k !== 'videoStickers' && k !== 'videoShape').concat(['studioMusic']);
-  const markOfTemplates = (list: Template[]) => markText(JSON.stringify(list.map((t) => [t.id, t.look, t.back])));
   const TEMPLATES_MARK = markOfTemplates(TEMPLATES);
-  // The mark each earlier version would have saved: every template but the
-  // ones added since. A mark saved by one of them means templates were only
-  // added, and none that was there before changed.
-  const versionNum = (v: string) => v.split('.').reduce((n, p) => n * 1000 + (Number(p) || 0), 0);
-  const TEMPLATES_MARKS_BEFORE = Array.from(new Set(TEMPLATES.map((t) => t.added || '').filter(Boolean))).map((v) =>
-    markOfTemplates(TEMPLATES.filter((t) => !t.added || versionNum(t.added) < versionNum(v))),
-  );
+  const TEMPLATES_MARKS_BEFORE = templateMarksBefore(TEMPLATES);
   function templateLook(t: Template): Record<string, any> {
     const patch: Record<string, any> = {};
     for (const k of TEMPLATE_KEYS) patch[k] = JSON.parse(JSON.stringify(DEFAULTS[k]));
@@ -26805,7 +27326,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
+export const __testing = { markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),

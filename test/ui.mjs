@@ -304,6 +304,9 @@ window.__fetch = async (url, init) => {
   // window.__quotaUnnamed: every line comes back with a limit that does not
   // say whether it is per minute or per day.
   if (u.includes('/tts/synthesize') && window.__quotaUnnamed) { window.__unnamedAsks = (window.__unnamedAsks || 0) + 1; return new Response(JSON.stringify({ error: 'Google AI Studio TTS tts synthesize failed (429): You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_paid_tier_requests, limit: 100, model: gemini-3.8-flash-tts. Please retry in 0.4s.' }), { status: 502, headers: { 'Content-Type': 'application/json' } }); }
+  // window.__noMoney: every line comes back with an account that has no money,
+  // in the words Google uses for a limit, from a service that names none.
+  if (u.includes('/tts/synthesize') && window.__noMoney) { window.__moneyAsks = (window.__moneyAsks || 0) + 1; return new Response(JSON.stringify({ error: 'OpenAI TTS tts synthesize failed (429): You exceeded your current quota, please check your plan and billing details.' }), { status: 429, headers: { 'Content-Type': 'application/json' } }); }
   // window.__quotaDay: every line comes back with Google's daily limit.
   if (u.includes('/tts/synthesize') && window.__quotaDay) { window.__dayAsks = (window.__dayAsks || 0) + 1; return new Response(JSON.stringify({ error: 'Google AI Studio TTS tts synthesize failed (429): You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/usage?tab=rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_requests_per_model_per_day, limit: 100, model: gemini-3.8-flash-tts\\nPlease retry in 41.5s.' }), { status: 429, headers: { 'Content-Type': 'application/json' } }); }
   if (u.includes('/tts/synthesize') && window.__emptyOnce) { window.__emptyOnce--; window.__emptyAt = (window.__emptyAt || []).concat(Date.now()); return new Response(JSON.stringify({ error: 'Google AI Studio tts synthesize failed: No audio payload in Gemini TTS response' }), { status: 502, headers: { 'Content-Type': 'application/json' } }); }
@@ -3731,6 +3734,23 @@ if (section("rate limit")) {
   check(unAsks <= 7, "after the lines being made waited twice, the next line asks once (" + unAsks + " asks)");
   check(!un.errors.length, "no page errors. " + un.errors.slice(0, 2).join(" | "));
   await un.context.close();
+  // An account with no money, in a limit's words, is said at once.
+  const broke = await open(THEMES[0], SIZES[1], 1, () => {
+    window.__ttsList = [{ id: "t1", name: "Chatterbox here", provider: "openai_tts", model: "chatterbox-turbo", is_default: true, has_api_key: true }];
+    window.__settings.ttsConnection = "t1";
+    window.__settings.rateWaits = 2;
+  });
+  await broke.page.evaluate(() => { window.__clipMs = 200; window.__noMoney = true; });
+  await toTab(broke.page, "stage");
+  await broke.page.waitForTimeout(150);
+  await pressMessage(broke.page);
+  await broke.page.waitForTimeout(2500);
+  const brokeSaid = await broke.page.evaluate(() => Array.from(document.querySelectorAll(".af-log-line")).map((n) => n.textContent).join(" | "));
+  const brokeAsks = await broke.page.evaluate(() => window.__moneyAsks || 0);
+  check(/out of credits/.test(brokeSaid) && !/not about the money/.test(brokeSaid) && !/Trying again/.test(brokeSaid), "an account with no money is said as out of credits, with no wait (" + brokeSaid.slice(-260) + ")");
+  check(brokeAsks <= 3, "each line asks once (" + brokeAsks + " asks)");
+  check(!broke.errors.length, "no page errors. " + broke.errors.slice(0, 2).join(" | "));
+  await broke.context.close();
 }
 
 if (section("still working")) {
@@ -7540,7 +7560,7 @@ if (section("template groups")) {
     await wsSec(page, "Templates");
     await page.waitForTimeout(400);
     const chips = await page.evaluate(() => [...document.querySelectorAll("[data-af-tplcat]")].map((b) => ({ id: b.getAttribute("data-af-tplcat"), text: b.textContent, h: b.getBoundingClientRect().height, cut: b.scrollWidth > b.clientWidth + 1 })));
-    check(chips.length === 12 && chips[0].id === "all" && chips.every((c) => c.h >= 32 && !c.cut), size.name + ": twelve chips, All first, each 32 pixels tall or more and not cut (" + chips.map((c) => c.text + " " + Math.round(c.h)).join(", ") + ")");
+    check(chips.length === 13 && chips[0].id === "all" && chips.every((c) => c.h >= 32 && !c.cut), size.name + ": thirteen chips, All first, each 32 pixels tall or more and not cut (" + chips.map((c) => c.text + " " + Math.round(c.h)).join(", ") + ")");
     const shown = () => page.evaluate(() => [...document.querySelectorAll("[data-af-tpl]")].filter((b) => !b.hidden).map((b) => b.getAttribute("data-af-tpl")));
     const all = await shown();
     const tap = async (id) => { const b = page.locator('[data-af-tplcat="' + id + '"]'); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); if (size.touch) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); else await b.click(); await page.waitForTimeout(250); };
@@ -7556,6 +7576,9 @@ if (section("template groups")) {
     await tap("future");
     const future = await shown();
     check(history.join() === "ancient,medieval,twenties,steampunk" && future.join() === "cyber,space,solar,holo", size.name + ": History and Future show their four templates each (" + history.join() + " / " + future.join() + ")");
+    await tap("supernatural");
+    const supernatural = await shown();
+    check(supernatural.join() === "hellfire,monster,vampire,werewolf,samurai,action,sorcery", size.name + ": Supernatural shows its seven templates (" + supernatural.join() + ")");
     await tap("all");
     const back = await shown();
     check(colors.join() === "red,orange,yellow,green,blue,indigo,violet,pink" && moods.length >= 3 && moods.indexOf("red") < 0 && back.length === all.length, size.name + ": Colors shows the eight colors, Moods its own, and All every template (" + [all.length, colors.length, moods.length].join(", ") + ")");
@@ -7592,12 +7615,14 @@ if (section("templates notice")) {
     check(!(await r.page.$("[data-af-tplmoved]")), size.name + ": and after a reload");
     check(!errors.length && !r.errors.length, size.name + ": no page errors. " + errors.concat(r.errors).slice(0, 2).join(" | "));
     await r.context.close();
-    // The mark 1.11.0 saved. Templates were only added since, so no notice.
+    // The mark 1.11.0 saved. Terminal and Emo have changed since, so the
+    // notice shows. That a mark from before templates were only added shows
+    // none is checked on templateMarksBefore, in the unit tests.
     const o = await open(THEMES[0], size, 1, `window.__settings.templatesSeen = "141sdi9";`);
     await openWs(o.page);
     await wsSec(o.page, "Templates");
     await o.page.waitForTimeout(300);
-    check(!(await o.page.$("[data-af-tplmoved]")), size.name + ": with the mark from before templates were only added, there is no notice");
+    check(!!(await o.page.$("[data-af-tplmoved]")), size.name + ": with the mark 1.11.0 saved, the notice shows, since templates there changed");
     await o.context.close();
   }
 }
@@ -7621,6 +7646,8 @@ if (section("new shapes")) {
     // Outside a planet is the gap between the ball and its ring, outside a
     // skyline is above its lowest building, and outside a gear is its hole.
     planet: [[0, -0.25], [0.325, -0.1]], skyline: [[0, 0.45], [-0.042, 0.1]], gear: [[0.43, 0], [0, 0]],
+    flame: [[0, 0.2], [0.45, -0.45]], horns: [[-0.3, 0.2], [0, 0]], eyes: [[-0.18, 0], [0, 0]], claws: [[0.02, 0], [0.45, -0.45]],
+    katana: [[0.175, -0.08], [0, 0.3]], torii: [[-0.285, 0.2], [0, 0.2]], wolf: [[0.2, 0.2], [-0.4, 0.3]],
   };
   const size = SIZES.find((x) => !x.touch) || SIZES[0];
   const frameOf = async (shape) => {
@@ -7657,6 +7684,9 @@ if (section("new shapes")) {
   const catLine = await frameOf({ id: "s1", kind: "cat", lineW: 20, line: "#00ff00", x: 0.5, y: 0.5, w: 800, h: 800, rot: 0, fill: "#000000", grad: "none", stops: [], dir: "down", clear: 0, text: "" });
   const greenAt = (f, nx, ny) => { const sz = (800 * Math.min(f.w, f.h)) / 1080; const x = Math.round(f.w / 2 + nx * sz), y = Math.round(f.h / 2 + ny * sz); return f.rawG[y * f.w + x] > 150; };
   check(greenAt(catLine, -0.42, 0.08) && greenAt(catLine, 0, 0.46), size.name + ": the outline of a cat face is on the edge of the head, not on its mouth");
+  // Stripes are filled with no path, so their outline needs its own.
+  const stripeLine = await frameOf({ id: "s1", kind: "stripes", lineW: 20, line: "#00ff00", x: 0.5, y: 0.5, w: 800, h: 800, rot: 0, fill: "#000000", grad: "none", stops: ["#202020"], dir: "down", clear: 0, text: "" });
+  check(greenAt(stripeLine, -0.5, 0) && greenAt(stripeLine, 0.5, 0.2), size.name + ": the outline of stripes is on their edge");
   // The picker: a grid of pictures with names, fitting a phone.
   for (const sz2 of SIZES) {
     const { context, page, errors } = await open(THEMES[0], sz2, 1, `window.__settings.videoBacks = [{ id: "main", name: "Main", kind: "design", color: "#000000", fill: "solid", stops: [], dir: "down", dim: 40, blur: 0, shapes: [], use: "match", moods: [], places: [] }]; window.__settings.videoBackPick = "main";`);
@@ -7664,7 +7694,7 @@ if (section("new shapes")) {
     await wsSec(page, "Background");
     await page.waitForTimeout(400);
     const kinds = await page.evaluate(() => [...document.querySelectorAll("[data-af-shapekind]")].map((b) => ({ id: b.getAttribute("data-af-shapekind"), h: b.getBoundingClientRect().height, cut: b.scrollWidth > b.clientWidth + 1 })));
-    check(kinds.length === 65 && kinds.every((k) => k.h >= 32 && !k.cut), sz2.name + ": the shape picker shows all 65 shapes with their names, each 32 pixels tall or more");
+    check(kinds.length === 72 && kinds.every((k) => k.h >= 32 && !k.cut), sz2.name + ": the shape picker shows all 72 shapes with their names, each 32 pixels tall or more");
     await page.click('[data-af-shapekind="star"]');
     await page.click("[data-af-shape-add]");
     await page.waitForTimeout(600);
@@ -10042,6 +10072,7 @@ if (section("word effects")) {
     check(fadeLess >= 2 && fadeMore === 0, size.name + ": Fade in draws a word dimmer than Appear just after it is said, and never brighter (" + fadeLess + " dimmer frames, " + fadeMore + " brighter)");
     check(blurSofter >= 2, size.name + ": Blur in draws a word just said soft at its edges (" + blurSofter + " frames)");
     check(Math.abs(run.fade[last].sum - run.appear[last].sum) <= run.appear[last].sum * 0.02, size.name + ": once every word is said, Fade in looks the same as Appear");
+
     check(await page.evaluate(() => window.__settings.videoWords === "blur"), size.name + ": the choice is saved");
     const m = await page.evaluate(MEASURE, size.touch);
     check(!m.overflow.length && !m.small.length, size.name + ": the Studio fits. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
