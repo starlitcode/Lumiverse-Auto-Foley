@@ -7259,8 +7259,10 @@ if (section("template scenes")) {
     await openWs(page);
     await wsSec(page, "Templates");
     await page.waitForTimeout(800);
-    // The frame's edge, away from the words, in each scene, well inside
-    // each scene so no transition is under way.
+    // The frame's edge and corners, away from the words, in each scene, well
+    // inside each scene so no transition is under way. A box behind words
+    // placed low sits higher for a line with no picture, so no point is
+    // taken from the lower middle of the frame.
     const edges = (at) => page.evaluate(async (at) => {
       const r = document.querySelector("[data-af-scrub] input");
       r.step = "any";
@@ -7270,7 +7272,7 @@ if (section("template scenes")) {
       const c = document.querySelector("[data-af-videopreview]");
       const g = c.getContext("2d");
       const out = [];
-      for (const [fx, fy] of [[0.03, 0.5], [0.97, 0.5], [0.5, 0.03], [0.25, 0.25], [0.75, 0.75]]) { const d = g.getImageData(Math.floor(c.width * fx), Math.floor(c.height * fy), 1, 1).data; out.push(d[0], d[1], d[2]); }
+      for (const [fx, fy] of [[0.03, 0.5], [0.97, 0.5], [0.5, 0.03], [0.25, 0.25], [0.97, 0.97]]) { const d = g.getImageData(Math.floor(c.width * fx), Math.floor(c.height * fy), 1, 1).data; out.push(d[0], d[1], d[2]); }
       return out;
     }, at);
     const greenIn = (px) => { for (let i = 0; i < px.length; i += 3) if (px[i + 1] > 200 && px[i] < 60 && px[i + 2] < 60) return true; return false; };
