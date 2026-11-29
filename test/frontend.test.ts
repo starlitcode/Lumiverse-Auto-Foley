@@ -788,3 +788,17 @@ describe("a comma said with a clear pause", () => {
     expect(Math.abs(t[8] - back(12))).toBeLessThan(0.05);
   });
 });
+
+describe("an error from the voice service", () => {
+  const { readTrouble, bodyWords } = __testing as any;
+  test("is said in full, to its last word", async () => {
+    const long = "The quota notice goes on. ".repeat(30) + "To check your use, open the dashboard.";
+    const res = new Response(JSON.stringify({ error: long }), { status: 429 });
+    const got = await readTrouble(res, "Speaking line 1");
+    expect(got.why).toContain("To check your use, open the dashboard.");
+  });
+  test("an answer in HTML is read as its words", () => {
+    const page = "<html><head><style>p{color:red}</style><script>var a=1</script></head><body><h1>502 Bad Gateway</h1><p>The relay&nbsp;did not answer.</p></body></html>";
+    expect(bodyWords(page)).toBe("502 Bad Gateway The relay did not answer.");
+  });
+});

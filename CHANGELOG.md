@@ -6,6 +6,23 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.13.0
+
+_2026-11-29_
+
+### Changed
+
+- **Log lines come in and go out smoothly.** A new line in the Log fades in and slides into place. A line that goes, from **Clear the log**, a kind switched off or the oldest dropped, fades out while its space closes. This is the same as the Log in Auto Refine. Reduce motion turns it off.
+- **Use their Lumiverse picture says when nothing changed.** Pressed for someone who already has their Lumiverse picture, the card says so, and nothing is saved.
+
+### Fixed
+
+- **Errors are shown in full.** An error from the voice service, the Director, the Decision model, ElevenLabs, Freesound, a Chatterbox server or a file was cut off after 120 to 300 characters, often in the middle of a word. The whole message is shown now, in the Log, on the card and in notifications. The line under **Now playing**, which showed two lines at most, now shows all of it.
+- **An error page is shown as its words.** When a service answered with a web page instead of an error, the start of its code was shown. Now its words are shown.
+- **A pattern that cannot be used is quoted in full.** The note under a box of patterns quoted only the first 40 characters of a pattern it could not use.
+
+---
+
 ## 1.12.0
 
 _2026-11-28_
