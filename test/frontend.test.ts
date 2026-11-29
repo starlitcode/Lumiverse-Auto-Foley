@@ -233,6 +233,32 @@ describe("word timing from the sound", () => {
     expect(at[2]).toBeLessThan(1.9);
   });
 
+  // Five sentences, the third short and said fast, with a long pause after
+  // each. A pause of a second is a sentence end, so the short sentence keeps
+  // its own pause and the sentences after it do not fall one behind.
+  test("a long pause outweighs a short sentence said fast", () => {
+    // Voiced frames, 20 ms each, as start and end, measured from a real clip.
+    const runs: Array<[number, number]> = [
+      [20, 26], [31, 70], [78, 89], [94, 117], [125, 149], [182, 208], [214, 224], [230, 271], [282, 303], [311, 319],
+      [324, 326], [369, 384], [389, 397], [434, 443], [450, 483], [488, 490], [514, 541], [552, 553], [558, 559],
+      [626, 649], [659, 693], [715, 750], [766, 795],
+    ];
+    const v = new Array(864).fill(false);
+    for (const [a, b] of runs) for (let k = a; k < b; k++) v[k] = true;
+    const weights = [3, 1, 1, 1, 1, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 2, 2, 1, 2, 1, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+    const ends = weights.map(() => 0);
+    ends[6] = 1;
+    ends[16] = 2;
+    ends[19] = 2;
+    ends[26] = 2;
+    const at = partTimes(weights, v, 17.28, ends);
+    // The third sentence starts at frame 369, the fourth at 434 and the
+    // fifth at 626.
+    expect(Math.abs(at[17] - 7.38)).toBeLessThan(0.1);
+    expect(Math.abs(at[20] - 8.68)).toBeLessThan(0.1);
+    expect(Math.abs(at[27] - 12.52)).toBeLessThan(0.1);
+  });
+
   test("with no sound read, the words are spread over the clip", () => {
     expect(partTimes([1, 1], [], 2)).toEqual([0, 1]);
   });

@@ -253,9 +253,10 @@ With **Keep made audio** on, in the Settings tab:
 - The word being spoken is lit in the message itself, as it is said.
 - The timing comes from the audio itself: a word moves on only while the voice sounds. A breath or a soft sound in a pause does not count as voice.
 - A voice pauses at a full stop, and sometimes at a comma. Each of those in the text is paired with a pause in the audio where the words around it fit, at a believable speed. The next words then start when the voice starts again. A comma said with no pause is left unpaired, so it does not move the rest of the line.
+- A longer pause counts more when pairing. A short sentence said fast, such as "She nodded.", then still gets its own pause, and the words after it do not fall one sentence behind.
 - Each line's audio is read before its first word is lit.
 - Some devices move the audio's clock on only every few frames. Between those steps, the time since the last one is counted, so the words still light one at a time. A lit word does not go dark again while its line plays.
-- A phone, and more so Bluetooth headphones, plays sound a moment after the audio says it played. Auto Foley reads that delay from the device and lights each word when you hear it.
+- The browser's clock for the audio already allows for the delay of the phone or of Bluetooth headphones. Each word is lit when you hear it.
 - Nothing in the message is changed.
 - Some older browsers cannot light words. The audio still plays.
 

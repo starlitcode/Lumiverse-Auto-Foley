@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.13.1';
+const VERSION = '1.13.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -729,7 +729,10 @@ function partTimes(weights, voiced, duration, ends = []) {
     for (let k = 0; k < voiced.length; k++)
         voicedTo.push(voicedTo[k] + (voiced[k] ? 1 : 0));
     // The pauses inside the speech, and how strong each is: a pause of 0.35
-    // seconds or more counts in full.
+    // seconds counts once, and a longer one more, up to four times. A long
+    // silence is where a sentence ends, so it outweighs a short sentence said
+    // faster than the rest of the line, which would otherwise pull the words
+    // one sentence behind.
     const pauses = [];
     for (let k = first; k <= last; k++) {
         if (voiced[k])
@@ -738,7 +741,7 @@ function partTimes(weights, voiced, duration, ends = []) {
         while (e <= last && !voiced[e])
             e++;
         if (e - k >= PAUSE_FRAMES)
-            pauses.push({ from: k, to: e, strength: Math.min(1, ((e - k) * FRAME_SECS) / 0.35) });
+            pauses.push({ from: k, to: e, strength: Math.min(4, ((e - k) * FRAME_SECS) / 0.35) });
         k = e - 1;
     }
     const breaks = [];
@@ -14891,44 +14894,6 @@ export function setup(ctx, overrides) {
     // start of each part is worked out once the clip's sound has been read, and
     // again if it is read after the line began.
     let syncCache = null;
-    // How long after the audio's clock a sound reaches the ear, in seconds:
-    // the delay the device reports for its sound output, read once from a
-    // short-lived audio context. A phone, and more so a Bluetooth headset,
-    // plays a moment after the clock says. 0 until it is read, and when the
-    // device reports nothing. At most 0.4 seconds.
-    let soundDelay = -1;
-    function readSoundDelay() {
-        if (soundDelay >= 0)
-            return;
-        soundDelay = 0;
-        try {
-            const w = window;
-            const A = w.AudioContext || w.webkitAudioContext;
-            if (!A)
-                return;
-            const c = new A();
-            const shut = () => {
-                try {
-                    c.close();
-                }
-                catch (_) { }
-            };
-            disposers.push(shut);
-            // The delay is known once the context runs.
-            const t = setTimeout(() => {
-                timers.delete(t);
-                try {
-                    const d = (Number(c.outputLatency) || 0) + (Number(c.baseLatency) || 0);
-                    if (Number.isFinite(d))
-                        soundDelay = Math.min(0.4, Math.max(0, d));
-                }
-                catch (_) { }
-                shut();
-            }, 400);
-            timers.add(t);
-        }
-        catch (_) { }
-    }
     // Where the clip playing is, in seconds, read every frame. Some devices
     // move the audio's clock on only every few frames, so the lit word would
     // jump several words at once. While it stands still between frames, the
@@ -14947,8 +14912,8 @@ export function setup(ctx, overrides) {
     }
     // The time last used for the lit words, by line. Within a line it never
     // steps back by less than 0.4 seconds, so a lit word does not go dark
-    // again when the clock catches up or the sound delay is first read. A
-    // larger step back is a jump, such as Back, and is followed.
+    // again when the clock catches up. A larger step back is a jump, such as
+    // Back, and is followed.
     let litAt = { item: '', t: -1 };
     function voiceNow() {
         const el2 = audio;
@@ -14970,10 +14935,10 @@ export function setup(ctx, overrides) {
             const lp = lineParts(it.line);
             syncCache = { mark, parts: lp.parts, starts: partTimes(lp.weights, voiced || [], dur, lp.ends) };
         }
-        // A word is lit when it is heard: the audio's clock, less the time the
-        // device takes to play what the clock says.
-        readSoundDelay();
-        const raw = audioClock(el2) - soundDelay;
+        // A word is lit when it is heard. The browser's clock for the audio
+        // already allows for the time the device takes to play it, Bluetooth
+        // headphones included, so it is used as it is.
+        const raw = audioClock(el2);
         const item = show.startedAt + ':' + show.index;
         const now = litAt.item === item && raw < litAt.t && raw > litAt.t - 0.4 ? litAt.t : raw;
         litAt = { item, t: now };
