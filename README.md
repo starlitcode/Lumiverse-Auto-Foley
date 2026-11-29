@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/foley-banner.png" width="100%" alt="Auto Foley: in a recording booth at night, a woman in headphones speaks into a microphone. A ribbon of light carries sounds past the window: a door, footsteps and breaking glass. A pair of boots stands in a tray of gravel.">
+  <img src="docs/foley-banner.png" width="100%" alt="Auto Foley: on a stage with red curtains, a woman in headphones holds half a coconut beside a microphone. A ribbon of light carries a door, footsteps and breaking glass from her to a table with a small wooden door and a tray of gravel with a pair of boots in it.">
 </p>
 
 # Auto Foley
