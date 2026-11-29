@@ -6,6 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.13.1
+
+_2026-11-29_
+
+### Fixed
+
+- **A reply that ends while another plays is played next.** With **Autoplay new replies** on, a reply that finished while another was playing or being directed was dropped, with no word in the Log. In a group chat, @mentioning several characters does this to every reply but the first. It now waits, and plays once the one before it is done. The Log says when a reply waits, and **Stop** lets the waiting replies go.
+- **The status line stays with the reply that is playing.** A new reply that finished while another played set the status line to "Waiting a moment", although the first one was still playing.
+- **The latest reply is one with words in it.** While the next character's reply in a group chat was being written, the button for the latest reply and Play picked that empty reply, and said there was nothing to read aloud. The latest reply with words in it is played now.
+
+---
+
 ## 1.13.0
 
 _2026-11-29_

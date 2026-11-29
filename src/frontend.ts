@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.13.0';
+const VERSION = '1.13.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -8779,9 +8779,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (videoRun) videoRun.cancel();
   });
 
+  // Replies that ended while another was playing or being directed, played in
+  // order once it is done. In a group chat, @mentioning several characters
+  // writes one reply after another, each ending while the one before it
+  // plays.
+  const waiting: string[] = [];
   function stop(why?: string) {
     const had = show;
     show = null;
+    // Stop pressed, or the chat changed: the replies waiting to play are
+    // let go too.
+    if (why && why.indexOf('Stopped') === 0) waiting.length = 0;
     // What was heard is kept, for Download audio and Make a video.
     if (had && had.played.length) lastShow = had;
     clearChatWords();
@@ -9068,7 +9076,28 @@ export function setup(ctx: Ctx, overrides?: any) {
       lastFailed = sh.failed.length ? { script: sh.script, meta: { chatId: sh.chatId, messageId: sh.messageId, swipeId: sh.swipeId }, items: sh.failed.map((k) => sh.items[k]) } : null;
       stop(sh.failed.length ? 'Finished. ' + sh.failed.length + (sh.failed.length === 1 ? ' part' : ' parts') + ' did not play. See the Log.' : 'Finished');
       if (S.saveAudio && sh.complete) saveToMessage(sh);
+      playWaiting();
     }
+  }
+
+  // A reply that ends while another plays waits its turn.
+  function autoPlay(messageId: string) {
+    if (!alive) return;
+    if (show || busyMessage) {
+      if ((show && show.messageId === messageId) || busyMessage === messageId || waiting.indexOf(messageId) >= 0) return;
+      waiting.push(messageId);
+      log('A new reply came in while another was playing. It plays next.');
+      return;
+    }
+    perform(messageId);
+  }
+  function playWaiting() {
+    if (!alive || show || busyMessage || !waiting.length) return;
+    if (!S.autoplay) {
+      waiting.length = 0;
+      return;
+    }
+    perform(waiting.shift() as string);
   }
 
   function playBlob(blob: Blob | string, kind: string, gain = 1): Promise<'ended' | 'cut' | 'failed'> {
@@ -9369,6 +9398,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // server cancels the Director's call, so nothing more is spent on it.
   function stopDirecting() {
     busyMessage = '';
+    waiting.length = 0;
     try {
       ctx.sendToBackend({ type: 'direct_stop' });
     } catch (_) {}
@@ -9469,6 +9499,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (!drawerOpen()) notify('warning', 'Auto Foley could not perform the message: ' + phase);
       paintButtons();
       if (tab === 'stage') renderTab();
+      playWaiting();
       return;
     }
     for (const line of got.script.log || []) log(line, '', 'director');
@@ -10892,18 +10923,22 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (p.chatId && activeChatId() && String(p.chatId) !== activeChatId()) return;
         if (S.autoplay) {
           const wait = Math.max(0, Math.min(30, Number(S.autoplayDelay) || 0)) * 1000;
+          // The status line is the playing reply's while one plays.
+          const idle = !show && !busyMessage;
           if (!wait) {
-            timedPhase('Waiting a moment, in case the new reply is still being changed');
-            paintStage();
-            whenQuiet(messageId, () => {
-              if (alive && !show && !busyMessage) perform(messageId);
-            });
+            if (idle) {
+              timedPhase('Waiting a moment, in case the new reply is still being changed');
+              paintStage();
+            }
+            whenQuiet(messageId, () => autoPlay(messageId));
           } else {
-            phase = 'Waiting ' + S.autoplayDelay + ' s before playing the new reply';
-            paintStage();
+            if (idle) {
+              phase = 'Waiting ' + S.autoplayDelay + ' s before playing the new reply';
+              paintStage();
+            }
             const t = setTimeout(() => {
               timers.delete(t);
-              if (alive && !show && !busyMessage) perform(messageId);
+              autoPlay(messageId);
             }, wait);
             timers.add(t);
           }
@@ -12891,7 +12926,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       const j = await res.json();
       const list = Array.isArray(j && j.data) ? j.data : [];
-      for (let k = list.length - 1; k >= 0; k--) if (list[k] && !!list[k].is_user === mine) return String(list[k].id);
+      // A reply still being written starts as an empty message, such as the
+      // next character's in a group chat, so one with no text yet is passed.
+      for (let k = list.length - 1; k >= 0; k--)
+        if (list[k] && !!list[k].is_user === mine && String(list[k].content == null ? '' : list[k].content).trim()) return String(list[k].id);
     } catch (e: any) {
       latestWhy = netTrouble(e, 'Reading the chat');
     }

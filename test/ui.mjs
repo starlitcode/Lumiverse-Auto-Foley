@@ -5582,6 +5582,54 @@ if (section("review fixes")) {
   }
 }
 
+if (section("replies in a row")) {
+  console.log("Replies that end one after another play in order, and an empty reply is not the newest");
+  // A reply that ends while another plays waits, and plays next. In a group
+  // chat, @mentioning several characters ends one reply while the one before
+  // it plays.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => {
+      window.__settings.autoplay = true;
+      window.__settings.autoplayDelay = 0;
+      window.__settings.prepareAhead = false;
+      window.__clipMs = 1500;
+      window.__moreMessages = [{ id: "m2", name: "Bram", is_user: false, content: "Bram shut the gate behind them.", swipe_id: 0 }];
+    });
+    await page.waitForTimeout(400);
+    const out = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const directed = () => window.__sent.filter((m) => m.type === "direct").map((m) => m.messageId);
+      window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1" });
+      await wait(2200);
+      const first = directed().slice();
+      window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m2" });
+      await wait(2000);
+      const during = directed().slice();
+      for (let i = 0; i < 80 && directed().indexOf("m2") < 0; i++) await wait(250);
+      return { first, during, after: directed(), log: (document.querySelector(".af") || {}).textContent ? document.querySelector(".af").textContent.slice(-900) : "" };
+    });
+    check(out.first.join(",") === "m1", "the first reply is directed and plays (" + out.first.join(",") + ")");
+    check(out.during.indexOf("m2") < 0, "the next reply waits while the first plays (" + out.during.join(",") + ")");
+    check(out.after.indexOf("m2") >= 0, "and plays once the first is done (" + out.after.join(",") + ") " + (out.after.indexOf("m2") >= 0 ? "" : out.log));
+    check(!errors.length, "in a row: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // The next character's reply starts as an empty message. The button for
+  // the newest reply plays the last one with words in it.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => {
+      window.__moreMessages = [{ id: "m8", name: "Bram", is_user: false, content: "", swipe_id: 0 }];
+    });
+    await page.waitForTimeout(400);
+    await page.locator('#barmount [data-af-slot="bar"]').click();
+    await page.waitForTimeout(600);
+    const got = await page.evaluate(() => window.__sent.filter((m) => m.type === "direct").map((m) => m.messageId));
+    check(got[0] === "m1", "the newest reply with words in it is played, not one still being written (" + got.join(",") + ")");
+    check(!errors.length, "empty newest: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("example faces")) {
   console.log("The example's pictures stand apart from their rings, and move smoothly from one to two");
   for (const size of SIZES) {
