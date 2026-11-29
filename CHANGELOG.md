@@ -6,6 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.13.2
+
+_2026-11-29_
+
+### Fixed
+
+- **Fixed again: lit words keep time with the voice.** 1.11.0 paired each full stop with a pause in the audio, and took the delay of the phone or headphones off the audio's clock. Two things still made the words fall behind:
+  - A short sentence said faster than the rest could be paired with the wrong pause. The words after it then fell a whole sentence behind, by up to about two seconds, and caught up at the end of the line. A longer pause now counts more when pairing, so each sentence keeps its own pause.
+  - The delay was taken off twice, since the browser's clock for the audio already allows for it. Every word lit up to 0.4 seconds late. It is now taken off once.
+
+---
+
 ## 1.13.1
 
 _2026-11-29_
