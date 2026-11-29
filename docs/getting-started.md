@@ -119,6 +119,8 @@ A line that starts with a dash is quoted text up to the next dash, and the undec
 On the **Settings** tab:
 
 - **Autoplay new replies** performs each reply when it finishes.
+  - A reply that finishes while another plays waits, and plays next. In a group chat, @mentioning several characters finishes one reply while the one before it plays. The Log says when a reply waits.
+  - **Stop** lets the waiting replies go too.
 - **Wait before autoplay**, under it, waits a few seconds first. This gives another extension time to change the reply, such as Auto Refine.
 - **Prepare replies ahead** directs each reply in the background, with Autoplay off. Play then starts at once.
 - With **Wait before autoplay** at 0, the default, Autoplay and **Prepare replies ahead** wait until a new reply has gone 1.5 seconds with no change, and at most 10 seconds, before the Director is asked. A Play you press starts at once.
@@ -184,6 +186,7 @@ In the player:
 - **The bar** under them moves through the part playing. Drag it to go back or forward in that part.
 - **The strip** has a mark for each part of the message: lines, sounds and the cheer. Tap a mark to go to that part.
 - **Latest reply** and **My latest message** choose what Play performs when nothing is playing.
+  - A reply still being written has no words yet, so the latest one with words in it is played.
 - A line divides these from the options under them.
 - **Voices** and **Sounds** set the two volumes.
 - **Autoplay**, **Sounds**, **Narrator** and **Applause** turn those settings on or off.
