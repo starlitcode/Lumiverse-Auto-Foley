@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.12.0';
+const VERSION = '1.13.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -1959,24 +1959,24 @@ function makePatterns(raw: string): { list: RegExp[]; bad: string[] } {
     if (!src) continue;
     if (list.length >= SKIP_MAX) break;
     if (src.length > 400) {
-      bad.push(src.slice(0, 40) + ' (too long)');
+      bad.push(src + ' (too long)');
       continue;
     }
     if (repeatsARepeat(src)) {
-      bad.push(src.slice(0, 40) + ' (a repeat inside a repeat, which can stop Auto Foley for a second on each message)');
+      bad.push(src + ' (a repeat inside a repeat, which can stop Auto Foley for a second on each message)');
       continue;
     }
     let re: RegExp;
     try {
       re = readPattern(src, 'gim');
     } catch (e: any) {
-      bad.push(src.slice(0, 40) + ' (' + ((e && e.message) || 'not a pattern') + ')');
+      bad.push(src + ' (' + ((e && e.message) || 'not a pattern') + ')');
       continue;
     }
     re.lastIndex = 0;
     const hit = re.exec('');
     if (hit && hit[0] === '') {
-      bad.push(src.slice(0, 40) + ' (matches nothing, so it would match everywhere)');
+      bad.push(src + ' (matches nothing, so it would match everywhere)');
       continue;
     }
     re.lastIndex = 0;
@@ -2926,8 +2926,7 @@ function limitTrouble(raw: string, who: string): string {
 }
 
 function generationTrouble(e: any): string {
-  // Long enough to hold the limit Google names, which comes after its links.
-  const raw = String((e && e.message) || e || '').slice(0, 700);
+  const raw = String((e && e.message) || e || '');
   if (PERSONAL_INSTALL.test(raw)) return PERSONAL_WORDS;
   if (/PERMISSION_DENIED/i.test(raw) || (/permission/i.test(raw) && /generation/i.test(raw)))
     return 'the Generation permission is refused. Grant it to Auto Foley in Lumiverse, under Extensions';
@@ -2939,9 +2938,9 @@ function generationTrouble(e: any): string {
   if (/content filter|refus|declined|blocked/i.test(raw))
     return 'the Director\'s provider refused this message. Try another connection for the Director';
   const limit = limitTrouble(raw, 'the Director\'s provider');
-  if (limit) return limit + '. It said: ' + raw.slice(0, 300);
+  if (limit) return limit + '. It said: ' + raw;
   if (/rate|429/i.test(raw)) return 'the Director\'s provider is busy (too many requests). Try again in a moment';
-  return 'the Director could not be asked: ' + (raw.slice(0, 300) || 'no answer');
+  return 'the Director could not be asked: ' + (raw || 'no answer');
 }
 
 // ---- which errors are worth trying again ----
@@ -3473,8 +3472,7 @@ function who(model?: string): string {
 // Lumiverse's own message is kept after it, so a provider problem can still
 // be read.
 function decisionTrouble(e: any): string {
-  // Long enough to hold the limit Google names, which comes after its links.
-  const raw = String((e && e.message) || e || '').slice(0, 700);
+  const raw = String((e && e.message) || e || '');
   if (PERSONAL_INSTALL.test(raw)) return PERSONAL_WORDS;
   if (/permission/i.test(raw) && /decision/i.test(raw))
     return 'the Decision models permission is refused. Grant it to Auto Foley in Lumiverse, under Extensions';
@@ -3487,8 +3485,8 @@ function decisionTrouble(e: any): string {
   if (/timed out/i.test(raw)) return 'the Decision model did not answer within 30 seconds';
   if (/cancel|abort/i.test(raw)) return 'the call to the Decision model was stopped';
   const limit = limitTrouble(raw, 'the Decision model\'s provider');
-  if (limit) return limit + '. It said: ' + raw.slice(0, 300);
-  return 'the Decision model could not be asked: ' + (raw.slice(0, 300) || 'no answer');
+  if (limit) return limit + '. It said: ' + raw;
+  return 'the Decision model could not be asked: ' + (raw || 'no answer');
 }
 
 // The most people offered as choices for one quote. A long list makes every
@@ -3748,7 +3746,7 @@ async function saveKeptScripts(userId: string): Promise<string> {
     if (!(await readKeptScripts(userId, s))) return 'Your saved scripts could not be read from your account, so nothing was changed.';
     return (await writeJson(SCRIPTS_FILE, scripts[userId] || [], userId || undefined)) ? '' : 'Your saved scripts could not be saved to your account.';
   } catch (e: any) {
-    return e instanceof ReadFailed ? e.message : 'Your saved scripts could not be saved: ' + String((e && e.message) || e).slice(0, 160);
+    return e instanceof ReadFailed ? e.message : 'Your saved scripts could not be saved: ' + String((e && e.message) || e);
   }
 }
 
@@ -3780,7 +3778,7 @@ const CLIP_UPLOADS_PER_ACCOUNT = 4;
 const offered = new Map<string, string[]>();
 const OFFERED_MAX = 4;
 function fileWhy(e: any): string {
-  return String((e && e.message) || e || 'no reason given').slice(0, 200);
+  return String((e && e.message) || e || 'no reason given');
 }
 // A file name with nothing that could make it a path, at most 120 characters.
 function saveName(v: any): string {
@@ -3882,7 +3880,7 @@ async function keepClipBytes(userId: string | undefined, s: Settings, sig: strin
   try {
     await spindle.userStorage.writeBinary('clips/' + sig, bytes, userId);
   } catch (e: any) {
-    return { type: 'clip_kept', ok: false, error: 'The audio could not be kept: ' + String((e && e.message) || e).slice(0, 200) };
+    return { type: 'clip_kept', ok: false, error: 'The audio could not be kept: ' + String((e && e.message) || e) };
   }
   const list = (await loadClips(userId)).filter((x) => x.sig !== sig);
   list.push({ sig, mime, bytes: bytes.length, at: Date.now() });
@@ -5093,7 +5091,7 @@ function elevenTrouble(status: number, body: string): string {
     const d = j && j.detail;
     detail = typeof d === 'string' ? d : d && typeof d.message === 'string' ? d.message : '';
   } catch (_) {}
-  const tail = detail ? ' ElevenLabs said: ' + detail.slice(0, 200) : '';
+  const tail = detail ? ' ElevenLabs said: ' + detail : '';
   // ElevenLabs answers an empty account with 401 and "quota_exceeded", so
   // it is read before the refused key.
   if (status === 402 || /quota_exceeded|credits?\b/i.test(body)) return 'The ElevenLabs account has no credits left for sound effects.' + tail;
@@ -5112,7 +5110,7 @@ function corsTrouble(e: any): string {
   if (/only serves audio/i.test(raw))
     return 'ElevenLabs answered with an error instead of a sound. The usual reasons are a refused key, no credits left, or a description ElevenLabs will not make.';
   if (/timed? ?out|timeout/i.test(raw)) return 'ElevenLabs did not answer within 30 seconds.';
-  return 'ElevenLabs could not be reached: ' + raw.slice(0, 200);
+  return 'ElevenLabs could not be reached: ' + raw;
 }
 
 async function cors(url: string, opts: any): Promise<any> {
@@ -5148,7 +5146,7 @@ function freesoundTrouble(status: number, body: string): string {
     const j = JSON.parse(body);
     detail = j && typeof j.detail === 'string' ? j.detail : '';
   } catch (_) {}
-  const tail = detail ? ' Freesound said: ' + detail.slice(0, 200) : '';
+  const tail = detail ? ' Freesound said: ' + detail : '';
   if (status === 401 || status === 403) return 'Freesound refused the key. Check the key in the Sounds tab.' + tail;
   if (status === 429) return 'Freesound\'s limit is reached: 60 searches a minute and 2000 a day. Try again later.' + tail;
   return 'Freesound answered with an error (' + status + ').' + tail;
@@ -5160,7 +5158,7 @@ function freesoundCorsTrouble(e: any): string {
     return 'The CORS proxy permission is refused, so Freesound cannot be searched. Grant it to Auto Foley in Lumiverse, under Extensions.';
   if (/only serves audio|does not match/i.test(raw)) return 'Freesound sent something that is not a sound.';
   if (/timed? ?out|timeout/i.test(raw)) return 'Freesound did not answer within 30 seconds.';
-  return 'Freesound could not be reached: ' + raw.slice(0, 200);
+  return 'Freesound could not be reached: ' + raw;
 }
 
 // The words a search uses: the description without filler words. A search
@@ -5270,7 +5268,7 @@ function chatterboxTrouble(e: any, what: string): string {
   if (/PERMISSION_DENIED|cors_proxy/i.test(raw)) return 'The CORS proxy permission is refused, so the Chatterbox server cannot be reached. Grant it to Auto Foley in Lumiverse, under Extensions.';
   if (/timed? ?out|timeout/i.test(raw)) return what + ': the Chatterbox server did not answer in time.';
   if (/ECONNREFUSED|refused|ENOTFOUND|fetch failed|unable to connect/i.test(raw)) return what + ': nothing answered at the Chatterbox server address. Check that the server is running and the address is right.';
-  return what + ': the Chatterbox server could not be reached. ' + raw.slice(0, 200);
+  return what + ': the Chatterbox server could not be reached. ' + raw;
 }
 
 async function chatterboxJson(base: string, path: string): Promise<any> {
@@ -5491,7 +5489,7 @@ async function keepSound(
       if (credit) old.credit = credit;
       await saveSounds(userId, list);
     } catch (e: any) {
-      return { error: 'The new take could not be saved: ' + String((e && e.message) || e).slice(0, 200) };
+      return { error: 'The new take could not be saved: ' + String((e && e.message) || e) };
     }
     return { id: old.id, base64: b64, mime: old.mime, name: old.name, credit: old.credit, made: true };
   }
@@ -6091,7 +6089,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         try {
           await spindle.userStorage.writeBinary('fonts/' + entry.id, bytes, userId);
         } catch (e: any) {
-          return no('The font could not be saved to your account: ' + String((e && e.message) || e).slice(0, 160));
+          return no('The font could not be saved to your account: ' + String((e && e.message) || e));
         }
         const next = list.concat([entry]);
         const ok = await writeJson(FONTS_FILE, next, userId);
@@ -6141,7 +6139,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         } catch (e: any) {
           // A backup with a part left out would look whole, so a failed read
           // makes the whole backup fail.
-          const why = e instanceof ReadFailed ? e.message : 'Your pictures, fonts and projects could not be read from your account: ' + String((e && e.message) || e).slice(0, 160);
+          const why = e instanceof ReadFailed ? e.message : 'Your pictures, fonts and projects could not be read from your account: ' + String((e && e.message) || e);
           return answer({ type: 'backup_files', ok: false, error: 'The full backup was not made. ' + why + ' Try again in a moment.' });
         }
       }
@@ -6247,7 +6245,7 @@ async function panelRequest(p: any, userId: string | undefined) {
           }
           return answer({ type: 'restored_files', ok: true, done, skip, unread });
         } catch (e: any) {
-          return answer({ type: 'restored_files', ok: false, done, skip, unread, error: 'Some files could not be put back on your account: ' + String((e && e.message) || e).slice(0, 160) });
+          return answer({ type: 'restored_files', ok: false, done, skip, unread, error: 'Some files could not be put back on your account: ' + String((e && e.message) || e) });
         }
       }
       case 'font_get': {
@@ -6259,7 +6257,7 @@ async function panelRequest(p: any, userId: string | undefined) {
           if (!bytes || !bytes.length) return answer({ type: 'font_data', ok: false, id, error: 'The font file is missing from your account.' });
           return answer({ type: 'font_data', ok: true, id, base64: toBase64(bytes) });
         } catch (e: any) {
-          return answer({ type: 'font_data', ok: false, id, error: 'The font could not be read from your account: ' + String((e && e.message) || e).slice(0, 160) });
+          return answer({ type: 'font_data', ok: false, id, error: 'The font could not be read from your account: ' + String((e && e.message) || e) });
         }
       }
       case 'font_delete': {
@@ -6310,7 +6308,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         try {
           await spindle.userStorage.writeBinary('sounds/' + entry.id, bytes, userId);
         } catch (e: any) {
-          return answer({ type: 'uploaded', ok: false, error: 'The sound could not be saved: ' + String((e && e.message) || e).slice(0, 200) });
+          return answer({ type: 'uploaded', ok: false, error: 'The sound could not be saved: ' + String((e && e.message) || e) });
         }
         list.push(entry);
         const ok = await saveSounds(userId, list);
@@ -6397,7 +6395,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         try {
           await spindle.enclave.put(fs ? FS_KEY_NAME : KEY_NAME, key, userId);
         } catch (e: any) {
-          return answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: false, text: 'The key could not be saved: ' + String((e && e.message) || e).slice(0, 200) });
+          return answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: false, text: 'The key could not be saved: ' + String((e && e.message) || e) });
         }
         const t = fs ? await testFreesound(userId) : await testKey(userId);
         answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: true, ok: t.ok, text: t.text });
@@ -6408,7 +6406,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         try {
           await spindle.enclave.delete(fs ? FS_KEY_NAME : KEY_NAME, userId);
         } catch (e: any) {
-          return answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: true, text: 'The key could not be removed: ' + String((e && e.message) || e).slice(0, 200) });
+          return answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: true, text: 'The key could not be removed: ' + String((e && e.message) || e) });
         }
         answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: false, text: 'The key is removed.' });
         return;
@@ -6632,7 +6630,7 @@ async function panelRequest(p: any, userId: string | undefined) {
     logWarn('panel request ' + type + ' failed: ' + String((e && e.message) || e));
     // A read that failed says so in its own words, and nothing was saved.
     if (e instanceof ReadFailed) answer({ type: 'failed', of: type, readFailed: true, error: e.message });
-    else answer({ type: 'failed', of: type, error: 'Something went wrong in Auto Foley\'s backend: ' + String((e && e.message) || e).slice(0, 200) });
+    else answer({ type: 'failed', of: type, error: 'Something went wrong in Auto Foley\'s backend: ' + String((e && e.message) || e) });
   } finally {
     if (beat) clearTimeout(beat);
     beat = null;

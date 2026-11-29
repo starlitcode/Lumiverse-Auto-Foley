@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.12.0';
+const VERSION = '1.13.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -1075,6 +1075,17 @@ function limitCount(said: string): number {
   return one ? Number(one[1]) : 0;
 }
 
+// The words of an answer that is not JSON, such as a proxy's error page in
+// HTML, with its markup, scripts and styles taken out.
+function bodyWords(text: string): string {
+  return String(text || '')
+    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 // The words for a failed call, and the same failure in the shape errorKind
 // reads, "failed (status): detail", to decide whether waiting can fix it.
 async function readTrouble(res: Response, what: string, who = 'the voice service'): Promise<{ why: string; raw: string }> {
@@ -1085,10 +1096,10 @@ async function readTrouble(res: Response, what: string, who = 'the voice service
       const j = JSON.parse(text);
       said = typeof j.error === 'string' ? j.error : '';
     } catch (_) {
-      said = text.slice(0, 200);
+      said = bodyWords(text);
     }
   } catch (_) {}
-  const tail = said ? ' Lumiverse said: ' + said.slice(0, 240) : '';
+  const tail = said ? ' Lumiverse said: ' + said : '';
   const raw = 'failed (' + res.status + '): ' + said;
   const wrap = (why: string) => ({ why, raw });
   if (res.status === 401) return wrap(what + ' failed because Lumiverse says you are signed out. Reload the page and sign in.' + tail);
@@ -1744,7 +1755,7 @@ textarea.af-tall { min-height: 260px; }
 .af-play:focus-visible, .af-round:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--af-accent-soft), 0 0 8px 0 var(--af-accent-soft); }
 .af-now-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 140px; }
 .af-now-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.af-now-sub { color: var(--af-muted); font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-height: 2.8em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.af-now-sub { color: var(--af-muted); font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-height: 2.8em; }
 .af-scene { display: flex; flex-wrap: wrap; gap: 6px; }
 .af-scene span { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--af-second); color: var(--af-text); }
 
@@ -2985,11 +2996,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     { id: 'setting', label: 'Settings and Start again' },
     { id: 'problem', label: 'Problems and warnings' },
   ];
-  const logLines: { at: string; text: string; kind: string; area: string }[] = [];
+  // n numbers each line, so the Log keeps a line's node while it is shown.
+  const logLines: { at: string; text: string; kind: string; area: string; n: number }[] = [];
+  let logCount = 0;
   function log(text: string, kind?: string, area?: string) {
     const d = new Date();
     const at = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
-    logLines.push({ at, text: String(text), kind: kind || '', area: kind === 'bad' ? 'problem' : area || 'play' });
+    logLines.push({ at, text: String(text), kind: kind || '', area: kind === 'bad' ? 'problem' : area || 'play', n: ++logCount });
     while (logLines.length > 120) logLines.shift();
     if (tab === 'stage') paintLog();
   }
@@ -3156,7 +3169,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (!res.ok) return { voices: [], why: await hostTrouble(res, 'Reading the voices on this connection') };
       const j = await res.json();
       const voices = Array.isArray(j && j.voices) ? j.voices : [];
-      const out = { voices, why: j && j.error ? 'Reading the voices on this connection failed. Lumiverse said: ' + String(j.error).slice(0, 200) : '' };
+      const out = { voices, why: j && j.error ? 'Reading the voices on this connection failed. Lumiverse said: ' + String(j.error) : '' };
       if (voices.length) voiceCache[key] = out;
       return out;
     } catch (e) {
@@ -3725,7 +3738,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           // Only audio is played or kept. A page or a message sent with a
           // good status is said as what it is.
           if (blob.size && blob.type && !/^audio\//i.test(blob.type)) {
-            why = who.charAt(0).toUpperCase() + who.slice(1) + ' sent back something that is not audio for line ' + (line.i + 1) + ' (' + blob.type.slice(0, 40) + ').';
+            why = who.charAt(0).toUpperCase() + who.slice(1) + ' sent back something that is not audio for line ' + (line.i + 1) + ' (' + blob.type + ').';
             return { why };
           }
           if (blob.size) {
@@ -4127,7 +4140,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         }
         log('Lumiverse could not offer ' + name + ' as a download: ' + ((r && r.error) || 'no reason given') + ' The browser download was used instead.', 'bad');
       } catch (e: any) {
-        log('Lumiverse could not offer ' + name + ' as a download: ' + String((e && e.message) || e).slice(0, 200) + ' The browser download was used instead.', 'bad');
+        log('Lumiverse could not offer ' + name + ' as a download: ' + String((e && e.message) || e) + ' The browser download was used instead.', 'bad');
       }
     }
     return pageDownload(blob, name);
@@ -4640,7 +4653,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       keepSaid(!ok ? 'The browser would not save the file. Some private windows block downloads.' : skipped ? skipped + (skipped === 1 ? ' part' : ' parts') + ' could not be read by the browser, so the file does not have them.' : '');
       if (!ok) notify('warning', 'The audio could not be saved. Some private windows block downloads.');
     } catch (e: any) {
-      keepSaid('The audio could not be joined: ' + String((e && e.message) || e).slice(0, 160));
+      keepSaid('The audio could not be joined: ' + String((e && e.message) || e));
     }
   }
 
@@ -4791,7 +4804,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         fontFailed.delete(id);
         return true;
       } catch (e: any) {
-        return fail('The browser could not read it as a font' + (e && e.message ? ': ' + String(e.message).slice(0, 120) : '.'));
+        return fail('The browser could not read it as a font' + (e && e.message ? ': ' + String(e.message) : '.'));
       }
     })();
     fontLoading.set(id, go);
@@ -8596,7 +8609,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         if (actx) actx.close();
       } catch (_) {}
-      return keepSaid('The video could not be made: ' + String((e && e.message) || e).slice(0, 160));
+      return keepSaid('The video could not be made: ' + String((e && e.message) || e));
     }
     rec.ondataavailable = (e: any) => e.data && e.data.size && chunks.push(e.data);
     const total = buf.duration;
@@ -8726,7 +8739,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     rec.onerror = (e: any) => {
       const why = String((e && e.error && (e.error.message || e.error.name)) || 'no reason was given');
       finish(false);
-      keepSaid('The browser stopped making the video: ' + why.slice(0, 160) + '. Nothing was saved.');
+      keepSaid('The browser stopped making the video: ' + why + '. Nothing was saved.');
     };
     const tick = () => {
       raf = 0;
@@ -8746,7 +8759,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       src.start(t0 + intro);
     } catch (e: any) {
       finish(false);
-      return keepSaid('The video could not start: ' + String((e && e.message) || e).slice(0, 160));
+      return keepSaid('The video could not start: ' + String((e && e.message) || e));
     }
     // The tab may have been left while the video got ready. A phone may
     // also hold the sound until a press, after the waits above: then the
@@ -8909,7 +8922,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         got = await rpc({ type: 'music_for', mood, skip: [] }, 120000);
       }
     } catch (e: any) {
-      got = { error: 'Music could not be fetched: ' + String((e && e.message) || e).slice(0, 160) };
+      got = { error: 'Music could not be fetched: ' + String((e && e.message) || e) };
     }
     musicAsking = '';
     if (show !== sh || !S.musicOn || moodAt(sh, sh.index) !== mood) return;
@@ -8931,7 +8944,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     try {
       url = got.url ? String(got.url) : URL.createObjectURL(base64ToBlob(got.base64, got.mime || 'audio/mpeg'));
     } catch (e: any) {
-      log('The music for ' + sceneMoodName(mood) + ' could not be read: ' + String((e && e.message) || e).slice(0, 120), 'bad');
+      log('The music for ' + sceneMoodName(mood) + ' could not be read: ' + String((e && e.message) || e), 'bad');
       return;
     }
     const el = new AudioCtor();
@@ -9020,7 +9033,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         // not be made warns, since the message then plays with a gap.
         if (!drawerOpen() && !warnedHidden && sh.items[at].kind !== 'sound') {
           warnedHidden = true;
-          notify('warning', 'Auto Foley could not play part of a message: ' + String(got.why || '').slice(0, 300));
+          notify('warning', 'Auto Foley could not play part of a message: ' + String(got.why || ''));
         }
         sh.index++;
         continue;
@@ -14563,18 +14576,69 @@ export function setup(ctx: Ctx, overrides?: any) {
     theaterRaf = 0;
   });
 
+  // Each line keeps its node while it is shown. A new line opens in, and a
+  // line that goes, from Clear the log, a kind switched off or the oldest
+  // dropped, closes out, the same way as a row under a switch. The first
+  // paint of the Log draws it as it is, with no motion.
   function paintLog() {
     if (!stageRefs) return;
     const box = stageRefs.logBox as HTMLElement;
     const shows = (l: { area: string }) => !S.logShow || S.logShow[l.area] !== false;
-    const lines = logLines.filter(shows);
-    box.innerHTML = lines.length
-      ? lines
-          .slice(-60)
-          .map((l) => '<div class="af-log-line" data-kind="' + esc(l.kind) + '"><b>' + esc(l.at) + '</b>' + esc(l.text) + '</div>')
-          .join('')
-      : '<div class="af-log-line">' + (logLines.length ? 'Nothing to show. The kinds of line switched off are hidden.' : 'Nothing has happened yet.') + '</div>';
+    const lines = logLines.filter(shows).slice(-60);
+    const first = !box.hasAttribute('data-af-drawn');
+    box.setAttribute('data-af-drawn', '');
+    const still = first || calm();
+    // Kept at the newest line when it was there, or when the Log is new.
+    const atEnd = first || box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+    const rows: { key: string; html: string; kind: string }[] = lines.map((l) => ({
+      key: 'n' + l.n,
+      kind: l.kind,
+      html: '<b>' + esc(l.at) + '</b>' + esc(l.text),
+    }));
+    if (!rows.length) {
+      const said = logLines.length ? 'Nothing to show. The kinds of line switched off are hidden.' : 'Nothing has happened yet.';
+      rows.push({ key: 'none:' + said, kind: '', html: esc(said) });
+    }
+    const want = new Set(rows.map((r) => r.key));
+    const have = new Map<string, HTMLElement>();
+    for (const c of Array.from(box.children) as HTMLElement[]) {
+      if ((c as any)._afGoing) continue;
+      const key = c.getAttribute('data-af-n') || '';
+      if (want.has(key)) {
+        have.set(key, c);
+        continue;
+      }
+      (c as any)._afGoing = true;
+      if (still) c.remove();
+      else void leave(c).then(() => c.remove());
+    }
+    let prev: HTMLElement | null = null;
+    for (const r of rows) {
+      let node = have.get(r.key) || null;
+      if (!node) {
+        node = el('<div class="af-log-line"></div>');
+        node.setAttribute('data-af-n', r.key);
+        if (r.kind) node.setAttribute('data-kind', r.kind);
+        node.innerHTML = r.html;
+        box.insertBefore(node, prev ? prev.nextSibling : box.firstChild);
+        if (!still) {
+          node.hidden = true;
+          reveal(node, true);
+        }
+      }
+      prev = node;
+    }
+    if (!atEnd) return;
     box.scrollTop = 1e6;
+    // Held at the newest line while the new one opens.
+    if (still) return;
+    const until = Date.now() + 320;
+    const hold = () => {
+      if (!box.isConnected) return;
+      box.scrollTop = 1e6;
+      if (Date.now() < until) requestAnimationFrame(hold);
+    };
+    requestAnimationFrame(hold);
   }
 
   // ---------- Cast ----------
@@ -15319,7 +15383,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         files = await ctx.uploads.pickFile({ accept: ['image/*', '.png', '.jpg', '.jpeg', '.webp'], multiple: false, maxSizeBytes: 8 * 1024 * 1024 });
       } catch (e: any) {
-        said.textContent = 'The file picker could not open: ' + String((e && e.message) || e).slice(0, 200);
+        said.textContent = 'The file picker could not open: ' + String((e && e.message) || e);
         said.dataset.kind = 'bad';
         return;
       }
@@ -15370,6 +15434,12 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (!pic) {
         said.textContent = 'No character or persona in Lumiverse has this name, or it has no picture.';
         said.dataset.kind = 'bad';
+        return;
+      }
+      // Pressed again with nothing new in Lumiverse: the same picture.
+      if (pic === m.picture) {
+        said.textContent = m.name + ' already has their Lumiverse picture, so nothing changed.';
+        said.dataset.kind = '';
         return;
       }
       said.textContent = '';
@@ -15786,7 +15856,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           try {
             files = await ctx.uploads.pickFile({ accept: ['image/*', '.png', '.jpg', '.jpeg', '.webp'], multiple: false, maxSizeBytes: 8 * 1024 * 1024 });
           } catch (e: any) {
-            said.textContent = 'The file picker could not open: ' + String((e && e.message) || e).slice(0, 200);
+            said.textContent = 'The file picker could not open: ' + String((e && e.message) || e);
             said.dataset.kind = 'bad';
             return;
           }
@@ -16704,7 +16774,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         files = await ctx.uploads.pickFile({ accept: ['application/json', '.json'], multiple: false, maxSizeBytes: 2 * 1024 * 1024 });
       } catch (e: any) {
-        setText(shareSaid, 'The file picker could not open: ' + String((e && e.message) || e).slice(0, 200));
+        setText(shareSaid, 'The file picker could not open: ' + String((e && e.message) || e));
         return;
       }
       const f = files && files[0];
@@ -16867,7 +16937,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         try {
           files = await ctx.uploads.pickFile({ accept: ['audio/*', '.mp3', '.wav', '.ogg', '.m4a'], multiple: true, maxSizeBytes: 3 * 1024 * 1024 });
         } catch (e: any) {
-          ust.textContent = 'The file picker could not open: ' + String((e && e.message) || e).slice(0, 200);
+          ust.textContent = 'The file picker could not open: ' + String((e && e.message) || e);
           ust.dataset.kind = 'bad';
           return;
         }
@@ -17649,7 +17719,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         files = await ctx.uploads.pickFile({ accept: ['.ttf', '.otf', '.woff', '.woff2', 'font/ttf', 'font/otf', 'font/woff', 'font/woff2'], multiple: false, maxSizeBytes: 20 * 1024 * 1024 });
       } catch (e: any) {
-        setSaid('The file picker could not open: ' + String((e && e.message) || e).slice(0, 200), true);
+        setSaid('The file picker could not open: ' + String((e && e.message) || e), true);
         return;
       }
       const f = files && files[0];
@@ -18304,7 +18374,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     try {
       files = await ctx.uploads.pickFile({ accept: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', '.png', '.jpg', '.jpeg', '.webp', '.gif'], multiple: false, maxSizeBytes: 20 * 1024 * 1024 });
     } catch (e: any) {
-      say('The file picker could not open: ' + String((e && e.message) || e).slice(0, 200), true);
+      say('The file picker could not open: ' + String((e && e.message) || e), true);
       return;
     }
     const f = files && files[0];
@@ -19046,7 +19116,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         if (actx) actx.close();
       } catch (_) {}
-      return keepSaid('The preview could not play: ' + String((e && e.message) || e).slice(0, 160));
+      return keepSaid('The preview could not play: ' + String((e && e.message) || e));
     }
     let raf = 0;
     let done = false;
@@ -19336,7 +19406,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         try {
           files = await ctx.uploads.pickFile({ accept: ['image/png', 'image/jpeg', 'image/webp', '.png', '.jpg', '.jpeg', '.webp'], multiple: false, maxSizeBytes: 20 * 1024 * 1024 });
         } catch (e: any) {
-          picSaid.textContent = 'The file picker could not open: ' + String((e && e.message) || e).slice(0, 200);
+          picSaid.textContent = 'The file picker could not open: ' + String((e && e.message) || e);
           picSaid.dataset.kind = 'bad';
           return;
         }
@@ -20331,7 +20401,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'scenes',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'night',
@@ -20858,7 +20928,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'aesthetics',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'coquette',
@@ -20907,7 +20977,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'aesthetics',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'y2k',
@@ -20944,7 +21014,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'aesthetics',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'fairy',
@@ -20987,7 +21057,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'aesthetics',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'academia',
@@ -21050,7 +21120,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'aesthetics',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'witchy',
@@ -21090,7 +21160,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'aesthetics',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'pride',
@@ -21954,7 +22024,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'parties',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'birthday',
@@ -22004,7 +22074,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'parties',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'pool',
@@ -22041,7 +22111,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'parties',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'wedding',
@@ -22082,7 +22152,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'parties',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'karaoke',
@@ -22120,7 +22190,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'parties',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'masquerade',
@@ -22158,7 +22228,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'parties',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'ancient',
@@ -22192,7 +22262,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'history',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'medieval',
@@ -22235,7 +22305,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'history',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'twenties',
@@ -22274,7 +22344,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'history',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'steampunk',
@@ -22311,7 +22381,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'history',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'cyber',
@@ -22346,7 +22416,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'future',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'space',
@@ -22394,7 +22464,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'future',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'solar',
@@ -22431,7 +22501,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'future',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'holo',
@@ -22477,7 +22547,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'future',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'hellfire',
@@ -22524,7 +22594,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'supernatural',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'monster',
@@ -22565,7 +22635,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'supernatural',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'vampire',
@@ -22605,7 +22675,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'supernatural',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'werewolf',
@@ -22643,7 +22713,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'supernatural',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'samurai',
@@ -22684,7 +22754,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'supernatural',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'action',
@@ -22728,7 +22798,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'supernatural',
-      added: '1.12.0',
+      added: '1.13.0',
     },
     {
       id: 'sorcery',
@@ -22772,7 +22842,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         ],
       }),
       cat: 'supernatural',
-      added: '1.12.0',
+      added: '1.13.0',
     },
   ];
   // Every setting that changes the drawn frame, and music on or off. The
@@ -23190,7 +23260,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         files = await ctx.uploads.pickFile({ accept: ['application/json', '.json'], multiple: false, maxSizeBytes: 40 * 1024 * 1024 });
       } catch (e: any) {
-        setText(said, 'The file picker could not open: ' + String((e && e.message) || e).slice(0, 200));
+        setText(said, 'The file picker could not open: ' + String((e && e.message) || e));
         return;
       }
       const f = files && files[0];
@@ -23944,7 +24014,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     } catch (e: any) {
       // Nothing is left over the app: the workspace and its dim layer go.
       dropWs();
-      notify('warning', 'The Studio could not be opened: ' + String((e && e.message) || e).slice(0, 200) + '.');
+      notify('warning', 'The Studio could not be opened: ' + String((e && e.message) || e) + '.');
       return;
     }
     const paints = previewPaints;
@@ -25594,7 +25664,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           try {
             files = await ctx.uploads.pickFile({ accept: ['image/*', '.png', '.jpg', '.jpeg', '.webp'], multiple: false, maxSizeBytes: 20 * 1024 * 1024 });
           } catch (e: any) {
-            status.textContent = 'The file picker could not open: ' + String((e && e.message) || e).slice(0, 200);
+            status.textContent = 'The file picker could not open: ' + String((e && e.message) || e);
             status.dataset.kind = 'bad';
             return;
           }
@@ -27326,7 +27396,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
+export const __testing = { readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),

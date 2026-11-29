@@ -313,6 +313,7 @@ The Log on the Stage tab says what happened, newest last. Anything that went wro
 - **What the Log shows**, under it, has a switch for each kind of line: playing, what the Director did, voices given and people added, sounds made, settings, and problems. Every kind is shown by default.
 - **All** turns every one of those switches on, and **None** turns every one off. The line beside them says how many are on.
 - **Copy** copies every line, shown or not. **Clear the log** empties it.
+- A new line fades in and slides into place. A line that goes fades out while its space closes. Reduce motion turns this off.
 
 ## Even voice levels
 

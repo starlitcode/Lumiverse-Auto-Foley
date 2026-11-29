@@ -970,6 +970,15 @@ if (section("lumiverse pictures")) {
     await card.locator("[data-af-lvpic]").click();
     await page.waitForTimeout(800);
     check(/No character or persona in Lumiverse has this name/.test(await card.textContent()), where + ": someone with no picture in Lumiverse is told so on their card");
+    // Pressed again for someone who already has it: told so, and nothing is saved.
+    const wyn = page.locator('.af-person[data-person="c"]');
+    await wyn.locator(".af-person-head").click();
+    await page.waitForTimeout(400);
+    const saves = await page.evaluate(() => window.__sent.filter((m) => /save|settings/.test(String(m.type))).length);
+    await wyn.locator("[data-af-lvpic]").click();
+    await page.waitForTimeout(800);
+    check(/Wyn already has their Lumiverse picture, so nothing changed\./.test(await wyn.textContent()), where + ": someone who already has their Lumiverse picture is told so on their card");
+    check(await page.evaluate((n) => window.__sent.filter((m) => /save|settings/.test(String(m.type))).length === n, saves), where + ": and nothing is saved");
     const m = await page.evaluate(MEASURE, size.touch);
     check(!m.overflow.length && !m.small.length, where + ": the buttons fit. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
     check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
@@ -10254,7 +10263,7 @@ if (section("log kinds")) {
   await page.waitForTimeout(200);
   await pressMessage(page);
   await page.waitForTimeout(1200);
-  const count = () => page.evaluate(() => document.querySelectorAll(".af-log .af-log-line").length);
+  const count = () => page.evaluate(() => document.querySelectorAll(".af-log .af-log-line:not([data-af-leaving])").length);
   const before = await count();
   await page.locator(".af-fold", { hasText: "What the Log shows" }).click();
   await page.waitForTimeout(350);
@@ -10267,6 +10276,58 @@ if (section("log kinds")) {
   const m = await page.evaluate(MEASURE, true);
   check(!m.overflow.length && !m.small.length, "the switches fit on a phone. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
   await context.close();
+}
+
+if (section("log motion")) {
+  console.log("Log lines open in and close out, as in Auto Refine");
+  for (const size of SIZES) {
+    for (const [still, zoom] of [[false, 1], [false, 1.25], [false, 0.85], [true, 1]]) {
+      const tag = size.name + ", zoom " + zoom + (still ? ", Reduce motion" : "");
+      const { context, page, errors } = await open(THEMES[0], size, zoom, still ? () => (window.__settings.reduceMotion = true) : null);
+      await toTab(page, "stage");
+      await page.waitForTimeout(200);
+      await pressMessage(page);
+      await page.waitForTimeout(1200);
+      const got = await page.evaluate(async () => {
+        const box = document.querySelector(".af-log");
+        const old = box.querySelector(".af-log-line");
+        const tall = (n) => (n && n.isConnected ? n.getBoundingClientRect().height : 0);
+        const out = [];
+        const inn = [];
+        let added = null;
+        const mo = new MutationObserver((recs) => {
+          for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1 && !added) added = n;
+        });
+        mo.observe(box, { childList: true });
+        [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Clear the log").click();
+        const t0 = performance.now();
+        while (performance.now() - t0 < 600) {
+          await new Promise((r) => requestAnimationFrame(r));
+          out.push(tall(old));
+          inn.push(tall(added));
+        }
+        mo.disconnect();
+        return { out, inn, oldGone: !old.isConnected, said: box.innerText.trim() };
+      });
+      const steps = (list) => {
+        let biggest = 0;
+        list.forEach((t, i) => { if (i) biggest = Math.max(biggest, Math.abs(t - list[i - 1])); });
+        return { travel: Math.max(...list) - Math.min(...list), biggest };
+      };
+      const o = steps(got.out);
+      const i = steps(got.inn);
+      check(got.oldGone && got.said === "Nothing has happened yet.", tag + ": Clear the log takes every line away and says the Log is empty", JSON.stringify(got.said));
+      if (still) {
+        check(got.out[0] === 0, tag + ": a line goes at once", JSON.stringify(got.out.slice(0, 4)));
+        check(i.travel === 0, tag + ": a new line shows at once", JSON.stringify(got.inn.slice(0, 4)));
+      } else {
+        check(o.travel > 8 && o.biggest < o.travel * 0.6, tag + ": a line closes out over several frames", JSON.stringify(got.out.map(Math.round)));
+        check(i.travel > 8 && i.biggest < i.travel * 0.6, tag + ": a new line opens in over several frames", JSON.stringify(got.inn.map(Math.round)));
+      }
+      check(!errors.length, tag + ": no errors. " + errors.slice(0, 2).join("; "));
+      await context.close();
+    }
+  }
 }
 
 if (section("log all none")) {

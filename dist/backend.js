@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.12.0';
+const VERSION = '1.13.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -1469,11 +1469,11 @@ function makePatterns(raw) {
         if (list.length >= SKIP_MAX)
             break;
         if (src.length > 400) {
-            bad.push(src.slice(0, 40) + ' (too long)');
+            bad.push(src + ' (too long)');
             continue;
         }
         if (repeatsARepeat(src)) {
-            bad.push(src.slice(0, 40) + ' (a repeat inside a repeat, which can stop Auto Foley for a second on each message)');
+            bad.push(src + ' (a repeat inside a repeat, which can stop Auto Foley for a second on each message)');
             continue;
         }
         let re;
@@ -1481,13 +1481,13 @@ function makePatterns(raw) {
             re = readPattern(src, 'gim');
         }
         catch (e) {
-            bad.push(src.slice(0, 40) + ' (' + ((e && e.message) || 'not a pattern') + ')');
+            bad.push(src + ' (' + ((e && e.message) || 'not a pattern') + ')');
             continue;
         }
         re.lastIndex = 0;
         const hit = re.exec('');
         if (hit && hit[0] === '') {
-            bad.push(src.slice(0, 40) + ' (matches nothing, so it would match everywhere)');
+            bad.push(src + ' (matches nothing, so it would match everywhere)');
             continue;
         }
         re.lastIndex = 0;
@@ -2367,8 +2367,7 @@ function limitTrouble(raw, who) {
     return who + ' is busy (too many requests). Try again in a moment';
 }
 function generationTrouble(e) {
-    // Long enough to hold the limit Google names, which comes after its links.
-    const raw = String((e && e.message) || e || '').slice(0, 700);
+    const raw = String((e && e.message) || e || '');
     if (PERSONAL_INSTALL.test(raw))
         return PERSONAL_WORDS;
     if (/PERMISSION_DENIED/i.test(raw) || (/permission/i.test(raw) && /generation/i.test(raw)))
@@ -2385,10 +2384,10 @@ function generationTrouble(e) {
         return 'the Director\'s provider refused this message. Try another connection for the Director';
     const limit = limitTrouble(raw, 'the Director\'s provider');
     if (limit)
-        return limit + '. It said: ' + raw.slice(0, 300);
+        return limit + '. It said: ' + raw;
     if (/rate|429/i.test(raw))
         return 'the Director\'s provider is busy (too many requests). Try again in a moment';
-    return 'the Director could not be asked: ' + (raw.slice(0, 300) || 'no answer');
+    return 'the Director could not be asked: ' + (raw || 'no answer');
 }
 // ---- which errors are worth trying again ----
 // The same in Auto Retry, Auto Refine and Auto Foley, so the three agree. errorKind reads an
@@ -2907,8 +2906,7 @@ function who(model) {
 // Lumiverse's own message is kept after it, so a provider problem can still
 // be read.
 function decisionTrouble(e) {
-    // Long enough to hold the limit Google names, which comes after its links.
-    const raw = String((e && e.message) || e || '').slice(0, 700);
+    const raw = String((e && e.message) || e || '');
     if (PERSONAL_INSTALL.test(raw))
         return PERSONAL_WORDS;
     if (/permission/i.test(raw) && /decision/i.test(raw))
@@ -2925,8 +2923,8 @@ function decisionTrouble(e) {
         return 'the call to the Decision model was stopped';
     const limit = limitTrouble(raw, 'the Decision model\'s provider');
     if (limit)
-        return limit + '. It said: ' + raw.slice(0, 300);
-    return 'the Decision model could not be asked: ' + (raw.slice(0, 300) || 'no answer');
+        return limit + '. It said: ' + raw;
+    return 'the Decision model could not be asked: ' + (raw || 'no answer');
 }
 // The most people offered as choices for one quote. A long list makes every
 // choice less likely and the answer less sure.
@@ -3183,7 +3181,7 @@ async function saveKeptScripts(userId) {
         return (await writeJson(SCRIPTS_FILE, scripts[userId] || [], userId || undefined)) ? '' : 'Your saved scripts could not be saved to your account.';
     }
     catch (e) {
-        return e instanceof ReadFailed ? e.message : 'Your saved scripts could not be saved: ' + String((e && e.message) || e).slice(0, 160);
+        return e instanceof ReadFailed ? e.message : 'Your saved scripts could not be saved: ' + String((e && e.message) || e);
     }
 }
 // ---- Made audio ----
@@ -3214,7 +3212,7 @@ const CLIP_UPLOADS_PER_ACCOUNT = 4;
 const offered = new Map();
 const OFFERED_MAX = 4;
 function fileWhy(e) {
-    return String((e && e.message) || e || 'no reason given').slice(0, 200);
+    return String((e && e.message) || e || 'no reason given');
 }
 // A file name with nothing that could make it a path, at most 120 characters.
 function saveName(v) {
@@ -3326,7 +3324,7 @@ async function keepClipBytes(userId, s, sig, mime, bytes) {
         await spindle.userStorage.writeBinary('clips/' + sig, bytes, userId);
     }
     catch (e) {
-        return { type: 'clip_kept', ok: false, error: 'The audio could not be kept: ' + String((e && e.message) || e).slice(0, 200) };
+        return { type: 'clip_kept', ok: false, error: 'The audio could not be kept: ' + String((e && e.message) || e) };
     }
     const list = (await loadClips(userId)).filter((x) => x.sig !== sig);
     list.push({ sig, mime, bytes: bytes.length, at: Date.now() });
@@ -4566,7 +4564,7 @@ function elevenTrouble(status, body) {
         detail = typeof d === 'string' ? d : d && typeof d.message === 'string' ? d.message : '';
     }
     catch (_) { }
-    const tail = detail ? ' ElevenLabs said: ' + detail.slice(0, 200) : '';
+    const tail = detail ? ' ElevenLabs said: ' + detail : '';
     // ElevenLabs answers an empty account with 401 and "quota_exceeded", so
     // it is read before the refused key.
     if (status === 402 || /quota_exceeded|credits?\b/i.test(body))
@@ -4591,7 +4589,7 @@ function corsTrouble(e) {
         return 'ElevenLabs answered with an error instead of a sound. The usual reasons are a refused key, no credits left, or a description ElevenLabs will not make.';
     if (/timed? ?out|timeout/i.test(raw))
         return 'ElevenLabs did not answer within 30 seconds.';
-    return 'ElevenLabs could not be reached: ' + raw.slice(0, 200);
+    return 'ElevenLabs could not be reached: ' + raw;
 }
 async function cors(url, opts) {
     if (typeof spindle.cors !== 'function')
@@ -4630,7 +4628,7 @@ function freesoundTrouble(status, body) {
         detail = j && typeof j.detail === 'string' ? j.detail : '';
     }
     catch (_) { }
-    const tail = detail ? ' Freesound said: ' + detail.slice(0, 200) : '';
+    const tail = detail ? ' Freesound said: ' + detail : '';
     if (status === 401 || status === 403)
         return 'Freesound refused the key. Check the key in the Sounds tab.' + tail;
     if (status === 429)
@@ -4645,7 +4643,7 @@ function freesoundCorsTrouble(e) {
         return 'Freesound sent something that is not a sound.';
     if (/timed? ?out|timeout/i.test(raw))
         return 'Freesound did not answer within 30 seconds.';
-    return 'Freesound could not be reached: ' + raw.slice(0, 200);
+    return 'Freesound could not be reached: ' + raw;
 }
 // The words a search uses: the description without filler words. A search
 // with every word can find nothing, so shorter ones follow.
@@ -4759,7 +4757,7 @@ function chatterboxTrouble(e, what) {
         return what + ': the Chatterbox server did not answer in time.';
     if (/ECONNREFUSED|refused|ENOTFOUND|fetch failed|unable to connect/i.test(raw))
         return what + ': nothing answered at the Chatterbox server address. Check that the server is running and the address is right.';
-    return what + ': the Chatterbox server could not be reached. ' + raw.slice(0, 200);
+    return what + ': the Chatterbox server could not be reached. ' + raw;
 }
 async function chatterboxJson(base, path) {
     const res = await cors(base + path, { method: 'GET', headers: { Accept: 'application/json' } });
@@ -4995,7 +4993,7 @@ async function keepSound(userId, list, old, desc, bytes, b64, source, credit, mo
             await saveSounds(userId, list);
         }
         catch (e) {
-            return { error: 'The new take could not be saved: ' + String((e && e.message) || e).slice(0, 200) };
+            return { error: 'The new take could not be saved: ' + String((e && e.message) || e) };
         }
         return { id: old.id, base64: b64, mime: old.mime, name: old.name, credit: old.credit, made: true };
     }
@@ -5676,7 +5674,7 @@ async function panelRequest(p, userId) {
                     await spindle.userStorage.writeBinary('fonts/' + entry.id, bytes, userId);
                 }
                 catch (e) {
-                    return no('The font could not be saved to your account: ' + String((e && e.message) || e).slice(0, 160));
+                    return no('The font could not be saved to your account: ' + String((e && e.message) || e));
                 }
                 const next = list.concat([entry]);
                 const ok = await writeJson(FONTS_FILE, next, userId);
@@ -5734,7 +5732,7 @@ async function panelRequest(p, userId) {
                 catch (e) {
                     // A backup with a part left out would look whole, so a failed read
                     // makes the whole backup fail.
-                    const why = e instanceof ReadFailed ? e.message : 'Your pictures, fonts and projects could not be read from your account: ' + String((e && e.message) || e).slice(0, 160);
+                    const why = e instanceof ReadFailed ? e.message : 'Your pictures, fonts and projects could not be read from your account: ' + String((e && e.message) || e);
                     return answer({ type: 'backup_files', ok: false, error: 'The full backup was not made. ' + why + ' Try again in a moment.' });
                 }
             }
@@ -5850,7 +5848,7 @@ async function panelRequest(p, userId) {
                     return answer({ type: 'restored_files', ok: true, done, skip, unread });
                 }
                 catch (e) {
-                    return answer({ type: 'restored_files', ok: false, done, skip, unread, error: 'Some files could not be put back on your account: ' + String((e && e.message) || e).slice(0, 160) });
+                    return answer({ type: 'restored_files', ok: false, done, skip, unread, error: 'Some files could not be put back on your account: ' + String((e && e.message) || e) });
                 }
             }
             case 'font_get': {
@@ -5865,7 +5863,7 @@ async function panelRequest(p, userId) {
                     return answer({ type: 'font_data', ok: true, id, base64: toBase64(bytes) });
                 }
                 catch (e) {
-                    return answer({ type: 'font_data', ok: false, id, error: 'The font could not be read from your account: ' + String((e && e.message) || e).slice(0, 160) });
+                    return answer({ type: 'font_data', ok: false, id, error: 'The font could not be read from your account: ' + String((e && e.message) || e) });
                 }
             }
             case 'font_delete': {
@@ -5923,7 +5921,7 @@ async function panelRequest(p, userId) {
                     await spindle.userStorage.writeBinary('sounds/' + entry.id, bytes, userId);
                 }
                 catch (e) {
-                    return answer({ type: 'uploaded', ok: false, error: 'The sound could not be saved: ' + String((e && e.message) || e).slice(0, 200) });
+                    return answer({ type: 'uploaded', ok: false, error: 'The sound could not be saved: ' + String((e && e.message) || e) });
                 }
                 list.push(entry);
                 const ok = await saveSounds(userId, list);
@@ -6025,7 +6023,7 @@ async function panelRequest(p, userId) {
                     await spindle.enclave.put(fs ? FS_KEY_NAME : KEY_NAME, key, userId);
                 }
                 catch (e) {
-                    return answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: false, text: 'The key could not be saved: ' + String((e && e.message) || e).slice(0, 200) });
+                    return answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: false, text: 'The key could not be saved: ' + String((e && e.message) || e) });
                 }
                 const t = fs ? await testFreesound(userId) : await testKey(userId);
                 answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: true, ok: t.ok, text: t.text });
@@ -6037,7 +6035,7 @@ async function panelRequest(p, userId) {
                     await spindle.enclave.delete(fs ? FS_KEY_NAME : KEY_NAME, userId);
                 }
                 catch (e) {
-                    return answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: true, text: 'The key could not be removed: ' + String((e && e.message) || e).slice(0, 200) });
+                    return answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: true, text: 'The key could not be removed: ' + String((e && e.message) || e) });
                 }
                 answer({ type: 'key', which: fs ? 'freesound' : 'eleven', hasKey: false, text: 'The key is removed.' });
                 return;
@@ -6294,7 +6292,7 @@ async function panelRequest(p, userId) {
         if (e instanceof ReadFailed)
             answer({ type: 'failed', of: type, readFailed: true, error: e.message });
         else
-            answer({ type: 'failed', of: type, error: 'Something went wrong in Auto Foley\'s backend: ' + String((e && e.message) || e).slice(0, 200) });
+            answer({ type: 'failed', of: type, error: 'Something went wrong in Auto Foley\'s backend: ' + String((e && e.message) || e) });
     }
     finally {
         if (beat)

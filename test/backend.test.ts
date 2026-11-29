@@ -1100,6 +1100,15 @@ describe("new speakers", () => {
   });
 });
 
+describe("a long error", () => {
+  test("is said in full, to its last word", () => {
+    const h = host();
+    const e = new Error("Provider answered 500: " + "the relay sent a long notice. ".repeat(40) + "Its last words are here.");
+    expect(h.box.generationTrouble(e)).toContain("Its last words are here.");
+    expect(h.box.decisionTrouble(e)).toContain("Its last words are here.");
+  });
+});
+
 describe("a Personal install", () => {
   test("is said in plain words, for the Director and the Decision model", () => {
     const h = host();
