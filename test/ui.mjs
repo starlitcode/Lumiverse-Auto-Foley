@@ -5074,15 +5074,41 @@ if (section("mood voices")) {
     check((await fold.count()) === 1, size.name + ": a character's card has Voices for moods");
     await fold.click();
     await page.waitForTimeout(500);
-    const angry = page.locator('.af-person [data-af-moodvoice="angry"] select').first();
+    const moodRow = (id) => page.locator('.af-person [data-af-moodvoice="' + id + '"]').first();
+    const heads = await page.locator(".af-person [data-af-moodvoice] > .af-fold").allTextContents();
+    check(heads.length >= 8 && heads.every((h) => /: Their usual voice$/.test(h.trim())), size.name + ": each mood is one line with the voice it uses (" + heads.slice(0, 2).join(" | ") + ")");
+    // One mood picked from the list.
+    await moodRow("angry").locator("> .af-fold").click();
+    await page.waitForTimeout(400);
+    const angry = moodRow("angry").locator("select").first();
     const opts = await angry.locator("option").allTextContents();
     check(opts[0] === "Their usual voice" && opts.some((o) => /^Grit/.test(o)), size.name + ": each mood offers the connection's voices (" + opts.join(" | ") + ")");
     await angry.selectOption("v2");
-    await page.locator('.af-person [data-af-moodvoice="scared"] select').first().selectOption("v3");
+    await page.waitForTimeout(300);
+    check(/^Angry: Grit$/.test(((await moodRow("angry").locator("> .af-fold span:last-child").textContent()) || "").trim()), size.name + ": the line for the mood shows the voice picked");
+    // Two moods, each with a custom voice typed in.
+    for (const [id, typed] of [["scared", "ember-clone-1"], ["sad", "frost-clone-2"]]) {
+      await moodRow(id).locator("> .af-fold").click();
+      await page.waitForTimeout(400);
+      const box = moodRow(id).locator("[data-af-moodvoiceid] input").first();
+      await box.fill(typed);
+      await box.evaluate((i) => i.blur());
+      await page.waitForTimeout(300);
+    }
+    // A typed name that is in the list picks that voice.
+    await moodRow("calm").locator("> .af-fold").click();
+    await page.waitForTimeout(400);
+    const calmBox = moodRow("calm").locator("[data-af-moodvoiceid] input").first();
+    await calmBox.fill("lark");
+    await calmBox.evaluate((i) => i.blur());
     await page.waitForTimeout(700);
     const saved = await page.evaluate(() => (window.__settings.cast.find((c) => c.id === "a") || {}).moodVoices || {});
     const one = Object.values(saved)[0] || {};
-    check(one.angry && one.angry.voice === "v2" && one.angry.voiceName === "Grit" && one.scared && one.scared.voice === "v3", size.name + ": the voices are saved for that connection (" + JSON.stringify(saved) + ")");
+    check(one.angry && one.angry.voice === "v2" && one.angry.voiceName === "Grit", size.name + ": a voice picked from the list is saved for that connection (" + JSON.stringify(saved) + ")");
+    check(one.scared && one.scared.voice === "ember-clone-1" && one.sad && one.sad.voice === "frost-clone-2", size.name + ": two typed custom voices are saved, one for each mood");
+    check(one.calm && one.calm.voice === "v3" && one.calm.voiceName === "Lark", size.name + ": a typed name in the list picks that voice");
+    check(/^Scared: ember-clone-1$/.test(((await moodRow("scared").locator("> .af-fold span:last-child").textContent()) || "").trim()), size.name + ": the line for the mood shows the typed voice");
+    check((await page.evaluate(() => document.activeElement && document.activeElement.tagName)) !== "INPUT", size.name + ": no box is left focused by the code");
     await page.locator('.af-person[data-kind="narrator"] .af-person-head').first().click();
     await page.waitForTimeout(600);
     const narr = await page.evaluate(() => ({ open: !!document.querySelector('.af-person[data-kind="narrator"] [data-af-saythem]'), folds: document.querySelectorAll('.af-person[data-kind="narrator"] [data-af-moodvoices]').length }));
@@ -5095,17 +5121,21 @@ if (section("mood voices")) {
         { i: 1, kind: "speech", speaker: "Ysolde Marrow-Kestrel of the Lower Quays", text: "[angrily] Who left the gate open?", plain: "", tags: ["angrily"], inSounds: [], big: false, before: "", after: "", note: "" },
         { i: 2, kind: "speech", speaker: "Ysolde Marrow-Kestrel of the Lower Quays", text: "Keep close to the wall.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "" },
         { i: 3, kind: "speech", speaker: "Ysolde Marrow-Kestrel of the Lower Quays", text: "[softly] It is only the wind.", plain: "", tags: ["softly"], inSounds: [], big: false, before: "", after: "", note: "" },
+        { i: 4, kind: "speech", speaker: "Ysolde Marrow-Kestrel of the Lower Quays", text: "[sadly] I wanted one quiet night.", plain: "", tags: ["sadly"], inSounds: [], big: false, before: "", after: "", note: "" },
+        { i: 5, kind: "speech", speaker: "Ysolde Marrow-Kestrel of the Lower Quays", text: "[cheerfully] Tea, then?", plain: "", tags: ["cheerfully"], inSounds: [], big: false, before: "", after: "", note: "" },
       ] };
       window.__synth = [];
     });
     await toTab(page, "stage");
     await pressMessage(page);
-    await page.waitForFunction(() => (window.__synth || []).length >= 4, null, { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction(() => (window.__synth || []).length >= 6, null, { timeout: 10000 }).catch(() => {});
     const by = await page.evaluate(() => Object.fromEntries((window.__synth || []).map((b) => [b.text.replace(/\[[^\]]*\]\s*/g, ""), b.voice || ""])));
     check(by["Who left the gate open?"] === "v2", size.name + ": an angry line uses the Angry voice (" + JSON.stringify(by) + ")");
-    check(by["Keep close to the wall."] === "v3", size.name + ": a line with no mood of its own uses the scene's mood, Scared");
-    check(by["It is only the wind."] === "v1", size.name + ": a line in a mood with no voice uses their usual voice");
-    check(by["The lamps went out one by one."] !== "v3", size.name + ": narration keeps the narrator's voice");
+    check(by["Keep close to the wall."] === "ember-clone-1", size.name + ": a line with no mood of its own uses the scene's mood, Scared, and its typed voice");
+    check(by["I wanted one quiet night."] === "frost-clone-2", size.name + ": a sad line uses the other typed voice");
+    check(by["It is only the wind."] === "v3", size.name + ": a calm line uses the voice its typed name picked");
+    check(by["Tea, then?"] === "v1", size.name + ": a line in a mood with no voice uses their usual voice");
+    check(["v2", "v3", "ember-clone-1"].indexOf(by["The lamps went out one by one."]) < 0, size.name + ": narration keeps the narrator's voice");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
