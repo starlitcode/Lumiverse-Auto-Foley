@@ -2915,3 +2915,12 @@ describe("a voice for each mood", () => {
     expect(h.box.cleanMember({ id: "c3", name: "Pell", moodVoices: ["x"] }).moodVoices).toEqual({});
   });
 });
+
+describe("Follow the spoken word", () => {
+  test("is off by default, and only true or false is kept", () => {
+    const h = host();
+    expect(h.box.cleanSettings({}).followWord).toBe(false);
+    expect(h.box.cleanSettings({ followWord: true }).followWord).toBe(true);
+    expect(h.box.cleanSettings({ followWord: "yes" }).followWord).toBe(false);
+  });
+});

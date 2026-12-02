@@ -337,6 +337,17 @@ With **Keep made audio** on, in the Settings tab:
 - Nothing in the message is changed.
 - Some older browsers cannot light words. The audio still plays.
 
+### Follow the spoken word
+
+**Follow the spoken word** sits under **Light up words in the chat**, and shows only while that is on. It is off by default.
+
+1. Turn it on, on the Settings tab.
+2. Play a message. When the lit word is near the top or the bottom of the chat, or out of sight, the chat scrolls so the word is a third of the way down.
+3. Scroll the chat by hand, with the mouse wheel, a finger, a key such as Page Down, or its scroll bar. The chat then stays where you put it, until the next message plays.
+
+- The chat scrolls smoothly. With **Reduce motion** on, from the panel or the device, it jumps instead.
+- Only the box the chat scrolls in moves. Nothing inside another extension's part of the page is scrolled.
+
 ## Colors
 
 The player under a message and the lit word use your theme's colors. You can pick your own in the Settings tab:
