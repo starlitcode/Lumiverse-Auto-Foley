@@ -2902,3 +2902,16 @@ describe("pronunciations", () => {
     expect(h.box.cleanMember({ id: "c2", name: "Pell" }).sayAs).toBe("");
   });
 });
+
+describe("a voice for each mood", () => {
+  test("is kept by connection and mood, and a mood with no voice is left out", () => {
+    const h = host();
+    const m = h.box.cleanMember({
+      id: "c1", name: "Ysmere",
+      moodVoices: { conn1: { angry: { voice: "v2", voiceName: "Grit" }, calm: { voice: "" }, "Sad Mood!": { voice: "v3" } }, conn2: { happy: {} }, conn3: "no" },
+    });
+    expect(m.moodVoices).toEqual({ conn1: { angry: { voice: "v2", voiceName: "Grit" }, sadmood: { voice: "v3", voiceName: "" } } });
+    expect(h.box.cleanMember({ id: "c2", name: "Pell" }).moodVoices).toEqual({});
+    expect(h.box.cleanMember({ id: "c3", name: "Pell", moodVoices: ["x"] }).moodVoices).toEqual({});
+  });
+});

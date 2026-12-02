@@ -41,6 +41,7 @@ Someone the AI added has no voice picked. The first time they speak, Auto Foley 
 - **Stability.** ElevenLabs only. Lower is more expressive. On Eleven v3 it has three settings: Creative, Natural and Robust.
 - **Similarity.** Eleven v4 only. ElevenLabs' guide says Eleven v3 does not use it.
 - **Speed.** Fish Audio, Chatterbox, OmniVoice and Cartesia. ElevenLabs' guide says Eleven v3 and Eleven v4 do not use speed. Gemini has none either.
+- **Voices for moods.** A fold under the voice. Optional. A voice for each mood in **Moods for pictures**, on this connection. See [Voices for moods](#voices-for-moods). The narrator has none.
 - **More settings.** A fold under the voice, with only the settings their engine takes. **Back to defaults** clears them. A setting left as it is uses the voice service's own default, not the one saved on the connection in Lumiverse. See [Settings saved on the connection](engines.md#settings-saved-on-the-connection).
 - **Language**, in **More settings**, on ElevenLabs, Gemini and Cartesia. Empty, the voice service tells the language of each line from its words. A code, such as `en-US` on Gemini or `en` on ElevenLabs, reads every line in that language.
   - Leave it empty for someone who speaks more than one language. For example, a person who flirts in French and talks in English then has the French lines read as French. With `en-US`, those lines may sound English.
@@ -125,6 +126,43 @@ And:
 | Tense | tense, tensely, action, mysterious, urgent, urgently, strained, cold, coldly, flat, flatly, wary, warily, guarded, clipped, curt, curtly, grim, grimly |
 
 The words scary, cozy, action and mysterious are there for the scene's mood. When an update changes the built-in list and you have your own, a notice says so, and your list is not changed.
+
+## Voices for moods
+
+A person can have a voice for each mood. A line in that mood is said in that voice. Their other lines use their usual voice.
+
+### In short
+
+- Open the person on the Cast tab, and open **Voices for moods**, under their voice.
+- Each mood in **Moods for pictures** has a dropdown. **Their usual voice** is the default.
+- A line's mood is found the same way as for a mood picture. See [How a line's mood is found](#how-a-lines-mood-is-found).
+- Each connection keeps its own voices for moods, as it keeps its own voice.
+
+### Steps
+
+1. Open the person on the **Cast** tab.
+2. Open **Voices for moods**.
+3. Pick a voice beside each mood that needs one. Leave the rest on **Their usual voice**.
+4. Play a message. Each of their lines is matched to a mood. A mood with a voice picked uses it.
+
+### What to know
+
+- The dropdowns list the voices of the connection the person speaks through. A voice the list does not show cannot be picked here.
+- The narrator has no voices for moods. Narration has no mood.
+- Saved audio is made again for a line whose voice changes.
+- A mood that is deleted from **Moods for pictures** no longer picks a voice.
+
+### An example
+
+Tamsin Reyke is a made-up character with the voice Lark. Under **Voices for moods**, **Angry** has the voice Grit, and **Scared** has the voice Fern.
+
+The Director writes a scene that starts with the scene's mood `scary`:
+
+| Line | Its mood | Voice |
+| --- | --- | --- |
+| `[angrily] Who left the gate open?` | Angry, from its tag | Grit |
+| `Keep close to the wall.` | Scared, from the scene's mood | Fern |
+| `[softly] It is only the wind.` | Calm, which has no voice picked | Lark |
 
 ## How much a box holds
 

@@ -239,6 +239,7 @@ function narrator() {
         model: '',
         connection: '',
         voices: {},
+        moodVoices: {},
         group: '',
         picture: '',
         moodPics: [],
@@ -546,6 +547,32 @@ function cleanVoices(v) {
     }
     return out;
 }
+// A person's voice for each mood, by connection id and then mood id. A
+// mood with no voice is left out.
+function cleanMoodVoices(v) {
+    const out = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v))
+        return out;
+    for (const k of Object.keys(v).slice(0, 20)) {
+        const id = str(k, 80);
+        const byMood = v[k];
+        if (!id || !byMood || typeof byMood !== 'object' || Array.isArray(byMood))
+            continue;
+        const one = {};
+        for (const mk of Object.keys(byMood).slice(0, MOODS_MAX)) {
+            const mood = moodId(mk);
+            const e = byMood[mk];
+            if (!mood || !e || typeof e !== 'object')
+                continue;
+            const voice = str(e.voice, 120);
+            if (voice)
+                one[mood] = { voice, voiceName: str(e.voiceName, 120) };
+        }
+        if (Object.keys(one).length)
+            out[id] = one;
+    }
+    return out;
+}
 // The more settings a person can have, by key: its type, and its range or
 // length. The panel has the same list and shows each one only for the engines
 // that take it.
@@ -615,6 +642,7 @@ function cleanMember(m) {
         model: str(m.model, 64),
         connection: str(m.connection, 80),
         voices: cleanVoices(m.voices),
+        moodVoices: cleanMoodVoices(m.moodVoices),
         group: str(m.group, 64),
         picture: cleanPicture(m.picture),
         moodPics: Array.isArray(m.moodPics)

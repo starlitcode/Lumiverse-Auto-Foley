@@ -2397,6 +2397,19 @@ function feelingOf(line, sceneMood, moods = BUILT_IN_MOODS) {
     const hit = scene ? moods.find((m) => m.words.indexOf(scene) >= 0) : null;
     return hit ? hit.id : '';
 }
+// The scene's mood at a line: the last one the Director set on or before it
+// in its script. Without the script, only the line's own.
+function sceneMoodOf(line, lines) {
+    let at = lines ? lines.indexOf(line) : -1;
+    if (lines && at < 0)
+        at = lines.findIndex((l) => l.i === line.i);
+    if (!lines || at < 0)
+        return String(line.mood || '');
+    for (let j = at; j >= 0; j--)
+        if (lines[j] && lines[j].mood)
+            return String(lines[j].mood);
+    return '';
+}
 // A short mark of some text, so a change to it can be noticed. Auto Retry and
 // Auto Refine work out their marks the same way.
 function markText(text) {
@@ -3082,6 +3095,19 @@ export function setup(ctx, overrides) {
             m.model = '';
         }
     }
+    // The person's voice for a line's mood on this connection, or null to use
+    // their usual voice. The mood is found as for a mood picture. Narration
+    // has no mood.
+    function moodVoiceOf(m, conn, line, lines) {
+        if (!m || !conn || m.kind === 'narrator' || line.kind === 'narration')
+            return null;
+        const byMood = m.moodVoices && m.moodVoices[conn.id];
+        if (!byMood || !Object.keys(byMood).length)
+            return null;
+        const mood = feelingOf(line, sceneMoodOf(line, lines), moodsNow());
+        const v = mood ? byMood[mood] : null;
+        return v && v.voice ? v : null;
+    }
     // The pronunciation lists for a person's lines: their own first, then the
     // one for everyone.
     function sayListsFor(m) {
@@ -3450,7 +3476,7 @@ export function setup(ctx, overrides) {
     // found by. Someone the AI added gets a voice first.
     // peek only looks: no voice is given to someone who has none, and their
     // lines give no fingerprint.
-    async function voiceRequest(line, peek = false) {
+    async function voiceRequest(line, peek = false, lines) {
         const isNarr = line.kind === 'narration';
         const m = isNarr ? narratorMember() : memberFor(line.speaker);
         const conn = connOf(m);
@@ -3462,7 +3488,10 @@ export function setup(ctx, overrides) {
                 return {};
             await voiceForNew(m, conn);
         }
-        const pick = pickOf(m, conn);
+        const pick = Object.assign({}, pickOf(m, conn));
+        const inMood = moodVoiceOf(m, conn, line, lines);
+        if (inMood)
+            pick.voice = inMood.voice;
         const model = pick.model || conn.model || '';
         const eng = engineFor(conn, model);
         if (!eng.supported)
@@ -3657,8 +3686,8 @@ export function setup(ctx, overrides) {
     }
     // A spoken line, with how many characters were sent for it when it was
     // made new, for the voice cost. A line played from saved audio sends none.
-    async function makeVoiceClip(line, signal, onWait) {
-        const req = await voiceRequest(line);
+    async function makeVoiceClip(line, signal, onWait, lines) {
+        const req = await voiceRequest(line, false, lines);
         if (!req.body)
             return { why: req.why };
         const got = await madeVoiceClip(line, signal, onWait, req);
@@ -3926,7 +3955,7 @@ export function setup(ctx, overrides) {
                             sh.waiting.delete(k);
                         if (show === sh && sh.index === k)
                             paintStage();
-                    }).then((r) => {
+                    }, sh.script.lines).then((r) => {
                         if (r && r.saved)
                             sh.saved.add(k);
                         if (r && r.chars)
@@ -10294,7 +10323,7 @@ export function setup(ctx, overrides) {
         let unanswered = 0;
         const sigs = (await fourAtATime(lines, async (l) => {
             try {
-                const r = await voiceRequest(l);
+                const r = await voiceRequest(l, false, sc.lines);
                 if (r && r.why && !why)
                     why = String(r.why);
                 return r && r.sig ? r.sig : '';
@@ -10407,7 +10436,7 @@ export function setup(ctx, overrides) {
             let blob = null;
             try {
                 if (it.kind === 'voice') {
-                    const req = await voiceRequest(it.line);
+                    const req = await voiceRequest(it.line, false, sc.lines);
                     if (req && req.why && !lineWhy)
                         lineWhy = String(req.why);
                     let r = null;
@@ -10708,7 +10737,7 @@ export function setup(ctx, overrides) {
                 }
                 const sigs = [];
                 for (const l of (r.script.lines || []).filter((l) => l.kind === 'speech' || l.kind === 'narration')) {
-                    const req = await voiceRequest(l, true);
+                    const req = await voiceRequest(l, true, r.script.lines);
                     if (req && req.sig)
                         sigs.push(req.sig);
                 }
@@ -14695,7 +14724,7 @@ export function setup(ctx, overrides) {
     async function lineAgain(script, line) {
         if (!(await askSure('Make line ' + (line.i + 1) + ' again', 'A new take of this line is made and played. It costs voice credits, the same as the first take.', 'Make it again', 'warning')))
             return;
-        const req = await voiceRequest(line);
+        const req = await voiceRequest(line, false, script.lines);
         if (!req.body) {
             log(req.why || 'This line could not be made again.', 'bad');
             return;
@@ -17094,6 +17123,56 @@ export function setup(ctx, overrides) {
             }
             if (g2.childElementCount)
                 voiceBox.appendChild(g2);
+            // A voice for each mood, on this connection. A line in a mood with a
+            // voice here is said in it. The narrator reads narration, which has
+            // no mood, so the narrator has none.
+            if (m.kind !== 'narrator' && eng.supported) {
+                const moodModel = pick.model || cn.model;
+                const mf = fold('Voices for moods', (body) => {
+                    body.appendChild(hint('Optional. A line in one of these moods is said in the voice picked for it. The moods are under Moods for pictures, at the top of this tab.'));
+                    const byMood = () => (m.moodVoices && m.moodVoices[cn.id]) || {};
+                    const rows = [];
+                    const optsFor = (id) => {
+                        const listed = (voiceCache[voiceKey(cn.id, moodModel)] || { voices: [] }).voices || [];
+                        const cur = byMood()[id];
+                        const opts = [{ id: '', label: 'Their usual voice' }].concat(listed.map((v) => ({ id: String(v.id), label: String(v.name || v.id) + (v.gender ? ' (' + v.gender + ')' : '') })));
+                        if (cur && cur.voice && !opts.some((o) => o.id === cur.voice))
+                            opts.push({ id: cur.voice, label: cur.voiceName || cur.voice });
+                        return opts;
+                    };
+                    for (const md of moodsNow()) {
+                        const row = select(md.name, optsFor(md.id), (byMood()[md.id] || { voice: '' }).voice, (v) => {
+                            const one = Object.assign({}, byMood());
+                            const s2 = row.querySelector('select');
+                            const name = v ? String((s2.selectedOptions[0] && s2.selectedOptions[0].textContent) || v).replace(/ \((female|male|neutral)\)$/i, '') : '';
+                            if (v)
+                                one[md.id] = { voice: v, voiceName: name };
+                            else
+                                delete one[md.id];
+                            const all = Object.assign({}, m.moodVoices || {});
+                            if (Object.keys(one).length)
+                                all[cn.id] = one;
+                            else
+                                delete all[cn.id];
+                            m.moodVoices = all;
+                            save();
+                        });
+                        row.setAttribute('data-af-moodvoice', md.id);
+                        body.appendChild(row);
+                        rows.push({ id: md.id, s: row.querySelector('select') });
+                    }
+                    // The list of voices may still be on its way. The rows show it
+                    // when it comes, keeping what each one has picked.
+                    if (!voiceCache[voiceKey(cn.id, moodModel)])
+                        loadVoices(cn.id, moodModel).then(() => {
+                            for (const r of rows)
+                                if (r.s.isConnected)
+                                    r.s.innerHTML = optionsHtml(optsFor(r.id), (byMood()[r.id] || { voice: '' }).voice);
+                        });
+                });
+                mf.setAttribute('data-af-moodvoices', '');
+                voiceBox.appendChild(mf);
+            }
             // More settings, only those the person's engine takes.
             const more = moreSettings(m, cn, eng);
             if (more.length) {
@@ -28664,7 +28743,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
-export const __testing = { sayList, sayWith, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
+export const __testing = { sceneMoodOf, sayList, sayWith, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same

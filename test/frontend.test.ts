@@ -871,3 +871,25 @@ describe("pronunciations", () => {
     expect(sayWith("Dr. Pell = no", [sayList("Dr. = Doctor")])).toBe("Doctor Pell = no");
   });
 });
+
+describe("a line's mood, for a voice for each mood", () => {
+  const { sceneMoodOf, feelingOf } = __testing as any;
+  test("the scene's mood is the last one set on or before the line, in its script", () => {
+    const lines = [
+      { i: 0, mood: "scary" },
+      { i: 1 },
+      { i: 2, mood: "cozy" },
+      { i: 3 },
+    ];
+    expect(sceneMoodOf(lines[1], lines)).toBe("scary");
+    expect(sceneMoodOf(lines[3], lines)).toBe("cozy");
+    expect(sceneMoodOf({ i: 1 }, lines)).toBe("scary");
+    expect(sceneMoodOf({ i: 1 }, undefined)).toBe("");
+    expect(sceneMoodOf({ i: 0 }, [{ i: 0 }])).toBe("");
+  });
+  test("a line's own tags come before the scene's mood", () => {
+    const lines = [{ i: 0, mood: "scary", tags: [] as string[] }, { i: 1, tags: ["angrily"] }, { i: 2, tags: [] as string[] }];
+    expect(feelingOf(lines[1], sceneMoodOf(lines[1], lines))).toBe("angry");
+    expect(feelingOf(lines[2], sceneMoodOf(lines[2], lines))).toBe("scared");
+  });
+});
