@@ -357,6 +357,15 @@ describe("writing styles and text not meant to be heard", () => {
     expect([h.box.cleanSettings({}).backticks, h.box.cleanSettings({ backticks: "speech" }).backticks, h.box.cleanSettings({ backticks: "loud" }).backticks]).toEqual(["skip", "speech", "skip"]);
   });
 
+  test("a Markdown link keeps its words, and no web address is read", () => {
+    expect(split("Tova pinned [the ferry times](https://example.org/ferry) to the wall.")).toEqual(["n:Tova pinned the ferry times to the wall."]);
+    expect(split("A map. ![harbor map](https://example.org/map.png) She studied it.")).toEqual(["n:A map. She studied it."]);
+    expect(split("See https://example.org/notes?id=4 for the list.")).toEqual(["n:See for the list."]);
+    expect(split("Tova sighed &hellip; &lt;nothing&gt; came. Q&amp;A.")).toEqual(["n:Tova sighed \u2026 nothing came. Q&A."]);
+    // A word in square brackets on its own is still left out.
+    expect(split("Tova waved. [OOC: brb]")).toEqual(["n:Tova waved."]);
+  });
+
   test("emojis in a line are not sent to the voice", () => {
     expect(split('Tova grinned 😏 and waved. "See you later! 👋❤️"')).toEqual(["n:Tova grinned and waved.", "s:See you later!"]);
     expect(split('"Fine 🙄." She left. ✨💫 👍🏽 🇺🇸')).toEqual(["s:Fine.", "n:She left."]);

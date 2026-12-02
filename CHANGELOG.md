@@ -14,6 +14,10 @@ _2026-12-02_
 
 - **Text in backticks.** A new choice under **Reading messages** on the Settings tab, for text in single backticks and blocks between three backticks, such as text messages or a chat log. It can be skipped, read as narration, or read as speech in the characters' voices. Each line of a block is its own line. A user name at the start of a line, such as `rook_7:`, picks the speaker when it is someone's name or **Also called** name in the cast, and is then not read aloud. A word straight after the opening three backticks, such as `text`, is not read. See [Text messages in backticks](docs/getting-started.md#text-messages-in-backticks).
 
+### Fixed
+
+- **Links and web addresses are not read aloud.** A link written as `[the ferry times](https://example.org)` lost its words, and its web address was read as narration. Now the words are read and the address is not. A web address on its own and a picture in Markdown are left out too. Shown characters such as `&hellip;` are read as what they show.
+
 ### Changed
 
 - **Text in single backticks is skipped by default.** Before, the backticks were taken out and the text was read with the text around it, while a block between three backticks was always left out. Both now follow **Text in backticks**, which is **Skip** by default. Set it to **Read as narration** to hear single backticks as before.

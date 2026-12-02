@@ -1811,6 +1811,11 @@ function cleanForVoice(raw: string, extra?: string[], bound?: ThinkPair[], skips
   // out, so a pattern can match a whole block such as <details>.
   if (skips && skips.length) t = leaveOut(t, skips);
   t = t.replace(/<!--[\s\S]*?-->/g, ' ');
+  // A picture in Markdown is not read. A link keeps its words and loses its
+  // address, and an address on its own is never read: a voice spells it out.
+  t = t.replace(/!\[[^\]\n]{0,400}\]\([^)\s]{0,2000}(?:\s+"[^"]*")?\)/g, ' ');
+  t = t.replace(/\[([^\]\n]{1,400})\]\([^)\s]{0,2000}(?:\s+"[^"]*")?\)/g, '$1');
+  t = t.replace(/\b(?:https?:\/\/|www\.)[^\s<>()"']+/gi, ' ');
   // A ``` block and text in `backticks` are kept between marks of their own,
   // so splitSegments can read them as the reader chose. A word straight
   // after the opening ```, such as ```text, names the kind of block and is
@@ -1831,7 +1836,11 @@ function cleanForVoice(raw: string, extra?: string[], bound?: ThinkPair[], skips
   t = t.replace(/<[^>]{1,200}>/g, ' ');
   t = t.replace(/\(\([\s\S]*?\)\)/g, ' ');
   t = t.replace(/\[[^\]\n]{0,400}\]/g, ' ');
-  t = t.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  t = t.replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'");
+  // An angle bracket shown on screen is not sent: Gemini reads one as a tag.
+  t = t.replace(/&lt;|&gt;/g, ' ').replace(/&hellip;/g, '\u2026').replace(/&mdash;|&ndash;/g, ', ');
+  t = t.replace(/&#(\d{1,7});/g, (m, n: string) => { const c = Number(n); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ' '; });
+  t = t.replace(/&amp;/g, '&');
   t = t.replace(/\*\*|__|~~|`/g, '');
   t = t.replace(/^#{1,6}\s+/gm, '');
   return t;
