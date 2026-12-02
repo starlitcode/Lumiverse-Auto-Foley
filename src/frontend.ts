@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.13.2';
+const VERSION = '1.14.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -2561,6 +2561,7 @@ const DEFAULTS: any = {
   parens: 'narration',
   quotedText: 'speech',
   plainText: 'narration',
+  backticks: 'skip',
   emojisOn: false,
   keepAudio: 100,
   applauseSound: '',
@@ -26234,7 +26235,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     page.appendChild(audienceCard());
     page.appendChild(lookCard());
 
-    const r = card('Reading messages', 'Thinking a model writes in a message, such as a <think> block, is never read aloud. Neither is anything in square brackets, HTML or code.');
+    const r = card('Reading messages', 'Thinking a model writes in a message, such as a <think> block, is never read aloud. Neither is anything in square brackets or HTML.');
     r.appendChild(
       select('How speech is marked', [
         { id: 'auto', label: 'Quote marks (Auto)' },
@@ -26256,6 +26257,13 @@ export function setup(ctx: Ctx, overrides?: any) {
         { id: 'narration', label: 'Read as narration' },
         { id: 'thought', label: 'Read as thoughts (character voice)' },
       ], S.parens || 'narration', (v) => set({ parens: v }), 'Text such as (not that she meant it). Read as narration is the default. ((Double parentheses)) are always left out.'),
+    );
+    r.appendChild(
+      select('Text in backticks', [
+        { id: 'skip', label: 'Skip' },
+        { id: 'narration', label: 'Read as narration' },
+        { id: 'speech', label: 'Read as speech (character voice)' },
+      ], S.backticks || 'skip', (v) => set({ backticks: v }), 'Text in `single backticks` or a ``` block, such as a text message. Skip is the default.'),
     );
     r.appendChild(
       select('Quoted text', [

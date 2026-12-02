@@ -339,6 +339,24 @@ describe("writing styles and text not meant to be heard", () => {
     expect(split("Tova left. ((brb, dinner))", { parens: "thought" })).toEqual(["n:Tova left."]);
   });
 
+  test("Text in backticks can be read as speech, narration, or skipped", () => {
+    const one = "Tova checked her phone. `rook_7: you up?`";
+    const block = "Tova scrolled up.\n\n```text\nwrenfield: on my way\nrook_7: hurry\n```\n\nShe sighed.";
+    // Skip is the default, for a single span and for a block.
+    expect(split(one)).toEqual(["n:Tova checked her phone."]);
+    expect(split(block)).toEqual(["n:Tova scrolled up.", "n:She sighed."]);
+    // As speech, each line of a block is a line of its own, so each can have
+    // its own speaker. The word after the opening fence is not read.
+    expect(split(one, { backticks: "speech" })).toEqual(["n:Tova checked her phone.", "s:rook_7: you up?"]);
+    expect(split(block, { backticks: "speech" })).toEqual(["n:Tova scrolled up.", "s:wrenfield: on my way", "s:rook_7: hurry", "n:She sighed."]);
+    expect(split("``rook_7: two ticks``", { backticks: "speech" })).toEqual(["s:rook_7: two ticks"]);
+    // As narration, a single span joins the sentence beside it.
+    expect(split("She read `rook_7: you up?` twice.", { backticks: "narration" })).toEqual(["n:She read rook_7: you up? twice."]);
+    // Inside quote marks, backticks stay part of what is said.
+    expect(split('"Type `yes` and send it," Tova said.')).toEqual(["s:Type yes and send it,", "n:Tova said."]);
+    expect([h.box.cleanSettings({}).backticks, h.box.cleanSettings({ backticks: "speech" }).backticks, h.box.cleanSettings({ backticks: "loud" }).backticks]).toEqual(["skip", "speech", "skip"]);
+  });
+
   test("emojis in a line are not sent to the voice", () => {
     expect(split('Tova grinned 😏 and waved. "See you later! 👋❤️"')).toEqual(["n:Tova grinned and waved.", "s:See you later!"]);
     expect(split('"Fine 🙄." She left. ✨💫 👍🏽 🇺🇸')).toEqual(["s:Fine.", "n:She left."]);
@@ -1595,6 +1613,19 @@ describe("who is in the scene, read on this device", () => {
     const r = read("Odile: The tide is turning.\n\nNote: the ferry is late.");
     expect(r.script[0]).toEqual({ name: "Odile", text: "The tide is turning." });
     expect(r.script[1]).toBeUndefined();
+  });
+
+  test("a user name in backticks is that person writing, when the cast knows the name", () => {
+    const tagged = h.box.cleanSettings({ cast: [{ id: "a", name: "Wren Halloway", kind: "character", aliases: ["wrenfield"] }, { id: "b", name: "Odile", kind: "persona" }] }).cast;
+    const segs = h.box.splitSegments("```\nwrenfield: on my way\nrook_7: hurry\nodile: see you there\n```", { backticks: "speech" });
+    const r = h.box.readScene(segs, tagged, "Odile");
+    // Matched under Also called, and by name in any letter case.
+    expect(r.script[0]).toEqual({ name: "Wren Halloway", text: "on my way" });
+    expect(r.script[2]).toEqual({ name: "Odile", text: "see you there" });
+    // A user name nobody in the cast has is left for the Director, and read.
+    expect(r.script[1]).toBeUndefined();
+    // Outside backticks, a lower-case label is still not script style.
+    expect(h.box.readScene(h.box.splitSegments("wrenfield: on my way"), tagged, "Odile").script[0]).toBeUndefined();
   });
 
   test("the same speaker goes on in a paragraph until someone else is named", () => {

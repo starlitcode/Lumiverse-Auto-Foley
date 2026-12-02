@@ -54,7 +54,8 @@ Thinking a model writes in the message is never read aloud. The same nine format
 ### Everything else left out
 
 - **Anything in square brackets**, such as an out-of-character note. Left in, the voice would read it as a voice tag.
-- **HTML, code blocks and comments.** Only the words inside HTML are read. Its code is not, such as the colors and gradients of colored text, however long. A `<style>` block is never read, even one that is not closed.
+- **HTML and comments.** Only the words inside HTML are read. Its code is not, such as the colors and gradients of colored text, however long. A `<style>` block is never read, even one that is not closed.
+- **Text in backticks and blocks between three backticks**, unless **Text in backticks** says to read them. See [Text messages in backticks](#text-messages-in-backticks).
 - **Text in double parentheses**, such as `((brb))`.
 
 ### Narration
@@ -81,12 +82,13 @@ Thinking a model writes in the message is never read aloud. The same nine format
 
 ## Quoted, asterisked and undecorated text
 
-Auto Foley sorts the text of a message into four kinds. Each kind has a choice under **Reading messages** in the Settings tab. Three of them are the same choices as **Speech detection** in Lumiverse's own Voice settings, but Auto Foley keeps its own, so the two can differ. **Text in parentheses** is Auto Foley's own.
+Auto Foley sorts the text of a message into five kinds. Each kind has a choice under **Reading messages** in the Settings tab. Three of them are the same choices as **Speech detection** in Lumiverse's own Voice settings, but Auto Foley keeps its own, so the two can differ. **Text in parentheses** and **Text in backticks** are Auto Foley's own.
 
 | Setting | Which text | Choices |
 | --- | --- | --- |
 | **Asterisked text** | Text such as `*she shrugs*` | **Skip**, **Read as narration** (the default), or **Read as thoughts (character voice)** |
 | **Text in parentheses** | Text such as `(not that she meant it)` | **Skip**, **Read as narration** (the default), or **Read as thoughts (character voice)** |
+| **Text in backticks** | Text in single backticks, or a block between three backticks | **Skip** (the default), **Read as narration**, or **Read as speech (character voice)** |
 | **Quoted text** | Text in quote marks, or after a dash at the start of a line | **Read as speech** (the default), **Read as narration**, or **Skip** |
 | **Undecorated text** | Text with no marks around it | **Read as narration** (the default), **Read as speech**, or **Skip** |
 
@@ -98,6 +100,34 @@ Auto Foley sorts the text of a message into four kinds. Each kind has a choice u
 - Text between asterisks read as narration joins the narration beside it, so `She waited. *checks the latch* Nothing moved.` is one line.
 - For a story written as `*waves* Hello there.`, set **Undecorated text** to **Read as speech**.
 - For a character who says one thing and thinks another, as in `"Sure, I would love to." (Absolutely not.)`, set **Text in parentheses** to **Read as thoughts**. Both lines are then in their voice.
+
+### Text messages in backticks
+
+Some stories put text messages or chat logs in backticks. **Text in backticks** is **Skip** by default, since backticks also hold code and status blocks. To hear the messages in the characters' voices, set it to **Read as speech (character voice)**.
+
+- Each line of a block between three backticks is read as a line of its own. In a chat log, each line can then have its own speaker.
+- A user name at the start of a line, such as `rook_7:`, says who is writing when it is someone's name in the cast, or one of their **Also called** names. That person reads the line, and the user name is not read aloud.
+- To match a user name to a character, add it to their **Also called** on the Cast tab. See [A card](cast.md#a-card).
+- A user name nobody in the cast has is read with the line. The Director picks who reads it.
+- A word straight after the opening three backticks, such as `text`, names the kind of block. It is not read.
+- Backticks inside quote marks stay part of what is said.
+
+For example, with **Read as speech (character voice)**:
+
+````
+Tova scrolled up.
+
+```
+wrenfield: on my way
+rook_7: hurry
+```
+````
+
+Say the cast has Wren, with `wrenfield` under **Also called**, and nobody named `rook_7`. This is read as three lines:
+
+1. `Tova scrolled up.`, by the Narrator.
+2. `on my way`, by Wren. The user name is not read.
+3. `rook_7: hurry`, by whoever the Director picks. The user name is read.
 
 ### Emojis
 
