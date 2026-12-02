@@ -200,13 +200,13 @@ Say the cast has Wren, with `wrenfield` under **Also called**, and nobody named 
 Faces typed with punctuation go the same way. A voice can read one out as its marks. These are the built-in faces:
 
 - Faces typed sideways, such as `;-)`, `:D`, `:'(`, `>:(`, `<3`, `xD` and `\o/`.
-- Faces such as `^_^`, `T_T`, `-_-`, `o.O` and `>///<`.
+- Faces such as `^_^`, `T_T`, `-_-`, `o.O`, `>///<` and `0\\\0`.
 - Faces in parentheses, such as `(^_^)`, `` (´・ω・`) ``, `( ͡° ͜ʖ ͡°)` and `¯\_(ツ)_/¯`, with the arms and things around them, as in `(╯°□°)╯︵`.
 - Faces made only of face marks, such as `ಠ_ಠ`, `ʕ•ᴥ•ʔ` and `┻━┻`.
 
 How a face is found:
 
-- Only a face standing on its own counts: a space or the start of a line before it, and a space, the end of the line or a punctuation mark after it.
+- Only a face standing on its own counts: a space, the start of a line or a backtick before it, and a space, the end of the line, a punctuation mark or a backtick after it. So a face at the end of a message in backticks is left out too.
 - Text in parentheses is a face only when it holds face marks and no word of two or more letters. So `(see page 4)`, `(1/2)` and `(a)` are read as written, and **Text in parentheses** reads them as it always does.
 - So `Plan B:`, a web address, `(item 8)`, `0.5`, `3:00`, `2-0`, `T.O.` and `=>` are read as written.
 - With **Send emojis to the voice** on, the built-in faces are sent too.
