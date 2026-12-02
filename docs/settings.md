@@ -172,7 +172,8 @@ Some stories put text messages or chat logs in backticks. **Text in backticks** 
 - Each line of a block between three backticks is read as a line of its own. In a chat log, each line can then have its own speaker.
 - A user name at the start of a line, such as `rook_7:`, says who is writing when it is someone's name in the cast, or one of their **Also called** names. That person reads the line, and the user name is not read aloud.
 - To match a user name to a character, add it to their **Also called** on the Cast tab. See [A card](cast.md#a-card).
-- A user name nobody in the cast has is read with the line. The Director picks who reads it.
+- A user name nobody in the cast has is not read aloud either, when it is one word. The Director is told the user name, and picks who reads the line. Lines under the same user name get the same speaker.
+- A label of more than one word, as in `I told you: no`, is part of the sentence, and is read.
 - A word straight after the opening three backticks, such as `text`, names the kind of block. It is not read.
 - Backticks inside quote marks stay part of what is said.
 
@@ -191,7 +192,7 @@ Say the cast has Wren, with `wrenfield` under **Also called**, and nobody named 
 
 1. `Tova scrolled up.`, by the Narrator.
 2. `on my way`, by Wren. The user name is not read.
-3. `rook_7: hurry`, by whoever the Director picks. The user name is read.
+3. `hurry`, by whoever the Director picks. The user name is not read.
 
 ### Emojis and faces
 

@@ -1714,6 +1714,36 @@ describe("who is in the scene, read on this device", () => {
     expect(h.box.readScene(h.box.splitSegments("wrenfield: on my way"), tagged, "Odile").script[0]).toBeUndefined();
   });
 
+  test("a user name in backticks nobody in the cast has is not read, and the models are told it", async () => {
+    const tagged = h.box.cleanSettings({ cast: [{ id: "a", name: "Wren Halloway", kind: "character" }] }).cast;
+    const segs = h.box.splitSegments("```\nmoth.lamp: did the bus leave\nI told you: no\n```", { backticks: "speech" });
+    const r = h.box.readScene(segs, tagged, "Wren Halloway");
+    expect(r.handles[0]).toEqual({ by: "moth.lamp", text: "did the bus leave" });
+    // It is not guessed from the lines around it.
+    const log = h.box.splitSegments("```\nwren_h: ready?\nmoth.lamp: did the bus leave\n```", { backticks: "speech" });
+    const near = h.box.readScene(log, h.box.cleanSettings({ cast: [{ id: "a", name: "Wren Halloway", kind: "character", aliases: ["wren_h"] }] }).cast, "Wren Halloway");
+    expect([near.script[0] && near.script[0].name, near.likely[1], near.handles[1] && near.handles[1].by]).toEqual(["Wren Halloway", undefined, "moth.lamp"]);
+    // A label of more than one word is part of the sentence.
+    expect(r.handles[1]).toBeUndefined();
+    // The whole way through: the name is not in the line, and the Director gets it.
+    const d = host({ answers: [""] });
+    await d.ask({ type: "save", settings: { backticks: "speech", cast: [{ id: "a", name: "Wren Halloway", kind: "character" }] } });
+    const out = await d.ask({ type: "direct", chatId: "c1", messageId: "m9", swipeId: 0, name: "Wren Halloway", text: "Wren checked her phone.\n\n`moth.lamp: did the bus leave \\o/`" });
+    const lines = JSON.parse(d.calls.generate[0].messages[1].content).lines;
+    expect(lines[1]).toMatchObject({ text: "did the bus leave", written_by: "moth.lamp" });
+    expect(out.find((m: any) => m.type === "script").script.lines.map((l: any) => l.text).join(" | ")).not.toContain("moth.lamp");
+  });
+
+  test("your own faces stay on their words when a user name is taken out", () => {
+    const tagged = h.box.cleanSettings({ cast: [{ id: "a", name: "Wren Halloway", kind: "character", aliases: ["wren_h"] }] }).cast;
+    // A name such as wren_h counts as two words.
+    const segs = h.box.splitSegments("`wren_h: we won \\o/ again` `moth.lamp: nice \\o/`", { backticks: "speech", ownFaces: "\\o/ = hooray" });
+    expect(segs.map((g: any) => g.faces)).toEqual([[{ face: "\\o/", at: 4, n: 1 }], [{ face: "\\o/", at: 3, n: 1 }]]);
+    const label = (g: any, text: string) => h.box.withoutLabel(g, text, {});
+    expect(label(segs[0], "we won hooray again").faces).toEqual([{ face: "\\o/", at: 2, n: 1 }]);
+    expect(label(segs[1], "nice hooray").faces).toEqual([{ face: "\\o/", at: 1, n: 1 }]);
+  });
+
   test("the same speaker goes on in a paragraph until someone else is named", () => {
     const segs = h.box.splitSegments('"Go," Odile said. She glanced back. "Now."\n\n"Wait," Odile said. Wren shook her head. "No."');
     const r = h.box.readScene(segs, cast, "Odile");

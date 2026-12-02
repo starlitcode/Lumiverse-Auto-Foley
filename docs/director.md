@@ -29,6 +29,7 @@ Two messages, to the connection picked under **Which connection**:
   - `cast`: each person's name, other names, and the **Acting notes**
   - `author`: who wrote the message
   - `lines`: the numbered lines, with a speaker filled in where the Decision model was sure
+    - `written_by` on a line in backticks typed under a user name nobody in the cast has. The user name is not in the line's text.
   - `rules`: your switches, such as the tag limit, the sound style, and whether intimate sounds are allowed. It also names the engine, with its note, and its tag list when it has one. See [Voice engines](engines.md).
 
 Nothing else from your chat is sent. The Director does not see earlier messages.
@@ -156,6 +157,10 @@ Before the Director is asked, Auto Foley reads the message for clues. A sure clu
 - An action just before the quote, in the same paragraph, such as `Odile set the cup down. "Not tonight."`
 - The same speaker going on in a paragraph, when nobody else is named in between.
 - Two people taking turns: a paragraph that opens with a quote nobody is named for goes to whoever did not speak in the paragraph before.
+
+**A clue only:**
+
+- A user name before a line in backticks that nobody in the cast has, such as `` `moth.lamp: did the bus leave` ``. The user name is not read aloud. The Decision model and the Director are told it as `written_by`, so lines under the same user name get the same speaker.
 
 Then the Decision model, when it is on, picks speakers for the quotes still open. The Director picks the rest.
 
