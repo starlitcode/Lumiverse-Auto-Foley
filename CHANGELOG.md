@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.14.1
+
+_2026-12-02_
+
+### Fixed
+
+- **A sentence with a web address keeps its meaning.** A web address was left out whole, so `"Go to https://lanternshop.net/sale now"` was read as "Go to now". Now it is read as the site's name: "Go to lanternshop.net now". The `https://`, the `www.`, the page and anything after a `?` are still left out, and a comma or period after the address stays. See [Everything else left out](docs/settings.md#everything-else-left-out).
+
+---
+
 ## 1.14.0
 
 _2026-12-02_

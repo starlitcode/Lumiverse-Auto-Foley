@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.14.0';
+const VERSION = '1.14.1';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -1889,10 +1889,15 @@ function cleanForVoice(raw: string, extra?: string[], bound?: ThinkPair[], skips
   if (skips && skips.length) t = leaveOut(t, skips);
   t = t.replace(/<!--[\s\S]*?-->/g, ' ');
   // A picture in Markdown is not read. A link keeps its words and loses its
-  // address, and an address on its own is never read: a voice spells it out.
+  // address. An address on its own is read as its site's name, such as
+  // "lanternshop.net", since a voice spells the rest out. Punctuation that
+  // ends the sentence stays.
   t = t.replace(/!\[[^\]\n]{0,400}\]\([^)\s]{0,2000}(?:\s+"[^"]*")?\)/g, ' ');
   t = t.replace(/\[([^\]\n]{1,400})\]\([^)\s]{0,2000}(?:\s+"[^"]*")?\)/g, '$1');
-  t = t.replace(/\b(?:https?:\/\/|www\.)[^\s<>()"']+/gi, ' ');
+  t = t.replace(/\b(?:https?:\/\/(?:www\.)?|www\.)([\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*)([^\s<>()"']*)/giu, (_m, site: string, rest: string) => {
+    const end = (rest.match(/[.,!?;:]+$/) || [''])[0];
+    return site + end;
+  });
   // A ``` block and text in `backticks` are kept between marks of their own,
   // so splitSegments can read them as the reader chose. A word straight
   // after the opening ```, such as ```text, names the kind of block and is
