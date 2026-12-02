@@ -13,6 +13,7 @@ _2026-12-02_
 ### Added
 
 - **Text in backticks.** A new choice under **Reading messages** on the Settings tab, for text in single backticks and blocks between three backticks, such as text messages or a chat log. It can be skipped, read as narration, or read as speech in the characters' voices. Each line of a block is its own line. A user name at the start of a line, such as `rook_7:`, picks the speaker when it is someone's name or **Also called** name in the cast, and is then not read aloud. A word straight after the opening three backticks, such as `text`, is not read. See [Text messages in backticks](docs/getting-started.md#text-messages-in-backticks).
+- **Shortest time between music changes.** A new box under **Scene music** on the Sounds tab. A mood plays at least this many seconds before the music changes to another, so the music does not switch too often in a fast scene or a group chat. The Log says when a mood is held. It is 0 by default, so the music can change on any line. See [Fewer changes](docs/music.md#fewer-changes).
 
 ### Fixed
 

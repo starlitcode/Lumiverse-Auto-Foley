@@ -220,6 +220,8 @@ interface Settings {
   // Where music comes from: the tracks in your library only, or your
   // library first and then Freesound.
   musicFrom: 'library' | 'both';
+  // The fewest seconds a mood plays before the music may change to another.
+  musicGap: number;
   soundSeconds: number;
   // The Director's model settings, named and sent the way Auto Refine sends
   // its own: thinking, the samplers typed in, and how long to wait.
@@ -546,6 +548,7 @@ const DEFAULT_SETTINGS: Settings = {
   musicVolume: 0.35,
   musicDip: true,
   musicFrom: 'both',
+  musicGap: 0,
   soundSeconds: 0,
   autoplayDelay: 0,
   extraThinkTags: [],
@@ -1381,6 +1384,7 @@ function cleanSettings(raw: any): Settings {
     musicVolume: num(r.musicVolume, 0, 1, d.musicVolume),
     musicDip: bool(r.musicDip, d.musicDip),
     musicFrom: pick(r.musicFrom, ['library', 'both'] as const, d.musicFrom),
+    musicGap: Math.round(num(r.musicGap, 0, 600, d.musicGap)),
     soundSeconds: num(r.soundSeconds, 0, 30, d.soundSeconds),
     autoplayDelay: num(r.autoplayDelay, 0, 30, d.autoplayDelay),
     extraThinkTags: Array.isArray(r.extraThinkTags) ? r.extraThinkTags.map((x: any) => str(x, 40).trim()).filter(Boolean).slice(0, 20) : [],

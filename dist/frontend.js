@@ -2403,6 +2403,7 @@ const DEFAULTS = {
     musicVolume: 0.35,
     musicDip: true,
     musicFrom: 'both',
+    musicGap: 0,
     freesoundLicense: 'free',
     soundSeconds: 0,
     autoplayDelay: 0,
@@ -4473,11 +4474,16 @@ export function setup(ctx, overrides) {
     async function layMusic(sh, channels, parts) {
         const total = channels[0].length;
         const runs = [];
+        // Shortest time between music changes holds a mood here as it does
+        // while the message plays, counted along the performance.
+        const gap = musicGapMs() * MIX_RATE / 1000;
         for (const p of parts) {
             const mood = moodAt(sh, p.k);
             const at = Math.round(p.start * MIX_RATE);
             const last = runs[runs.length - 1];
             if (last && last.mood === mood)
+                continue;
+            if (last && mood && at - last.from < gap)
                 continue;
             if (last)
                 last.to = at;
@@ -9001,6 +9007,24 @@ export function setup(ctx, overrides) {
     // can get another one.
     const musicPlayed = {};
     const musicSaid = new Set();
+    // The mood the music last changed to, and when. It is kept after the
+    // music fades out, so the next message counts from it too.
+    let musicLast = { mood: '', at: 0 };
+    // The mood a turn was held back for, said once in the Log.
+    let musicHeldSaid = '';
+    // Shortest time between music changes, in milliseconds.
+    function musicGapMs() {
+        return Math.max(0, Math.min(600, Number(S.musicGap) || 0)) * 1000;
+    }
+    // The mood the music plays at a part: the Director's mood, unless the
+    // music changed less than Shortest time between music changes ago. Then
+    // the mood it changed to carries on.
+    function heardMood(sh, k) {
+        const mood = moodAt(sh, k);
+        if (!mood || !musicLast.mood || mood === musicLast.mood)
+            return mood;
+        return Date.now() - musicLast.at < musicGapMs() ? musicLast.mood : mood;
+    }
     // The mood at a part: the last one the Director set on or before it.
     function moodAt(sh, k) {
         for (let j = Math.min(k, sh.items.length - 1); j >= 0; j--) {
@@ -9083,9 +9107,15 @@ export function setup(ctx, overrides) {
     async function musicFor(sh, k) {
         if (!S.musicOn)
             return;
-        const mood = moodAt(sh, k);
+        const wanted = moodAt(sh, k);
+        const mood = heardMood(sh, k);
         if (!mood)
             return;
+        if (wanted !== mood && musicHeldSaid !== wanted + ':' + musicLast.at) {
+            musicHeldSaid = wanted + ':' + musicLast.at;
+            const left = Math.max(1, Math.ceil((musicGapMs() - (Date.now() - musicLast.at)) / 1000));
+            log('The mood turned to ' + sceneMoodName(wanted) + ', but the music stays on ' + sceneMoodName(mood) + ' for ' + left + (left === 1 ? ' more second' : ' more seconds') + ', under Shortest time between music changes.', '', 'sound');
+        }
         if (musicNow && musicNow.mood === mood) {
             musicNow.leaving = false;
             if (musicNow.id)
@@ -9109,7 +9139,7 @@ export function setup(ctx, overrides) {
             got = { error: 'Music could not be fetched: ' + String((e && e.message) || e) };
         }
         musicAsking = '';
-        if (show !== sh || !S.musicOn || moodAt(sh, sh.index) !== mood)
+        if (show !== sh || !S.musicOn || heardMood(sh, sh.index) !== mood)
             return;
         if (!got || (!got.base64 && !got.url)) {
             const why = (got && got.error) || 'No music could be found for ' + mood + '.';
@@ -9145,6 +9175,8 @@ export function setup(ctx, overrides) {
             musicGoing.push(musicNow);
         }
         musicNow = { el, mood, id: String(got.id || ''), url, leaving: false };
+        if (musicLast.mood !== mood)
+            musicLast = { mood, at: Date.now() };
         if (!paused) {
             try {
                 const p = el.play();
@@ -17574,6 +17606,7 @@ export function setup(ctx, overrides) {
                 { id: 'library', label: 'Your library only' },
             ], S.musicFrom || 'both', (v) => set({ musicFrom: v }), 'Your library first by default. A track found on Freesound is kept in your library, marked with its mood.'),
             toggle('Lower the music while someone speaks', 'On by default. The music goes down while a voice plays.', 'musicDip'),
+            numberRow('Shortest time between music changes (seconds)', Number(S.musicGap) || 0, 0, 600, 1, (v) => set({ musicGap: v }), '0 by default, so the music can change on any line. A mood plays at least this long before the next one.'),
             hint('To use your own music, upload a track below and pick its mood under Music for. The moods are under Scene moods, below.'),
         ]));
         mus.appendChild(sceneMoodFold());
