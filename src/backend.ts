@@ -1952,6 +1952,24 @@ const MUSIC_NOTES = /[\u266A\u266B\u266C\u{1F3B5}\u{1F3B6}]/gu;
 // voice is on. Music notes are read first, to mark a line as sung.
 const EMOJI = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\u200D\uFE0F\u20E3]/gu;
 
+// A face typed with punctuation, such as ;) or -_- or 0///0. A voice reads
+// one out as its marks, or says "smiley", so it goes the same way an emoji
+// does. Only a face standing on its own counts: a space or the start of the
+// line before it, and a space, the end or a mark after it. So "Plan B:", a
+// web address, "item 8)" and "0.5" are left alone.
+const FACE_BODY =
+  '(?:[:;=][-\'^o]?[)(\\]\\[DPpOo3/\\\\|*<>{}]+' + // :) ;-) :D :p :3 =( :/
+  '|:\\^' + // :^
+  '|[;:][-_][;:]' + // ;-; :_:
+  '|[-^><oOTuU0][_]+[-^><oOTuU0]' + // -_- ^_^ T_T >_< o_O 0_0
+  '|[-^><oOTuU][.]+[-^><oOTuU]' + // -.- ^.^ >.< (no digits, so 0.5 stays)
+  '|[0oO>^-]/{2,}[0oO<^-]' + // 0///0 >///<
+  '|\\^\\^' + // ^^
+  '|</?3+' + // <3 </3
+  '|[xX]D+' + // xD XD
+  ')';
+const FACE = new RegExp('(^|[\\s"\'\u201c\u201d\u2018\u2019(\\[{*])' + FACE_BODY + '(?=$|[\\s"\'\u201c\u201d\u2018\u2019)\\]}*.,!?\u2026])', 'g');
+
 // Splits a message into lines in the order they are read. Text in straight
 // or curly double quotes is speech. Everything else is narration, including
 // *asterisk actions*. A paragraph break ends a narration line.
@@ -2149,6 +2167,10 @@ const TICK_CLOSE = '\uE005';
 function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: ThinkPair[]): Segment[] {
   const o: SplitOptions = Array.isArray(extra) || extra === undefined ? { extra: extra as string[] | undefined, bound } : extra;
   let t = cleanForVoice(raw, o.extra, o.bound, o.skips);
+  // Faces typed with punctuation go with the emojis, before the asterisks and
+  // parentheses are read, so the ) of ;) never closes a span. Twice, since
+  // two faces side by side share the space between them.
+  if (!o.emojis) t = t.replace(FACE, '$1 ').replace(FACE, '$1 ');
   // A span stays on one line, so a stray asterisk cannot take a whole reply.
   t = t.replace(/\*([^*\n]{1,600})\*/g, STAR_OPEN + '$1' + STAR_CLOSE);
   t = t.replace(/\(([^()\n]{1,600})\)/g, PAREN_OPEN + '$1' + PAREN_CLOSE);
