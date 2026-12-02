@@ -134,7 +134,8 @@ A person can have a voice for each mood. A line in that mood is said in that voi
 ### In short
 
 - Open the person on the Cast tab, and open **Voices for moods**, under their voice.
-- Each mood in **Moods for pictures** has a dropdown. **Their usual voice** is the default.
+- Each mood in **Moods for pictures** is one line, with the voice it uses, such as "Angry: Their usual voice". Tap it to change the voice.
+- A mood can use a voice from the list, or a custom voice typed in by its name or ID.
 - A line's mood is found the same way as for a mood picture. See [How a line's mood is found](#how-a-lines-mood-is-found).
 - Each connection keeps its own voices for moods, as it keeps its own voice.
 
@@ -142,26 +143,30 @@ A person can have a voice for each mood. A line in that mood is said in that voi
 
 1. Open the person on the **Cast** tab.
 2. Open **Voices for moods**.
-3. Pick a voice beside each mood that needs one. Leave the rest on **Their usual voice**.
-4. Play a message. Each of their lines is matched to a mood. A mood with a voice picked uses it.
+3. Tap a mood. It opens to **Voice** and **Or type a voice name or ID**.
+4. Pick a voice from **Voice**. Or type a voice the list does not show, such as one you made or cloned, and leave the box.
+5. Leave the moods you do not need on **Their usual voice**.
+6. Play a message. Each of their lines is matched to a mood. A mood with a voice picked uses it.
 
 ### What to know
 
-- The dropdowns list the voices of the connection the person speaks through. A voice the list does not show cannot be picked here.
+- **Voice** lists the voices of the connection the person speaks through. Some models list no custom voices, such as Gemini 3.8. Type those in the box.
+- **Or type a voice name or ID** works the same as the box under their voice. A name or ID that matches a voice in the list picks that voice. Anything else is sent as you typed it. It is saved when you leave the box.
+- Each mood keeps its own voice, so one person can have several custom voices.
 - The narrator has no voices for moods. Narration has no mood.
 - Saved audio is made again for a line whose voice changes.
 - A mood that is deleted from **Moods for pictures** no longer picks a voice.
 
 ### An example
 
-Tamsin Reyke is a made-up character with the voice Lark. Under **Voices for moods**, **Angry** has the voice Grit, and **Scared** has the voice Fern.
+Tamsin Reyke is a made-up character with the voice Lark. Under **Voices for moods**, **Angry** has the voice Grit, picked from the list. **Scared** has `tamsin-shaken`, a cloned voice typed in the box.
 
 The Director writes a scene that starts with the scene's mood `scary`:
 
 | Line | Its mood | Voice |
 | --- | --- | --- |
 | `[angrily] Who left the gate open?` | Angry, from its tag | Grit |
-| `Keep close to the wall.` | Scared, from the scene's mood | Fern |
+| `Keep close to the wall.` | Scared, from the scene's mood | `tamsin-shaken` |
 | `[softly] It is only the wind.` | Calm, which has no voice picked | Lark |
 
 ## How much a box holds

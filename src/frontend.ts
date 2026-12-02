@@ -16528,25 +16528,66 @@ export function setup(ctx: Ctx, overrides?: any) {
             if (cur && cur.voice && !opts.some((o) => o.id === cur.voice)) opts.push({ id: cur.voice, label: cur.voiceName || cur.voice });
             return opts;
           };
+          const shown = (id: string) => {
+            const cur = byMood()[id];
+            return cur && cur.voice ? cur.voiceName || cur.voice : 'Their usual voice';
+          };
+          const setMood = (id: string, v: { voice: string; voiceName: string } | null) => {
+            const one = Object.assign({}, byMood());
+            if (v && v.voice) one[id] = v;
+            else delete one[id];
+            const all = Object.assign({}, m.moodVoices || {});
+            if (Object.keys(one).length) all[cn.id] = one;
+            else delete all[cn.id];
+            m.moodVoices = all;
+            save();
+          };
+          // Each mood is one line, with the voice it uses, and opens to the
+          // list and a box for a voice the list does not show, so a long
+          // list of moods keeps the card short.
           for (const md of moodsNow()) {
-            const row = select(md.name, optsFor(md.id), (byMood()[md.id] || { voice: '' }).voice, (v) => {
-              const one = Object.assign({}, byMood());
-              const s2 = row.querySelector('select') as HTMLSelectElement;
-              const name = v ? String((s2.selectedOptions[0] && s2.selectedOptions[0].textContent) || v).replace(/ \((female|male|neutral)\)$/i, '') : '';
-              if (v) one[md.id] = { voice: v, voiceName: name };
-              else delete one[md.id];
-              const all = Object.assign({}, m.moodVoices || {});
-              if (Object.keys(one).length) all[cn.id] = one;
-              else delete all[cn.id];
-              m.moodVoices = all;
-              save();
+            let head: HTMLElement | null = null;
+            const paintHead = () => {
+              if (head) head.textContent = md.name + ': ' + shown(md.id);
+            };
+            const one = fold(md.name + ': ' + shown(md.id), (inner) => {
+              const row = select('Voice', optsFor(md.id), (byMood()[md.id] || { voice: '' }).voice, (v) => {
+                const s2 = row.querySelector('select') as HTMLSelectElement;
+                const name = v ? String((s2.selectedOptions[0] && s2.selectedOptions[0].textContent) || v).replace(/ \((female|male|neutral)\)$/i, '') : '';
+                setMood(md.id, v ? { voice: v, voiceName: name } : null);
+                paintHead();
+              }, 'The voice for their lines in this mood. Their usual voice is the default.');
+              inner.appendChild(row);
+              const s3 = row.querySelector('select') as HTMLSelectElement;
+              rows.push({ id: md.id, s: s3 });
+              // The same as the box under their voice: a name or ID that
+              // matches a voice in the list picks it, and anything else is
+              // sent as it is typed. Saved when the box is left.
+              const typed = text('Or type a voice name or ID', '', () => {}, 'A voice name or ID', 'For a voice the list does not show, such as one you made or cloned. It replaces the voice picked above for this mood.');
+              typed.setAttribute('data-af-moodvoiceid', md.id);
+              const box = typed.querySelector('input') as HTMLInputElement | null;
+              if (box) {
+                box.setAttribute('spellcheck', 'false');
+                box.addEventListener('change', () => {
+                  const t = box.value.trim();
+                  if (!t) return;
+                  const listed: any[] = (voiceCache[voiceKey(cn.id, moodModel)] || { voices: [] }).voices || [];
+                  const low = t.toLowerCase();
+                  const hit = listed.find((v: any) => String(v.id || '') === t) || listed.find((v: any) => String(v.name || '').toLowerCase() === low);
+                  setMood(md.id, hit ? { voice: String(hit.id), voiceName: String(hit.name || hit.id) } : { voice: t, voiceName: t });
+                  box.value = '';
+                  s3.innerHTML = optionsHtml(optsFor(md.id), (byMood()[md.id] || { voice: '' }).voice);
+                  paintHead();
+                });
+              }
+              inner.appendChild(typed);
             });
-            row.setAttribute('data-af-moodvoice', md.id);
-            body.appendChild(row);
-            rows.push({ id: md.id, s: row.querySelector('select') as HTMLSelectElement });
+            one.setAttribute('data-af-moodvoice', md.id);
+            head = one.querySelector('.af-fold span:last-child') as HTMLElement | null;
+            body.appendChild(one);
           }
-          // The list of voices may still be on its way. The rows show it
-          // when it comes, keeping what each one has picked.
+          // The list of voices may still be on its way. Each open mood shows
+          // it when it comes, keeping what it has picked.
           if (!voiceCache[voiceKey(cn.id, moodModel)])
             loadVoices(cn.id, moodModel).then(() => {
               for (const r of rows) if (r.s.isConnected) r.s.innerHTML = optionsHtml(optsFor(r.id), (byMood()[r.id] || { voice: '' }).voice);
