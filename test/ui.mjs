@@ -5140,6 +5140,94 @@ if (section("voice examples fit")) {
   }
 }
 
+if (section("follow word")) {
+  console.log("Follow the spoken word scrolls the chat to the lit word, stops when the reader scrolls by hand, and starts again with the next message");
+  // The chat in a box of its own that scrolls, with the message far below.
+  const chatBox = () => `(() => {
+    window.__settings.followWord = true;
+    window.__wav = [0.2, 2.2];
+    window.__clipMs = 2400;
+    const msg = document.querySelector('[data-message-id="m1"]');
+    msg.querySelector('p').innerHTML = 'She set the cup down on the long table by the window. <em>"You are late.</em> Again." "The tide does not wait for anyone, and neither does the boat that runs on it."';
+    const box = document.createElement('div');
+    box.id = 'chatbox';
+    box.style.cssText = 'height:240px;overflow-y:auto';
+    const top = document.createElement('div');
+    top.style.height = '1400px';
+    const bottom = document.createElement('div');
+    bottom.style.height = '1400px';
+    msg.replaceWith(box);
+    box.appendChild(top);
+    box.appendChild(msg);
+    box.appendChild(bottom);
+  })()`;
+  const press = (page) => page.evaluate(() => document.querySelector('#mount [data-af-slot="message"]').click());
+  const litInView = (page) =>
+    page.evaluate(() => {
+      const h = CSS.highlights.get("auto-foley-word");
+      const box = document.getElementById("chatbox").getBoundingClientRect();
+      let r = null;
+      if (h) for (const x of h) r = x.getBoundingClientRect();
+      return { lit: !!r, inView: !!r && r.top >= box.top && r.bottom <= box.bottom, top: document.getElementById("chatbox").scrollTop };
+    });
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, chatBox());
+    await page.evaluate(() => (document.getElementById("chatbox").scrollTop = 0));
+    await press(page);
+    await page.waitForFunction(() => { const h = CSS.highlights.get("auto-foley-word"); return h && h.size > 0; }, null, { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(900);
+    const a = await litInView(page);
+    check(a.lit && a.inView && a.top > 900, size.name + ": the chat scrolls so the lit word is in view (" + JSON.stringify(a) + ")");
+    // A scroll by hand stops it for the rest of the message.
+    await page.evaluate(() => {
+      const box = document.getElementById("chatbox");
+      box.dispatchEvent(new WheelEvent("wheel", { deltaY: -400, bubbles: true }));
+      box.scrollTop = 0;
+    });
+    await page.waitForTimeout(1500);
+    const b = await page.evaluate(() => document.getElementById("chatbox").scrollTop);
+    check(b === 0, size.name + ": after a scroll by hand, the chat stays where the reader put it (" + b + ")");
+    // The next message is followed again.
+    await page.waitForTimeout(12000);
+    await page.evaluate(() => (document.getElementById("chatbox").scrollTop = 0));
+    await press(page);
+    await page.waitForFunction(() => { const h = CSS.highlights.get("auto-foley-word"); return h && h.size > 0; }, null, { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(900);
+    const c = await litInView(page);
+    check(c.lit && c.inView, size.name + ": the next message is followed again (" + JSON.stringify(c) + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // Off, the chat is left where it is.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, chatBox() + "; window.__settings.followWord = false;");
+    await page.evaluate(() => (document.getElementById("chatbox").scrollTop = 0));
+    await press(page);
+    await page.waitForTimeout(2500);
+    check((await page.evaluate(() => document.getElementById("chatbox").scrollTop)) === 0, "off, the chat does not scroll");
+    check(!errors.length, "off: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // The switch sits under Light up words in the chat.
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await toTab(page, "settings");
+    await page.waitForTimeout(300);
+    const under = await page.evaluate(() => {
+      const row = document.querySelector('[data-af-row="followWord"]');
+      return !!row && !!row.closest('[data-af-row="chatHighlight"]');
+    });
+    check(under, size.name + ": Follow the spoken word is under Light up words in the chat");
+    await page.evaluate(() => document.querySelector('[data-af-row="followWord"] .af-box').click());
+    await page.waitForTimeout(300);
+    check((await page.evaluate(() => window.__settings.followWord)) === true, size.name + ": turning it on is saved");
+    const ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, size.name + ": the Settings tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("omnivoice server")) {
   console.log("An OpenAI-style connection is found as OmniVoice by name, can be picked as OmniVoice, and a Chatterbox name without Turbo is flagged");
   for (const size of SIZES) {

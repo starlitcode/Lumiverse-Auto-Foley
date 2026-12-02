@@ -2653,6 +2653,7 @@ const DEFAULTS: any = {
   applauseVolume: 0.6,
   extrasMenu: false,
   chatHighlight: true,
+  followWord: false,
   wordColor: '',
   wordStrength: 20,
   colorNarrator: '',
@@ -13906,6 +13907,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             paintColors();
           }, '20% by default. Higher makes the lit word stand out more.'),
           sample,
+          toggle('Follow the spoken word', 'Off by default. The chat scrolls to keep the lit word in view. It stops when you scroll by hand, until the next message.', 'followWord'),
         ];
       }),
     );
@@ -14697,6 +14699,79 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (r) highlights.set(HIGHLIGHT_NAME, new HighlightCtor(r));
       else highlights.delete(HIGHLIGHT_NAME);
     } catch (_) {}
+    if (r) followWord(r);
+  }
+
+  // ---- Following the spoken word ----
+  // With Follow the spoken word on, the chat scrolls so the lit word stays in
+  // view. A scroll by hand stops it for the rest of that message: a wheel, a
+  // finger on the chat, a key that scrolls, or a press on its scroll bar.
+  // Only the box the message scrolls in moves, and never a box inside
+  // another extension's part of the page.
+  let followBox: HTMLElement | null = null;
+  // The message played when the reader last scrolled by hand.
+  let followOff = '';
+  function chatScrollBox(node: Node): HTMLElement | null {
+    let e: HTMLElement | null = node.nodeType === 1 ? (node as HTMLElement) : node.parentElement;
+    for (; e; e = e.parentElement) {
+      if (e.closest(OTHER_UI)) return null;
+      if (e === document.body || e === document.documentElement) break;
+      const oy = getComputedStyle(e).overflowY;
+      if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && e.scrollHeight > e.clientHeight + 1) return e;
+    }
+    const page = document.scrollingElement as HTMLElement | null;
+    return page && page.scrollHeight > page.clientHeight + 1 ? page : null;
+  }
+  function followWord(r: Range) {
+    if (!S.followWord || !show || followOff === String(show.startedAt)) return;
+    let word: DOMRect;
+    try {
+      word = r.getBoundingClientRect();
+    } catch (_) {
+      return;
+    }
+    if (!word || (!word.width && !word.height)) return;
+    const box = chatScrollBox(r.startContainer);
+    if (!box) return;
+    followBox = box;
+    const page = box === document.scrollingElement;
+    const area = page ? { top: 0, height: window.innerHeight || 0 } : box.getBoundingClientRect();
+    if (!(area.height > 0)) return;
+    // The word stays between a fifth of the way down and a fifth from the
+    // bottom, where the input bar and the top bar do not cover it.
+    const edge = Math.min(120, area.height * 0.2);
+    if (word.top >= area.top + edge && word.bottom <= area.top + area.height - edge) return;
+    // Lumiverse's UI Scale zooms the page. A size read from the screen is in
+    // zoomed pixels, and scrolling is in the box's own pixels.
+    const per = page || !box.clientHeight ? 1 : box.clientHeight / area.height;
+    const by = (word.top - (area.top + area.height * 0.35)) * per;
+    try {
+      box.scrollBy({ top: by, behavior: calm() ? 'auto' : 'smooth' });
+    } catch (_) {
+      box.scrollTop += by;
+    }
+  }
+  {
+    const KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+    const byHand = (e: Event) => {
+      if (!show || !followBox || !S.followWord) return;
+      const t = e.target as Node | null;
+      const el2 = t && (t.nodeType === 1 ? (t as Element) : t.parentElement);
+      if (el2 && el2.closest(OTHER_UI)) return;
+      if (e.type === 'keydown') {
+        const k = (e as KeyboardEvent).key;
+        if (!KEYS.has(k)) return;
+        if (el2 && el2.closest('input, textarea, select, button, [contenteditable="true"]')) return;
+      } else if (t && t !== followBox && !followBox.contains(t)) return;
+      // A press only counts on the scroll bar, which is the box itself.
+      if (e.type === 'pointerdown' && t !== followBox) return;
+      followOff = String(show.startedAt);
+    };
+    const kinds = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
+    for (const k of kinds) document.addEventListener(k, byHand, { capture: true, passive: true });
+    disposers.push(() => {
+      for (const k of kinds) document.removeEventListener(k, byHand, { capture: true } as any);
+    });
   }
 
   // A tab left in the background draws no frames, and the browser slows its

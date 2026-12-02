@@ -413,6 +413,9 @@ interface Settings {
   censorBleep: boolean;
   // The word being spoken is lit in the message in the chat.
   chatHighlight: boolean;
+  // While a message plays, the chat scrolls to keep the lit word in view,
+  // until the reader scrolls it by hand.
+  followWord: boolean;
   // The color of the lit word, as #rrggbb, and how strong it is, from 10 to
   // 80 per cent. Empty uses the theme's accent.
   wordColor: string;
@@ -703,6 +706,7 @@ const DEFAULT_SETTINGS: Settings = {
   censorCover: 'bar',
   censorBleep: true,
   chatHighlight: true,
+  followWord: false,
   wordColor: '',
   colorNarrator: '',
   colorCharacter: '',
@@ -1567,6 +1571,7 @@ function cleanSettings(raw: any): Settings {
     censorCover: pick(r.censorCover, ['bar', 'blur', 'pixels'] as const, d.censorCover),
     censorBleep: bool(r.censorBleep, d.censorBleep),
     chatHighlight: bool(r.chatHighlight, d.chatHighlight),
+    followWord: bool(r.followWord, d.followWord),
     wordColor: hexColor(r.wordColor),
     colorNarrator: hexColor(r.colorNarrator),
     colorCharacter: hexColor(r.colorCharacter),
