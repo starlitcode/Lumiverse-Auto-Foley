@@ -5062,6 +5062,55 @@ if (section("pronunciations")) {
   }
 }
 
+if (section("mood voices")) {
+  console.log("A person can have a voice for each mood, used for a line in that mood, with their usual voice for the rest");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    await page.locator(".af-person-head", { hasText: "Ysolde" }).first().click();
+    await page.waitForTimeout(600);
+    const fold = page.locator(".af-person [data-af-moodvoices] .af-fold").first();
+    check((await fold.count()) === 1, size.name + ": a character's card has Voices for moods");
+    await fold.click();
+    await page.waitForTimeout(500);
+    const angry = page.locator('.af-person [data-af-moodvoice="angry"] select').first();
+    const opts = await angry.locator("option").allTextContents();
+    check(opts[0] === "Their usual voice" && opts.some((o) => /^Grit/.test(o)), size.name + ": each mood offers the connection's voices (" + opts.join(" | ") + ")");
+    await angry.selectOption("v2");
+    await page.locator('.af-person [data-af-moodvoice="scared"] select').first().selectOption("v3");
+    await page.waitForTimeout(700);
+    const saved = await page.evaluate(() => (window.__settings.cast.find((c) => c.id === "a") || {}).moodVoices || {});
+    const one = Object.values(saved)[0] || {};
+    check(one.angry && one.angry.voice === "v2" && one.angry.voiceName === "Grit" && one.scared && one.scared.voice === "v3", size.name + ": the voices are saved for that connection (" + JSON.stringify(saved) + ")");
+    await page.locator('.af-person[data-kind="narrator"] .af-person-head').first().click();
+    await page.waitForTimeout(600);
+    const narr = await page.evaluate(() => ({ open: !!document.querySelector('.af-person[data-kind="narrator"] [data-af-saythem]'), folds: document.querySelectorAll('.af-person[data-kind="narrator"] [data-af-moodvoices]').length }));
+    check(narr.open && narr.folds === 0, size.name + ": the narrator has no Voices for moods (" + JSON.stringify(narr) + ")");
+    const ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, size.name + ": the Cast tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    await page.evaluate(() => {
+      window.__script = { key: "kmv", messageId: "m1", author: "Ysolde Marrow-Kestrel of the Lower Quays", directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [
+        { i: 0, kind: "narration", speaker: "Narrator", text: "The lamps went out one by one.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "", mood: "scary" },
+        { i: 1, kind: "speech", speaker: "Ysolde Marrow-Kestrel of the Lower Quays", text: "[angrily] Who left the gate open?", plain: "", tags: ["angrily"], inSounds: [], big: false, before: "", after: "", note: "" },
+        { i: 2, kind: "speech", speaker: "Ysolde Marrow-Kestrel of the Lower Quays", text: "Keep close to the wall.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "" },
+        { i: 3, kind: "speech", speaker: "Ysolde Marrow-Kestrel of the Lower Quays", text: "[softly] It is only the wind.", plain: "", tags: ["softly"], inSounds: [], big: false, before: "", after: "", note: "" },
+      ] };
+      window.__synth = [];
+    });
+    await toTab(page, "stage");
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__synth || []).length >= 4, null, { timeout: 8000 }).catch(() => {});
+    const by = await page.evaluate(() => Object.fromEntries((window.__synth || []).map((b) => [b.text.replace(/\[[^\]]*\]\s*/g, ""), b.voice || ""])));
+    check(by["Who left the gate open?"] === "v2", size.name + ": an angry line uses the Angry voice (" + JSON.stringify(by) + ")");
+    check(by["Keep close to the wall."] === "v3", size.name + ": a line with no mood of its own uses the scene's mood, Scared");
+    check(by["It is only the wind."] === "v1", size.name + ": a line in a mood with no voice uses their usual voice");
+    check(by["The lamps went out one by one."] !== "v3", size.name + ": narration keeps the narrator's voice");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("omnivoice server")) {
   console.log("An OpenAI-style connection is found as OmniVoice by name, can be picked as OmniVoice, and a Chatterbox name without Turbo is flagged");
   for (const size of SIZES) {
