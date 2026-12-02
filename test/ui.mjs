@@ -5018,6 +5018,50 @@ if (section("music changes")) {
   }
 }
 
+if (section("pronunciations")) {
+  console.log("Pronunciations change only what the voice is sent: the list for everyone, then a person's own, with tags left alone");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await toTab(page, "settings");
+    await page.waitForTimeout(300);
+    const all = page.locator("[data-af-sayas] textarea");
+    check((await all.count()) === 1, size.name + ": Pronunciations is under Reading messages");
+    await all.fill("Ysmere = Iz-meer\nQorvath = Kor-vath");
+    await all.evaluate((t) => t.blur());
+    await page.waitForTimeout(700);
+    check((await page.evaluate(() => window.__settings.sayAs)) === "Ysmere = Iz-meer\nQorvath = Kor-vath", size.name + ": the list for everyone is saved");
+    const ms1 = await page.evaluate(MEASURE, size.touch);
+    check(!ms1.overflow.length && !ms1.small.length, size.name + ": the Settings tab fits. " + ms1.overflow.concat(ms1.small).slice(0, 2).join("; "));
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    await page.locator(".af-person-head").first().click();
+    await page.waitForTimeout(600);
+    const mine = page.locator(".af-person [data-af-saythem] textarea").first();
+    check((await mine.count()) === 1, size.name + ": a card has Pronunciations for them");
+    await mine.fill("tide = tyde\nYsmere = Izzy");
+    await mine.evaluate((t) => t.blur());
+    await page.waitForTimeout(900);
+    check((await page.evaluate(() => window.__settings.cast[0].sayAs)) === "tide = tyde\nYsmere = Izzy", size.name + ": the narrator's own list is saved");
+    const ms2 = await page.evaluate(MEASURE, size.touch);
+    check(!ms2.overflow.length && !ms2.small.length, size.name + ": the Cast tab fits. " + ms2.overflow.concat(ms2.small).slice(0, 2).join("; "));
+    await page.evaluate(() => {
+      window.__script = { key: "kp", messageId: "m1", author: "Ysolde Marrow-Kestrel of the Lower Quays", directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [
+        { i: 0, kind: "narration", speaker: "Narrator", text: "Ysmere watched the tide come in.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "" },
+        { i: 1, kind: "speech", speaker: "Ferryman", text: "[sighs] YSMERE, the tide waits for no one. Not even Qorvath.", plain: "", tags: ["sighs"], inSounds: [], big: false, before: "", after: "", note: "" },
+      ] };
+      window.__synth = [];
+    });
+    await toTab(page, "stage");
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__synth || []).length >= 2, null, { timeout: 8000 }).catch(() => {});
+    const sent = await page.evaluate(() => (window.__synth || []).map((b) => b.text));
+    check(sent.some((t) => t === "Izzy watched the tyde come in."), size.name + ": the narrator's line uses their own list first (" + sent.join(" | ") + ")");
+    check(sent.some((t) => /^\[sighs\] Iz-meer, the tide waits for no one\. Not even Kor-vath\.$/.test(t)), size.name + ": another line uses the list for everyone, with the tag left alone (" + sent.join(" | ") + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("omnivoice server")) {
   console.log("An OpenAI-style connection is found as OmniVoice by name, can be picked as OmniVoice, and a Chatterbox name without Turbo is flagged");
   for (const size of SIZES) {

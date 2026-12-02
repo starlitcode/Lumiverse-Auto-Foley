@@ -67,6 +67,9 @@ interface CastMember {
   params: Record<string, number | string | boolean>;
   // How this person speaks, for the Director, such as "soft-spoken, rarely shouts".
   note: string;
+  // How words are said in their lines, one pair on each line. Only the
+  // panel reads it, just before a line is spoken. The Director never gets it.
+  sayAs: string;
   // female, male or unknown. Used to pick a voice for someone the AI added.
   gender: string;
   muted: boolean;
@@ -222,6 +225,9 @@ interface Settings {
   musicFrom: 'library' | 'both';
   // The fewest seconds a mood plays before the music may change to another.
   musicGap: number;
+  // Pronunciations for everyone, one pair on each line, such as "Ysmere =
+  // Iz-meer". Only the panel reads it, just before a line is spoken.
+  sayAs: string;
   soundSeconds: number;
   // The Director's model settings, named and sent the way Auto Refine sends
   // its own: thinking, the samplers typed in, and how long to wait.
@@ -549,6 +555,7 @@ const DEFAULT_SETTINGS: Settings = {
   musicDip: true,
   musicFrom: 'both',
   musicGap: 0,
+  sayAs: '',
   soundSeconds: 0,
   autoplayDelay: 0,
   extraThinkTags: [],
@@ -750,6 +757,7 @@ function narrator(): CastMember {
     speed: 1,
     params: {},
     note: 'Calm and clear. Reads what happens between the lines of dialogue.',
+    sayAs: '',
     gender: 'unknown',
     muted: false,
   };
@@ -1136,6 +1144,7 @@ function cleanMember(m: any): CastMember | null {
     speed: num(m.speed, 0.5, 2, base.speed),
     params: cleanParams(m.params),
     note: str(m.note, NOTE_MAX),
+    sayAs: str(m.sayAs, 1000),
     gender: pick(m.gender, ['female', 'male', 'nonbinary', 'unknown'] as const, 'unknown'),
     muted: bool(m.muted, false),
   };
@@ -1385,6 +1394,7 @@ function cleanSettings(raw: any): Settings {
     musicDip: bool(r.musicDip, d.musicDip),
     musicFrom: pick(r.musicFrom, ['library', 'both'] as const, d.musicFrom),
     musicGap: Math.round(num(r.musicGap, 0, 600, d.musicGap)),
+    sayAs: str(r.sayAs, 4000),
     soundSeconds: num(r.soundSeconds, 0, 30, d.soundSeconds),
     autoplayDelay: num(r.autoplayDelay, 0, 30, d.autoplayDelay),
     extraThinkTags: Array.isArray(r.extraThinkTags) ? r.extraThinkTags.map((x: any) => str(x, 40).trim()).filter(Boolean).slice(0, 20) : [],

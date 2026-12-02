@@ -847,3 +847,27 @@ describe("an error from the voice service", () => {
     expect(bodyWords(page)).toBe("502 Bad Gateway The relay did not answer.");
   });
 });
+
+describe("pronunciations", () => {
+  const { sayList, sayWith } = __testing as any;
+  test("a list is read one pair on each line, and a line with no = or an empty side is left out", () => {
+    expect(sayList("Ysmere = Iz-meer\nno pair here\n= nothing\nQorvath =\n  Dunmallow   Reach  =  Dun mallow reach ")).toEqual([
+      { from: "Ysmere", to: "Iz-meer" },
+      { from: "Dunmallow Reach", to: "Dun mallow reach" },
+    ]);
+  });
+  test("whole words are matched, capitals ignored, and tags are left as they are", () => {
+    const list = sayList("Ysmere = Iz-meer\nQor = Kor");
+    expect(sayWith("[softly] ysmere? YSMERE's lantern, not Ysmerelda. [Ysmere]", [list])).toBe("[softly] Iz-meer? Iz-meer's lantern, not Ysmerelda. [Ysmere]");
+    expect(sayWith("Qorvath met Qor at <sigh> the gate.", [list])).toBe("Qorvath met Kor at <sigh> the gate.");
+  });
+  test("a person's list comes first, a word put in is not changed again, and the longest match wins", () => {
+    const mine = sayList("Ysmere = Izzy");
+    const all = sayList("Ysmere = Iz-meer\nIzzy = Iz-ee\nYsmere Vale = Iz-meer Vail");
+    expect(sayWith("Ysmere waved.", [mine, all])).toBe("Izzy waved.");
+    expect(sayWith("Ysmere waved.", [[], all])).toBe("Iz-meer waved.");
+    expect(sayWith("Down in Ysmere  Vale.", [[], all])).toBe("Down in Iz-meer Vail.");
+    expect(sayWith("A (b) c. A b c.", [sayList("(b) = bee")])).toBe("A bee c. A b c.");
+    expect(sayWith("Dr. Pell = no", [sayList("Dr. = Doctor")])).toBe("Doctor Pell = no");
+  });
+});

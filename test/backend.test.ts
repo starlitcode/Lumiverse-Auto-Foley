@@ -2886,3 +2886,19 @@ describe("Shortest time between music changes", () => {
     expect(h.box.cleanSettings({ musicGap: "soon" }).musicGap).toBe(0);
   });
 });
+
+describe("pronunciations", () => {
+  test("the list for everyone is empty by default and kept to 4000 characters", () => {
+    const h = host();
+    expect(h.box.cleanSettings({}).sayAs).toBe("");
+    expect(h.box.cleanSettings({ sayAs: "Ysmere = Iz-meer" }).sayAs).toBe("Ysmere = Iz-meer");
+    expect(h.box.cleanSettings({ sayAs: "x".repeat(5000) }).sayAs.length).toBe(4000);
+  });
+  test("a person's own list is empty by default and kept to 1000 characters", () => {
+    const h = host();
+    const m = h.box.cleanMember({ id: "c1", name: "Ysmere", sayAs: "Qor = Kor\n" + "y".repeat(2000) });
+    expect(m.sayAs.startsWith("Qor = Kor\n")).toBe(true);
+    expect(m.sayAs.length).toBe(1000);
+    expect(h.box.cleanMember({ id: "c2", name: "Pell" }).sayAs).toBe("");
+  });
+});
