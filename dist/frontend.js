@@ -659,6 +659,58 @@ function hiddenWords(words, list) {
         }
     return out;
 }
+const SAY_MAX = 200;
+// How many characters each list holds: the one for everyone, and each
+// person's own.
+const SAY_TEXT_MAX = 4000;
+const SAY_PERSON_MAX = 1000;
+function sayList(text) {
+    const out = [];
+    for (const raw of String(text || '').split('\n')) {
+        const at = raw.indexOf('=');
+        if (at < 0)
+            continue;
+        const from = raw.slice(0, at).replace(/\s+/g, ' ').trim();
+        const to = raw.slice(at + 1).replace(/\s+/g, ' ').trim();
+        if (from && to && /[\p{L}\p{N}]/u.test(from))
+            out.push({ from, to });
+    }
+    return out.slice(0, SAY_MAX);
+}
+// The text the voice is sent, with each word on a list said its own way.
+// Words are matched whole, and capitals do not matter. Lists come first to
+// last, so a word on an earlier list wins. Every match is made in one pass,
+// so a word that was put in is never changed again. Tags in square or angle
+// brackets are left as they are.
+let sayCache = { key: '', re: null, to: new Map() };
+function sayWith(text, lists) {
+    const key = JSON.stringify(lists);
+    if (sayCache.key !== key) {
+        const to = new Map();
+        for (const list of lists)
+            for (const p of list)
+                if (!to.has(p.from.toLowerCase()))
+                    to.set(p.from.toLowerCase(), p.to);
+        // The longest first, so "Ysmere Vale" is matched before "Ysmere".
+        const froms = Array.from(to.keys()).sort((a, b) => b.length - a.length);
+        const alt = froms.map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|');
+        let re = null;
+        try {
+            re = alt ? new RegExp('(^|[^\\p{L}\\p{N}])(' + alt + ')(?![\\p{L}\\p{N}])', 'giu') : null;
+        }
+        catch (_) {
+            re = null;
+        }
+        sayCache = { key, re, to };
+    }
+    const { re, to } = sayCache;
+    if (!re)
+        return String(text || '');
+    return String(text || '')
+        .split(/(\[[^\]]*\]|<[^>]*>)/)
+        .map((part, k) => (k % 2 ? part : part.replace(re, (_m, before, word) => before + (to.get(String(word).toLowerCase().replace(/\s+/g, ' ')) || word))))
+        .join('');
+}
 // A name that is safe as a file name on every system.
 function fileName(text) {
     return String(text || '').replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'performance';
@@ -2422,6 +2474,7 @@ const DEFAULTS = {
     musicDip: true,
     musicFrom: 'both',
     musicGap: 0,
+    sayAs: '',
     freesoundLicense: 'free',
     soundSeconds: 0,
     autoplayDelay: 0,
@@ -3029,6 +3082,11 @@ export function setup(ctx, overrides) {
             m.model = '';
         }
     }
+    // The pronunciation lists for a person's lines: their own first, then the
+    // one for everyone.
+    function sayListsFor(m) {
+        return [sayList((m && m.sayAs) || ''), sayList(S.sayAs || '')];
+    }
     // The engine a connection runs, with the model a person uses on it.
     function engineFor(conn, model) {
         return engineOf(conn, model, conn && S.engines ? S.engines[conn.id] : '');
@@ -3409,7 +3467,9 @@ export function setup(ctx, overrides) {
         const eng = engineFor(conn, model);
         if (!eng.supported)
             return { why: noTagsWhy(conn, model) };
-        const text = textFor(line, eng);
+        // Pronunciations go in last, after the Director's words were checked,
+        // so the Director never sees them and the chat keeps the written word.
+        const text = sayWith(textFor(line, eng), sayListsFor(m));
         const style = styleFor(line, eng);
         const provider = String(conn.provider || '').toLowerCase();
         const params = {};
@@ -14871,6 +14931,8 @@ export function setup(ctx, overrides) {
         const eng = engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
         const parts = [];
         const weights = [];
+        // A word with a pronunciation is timed by the words the voice says.
+        const say = sayListsFor(m);
         for (const p of String(line.text || '').split(/(\[[^\]]*\])/g)) {
             if (!p)
                 continue;
@@ -14888,7 +14950,8 @@ export function setup(ctx, overrides) {
                     if (!w)
                         continue;
                     parts.push({ kind: 'word', text: w });
-                    weights.push(wordWeight(w));
+                    const said = sayWith(w, say);
+                    weights.push(said === w ? wordWeight(w) : said.split(/\s+/).reduce((n, x) => n + wordWeight(x), 0));
                 }
             }
         }
@@ -17052,6 +17115,12 @@ export function setup(ctx, overrides) {
             }
         };
         drawVoice();
+        const sayBox = area('Pronunciations for them', String(m.sayAs || ''), (v) => {
+            m.sayAs = v.slice(0, SAY_PERSON_MAX);
+            save();
+        }, { rows: 2, cls: 'af-mono', max: SAY_PERSON_MAX, placeholder: 'Ysmere = Iz-meer', help: 'Only in their lines, one on each line. It comes before Pronunciations on the Settings tab.' });
+        sayBox.setAttribute('data-af-saythem', '');
+        inner.appendChild(sayBox);
         const speakBox = area('Acting notes', m.note, (v) => {
             m.note = v.slice(0, NOTE_MAX);
             save();
@@ -27403,6 +27472,17 @@ export function setup(ctx, overrides) {
             { id: 'skip', label: 'Skip' },
         ], S.narration, (v) => set({ narration: v }), 'How text read as narration is played. Read aloud uses the Narrator’s voice, and is the default. Sounds only plays the sounds of what happens with no narrator. Skip leaves narration out.'));
         r.appendChild(toggle('Send emojis to the voice', 'Off by default, so emojis are left out. Some voice services read an emoji out by its name. Turn it on if yours acts them well.', 'emojisOn'));
+        {
+            const say = area('Pronunciations', S.sayAs || '', (v) => set({ sayAs: v.slice(0, SAY_TEXT_MAX) }), {
+                rows: 3,
+                cls: 'af-mono',
+                max: SAY_TEXT_MAX,
+                placeholder: 'Ysmere = Iz-meer',
+                help: 'One on each line, such as Ysmere = Iz-meer. The voice says the words on the right. The chat keeps the written word.',
+            });
+            say.setAttribute('data-af-sayas', '');
+            r.appendChild(say);
+        }
         r.appendChild(toggle('Leave out trackers and status blocks', 'On by default. Tables, status lines such as Time: 9:40 PM, lines that start with an emoji, folded blocks, and bars are not read. The patterns are below.', 'skipOn', undefined, () => {
             const cur = S.skipPatterns || builtInSkips;
             const said = el('<div class="af-col"></div>');
@@ -28584,7 +28664,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
-export const __testing = { readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
+export const __testing = { sayList, sayWith, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same

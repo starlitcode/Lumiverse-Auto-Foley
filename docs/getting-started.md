@@ -145,6 +145,52 @@ Say the cast has Wren, with `wrenfield` under **Also called**, and nobody named 
 
 A line that starts with a dash is quoted text up to the next dash, and the undecorated text after that dash runs to the next one or to the end of the line.
 
+## Pronunciations
+
+### In short
+
+- A voice can say a made-up name wrong. A pronunciation tells it how to say the name.
+- Each one is a pair, such as `Ysmere = Iz-meer`. The voice is sent the words on the right.
+- The chat, the lit words and the Director keep the written word.
+- There is one list for everyone, and one on each person's card.
+
+### Steps
+
+1. Open the **Settings** tab. Under **Reading messages**, type one pair on each line in **Pronunciations**.
+2. For one person only, open them on the **Cast** tab and type pairs in **Pronunciations for them**.
+3. Play a message. Each word on a list is sent the way you wrote it.
+
+### How it works
+
+- A word is matched whole, so `Ysmere` does not change `Ysmerelda`. Capital letters do not matter.
+- A pair can hold more than one word on each side, such as `Dunmallow Reach = Dun mallow reach`. The longest match is used first.
+- A person's own list comes first. A word on both lists uses theirs.
+- A word put in by a pair is not changed again by another pair.
+- Tags in square brackets are never changed.
+- Pairs go in after the Director has written the line, and after its words were checked. The Director never sees them.
+- The lit words in the chat keep time with the words the voice says, for a pair with one word on the left.
+- Saved audio is made again for a line whose words change, since the voice is sent different words.
+- The list for everyone holds up to 4000 characters, and each person's up to 1000.
+
+On Gemini 3.8, a right side between slashes, such as `Ysmere = /Iz-meer/`, is read as a phonetic spelling. Other voices read the slashes as written, so use plain letters there.
+
+### An example
+
+Ysmere and Corwen are made-up characters. The list for everyone has `Ysmere = Iz-meer`. The narrator's card has `tide = tyde`.
+
+The reply is:
+
+> Ysmere watched the tide come in. "Ysmere, the tide waits for no one," Corwen said.
+
+The Director gives Corwen's line a `[sighs]` tag. What the voice is sent:
+
+| Line | Sent |
+| --- | --- |
+| Narrator | `Iz-meer watched the tyde come in.` |
+| Corwen | `[sighs] Iz-meer, the tide waits for no one,` |
+
+Corwen's line keeps "tide", since `tide = tyde` is only on the narrator's card. The chat still shows "Ysmere" and "tide".
+
 ## Playing on its own
 
 On the **Settings** tab:

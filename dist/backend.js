@@ -49,6 +49,7 @@ const DEFAULT_SETTINGS = {
     musicDip: true,
     musicFrom: 'both',
     musicGap: 0,
+    sayAs: '',
     soundSeconds: 0,
     autoplayDelay: 0,
     extraThinkTags: [],
@@ -248,6 +249,7 @@ function narrator() {
         speed: 1,
         params: {},
         note: 'Calm and clear. Reads what happens between the lines of dialogue.',
+        sayAs: '',
         gender: 'unknown',
         muted: false,
     };
@@ -627,6 +629,7 @@ function cleanMember(m) {
         speed: num(m.speed, 0.5, 2, base.speed),
         params: cleanParams(m.params),
         note: str(m.note, NOTE_MAX),
+        sayAs: str(m.sayAs, 1000),
         gender: pick(m.gender, ['female', 'male', 'nonbinary', 'unknown'], 'unknown'),
         muted: bool(m.muted, false),
     };
@@ -892,6 +895,7 @@ function cleanSettings(raw) {
         musicDip: bool(r.musicDip, d.musicDip),
         musicFrom: pick(r.musicFrom, ['library', 'both'], d.musicFrom),
         musicGap: Math.round(num(r.musicGap, 0, 600, d.musicGap)),
+        sayAs: str(r.sayAs, 4000),
         soundSeconds: num(r.soundSeconds, 0, 30, d.soundSeconds),
         autoplayDelay: num(r.autoplayDelay, 0, 30, d.autoplayDelay),
         extraThinkTags: Array.isArray(r.extraThinkTags) ? r.extraThinkTags.map((x) => str(x, 40).trim()).filter(Boolean).slice(0, 20) : [],
