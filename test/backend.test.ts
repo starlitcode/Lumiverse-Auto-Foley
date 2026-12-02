@@ -2924,3 +2924,93 @@ describe("Follow the spoken word", () => {
     expect(h.box.cleanSettings({ followWord: "yes" }).followWord).toBe(false);
   });
 });
+
+describe("background sound", () => {
+  const clip = new Uint8Array(400).fill(5);
+  const results = [{ id: 41, name: "Rain on a tin roof, long loop", username: "drizzle", license: "Creative Commons 0", url: "https://freesound.org/people/drizzle/sounds/41/", previews: { "preview-hq-mp3": "https://cdn.freesound.org/previews/0/41_hq.mp3" } }];
+  const fsCors = (url: string) => {
+    if (url.startsWith("https://freesound.org/apiv2/search/")) return { status: 200, body: JSON.stringify({ results }) };
+    if (url.startsWith("https://cdn.freesound.org/")) return { status: 200, body: Buffer.from(clip).toString("base64"), encoding: "base64" };
+    return { status: 404, body: "" };
+  };
+  const library = (sounds: any[]) => [["u1/sounds/index.json", JSON.stringify({ sounds })]].concat(sounds.map((s) => ["u1/sounds/" + s.id, new Uint8Array([1, 2, 3, 4])])) as any;
+
+  test("is off by default, at 30%, lowered under voices, from the library then Freesound", () => {
+    const h = host();
+    const d = h.box.cleanSettings({});
+    expect([d.ambienceOn, d.ambienceVolume, d.ambienceDip, d.ambienceFrom]).toEqual([false, 0.3, true, "both"]);
+    const s = h.box.cleanSettings({ ambienceOn: true, ambienceVolume: 4, ambienceDip: false, ambienceFrom: "nowhere" });
+    expect([s.ambienceOn, s.ambienceVolume, s.ambienceDip, s.ambienceFrom]).toEqual([true, 1, false, "both"]);
+  });
+
+  test("with it on, the Director is asked for the place of each scene", async () => {
+    const msg = { type: "direct", chatId: "c1", messageId: "m1", swipeId: 0, name: "Mara Vell", text: "The rain kept on." };
+    const reply = JSON.stringify({ lines: [{ i: 0, speaker: "Narrator", text: "The rain kept on.", scene: "tin roof shed in the rain" }], new_speakers: [] });
+    const off = host({ answers: [reply] });
+    await off.ask(msg);
+    expect(JSON.stringify(off.calls.generate[0]).indexOf('\\"scenes\\":false')).toBeGreaterThan(-1);
+    const on = host({ answers: [reply] });
+    await on.ask({ type: "save", settings: { ambienceOn: true } });
+    const out = await on.ask(msg);
+    expect(JSON.stringify(on.calls.generate[0]).indexOf('\\"scenes\\":true')).toBeGreaterThan(-1);
+    expect(out.find((m: any) => m.type === "script").script.lines[0].scene).toBe("tin roof shed in the rain");
+  });
+
+  test("a loop in the library is picked by its trigger words, then by its name, and is never a sound effect", async () => {
+    const h = host({
+      files: library([
+        { id: "b1", name: "my harbor loop", source: "upload", loop: true, uses: 0, triggers: ["harbor"] },
+        { id: "b2", name: "Busy market crowd", source: "upload", loop: true, uses: 0, triggers: [] },
+        { id: "b3", name: "harbor bell", source: "upload", uses: 0, triggers: ["harbor"] },
+      ]),
+    });
+    let out = await h.ask({ type: "ambience_for", scene: "the old harbor at dusk" });
+    expect(out[0].id).toBe("b1");
+    expect(out[0].why).toBe('From your library: its trigger words "harbor" are in the place.');
+    out = await h.ask({ type: "ambience_for", scene: "a market crowd" });
+    expect(out[0].id).toBe("b2");
+    expect(out[0].why).toContain('shares the words "market crowd"');
+    const list = await h.box.loadSounds("u1");
+    expect(h.box.matchSound(list, "harbor").id).toBe("b3");
+    expect(h.box.matchSound(list, "busy market crowd")).toBe(null);
+  });
+
+  test("with none in the library, a loop is found on Freesound and kept with the place as its trigger words", async () => {
+    const h = host({ cors: fsCors });
+    await h.ask({ type: "key_save", which: "freesound", key: "fs_key_123" });
+    const got = (await h.ask({ type: "ambience_for", scene: "a tin roof shed in the rain" })).find((m: any) => m.type === "ambience");
+    expect(got.base64).toBeTruthy();
+    expect(got.credit.by).toBe("drizzle");
+    const search = h.calls.cors.find((c: any) => c.url.startsWith("https://freesound.org/apiv2/search/") && c.url.includes("&filter="));
+    expect(search.url).toContain("query=tin%20roof%20shed%20rain%20ambience");
+    expect(decodeURIComponent(search.url)).toContain("duration:[20 TO 240]");
+    expect(got.why).toBe('Found on Freesound, searched for "tin roof shed rain ambience", and kept in your library.');
+    const list = (await h.ask({ type: "load" })).find((m: any) => m.type === "state").sounds;
+    expect(list[0].loop).toBe(true);
+    expect(list[0].triggers).toEqual(["tin roof shed rain"]);
+    // The same place again comes from the library, with no search.
+    const before = h.calls.cors.length;
+    const again = (await h.ask({ type: "ambience_for", scene: "the tin roof shed in the rain" })).find((m: any) => m.type === "ambience");
+    expect(again.id).toBe(list[0].id);
+    expect(h.calls.cors.length).toBe(before);
+  });
+
+  test("with Your library only, nothing is searched, and it says how to add one", async () => {
+    const h = host({ cors: fsCors });
+    await h.ask({ type: "key_save", which: "freesound", key: "fs_key_123" });
+    await h.ask({ type: "save", settings: { ambienceFrom: "library" } });
+    const got = (await h.ask({ type: "ambience_for", scene: "a quiet forest" })).find((m: any) => m.type === "ambience");
+    expect(got.error).toBe('No background sound in your library fits "a quiet forest". Mark one as a background sound in the Sounds tab, with the place in its trigger words.');
+    expect(h.calls.cors.some((c: any) => c.url.includes("&filter="))).toBe(false);
+  });
+
+  test("Music for can mark a sound as a background sound, and back", async () => {
+    const h = host({ files: library([{ id: "b4", name: "wind", source: "upload", uses: 0, triggers: [] }]) });
+    let out = await h.ask({ type: "sound_edit", id: "b4", mood: "#loop" });
+    expect([out[0].sounds[0].loop, out[0].sounds[0].mood]).toEqual([true, undefined]);
+    out = await h.ask({ type: "sound_edit", id: "b4", mood: "calm" });
+    expect([out[0].sounds[0].loop, out[0].sounds[0].mood]).toEqual([undefined, "calm"]);
+    out = await h.ask({ type: "sound_edit", id: "b4", mood: "" });
+    expect([out[0].sounds[0].loop, out[0].sounds[0].mood]).toEqual([undefined, undefined]);
+  });
+});

@@ -20,6 +20,7 @@
 | The key words of a sound description | `freesound.org`, with your Freesound key | Each new sound searched for |
 | A request for the sound's preview, with no key | Freesound, at the preview's address | Each new sound found |
 | The search words for a music mood, such as "sad piano music" | `freesound.org`, with your Freesound key | With **Scene music** on, each mood your library has no track for, while **Where music comes from** allows it |
+| The words for the place of a scene, with "ambience", such as "tin roof shed rain ambience" | `freesound.org`, with your Freesound key | With **Background sound** on, each place your library has no loop for, while **Where background sound comes from** allows it |
 | A short sound description | `api.elevenlabs.io`, with your ElevenLabs key | Each new sound made |
 | A key test | `freesound.org` or `api.elevenlabs.io` | When you save or test that key |
 

@@ -255,6 +255,7 @@ function answer(msg) {
     case 'kept_script': return reply({ type: 'kept_script', script: (window.__keptList || []).some((e) => e.key === msg.key) ? SCRIPT : null });
     case 'sound_play': if (String(msg.id).indexOf('mu-') === 0 && window.__musicB64) return reply({ type: 'sound', base64: window.__musicB64, mime: 'audio/wav' }); return;
     case 'direct_stop': (window.__stops = window.__stops || []).push(Date.now()); return;
+    case 'ambience_for': (window.__ambAsked = window.__ambAsked || []).push(msg.scene); return reply(/forest/.test(msg.scene) ? { type: 'ambience', error: 'No background sound in your library fits "' + msg.scene + '".' } : { type: 'ambience', id: 'am-' + msg.scene.length, url: 'https://example.invalid/amb-' + msg.scene.split(' ').join('-') + '.mp3', name: 'Rain on a tin roof', credit: { title: 'Rain on a tin roof', by: 'drizzle', license: 'CC0', page: 'https://freesound.org/s/41/', fsId: 41, seen: [] }, why: 'Found on Freesound, searched for "' + msg.scene + ' ambience", and kept in your library.' });
     case 'music_for': (window.__musicAsked = window.__musicAsked || []).push(msg.mood); return reply({ type: 'music', id: 'mu-' + msg.mood, url: 'https://example.invalid/' + msg.mood + '.mp3', name: 'A ' + msg.mood + ' track' });
     case 'sound_edit': (window.__soundEdits = window.__soundEdits || []).push(msg); { const e = (window.__sounds || []).find((x) => x.id === msg.id); if (e && typeof msg.mood === 'string') { if (msg.mood) e.mood = msg.mood; else delete e.mood; } } return reply({ type: 'sounds', sounds: window.__sounds });
     // window.__dropMs: a backend that takes that long to delete.
@@ -5253,6 +5254,64 @@ if (section("follow word")) {
     check((await page.evaluate(() => window.__settings.followWord)) === true, size.name + ": turning it on is saved");
     const ms = await page.evaluate(MEASURE, size.touch);
     check(!ms.overflow.length && !ms.small.length, size.name + ": the Settings tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("background sound")) {
+  console.log("Background sound loops a recording for the place of the scene under the voices, apart from the music, and fades it out at the end");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await page.evaluate(() => {
+      window.__teardown();
+      document.getElementById("drawer").innerHTML = "";
+      window.__settings = Object.assign({}, window.__settings, { ambienceOn: true, ambienceVolume: 0.3, ambienceDip: true });
+      window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio });
+      window.__script = { key: "kab", messageId: "m1", author: "Ysolde Marrow-Kestrel of the Lower Quays", directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [
+        { i: 0, kind: "narration", speaker: "Narrator", text: "Rain rattled the tin roof of the shed.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "", scene: "tin roof shed in the rain" },
+        { i: 1, kind: "speech", speaker: "Ferryman", text: "We wait here until it stops.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "" },
+        { i: 2, kind: "narration", speaker: "Narrator", text: "By noon they stood at the edge of the forest.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "", scene: "quiet forest" },
+      ] };
+      window.__clipMs = 1400;
+      window.__wav = [0.2, 0.3];
+      window.__ambAsked = [];
+    });
+    await page.waitForTimeout(300);
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__ambAsked || []).length > 0, null, { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    const amb = () => page.evaluate(() => window.__Audio.all.filter((a) => a.dataset && a.dataset.kind === "ambience").map((a) => ({ src: a.src, loop: a.loop, vol: Math.round(a.volume * 100) / 100, paused: a.paused })));
+    const a1 = await amb();
+    check(a1.length === 1 && /amb-tin-roof-shed/.test(a1[0].src) && a1[0].loop === true, size.name + ": the loop for the place plays (" + JSON.stringify(a1) + ")");
+    // The narrator is a voice, so it sits at 45% of the Background volume
+    // while it fades up over about two seconds.
+    check(a1.length === 1 && a1[0].vol > 0 && a1[0].vol <= 0.14, size.name + ": it fades up, lowered under the voice (" + (a1[0] && a1[0].vol) + ")");
+    await page.waitForFunction(() => (window.__ambAsked || []).indexOf("quiet forest") >= 0, null, { timeout: 8000 }).catch(() => {});
+    const asked = await page.evaluate(() => window.__ambAsked.slice());
+    check(asked.length === 2 && asked[0] === "tin roof shed in the rain", size.name + ": the same place is asked for once, and a new place again (" + JSON.stringify(asked) + ")");
+    await page.waitForTimeout(4500);
+    const a2 = await amb();
+    check(a2.length > 0 && a2.every((x) => x.vol === 0 || x.paused), size.name + ": when the message ends, it fades out (" + JSON.stringify(a2) + ")");
+    check(!(await page.evaluate(() => window.__Audio.all.some((a) => a.dataset && a.dataset.kind === "music"))), size.name + ": no music plays with Scene music off");
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    const said = await page.evaluate(() => (document.querySelector(".af-log") || {}).textContent || "");
+    check(said.includes('Background sound for "tin roof shed in the rain": Rain on a tin roof, by drizzle on Freesound. Found on Freesound, searched for'), size.name + ": the Log says what loop was picked and why");
+    check(said.includes('No background sound in your library fits "quiet forest".'), size.name + ": the Log says when none is found");
+    check((await page.locator(".af-strip", { hasText: "Background" }).count()) === 1, size.name + ": the Mixer has a Background strip");
+    // Its rows sit under its switch on the Sounds tab.
+    await toTab(page, "sounds");
+    await page.waitForTimeout(400);
+    const rows = await page.evaluate(() => {
+      const row = document.querySelector('[data-af-row="ambienceOn"]');
+      return { has: !!row, dip: !!(row && row.querySelector('[data-af-row="ambienceDip"]')), from: !!(row && Array.from(row.querySelectorAll(".af-lab")).some((l) => l.textContent === "Where background sound comes from")) };
+    });
+    check(rows.has && rows.dip && rows.from, size.name + ": its settings sit under its switch (" + JSON.stringify(rows) + ")");
+    const libOpts = await page.evaluate(() => [...(document.querySelector("[data-af-soundmood] select") || { options: [] }).options].map((o) => o.textContent));
+    check(libOpts.includes("Not music, a background sound"), size.name + ": a sound in the library can be marked as a background sound (" + libOpts.slice(0, 3).join(", ") + ")");
+    const ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, size.name + ": the Sounds tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
