@@ -16121,7 +16121,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       out.push(words('lang', 'Language', 'en, de, ja', 'Empty lets ElevenLabs tell each line\u2019s language, so leave it empty for someone who speaks more than one. A code, such as en, reads every line in that language.'));
     }
     if (prov === 'fish_audio') {
-      out.push(words('direction', 'Fish Audio direction', 'slow and a little tired', 'Optional. Sent to Fish Audio with every line of theirs, such as slow and a little tired. A custom voice may not need it.', 300));
+      out.push(words('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Sent to Fish Audio with every line of theirs, such as: slows down on names and numbers, and speeds up when changing the subject.', 300));
       out.push(num('temperature', 'Temperature', 0, 1, 0.05, 0.7, 'How much each take varies. 0.70 by default. Lower is steadier.'));
       out.push(num('top_p', 'Top P', 0, 1, 0.05, 0.7, 'How wide the choice of sounds is. 0.70 by default.'));
       out.push(num('repetition', 'Repetition penalty', 1, 2, 0.05, 1.2, 'Above 1 stops the voice repeating the same sound. 1.20 by default.'));
@@ -16142,10 +16142,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       out.push(words('lang', 'Language', 'en, fr, ja', 'Empty uses Cartesia\u2019s own default. A code, such as en, reads every line in that language.'));
     }
     if (prov === 'openrouter_tts' && eng.id === 'fish')
-      out.push(words('direction', 'Fish Audio direction', 'slow and a little tired', 'Optional. Written at the start of every line of theirs, since OpenRouter does not pass it on to Fish Audio. A custom voice may not need it.', 300));
-    if (prov === 'openrouter_tts' && eng.style) out.push(words('style_base', 'Gemini style', 'slow and quiet', 'Optional. Sent to Gemini with every line of theirs, before that line\u2019s own note, such as slow and quiet. A custom voice may not need it.', 300));
+      out.push(words('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Written at the start of every line of theirs, since OpenRouter does not pass it on to Fish Audio. A custom voice may not need it.', 300));
+    if (prov === 'openrouter_tts' && eng.style) out.push(words('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence.', 300));
     if (prov === 'google_tts' || prov === 'google_vertex_tts') {
-      if (eng.style) out.push(words('style_base', 'Gemini style', 'slow and quiet', 'Optional. Sent to Gemini with every line of theirs, before that line\u2019s own note, such as slow and quiet. A custom voice may not need it.', 300));
+      if (eng.style) out.push(words('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence.', 300));
       out.push(num('temperature', 'Temperature', 0, 2, 0.05, 1, 'How much each take varies. 1.00 by default.'));
       out.push(words('lang', 'Language', 'en-US', 'Empty lets Gemini tell each line\u2019s language, so leave it empty for someone who speaks more than one. A code, such as en-US, reads every line in that language.'));
     }
@@ -16510,7 +16510,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const speakBox = area('Acting notes', m.note, (v) => {
       m.note = v.slice(0, NOTE_MAX);
       save();
-    }, { max: NOTE_MAX, placeholder: 'Talks quietly and slowly. Rarely raises their voice.', help: 'Read only by the Director, when it decides how each of their lines is said. It is never sent to the voice. The line under the box says what helps most on their engine.' });
+    }, { max: NOTE_MAX, placeholder: 'Gets quieter instead of louder when angry, and restarts sentences halfway.', help: 'Read only by the Director, when it decides how each of their lines is said. It is never sent to the voice. The line under the box says what helps most on their engine.' });
     speakBox.setAttribute('data-af-speak', '');
     // What to write depends on the engine the person speaks through, since
     // each takes different directions.
@@ -16548,7 +16548,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           i: 0, kind: m.kind === 'narrator' ? 'narration' : 'speech', speaker: m.name,
           text: eng.tags === 'free' ? 'This is how I sound. [softly] And this is how I sound when I lower my voice.' : eng.tags === 'list' ? 'This is how I sound. [sigh] And this is how I sound after a long day.' : 'This is how I sound when I read a line for you.',
           plain: '', tags: [], big: false, before: '', after: '', note: '',
-          style: eng.style ? 'quiet and close' : '',
+          style: eng.style ? 'slows down on the last three words' : '',
         };
         const got = await makeVoiceClip(sample, new AbortController().signal);
         if (got.blob) {

@@ -117,7 +117,7 @@ Juno Pike writes this reply:
 
 > Juno dropped her bag by the door. "Home at last."
 
-The Director writes `[exhales] [softly] Home at last.` for the quoted line, with the note `worn out but warm`. It adds the sound of a heavy bag on a wooden floor after the first line.
+The Director writes `[exhales] [softly] Home at last.` for the quoted line, with the note `slows down on the last two words`. It adds the sound of a heavy bag on a wooden floor after the first line.
 
 Here is what each engine is sent for the quoted line:
 
@@ -125,7 +125,7 @@ Here is what each engine is sent for the quoted line:
 | --- | --- | --- |
 | Eleven v3 | `[exhales] [softly] Home at last.` | None |
 | Fish Audio S2 | `[exhales] [softly] Home at last.` | None |
-| Gemini 3.8 | `<exhales> Home at last.` | `worn out but warm` |
+| Gemini 3.8 | `<exhales> Home at last.` | `slows down on the last two words` |
 | Chatterbox-Turbo | `Home at last.` | None |
 | OmniVoice | `Home at last.` | None |
 | Cartesia | `Home at last.` | None |

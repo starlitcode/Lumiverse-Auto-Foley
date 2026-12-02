@@ -14,9 +14,9 @@
 
 | Box | Where | Read by | What to write | Example |
 | --- | --- | --- | --- | --- |
-| **Acting notes** | Cast tab, on the person's card | The Director only. Never sent to the voice. | How they act, and how that changes | "Talks slowly and patiently. Gets quieter when upset." |
-| **Gemini style** | Cast tab, under **More settings**, on Gemini 3.8 | Gemini 3.8, with every line of theirs | How they always sound | "Slow and easy, with a light Southern accent." On a voice you designed, often empty. |
-| **Fish Audio direction** | Cast tab, under **More settings**, on Fish Audio | Fish Audio, with every line of theirs | How they always sound | "a young man who talks slowly and evenly" |
+| **Acting notes** | Cast tab, on the person's card | The Director only. Never sent to the voice. | How they act, and how that changes | "Leaves a gap before answering a question. Gets quieter instead of louder when upset." |
+| **Gemini style** | Cast tab, under **More settings**, on Gemini 3.8 | Gemini 3.8, with every line of theirs | How they always sound | "Stretches the vowels in long words, with a light Southern accent." On a voice you designed, often empty. |
+| **Fish Audio direction** | Cast tab, under **More settings**, on Fish Audio | Fish Audio, with every line of theirs | How they always sound | "a young man who keeps the same volume whatever happens" |
 | **Notes for each voice engine** | Director tab | The Director, for the engine in use | A rule for every line on that engine | "Use at most two tags in a line." |
 
 - **Gemini style** and **Fish Audio direction** are optional. Left empty, each line still gets the Director's own note or tags.
@@ -56,7 +56,7 @@ The Director's built-in prompt asks it to do the same. When a note holds one of 
 
 Pell Arden is a ferry pilot in a made-up story. Their **Acting notes** say: "answers in as few words as they can, sighs before bad news".
 
-The Director writes this for one of Pell's lines, with the note `flat and tired`:
+The Director writes this for one of Pell's lines, with the note `the same pitch on every word`:
 
 `[flatly] Tide turns at six. [sighs] Miss it, and we wait a whole day.`
 
@@ -66,13 +66,13 @@ Here is what each engine is sent:
 | --- | --- | --- |
 | Eleven v3 or v4 | `[flatly] Tide turns at six. [sighs] Miss it, and we wait a whole day.` | None |
 | Fish Audio S2 | `[flatly] Tide turns at six. [flatly] [sighs] Miss it, and we wait a whole day.` | None |
-| Gemini 3.8 | `Tide turns at six. <sigh> Miss it, and we wait a whole day.` | `flat and tired` |
+| Gemini 3.8 | `Tide turns at six. <sigh> Miss it, and we wait a whole day.` | `the same pitch on every word` |
 | Chatterbox-Turbo | `Tide turns at six. [sigh] Miss it, and we wait a whole day.` | None |
 | OmniVoice | `Tide turns at six. [sigh] Miss it, and we wait a whole day.` | None |
 | Cartesia | `Tide turns at six. Miss it, and we wait a whole day.` | None |
 
 - On Fish Audio, `[flatly]` goes again at the start of the second sentence, so both are said the same way. `[sighs]` is a sound, so it is not repeated.
-- On Gemini 3.8, how the line is said goes in the note, and only the sigh stays in the line. If Pell's **Gemini style** were "low and slow", the note sent would be `low and slow. This line: flat and tired`.
+- On Gemini 3.8, how the line is said goes in the note, and only the sigh stays in the line. If Pell's **Gemini style** were "drops the pitch on the last word", the note sent would be `drops the pitch on the last word. This line: the same pitch on every word`.
 - On Chatterbox-Turbo and OmniVoice, `[sighs]` becomes their own `[sigh]`, and `[flatly]` is taken out, since they cannot read it. The voice you picked has to carry the flat delivery.
 - On Cartesia, neither tag is a feeling on its list, so both are taken out. Given Cartesia's list, the Director writes a feeling instead, such as `[tired]` at the start of the line, and it is sent beside the line.
 
@@ -85,8 +85,8 @@ A description written for a voice service often holds several kinds of thing at 
 | Part | Where it goes |
 | --- | --- |
 | "A woman in her forties with a low voice" | The voice you pick. Pick a low, older voice and listen with **Hear a sample**. |
-| "an Irish accent", "kind and patient", "talks slowly" | **Gemini style** or **Fish Audio direction**, since it is how she always sounds: "Kind and patient, talks slowly, with an Irish accent." |
-| "gets short and loud when someone is rude" | **Acting notes**, since it changes from line to line: "Kind and patient. Gets short and loud when someone is rude." |
+| "an Irish accent", "talks slowly" | **Gemini style** or **Fish Audio direction**, since it is how she always sounds: "Talks slowly, with an Irish accent." |
+| "kind and patient", "gets short and loud when someone is rude" | **Acting notes**, written as what you would hear: "Lets others finish before she speaks. Gets short and loud when someone is rude." |
 | "Studio quality audio" | Nowhere. It is not about how she speaks. |
 
 Writing the whole description in both **Acting notes** and **Gemini style** does no harm, but most of it is wasted. The Director cannot change the voice, and the voice service does not need the moments that change.
@@ -95,7 +95,7 @@ Writing the whole description in both **Acting notes** and **Gemini style** does
 
 A voice you designed or cloned already carries its sound: the pitch, the texture, the age, and often the accent. So **Gemini style** and **Fish Audio direction** can stay short, or empty.
 
-- Write only how they speak, such as "slow and quiet, a little tired". Leave out what the voice already does.
+- Write only how they speak, such as "slows down on names and numbers, and speeds up when changing the subject". Leave out what the voice already does.
 - Add the accent only if the voice loses it on some lines.
 - To check, play the same message with the box filled and with it empty, and listen.
 
@@ -147,17 +147,17 @@ Quill is a nervous young courier.
 
 Bram is a patient old blacksmith.
 
-- **Acting notes:** `Calm and slow. Gets loud and short when someone is careless at the forge. Laughs easily with children.`
-- **Fish Audio direction:** `an old man with a deep voice, slow and calm`
+- **Acting notes:** `Takes a breath before every answer. Gets loud and short when someone is careless at the forge. Laughs easily with children.`
+- **Fish Audio direction:** `an old man with a deep voice who ends every sentence on the same low note`
 
 ### Gemini 3.8
 
-Tobiah is a soft-spoken young bookbinder, on a stock Gemini voice.
+Tobiah is a young bookbinder, on a stock Gemini voice.
 
-- **Acting notes:** `Steady and unhurried, even when things are tense. Gets quieter, not louder, when upset. Teases his friends in a dry way.`
-- **Gemini style:** `Relaxed and slow, in a low voice, with a light Southern accent.`
-- A line where the Director writes `quiet and hurt` is sent with: `Relaxed and slow, in a low voice, with a light Southern accent. This line: quiet and hurt`
-- His **Gemini style** holds his low voice and his accent because a stock voice does not have them. On a voice designed for him, they go in the design instead. See [Designing a Gemini voice](#designing-a-gemini-voice).
+- **Acting notes:** `Keeps the same pace even when things are tense. Gets quieter instead of louder when upset, and restarts sentences halfway. Teases his friends without changing his tone.`
+- **Gemini style:** `Talks fast, with a light Southern accent, and the pitch drops at the end of every sentence.`
+- A line where the Director writes `stops before the last word` is sent with: `Talks fast, with a light Southern accent, and the pitch drops at the end of every sentence. This line: stops before the last word`
+- His **Gemini style** holds his pace and his accent because a stock voice does not have them. On a voice designed for him, they go in the design instead. See [Designing a Gemini voice](#designing-a-gemini-voice).
 
 ### Chatterbox-Turbo
 
@@ -193,13 +193,13 @@ Dace is a guard who hates his job.
 
 - It reads free tags in square brackets, and a tag can be a few plain words, such as `[happy, talking fast]`.
 - Fish Audio's guide says a tag for how the words are said works best at the start of the sentence it is for, with one main feeling for each sentence. Auto Foley repeats that tag for each sentence. See [Fish Audio](engines.md#fish-audio).
-- **Fish Audio direction** is a few plain words sent with every line of theirs, such as "slow and a little tired". Keep it to how they always sound. Leave single moments to the Director's tags.
+- **Fish Audio direction** is a few plain words sent with every line of theirs, such as "speeds up in a list, and slows down on its last item". Keep it to how they always sound. Leave single moments to the Director's tags.
 - Sounds are played as sound effects, not in the voice.
 
 ### Gemini 3.8
 
 - How a line is said goes in its note, such as `hushed and nervous`. Tags are only for vocal sounds and pauses, such as `<sigh>` and `<short pause>`.
-- **Gemini style** is sent with every line of theirs, before the line's own note, such as "slow and quiet". Write it like a note to an actor, in a few plain words.
+- **Gemini style** is sent with every line of theirs, before the line's own note, such as "pauses after the first word of every answer". Write it like a note to an actor, in a few plain words.
 - In **Acting notes**, describe the delivery in words the Director can put in notes: "flat and quiet, speeds up when angry".
 
 ### Chatterbox-Turbo

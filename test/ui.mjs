@@ -5111,6 +5111,35 @@ if (section("mood voices")) {
   }
 }
 
+if (section("voice examples fit")) {
+  console.log("The examples in Gemini style and Fish Audio direction show in full in their boxes");
+  for (const size of SIZES) {
+    for (const c of [
+      { name: "Gemini", conn: { id: "t1", name: "Gemini here", provider: "google_tts", model: "gemini-3.8-flash-tts", is_default: true, has_api_key: true }, label: "Gemini style" },
+      { name: "Fish Audio", conn: { id: "t1", name: "Fish here", provider: "fish_audio", model: "s2.1-pro", is_default: true, has_api_key: true }, label: "Fish Audio direction" },
+    ]) {
+      const { context, page, errors } = await open(THEMES[0], size, 1, "window.__ttsList = [" + JSON.stringify(c.conn) + "]; window.__settings.ttsConnection = 't1';");
+      await toTab(page, "cast");
+      await page.waitForTimeout(300);
+      await page.locator('.af-person[data-person="a"] .af-person-head').click();
+      await page.waitForTimeout(600);
+      await page.locator('.af-person[data-person="a"] [data-af-more] .af-fold').first().click();
+      await page.waitForTimeout(500);
+      const box = page.locator('.af-person[data-person="a"] [data-af-more] .af-col', { hasText: c.label }).locator("input").first();
+      const fit = await box.evaluate((i) => {
+        const ph = i.placeholder;
+        i.value = ph;
+        const r = { ph, over: i.scrollWidth - i.clientWidth };
+        i.value = "";
+        return r;
+      });
+      check(fit.ph.length > 0 && fit.over <= 0, size.name + ", " + c.name + ": the example shows in full (" + fit.ph + ", " + fit.over + " pixels over)");
+      check(!errors.length, size.name + ", " + c.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+}
+
 if (section("omnivoice server")) {
   console.log("An OpenAI-style connection is found as OmniVoice by name, can be picked as OmniVoice, and a Chatterbox name without Turbo is flagged");
   for (const size of SIZES) {
