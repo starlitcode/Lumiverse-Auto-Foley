@@ -1429,11 +1429,12 @@ const EMOJI = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\
 // ---- Faces typed with punctuation ----
 // A face such as ;) or -_- or (╯°□°)╯︵ ┻━┻. A voice can read one out as its
 // marks, so it goes the same way an emoji does. Only a face standing on its
-// own counts: a space, the start of the line or an opening mark before it,
-// and a space, the end of the line or a punctuation mark after it. So
+// own counts: a space, the start of the line, an opening mark or a backtick
+// before it, and a space, the end of the line, a punctuation mark or a
+// backtick after it. So
 // "Plan B:", a web address, "item 8)" and "0.5" are left alone.
-const FACE_BEFORE = '(^|[\\s"\'\u201c\u201d\u2018\u2019(\\[{*])';
-const FACE_AFTER = '(?=$|[\\s"\'\u201c\u201d\u2018\u2019)\\]}*.,!?\u2026])';
+const FACE_BEFORE = '(^|[\\s"\'\u201c\u201d\u2018\u2019(\\[{*`\uE004])';
+const FACE_AFTER = '(?=$|[\\s"\'\u201c\u201d\u2018\u2019)\\]}*.,!?\u2026`\uE005])';
 // Faces made only of ASCII marks.
 const FACE_BODY = 
 // Only ) ( and D repeat, as in :)) or :DD, each on its own, so the ) of
@@ -1447,7 +1448,7 @@ const FACE_BODY =
     '|[oOTuU][.]+[oOTuU](?!\\.)' + // o.O T.T, but not T.O. or U.T.
     '|\\._\\.' + // ._.
     '|T-T|[oO]-[oO]' + // T-T o-O (not 0-0, a score)
-    '|[0oO>^-]/{2,}[0oO<^-]' + // 0///0 >///<
+    '|[0oO>^-](?:/{2,}|\\\\{2,})[0oO<^-]' + // 0///0 >///< 0\\\0 >\\\<
     '|\\^[oO]?\\^' + // ^^ ^o^
     '|</?3+' + // <3 </3
     '|[xX]-?D+' + // xD X-D

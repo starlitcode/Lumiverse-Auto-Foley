@@ -23,7 +23,7 @@ _2026-12-02_
 
 ### Fixed
 
-- **Faces typed with punctuation are not read aloud.** A face such as `;-)`, `^_^` or `>///<` was sent to the voice, which could read out its marks. With **Send emojis to the voice** off, which is the default, faces are left out the same way emojis are. This covers faces in parentheses, such as `(^_^)`, `` (´・ω・`) `` and `¯\_(ツ)_/¯`, and faces made of other marks, such as `ಠ_ಠ` and `(╯°□°)╯︵ ┻━┻`. Text in parentheses with words in it, such as `(see page 4)`, is read as before. See [Emojis and faces](docs/settings.md#emojis-and-faces).
+- **Faces typed with punctuation are not read aloud.** A face such as `;-)`, `^_^`, `>///<` or `0\\\0` was sent to the voice, which could read out its marks. With **Send emojis to the voice** off, which is the default, faces are left out the same way emojis are. This covers faces in parentheses, such as `(^_^)`, `` (´・ω・`) `` and `¯\_(ツ)_/¯`, and faces made of other marks, such as `ಠ_ಠ` and `(╯°□°)╯︵ ┻━┻`. A face counts next to a backtick too, so one at the end of a message in backticks is left out. Text in parentheses with words in it, such as `(see page 4)`, is read as before. See [Emojis and faces](docs/settings.md#emojis-and-faces).
 - **Links and web addresses are not read aloud.** A link written as `[the ferry times](https://example.org)` lost its words, and its web address was read as narration. Now the words are read and the address is not. A web address on its own and a picture in Markdown are left out too. Shown characters such as `&hellip;` are read as what they show.
 
 ### Changed

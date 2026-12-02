@@ -371,6 +371,9 @@ describe("writing styles and text not meant to be heard", () => {
     expect(split('"Fine ;-)" Tova grinned :D and left. ^_^')).toEqual(["s:Fine", "n:Tova grinned and left."]);
     expect(split('"Sure T_T" (she was not sure >_<) Rain fell. o_O')).toEqual(["s:Sure", "n:she was not sure Rain fell."]);
     expect(split('"Oh >///< stop" Tova hid her face. <3 :p :^)')).toEqual(["s:Oh stop", "n:Tova hid her face."]);
+    // The same face typed with backslashes.
+    expect(split('"Stop it 0\\\\\\0" Tova laughed >\\\\\\< and looked away.')).toEqual(["s:Stop it", "n:Tova laughed and looked away."]);
+    expect(split("Tova typed `rivet_kid: you saw that?? o\\\\\\o` and hid.", { backticks: "speech" })).toEqual(["n:Tova typed", "s:rivet_kid: you saw that??", "n:and hid."]);
     expect(split('"Again? u_u" Two faces side by side :) :(')).toEqual(["s:Again?", "n:Two faces side by side"]);
     // Near misses stay: a label, a list number, a decimal, a time and an address.
     expect(split("Plan B: wait (item 8) for 0.5 seconds at 3:00 by example.org/a:b")).toEqual(["n:Plan B: wait item 8 for 0.5 seconds at 3:00 by example.org/a:b"]);
