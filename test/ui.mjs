@@ -5018,6 +5018,50 @@ if (section("music changes")) {
   }
 }
 
+if (section("omnivoice server")) {
+  console.log("An OpenAI-style connection is found as OmniVoice by name, can be picked as OmniVoice, and a Chatterbox name without Turbo is flagged");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => {
+      window.__ttsList = [
+        { id: "t1", name: "OmniVoice at home", provider: "openai_tts", api_url: "http://192.0.2.10:8880/v1", model: "tts-1", is_default: true, has_api_key: true },
+        { id: "t2", name: "Chatterbox in the closet", provider: "openai_tts", api_url: "http://192.0.2.11:8004/v1", model: "tts-1", has_api_key: true },
+      ];
+      window.__settings.ttsConnection = "t1";
+    });
+    await toTab(page, "settings");
+    await page.waitForTimeout(400);
+    check((await page.locator(".af-note", { hasText: "Engine: OmniVoice" }).count()) === 1, size.name + ": a server named OmniVoice is found as OmniVoice");
+    check((await page.locator("[data-af-oldcbx]").count()) === 0, size.name + ": an OmniVoice server is not flagged as Chatterbox");
+    const runs = page.locator(".af-col", { hasText: "What this connection runs" }).locator("select").last();
+    const opts = await runs.locator("option").allTextContents();
+    check(opts.some((o) => o === "OmniVoice") && opts.some((o) => o === "Chatterbox-Turbo"), size.name + ": What this connection runs offers OmniVoice (" + opts.join(" | ") + ")");
+    // A connection found as Chatterbox by a name with no Turbo in it.
+    await page.locator("[data-af-row] select").filter({ has: page.locator('option[value="t2"]') }).first().selectOption("t2");
+    await page.waitForTimeout(400);
+    check((await page.locator("[data-af-oldcbx]").count()) === 1, size.name + ": a Chatterbox name without Turbo says only Turbo reads tags");
+    await page.locator(".af-col", { hasText: "What this connection runs" }).locator("select").last().selectOption("omnivoice");
+    await page.waitForTimeout(400);
+    const saved = await page.evaluate(() => window.__settings.engines);
+    check(!!saved && saved.t2 === "omnivoice", size.name + ": picking OmniVoice is saved for that connection (" + JSON.stringify(saved) + ")");
+    check((await page.locator(".af-note", { hasText: "Engine: OmniVoice" }).count()) === 1 && (await page.locator("[data-af-oldcbx]").count()) === 0, size.name + ": the engine is OmniVoice now, and the flag is gone");
+    const ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, size.name + ": the Settings tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    // A line is fitted to OmniVoice's own sounds before it is sent.
+    await page.evaluate(() => {
+      window.__script = { key: "ko", messageId: "m1", author: "Ysolde Marrow-Kestrel of the Lower Quays", directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [
+        { i: 0, kind: "narration", speaker: "Narrator", text: "[laughs] The kettle boiled over again. [whispers]", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "" },
+      ] };
+      window.__synth = [];
+    });
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__synth || []).length > 0, null, { timeout: 8000 }).catch(() => {});
+    const sent = await page.evaluate(() => (window.__synth[0] || {}).text || "");
+    check(/^\[laughter\] The kettle boiled over again\.$/.test(sent.trim()), size.name + ": the line is sent with OmniVoice's own tags (" + sent + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("full screen")) {
   console.log("The Studio's preview opens full screen, fitted to the screen, with its own controls, and closes back");
   for (const size of SIZES) {
