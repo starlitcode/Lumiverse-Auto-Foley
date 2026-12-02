@@ -149,7 +149,7 @@ Before the Director is asked, Auto Foley reads the message for clues. A sure clu
 - A speech verb next to the quote, such as `"Not tonight," Odile said.` or `said Odile`.
 - A name and a colon before the quote, such as `Odile: "Not tonight."`
 - A line in script style, such as `Odile: Not tonight.`, for someone in the cast. The name is not read aloud.
-- A user name before a line in backticks, such as `` `odile_k: not tonight` ``, when it is someone's name or **Also called** name in the cast. The user name is not read aloud. See [Text messages in backticks](getting-started.md#text-messages-in-backticks).
+- A user name before a line in backticks, such as `` `odile_k: not tonight` ``, when it is someone's name or **Also called** name in the cast. The user name is not read aloud. See [Text messages in backticks](settings.md#text-messages-in-backticks).
 
 **Likely:**
 

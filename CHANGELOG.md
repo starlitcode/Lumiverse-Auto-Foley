@@ -13,11 +13,11 @@ _2026-12-02_
 ### Added
 
 - **Background sound.** A new switch on the Sounds tab, off by default. The Director names the place each scene is in, and a loop for it, such as rain or a crowd, plays under the voices, apart from the music. It comes from your sound library first, then from Freesound with your key, and a loop found there is kept with its credit. It fades in and out, carries on through the scene, changes with the place, goes down while someone speaks, and has its own **Background** volume in the Mixer. The Log says which loop plays and why. A sound in your library can be marked **Not music, a background sound** under **Music for**. See [Background sound](docs/background-sound.md).
-- **Text in backticks.** A new choice under **Reading messages** on the Settings tab, for text in single backticks and blocks between three backticks, such as text messages or a chat log. It can be skipped, read as narration, or read as speech in the characters' voices. Each line of a block is its own line. A user name at the start of a line, such as `rook_7:`, picks the speaker when it is someone's name or **Also called** name in the cast, and is then not read aloud. A word straight after the opening three backticks, such as `text`, is not read. See [Text messages in backticks](docs/getting-started.md#text-messages-in-backticks).
+- **Text in backticks.** A new choice under **Reading messages** on the Settings tab, for text in single backticks and blocks between three backticks, such as text messages or a chat log. It can be skipped, read as narration, or read as speech in the characters' voices. Each line of a block is its own line. A user name at the start of a line, such as `rook_7:`, picks the speaker when it is someone's name or **Also called** name in the cast, and is then not read aloud. A word straight after the opening three backticks, such as `text`, is not read. See [Text messages in backticks](docs/settings.md#text-messages-in-backticks).
 - **Shortest time between music changes.** A new box under **Scene music** on the Sounds tab. A mood plays at least this many seconds before the music changes to another, so the music does not switch too often in a fast scene or a group chat. The Log says when a mood is held. It is 0 by default, so the music can change on any line. See [Fewer changes](docs/music.md#fewer-changes).
-- **Pronunciations.** A list under **Reading messages** on the Settings tab, and **Pronunciations for them** on each person's card. Each line is a pair, such as `Ysmere = Iz-meer`, and the voice is sent the words on the right. Words are matched whole, and capitals do not matter. A person's own list comes first. The chat, the lit words and the Director keep the written word. See [Pronunciations](docs/getting-started.md#pronunciations).
+- **Pronunciations.** A list under **Reading messages** on the Settings tab, and **Pronunciations for them** on each person's card. Each line is a pair, such as `Ysmere = Iz-meer`, and the voice is sent the words on the right. Words are matched whole, and capitals do not matter. A person's own list comes first. The chat, the lit words and the Director keep the written word. See [Pronunciations](docs/settings.md#pronunciations).
 - **Voices for moods.** A fold on each person's card, under their voice. Pick a voice for any mood in **Moods for pictures**, from the list or typed in by its name or ID, and a line in that mood is said in it. Each mood can have its own custom voice. Their other lines use their usual voice. A line's mood is found the same way as for a mood picture. Each connection keeps its own. See [Voices for moods](docs/cast.md#voices-for-moods).
-- **Follow the spoken word.** A switch under **Light up words in the chat** on the Settings tab, off by default. While a message plays, the chat scrolls to keep the lit word in view. It stops when you scroll by hand, until the next message. See [Follow the spoken word](docs/getting-started.md#follow-the-spoken-word).
+- **Follow the spoken word.** A switch under **Light up words in the chat** on the Settings tab, off by default. While a message plays, the chat scrolls to keep the lit word in view. It stops when you scroll by hand, until the next message. See [Follow the spoken word](docs/stage.md#follow-the-spoken-word).
 - **OmniVoice on a server of your own.** An OpenAI TTS connection with "OmniVoice" in its model, name or address is read as OmniVoice, and **What this connection runs** on the Settings tab has an OmniVoice choice. A connection found as Chatterbox by a name that does not say Turbo has a line under that box, since only Chatterbox-Turbo reads tags. See [OmniVoice, on a server of your own](docs/engines.md#omnivoice-on-a-server-of-your-own).
 
 ### Fixed
@@ -28,6 +28,7 @@ _2026-12-02_
 
 - **Text in single backticks is skipped by default.** Before, the backticks were taken out and the text was read with the text around it, while a block between three backticks was always left out. Both now follow **Text in backticks**, which is **Skip** by default. Set it to **Read as narration** to hear single backticks as before.
 - **Clearer examples for voices and acting notes.** The examples in **Acting notes**, **Gemini style** and **Fish Audio direction**, and in the docs, now describe what a listener would hear, such as "slows down on names and numbers", in place of words such as "slow and quiet".
+- **A page for the Stage tab and one for the Settings tab, on GitHub.** Each is named after its tab: [The Stage tab](docs/stage.md) and [The Settings tab](docs/settings.md). Their sections were on [Getting started](docs/getting-started.md), which is now only the start guide. **Saved audio** is described in [The Studio](docs/studio.md#saved-audio).
 
 ---
 
@@ -278,7 +279,7 @@ _2026-11-26_
 
 ### Added
 
-- **Asterisked text, Quoted text and Undecorated text**, under **Reading messages** in the Settings tab. They have the same choices as **Speech detection** in Lumiverse's own Voice settings, set for Auto Foley alone. See [Quoted, asterisked and undecorated text](docs/getting-started.md#quoted-asterisked-and-undecorated-text).
+- **Asterisked text, Quoted text and Undecorated text**, under **Reading messages** in the Settings tab. They have the same choices as **Speech detection** in Lumiverse's own Voice settings, set for Auto Foley alone. See [Quoted, asterisked and undecorated text](docs/settings.md#quoted-asterisked-and-undecorated-text).
   - **Asterisked text** can be **Read as thoughts (character voice)**, in the speaker's own voice.
   - **Quoted text** can be **Read as narration**, in the Narrator's voice.
   - **Undecorated text** can be **Read as speech**, or skipped.
@@ -474,7 +475,7 @@ _2026-11-25_
 
 ### Added
 
-- **Keys to pause and play**, in the Settings tab under **Playing**. Off by default. On a keyboard, press the keys to pause a message, and press them again to play it. The keys are Alt+P by default, and you can pick others under **Which keys**. They do nothing while you type in a box. See [Keys to pause and play](docs/getting-started.md#keys-to-pause-and-play). Suggested by a Discord user.
+- **Keys to pause and play**, in the Settings tab under **Playing**. Off by default. On a keyboard, press the keys to pause a message, and press them again to play it. The keys are Alt+P by default, and you can pick others under **Which keys**. They do nothing while you type in a box. See [Keys to pause and play](docs/settings.md#keys-to-pause-and-play). Suggested by a Discord user.
 
 ---
 

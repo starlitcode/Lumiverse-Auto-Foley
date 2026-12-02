@@ -1,0 +1,137 @@
+# The Stage tab
+
+The Stage tab shows the message being performed. This page also covers the players and the lit words you see while a message plays. Their switches are on the [Settings tab](settings.md).
+
+## What is on it
+
+- **Start here**: the first steps, with a button for each one that happens on another tab. **Got it** hides it.
+- **Now playing**: **Play** performs the latest reply. **Latest reply** and **My latest message** choose which one. It shows each part as it plays. See [Playing a message again](#playing-a-message-again) and [Downloads and videos](#downloads-and-videos).
+- **Mixer**: how loud the voices, the sounds and the music are, apart from each other. **Music** shows while [Scene music](music.md) is on, and **Background** while [Background sound](background-sound.md) is on. See [Even voice levels](#even-voice-levels).
+- **Log**: what happened, newest last. See [The Log](#the-log).
+
+## Playing a message again
+
+With **Keep made audio** on, in the Settings tab:
+
+- Each spoken line is kept in your account, with the message's script: the lines, who says each one, and the tags and sounds the Director added.
+- Going back to a chat later, even after closing Lumiverse, and pressing the button plays the kept lines. Nothing is spent on them, and the Log says how many were kept.
+- A message is directed once. After that, Play uses its kept script until the message's words change, even after you change a setting, update Auto Foley or restart Lumiverse.
+- To direct a message again with your new settings, press **Direct again** on the Stage tab.
+- When the Director cannot direct a message, such as when its connection does not answer, the message is read as written, and that is saved too. **Now playing** and **Saved audio** say "read as written", so you can tell it from one the Director wrote. It plays from saved audio after that, and **Direct again** tries the Director.
+- With the Director off, a message is read as written and saved the same way. Turn the Director on and press **Direct again** to direct it.
+- **Now playing** says when it uses what was saved: "Saved script. The Director was not asked again." and how many lines played from saved audio. The floating player adds "saved" to the part number.
+- A line is made again only when something about it changed, such as the voice, the model or the words.
+- The last 300 scripts are kept. The oldest go first.
+- **Up to 100 MB** is the default. When the total passes it, the oldest lines go first.
+- **Clear kept audio**, under it, deletes them all, with their entries in **Saved audio**. It asks first, and says how many entries go.
+
+## Downloads and videos
+
+Everything to keep what you heard is in the Studio: downloading the audio, a part, or a video. **Open the Studio**, on the drawer's **Studio** tab, opens it. **Download or make a video**, under **Now playing**, takes you to that tab, where **Download audio** and **Make a video** work in one tap without opening the Studio. For an older message, press **Open in the Studio** on it under [Saved audio](studio.md#saved-audio), in the Studio. See [The Studio](studio.md).
+
+For a file in one tap, **Quick shortcuts** on the **Studio** tab has **Download audio** and **Make a video**, with your current look. See [Quick shortcuts](studio.md#quick-shortcuts).
+
+## Even voice levels
+
+Voices from different providers, or different voices on one provider, can be louder or quieter than each other. **Even out voice levels**, in the **Mixer** on the Stage tab, is on by default.
+
+1. Each voice clip is measured while someone speaks. Silence is not counted.
+2. Each voice keeps the average of its last six clips, for as long as the page is open.
+3. A voice louder than the quietest voice in the message is turned down to match it, by 6 dB at most.
+4. The Log says which voice was turned down, and by how much.
+
+A quiet voice is never turned up, since the browser cannot play a clip louder than it is. Sounds and the cheer are not changed. A clip is measured once it is made, which is usually before it plays. A clip that is not measured yet plays as it is.
+
+## The Log
+
+The Log on the Stage tab says what happened, newest last. Anything that went wrong says why.
+
+- **What the Log shows**, under it, has a switch for each kind of line: playing, what the Director did, voices given and people added, sounds made, settings, and problems. Every kind is shown by default.
+- **All** turns every one of those switches on, and **None** turns every one off. The line beside them says how many are on.
+- **Copy** copies every line, shown or not. **Clear the log** empties it.
+- A new line fades in and slides into place. A line that goes fades out while its space closes. Reduce motion turns this off.
+
+## The player under a message
+
+**A player under each message**, in the Settings tab, is on by default.
+
+- A message Auto Foley has performed gets a small player under its text.
+- It plays the saved script and saved audio, so playing it again spends nothing.
+- While it plays, it says which part is playing and how far through the message it is. **Pause** pauses it.
+- **Back** and **Next** move one part back or on while the message plays.
+- Tap the line to go to that point of the message. In the part playing, it goes to that point in the audio.
+- To download a message's saved audio, or make a video of it, use **Open in the Studio** in **Saved audio**.
+- It sits where Lumiverse puts its own audio player. It takes the side padding of the message text, and it is centered or to the right when your theme puts the text there.
+- It uses your theme's colors and the message's font, unless you pick colors of your own. See [Colors](settings.md#colors).
+- It shows only on messages that have saved audio, so a new chat has none.
+- Lumiverse's own player is only used with **Save the performance to the message** on. It is off by default, and Auto Foley's player does the same job.
+
+## The floating player
+
+Turn on **A floating player** in the Settings tab, under **Look**. A round button with the Auto Foley symbol sits over the chat.
+
+- **Tap** it to open the player. It opens out of the button, and the arrow at the top closes it back into it.
+- **Drag** it to move it.
+- **Press and hold** it, or right click it, for the menu. A ring fills round the edge while you hold. When it closes, the menu opens.
+
+The button takes your theme's accent color while a message plays. While the Director works on a message, a ring also grows out of its edge and fades, until it is done.
+
+The menu is in three groups, with a line between them:
+
+1. **Open the player** and **Open the Auto Foley tab**.
+2. **Perform the latest reply** and **Perform my latest message**. While something plays: **Pause** or **Go on playing**, and **Stop**.
+3. **Hide the floating player**.
+
+**More**, at the top of the player, opens the same menu.
+
+In the player:
+
+- **The top** shows the chat.
+- **Now playing** shows who is speaking, with their picture or first letter, and which part is playing.
+- **On air**, beside it, lights red while a message plays and amber while it is paused. It is dim the rest of the time. The **Now playing** card on the Stage tab has the same light.
+- **The box under it** shows the line being spoken, or the sound playing, like a page of a script. The line on its left side has the color of whoever is speaking: slate for the narrator, violet for characters, teal for you, pink for NPCs, and amber for sounds.
+- **The buttons**: **Prepare replies ahead** on the left, a switch that lights up while it is on, then back one part, Play or Pause, the next part, and **Stop** on the right. Turning it on also prepares the latest reply at once.
+- **The bar** under them moves through the part playing. Drag it to go back or forward in that part.
+- **The strip** has a mark for each part of the message: lines, sounds and the cheer. Tap a mark to go to that part.
+- **Latest reply** and **My latest message** choose what Play performs when nothing is playing.
+  - A reply still being written has no words yet, so the latest one with words in it is played.
+- A line divides these from the options under them.
+- **Voices** and **Sounds** set the two volumes.
+- **Autoplay**, **Sounds**, **Narrator** and **Applause** turn those settings on or off.
+- **Who is voiced** lists the cast, like the people in a voice call:
+  - The people in the message come first, in the order they speak. The rest of the cast is behind **Everyone else**, with how many there are. With no message yet, everyone is listed.
+  - The person speaking has a green ring around their picture, and **Speaking** under their name. The ring fades in and stays for the whole line. It goes while the message is paused.
+  - Someone not voiced has a red microphone on their picture, a dimmed picture, and **Not voiced** under their name.
+  - Everyone else has nothing extra, and the kind of part they are under their name.
+  - The microphone beside a name is the same as **Do not voice** in the Cast tab.
+  - The green and red are your theme's own colors for good and bad.
+- Where it sits, and whether it is open, are kept in this browser. With reduce motion on, it opens and closes at once, and no ring is drawn.
+
+## Lit words in the chat
+
+**Light up words in the chat**, in the Settings tab, is on by default.
+
+- The word being spoken is lit in the message itself, as it is said.
+- The timing comes from the audio itself: a word moves on only while the voice sounds. A breath or a soft sound in a pause does not count as voice.
+- A voice pauses at a full stop, and sometimes at a comma. Each of those in the text is paired with a pause in the audio where the words around it fit, at a believable speed. The next words then start when the voice starts again. A comma said with no pause is left unpaired, so it does not move the rest of the line.
+- A longer pause counts more when pairing. A short sentence said fast, such as "She nodded.", then still gets its own pause, and the words after it do not fall one sentence behind.
+- Each line's audio is read before its first word is lit.
+- Some devices move the audio's clock on only every few frames. Between those steps, the time since the last one is counted, so the words still light one at a time. A lit word does not go dark again while its line plays.
+- The browser's clock for the audio already allows for the delay of the phone or of Bluetooth headphones. Each word is lit when you hear it.
+- Nothing in the message is changed.
+- Some older browsers cannot light words. The audio still plays.
+
+### Follow the spoken word
+
+**Follow the spoken word** sits under **Light up words in the chat**, and shows only while that is on. It is off by default.
+
+1. Turn it on, on the Settings tab.
+2. Play a message. When the lit word is near the top or the bottom of the chat, or out of sight, the chat scrolls so the word is a third of the way down.
+3. Scroll the chat by hand, with the mouse wheel, a finger, a key such as Page Down, or its scroll bar. The chat then stays where you put it, until the next message plays.
+
+- The chat scrolls smoothly. With **Reduce motion** on, from the panel or the device, it jumps instead.
+- Only the box the chat scrolls in moves. Nothing inside another extension's part of the page is scrolled.
+
+---
+
+[Back to the README](../README.md)
