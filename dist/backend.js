@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.13.2';
+const VERSION = '1.14.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -71,6 +71,7 @@ const DEFAULT_SETTINGS = {
     parens: 'narration',
     quotedText: 'speech',
     plainText: 'narration',
+    backticks: 'skip',
     thinkingMode: 'off',
     thinkingEffort: 'low',
     samplers: {},
@@ -909,6 +910,7 @@ function cleanSettings(raw) {
         speechMarks: pick(r.speechMarks, ['auto', 'single'], 'auto'),
         asterisks: pick(r.asterisks, ['narration', 'thought', 'skip'], 'narration'),
         parens: pick(r.parens, ['narration', 'thought', 'skip'], 'narration'),
+        backticks: pick(r.backticks, ['skip', 'narration', 'speech'], 'skip'),
         // speechRead and speechMarks "plain" are the old names of these choices,
         // read once to move a saved choice to Quoted text and Undecorated text.
         quotedText: pick(r.quotedText !== undefined ? r.quotedText : r.speechRead === 'skip' ? 'skip' : undefined, ['speech', 'narration', 'skip'], 'speech'),
@@ -1300,7 +1302,16 @@ function cleanForVoice(raw, extra, bound, skips) {
     if (skips && skips.length)
         t = leaveOut(t, skips);
     t = t.replace(/<!--[\s\S]*?-->/g, ' ');
-    t = t.replace(/```[\s\S]*?```/g, ' ');
+    // A ``` block and text in `backticks` are kept between marks of their own,
+    // so splitSegments can read them as the reader chose. A word straight
+    // after the opening ```, such as ```text, names the kind of block and is
+    // not read. Each line of a block is a span of its own, so in a block of
+    // messages each one can have its own speaker.
+    t = t.replace(/```(?:[A-Za-z0-9_+-]*[ \t]*\n)?([\s\S]*?)```/g, (_m, body) => {
+        const lines = body.split('\n').map((l) => l.trim()).filter((l) => l);
+        return lines.length ? '\n' + lines.map((l) => TICK_OPEN + l + TICK_CLOSE).join('\n') + '\n' : ' ';
+    });
+    t = t.replace(/(`{1,2})([^`\n]{1,600}?)\1/g, (_m, _q, body) => TICK_OPEN + body + TICK_CLOSE);
     // A style or script block is never read, even one that is never closed,
     // since its text is code: colors, gradients and the like.
     t = t.replace(/<(style|script)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ');
@@ -1533,6 +1544,8 @@ const STAR_OPEN = '\uE000';
 const STAR_CLOSE = '\uE001';
 const PAREN_OPEN = '\uE002';
 const PAREN_CLOSE = '\uE003';
+const TICK_OPEN = '\uE004';
+const TICK_CLOSE = '\uE005';
 // Splits a message into lines in the order they are read. The text is first
 // sorted into four kinds: text in quote marks (or after a dash at the start
 // of a line), text between *asterisks*, text in (parentheses), and
@@ -1552,7 +1565,7 @@ function splitSegments(raw, extra, bound) {
     let buf = '';
     let para = 0;
     const flush = (kind) => {
-        const text = buf.replace(/[*\uE000-\uE003]/g, ' ').replace(/[ \t]+/g, ' ').trim();
+        const text = buf.replace(/[*\uE000-\uE005]/g, ' ').replace(/[ \t]+/g, ' ').trim();
         buf = '';
         if (!text)
             return;
@@ -1566,6 +1579,7 @@ function splitSegments(raw, extra, bound) {
     {
         let inStar = false;
         let inParen = false;
+        let inTick = false;
         const openers = marks === 'single' ? Object.assign({}, OPENERS, SINGLE_OPENERS) : OPENERS;
         let closers = '';
         let dashLine = false;
@@ -1577,7 +1591,7 @@ function splitSegments(raw, extra, bound) {
             // Asterisks outside quote marks start and end their own kind of text.
             // Inside quote marks or a dash line they are left in what is said.
             if (ch === STAR_OPEN || ch === STAR_CLOSE) {
-                if (closers || dashLine || inParen)
+                if (closers || dashLine || inParen || inTick)
                     continue;
                 if (ch === STAR_OPEN && !inStar) {
                     flush('plain');
@@ -1591,7 +1605,7 @@ function splitSegments(raw, extra, bound) {
             }
             // Parentheses work the same way, as their own kind of text.
             if (ch === PAREN_OPEN || ch === PAREN_CLOSE) {
-                if (closers || dashLine || inStar)
+                if (closers || dashLine || inStar || inTick)
                     continue;
                 if (ch === PAREN_OPEN && !inParen) {
                     flush('plain');
@@ -1603,7 +1617,22 @@ function splitSegments(raw, extra, bound) {
                 }
                 continue;
             }
-            if (inStar || inParen) {
+            // Backticks work the same way again. Inside quote marks, a dash line,
+            // asterisks or parentheses, the text stays part of that.
+            if (ch === TICK_OPEN || ch === TICK_CLOSE) {
+                if (closers || dashLine || inStar || inParen)
+                    continue;
+                if (ch === TICK_OPEN && !inTick) {
+                    flush('plain');
+                    inTick = true;
+                }
+                else if (ch === TICK_CLOSE && inTick) {
+                    flush('ticked');
+                    inTick = false;
+                }
+                continue;
+            }
+            if (inStar || inParen || inTick) {
                 buf += ch;
                 continue;
             }
@@ -1679,6 +1708,7 @@ function splitSegments(raw, extra, bound) {
         plain: o.plain || (o.marks === 'plain' ? 'speech' : 'narration'),
         asterisked: o.asterisks || 'narration',
         parens: o.parens || 'narration',
+        ticked: o.backticks || 'skip',
     };
     const parts = [];
     for (const x of found) {
@@ -1689,10 +1719,12 @@ function splitSegments(raw, extra, bound) {
         const last = parts[parts.length - 1];
         // Narration next to narration in the same paragraph is one line, so
         // *she shrugs* read as narration joins the sentence beside it.
-        if (kind === 'narration' && last && last.kind === 'narration' && last.para === x.para)
+        if (kind === 'narration' && last && last.kind === 'narration' && last.para === x.para) {
             last.text += ' ' + x.text;
+            last.ticked = !!last.ticked && x.kind === 'ticked';
+        }
         else
-            parts.push({ kind, text: x.text, para: x.para });
+            parts.push({ kind, text: x.text, para: x.para, ticked: x.kind === 'ticked' });
     }
     const segs = [];
     for (const p of parts) {
@@ -1706,6 +1738,8 @@ function splitSegments(raw, extra, bound) {
             const seg = { i: segs.length, kind: p.kind, text: piece, para: p.para };
             if (sung)
                 seg.sung = true;
+            if (p.ticked)
+                seg.ticked = true;
             segs.push(seg);
         }
     }
@@ -3468,7 +3502,19 @@ function readScene(segs, cast, author) {
     // that person speaking, in script style. Only for someone in the cast, so a
     // label such as "Note:" stays narration.
     const LABEL = new RegExp('^' + NAME + ':\\s+(\\S[\\s\\S]*)$', 'u');
+    // A line in backticks, such as a text message, can start with a user name
+    // of any shape, such as "rook_7: you up?". It is that person writing when
+    // the name is someone's in the cast, as a name or under Also called.
+    const HANDLE = /^([^\s:][^:\n]{0,39}?):\s+(\S[\s\S]*)$/u;
     for (const g of segs) {
+        if (g.ticked) {
+            const t = g.text.match(HANDLE);
+            const by = t ? findMember(cast, t[1]) : null;
+            if (t && by && by.kind !== 'narrator') {
+                out.script[g.i] = { name: by.name, text: t[2].trim() };
+                continue;
+            }
+        }
         if (g.kind !== 'narration')
             continue;
         const m = g.text.match(LABEL);
@@ -3791,7 +3837,7 @@ async function direct(userId, p) {
     }
     await readKeptScripts(uid, s);
     const skip = s.skipOn ? skipsFor(s.skipPatterns) : { list: [], bad: [] };
-    const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, plain: s.plainText, emojis: s.emojisOn });
+    const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn });
     if (!p.fresh) {
         const kept = keptScript(uid, key, messageId, segs.map((g) => g.text).join('\n'), engine.id);
         if (kept) {

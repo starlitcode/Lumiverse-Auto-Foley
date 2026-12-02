@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.14.0
+
+_2026-12-02_
+
+### Added
+
+- **Text in backticks.** A new choice under **Reading messages** on the Settings tab, for text in single backticks and blocks between three backticks, such as text messages or a chat log. It can be skipped, read as narration, or read as speech in the characters' voices. Each line of a block is its own line. A user name at the start of a line, such as `rook_7:`, picks the speaker when it is someone's name or **Also called** name in the cast, and is then not read aloud. A word straight after the opening three backticks, such as `text`, is not read. See [Text messages in backticks](docs/getting-started.md#text-messages-in-backticks).
+
+### Changed
+
+- **Text in single backticks is skipped by default.** Before, the backticks were taken out and the text was read with the text around it, while a block between three backticks was always left out. Both now follow **Text in backticks**, which is **Skip** by default. Set it to **Read as narration** to hear single backticks as before.
+
+---
+
 ## 1.13.2
 
 _2026-11-29_

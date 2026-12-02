@@ -4839,7 +4839,7 @@ if (section("speech detection")) {
     await page.waitForTimeout(400);
     const rows = await page.evaluate(() => {
       const out = {};
-      for (const name of ["Asterisked text", "Text in parentheses", "Quoted text", "Undecorated text", "How speech is marked"]) {
+      for (const name of ["Asterisked text", "Text in parentheses", "Text in backticks", "Quoted text", "Undecorated text", "How speech is marked"]) {
         const lab = Array.from(document.querySelectorAll(".af-page label, .af-page .af-label")).find((l) => l.textContent.trim().startsWith(name));
         const row = lab && lab.closest(".af-col, .af-field-row, .af-row, div");
         const sel = row && (row.querySelector("select") || (lab.htmlFor && document.getElementById(lab.htmlFor)));
@@ -4850,6 +4850,7 @@ if (section("speech detection")) {
     check(JSON.stringify(rows["Asterisked text"]) === JSON.stringify(["Skip", "Read as narration", "Read as thoughts (character voice)"]), size.name + ": Asterisked text has Skip, narration and thoughts (" + JSON.stringify(rows["Asterisked text"]) + ")");
     check(JSON.stringify(rows["Text in parentheses"]) === JSON.stringify(["Skip", "Read as narration", "Read as thoughts (character voice)"]), size.name + ": Text in parentheses has Skip, narration and thoughts");
     check(JSON.stringify(rows["Quoted text"]) === JSON.stringify(["Read as speech", "Read as narration", "Skip"]), size.name + ": Quoted text has speech, narration and Skip");
+    check(JSON.stringify(rows["Text in backticks"]) === JSON.stringify(["Skip", "Read as narration", "Read as speech (character voice)"]), size.name + ": Text in backticks has Skip, narration and speech (" + JSON.stringify(rows["Text in backticks"]) + ")");
     const emo = page.locator('[data-af-row="emojisOn"]');
     check((await emo.count()) === 1 && (await page.evaluate(() => !window.__settings.emojisOn)), size.name + ": Send emojis to the voice is there, and off");
     await emo.locator(".af-box").first().click();
