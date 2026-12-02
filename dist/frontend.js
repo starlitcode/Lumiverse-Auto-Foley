@@ -2487,6 +2487,10 @@ const DEFAULTS = {
     musicDip: true,
     musicFrom: 'both',
     musicGap: 0,
+    ambienceOn: false,
+    ambienceVolume: 0.3,
+    ambienceDip: true,
+    ambienceFrom: 'both',
     sayAs: '',
     freesoundLicense: 'free',
     soundSeconds: 0,
@@ -2693,7 +2697,7 @@ export function setup(ctx, overrides) {
     // The Stage tab's live parts, while it is drawn.
     let stageRefs = null;
     // Mute on the mixer is for this page only, and is not saved.
-    const muted = { voice: false, sound: false, music: false };
+    const muted = { voice: false, sound: false, music: false, ambience: false };
     // ---- settings ----
     let S = Object.assign({}, DEFAULTS);
     try {
@@ -9084,6 +9088,7 @@ export function setup(ctx, overrides) {
         }
         stopAudio();
         musicEnd();
+        ambEnd();
         paused = false;
         phase = why || '';
         if (tick) {
@@ -9318,6 +9323,179 @@ export function setup(ctx, overrides) {
             musicNow.leaving = true;
         musicRun();
     }
+    let ambNow = null;
+    const ambGoing = [];
+    let ambTimer = null;
+    // The place being fetched, so a second ask for it waits for the first.
+    let ambAsking = '';
+    // What could not be found, said once a visit.
+    const ambSaid = new Set();
+    // The place at a part: the last one the Director named on or before it.
+    function sceneAt(sh, k) {
+        for (let j = Math.min(k, sh.items.length - 1); j >= 0; j--) {
+            const line = sh.items[j] && sh.items[j].line;
+            if (line && line.scene)
+                return String(line.scene).trim();
+        }
+        return '';
+    }
+    function ambLevel() {
+        if (muted.ambience || !S.ambienceOn)
+            return 0;
+        const v = Math.min(1, Math.max(0, Number(S.ambienceVolume) || 0));
+        const speaking = !!audio && !paused && audio.dataset && audio.dataset.kind === 'voice';
+        return S.ambienceDip !== false && speaking ? v * 0.45 : v;
+    }
+    // Each step moves a 50th of the level, so a fade takes about two seconds.
+    // With reduce motion it still fades, since a jump in sound is not motion.
+    function ambTick() {
+        const want = ambLevel();
+        const step = Math.max(0.002, Math.min(1, Math.max(0, Number(S.ambienceVolume) || 0)) / 50);
+        const toward = (t, goal) => {
+            const v = Number(t.el.volume) || 0;
+            const next = Math.abs(goal - v) <= step ? goal : v + (goal > v ? step : -step);
+            try {
+                t.el.volume = Math.min(1, Math.max(0, next));
+            }
+            catch (_) { }
+            return next;
+        };
+        if (ambNow && toward(ambNow, ambNow.leaving ? 0 : want) <= 0 && ambNow.leaving) {
+            ambLetGo(ambNow);
+            ambNow = null;
+        }
+        for (const t of ambGoing.slice())
+            if (toward(t, 0) <= 0)
+                ambLetGo(t);
+        if (!ambNow && !ambGoing.length && ambTimer) {
+            clearInterval(ambTimer);
+            ambTimer = null;
+        }
+    }
+    function ambRun() {
+        if (!ambTimer)
+            ambTimer = setInterval(ambTick, 40);
+    }
+    function ambLetGo(t) {
+        try {
+            t.el.pause();
+        }
+        catch (_) { }
+        if (t.url.indexOf('blob:') === 0) {
+            try {
+                URL.revokeObjectURL(t.url);
+            }
+            catch (_) { }
+        }
+        const at = ambGoing.indexOf(t);
+        if (at >= 0)
+            ambGoing.splice(at, 1);
+    }
+    disposers.push(() => {
+        if (ambNow)
+            ambLetGo(ambNow);
+        ambNow = null;
+        for (const t of ambGoing.slice())
+            ambLetGo(t);
+        if (ambTimer)
+            clearInterval(ambTimer);
+        ambTimer = null;
+    });
+    // Called as each part starts. Starts the loop for the place at that part,
+    // or fades to it from another one.
+    async function ambFor(sh, k) {
+        if (!S.ambienceOn)
+            return;
+        const scene = sceneAt(sh, k);
+        if (!scene)
+            return;
+        if (ambNow && ambNow.scene === scene) {
+            ambNow.leaving = false;
+            ambRun();
+            return;
+        }
+        if (ambAsking === scene)
+            return;
+        ambAsking = scene;
+        let got = null;
+        try {
+            got = await rpc({ type: 'ambience_for', scene }, 120000);
+        }
+        catch (e) {
+            got = { error: 'Background sound could not be fetched: ' + String((e && e.message) || e) };
+        }
+        ambAsking = '';
+        if (show !== sh || !S.ambienceOn || sceneAt(sh, sh.index) !== scene)
+            return;
+        if (!got || (!got.base64 && !got.url)) {
+            const why = (got && got.error) || 'No background sound could be found for "' + scene + '".';
+            if (!ambSaid.has(why)) {
+                ambSaid.add(why);
+                log(why, 'bad', 'sound');
+            }
+            return;
+        }
+        // The same recording for a place named in other words carries on.
+        if (ambNow && got.id && ambNow.id === String(got.id)) {
+            ambNow.scene = scene;
+            ambNow.leaving = false;
+            ambRun();
+            return;
+        }
+        if (!AudioCtor)
+            return;
+        let url = '';
+        try {
+            url = got.url ? String(got.url) : URL.createObjectURL(base64ToBlob(got.base64, got.mime || 'audio/mpeg'));
+        }
+        catch (e) {
+            log('The background sound for "' + scene + '" could not be read: ' + String((e && e.message) || e), 'bad', 'sound');
+            return;
+        }
+        const el = new AudioCtor();
+        el.src = url;
+        el.loop = true;
+        el.volume = 0;
+        if (el.dataset)
+            el.dataset.kind = 'ambience';
+        if (ambNow) {
+            ambNow.leaving = true;
+            ambGoing.push(ambNow);
+        }
+        ambNow = { el, scene, id: String(got.id || ''), url, leaving: false };
+        if (!paused) {
+            try {
+                const p = el.play();
+                if (p && typeof p.catch === 'function')
+                    p.catch(() => { });
+            }
+            catch (_) { }
+        }
+        log('Background sound for "' + scene + '": ' + String(got.name || 'a recording') + (got.credit ? ', by ' + got.credit.by + ' on Freesound' : '') + '. ' + String(got.why || ''), '', 'sound');
+        ambRun();
+    }
+    function ambPause(on) {
+        for (const t of (ambNow ? [ambNow] : []).concat(ambGoing)) {
+            try {
+                if (on)
+                    t.el.pause();
+                else {
+                    const p = t.el.play();
+                    if (p && typeof p.catch === 'function')
+                        p.catch(() => { });
+                }
+            }
+            catch (_) { }
+        }
+        ambRun();
+    }
+    // The performance stopped: the loop fades out. A next message in the same
+    // place, started while it fades, carries it on.
+    function ambEnd() {
+        if (ambNow)
+            ambNow.leaving = true;
+        ambRun();
+    }
     // Plays the show from item k to the end. The index can be moved while a
     // clip plays, by Skip, and the loop carries on from wherever it points.
     async function playFrom(sh, k) {
@@ -9371,6 +9549,7 @@ export function setup(ctx, overrides) {
                 continue;
             }
             musicFor(sh, at);
+            ambFor(sh, at);
             const how = await playBlob(got.blob, sh.items[at].kind, sh.items[at].kind === 'voice' ? levelFor(sh, at) : 1);
             if (show !== sh)
                 return;
@@ -9557,6 +9736,7 @@ export function setup(ctx, overrides) {
                 startClip(audio);
         }
         musicPause(paused);
+        ambPause(paused);
         paintStage();
         paintButtons();
     }
@@ -10288,8 +10468,10 @@ export function setup(ctx, overrides) {
                 stopDirecting();
             stop('Stopped');
         }
-        if (keep !== 'show')
+        if (keep !== 'show') {
             musicEnd();
+            ambEnd();
+        }
         if (keep !== 'saved')
             stopSavedPlay();
         if (keep !== 'sample' && preview) {
@@ -14571,6 +14753,8 @@ export function setup(ctx, overrides) {
         mixer.appendChild(strip('Sounds', 'sound', 'soundVolume'));
         if (S.musicOn)
             mixer.appendChild(strip('Music', 'music', 'musicVolume'));
+        if (S.ambienceOn)
+            mixer.appendChild(strip('Background', 'ambience', 'ambienceVolume'));
         mix.appendChild(mixer);
         mix.appendChild(toggle('Even out voice levels', 'On by default. A voice louder than the quietest one in the message is turned down, by 6 dB at most.', 'evenVoices'));
         const mixRow = el('<div class="af-row"></div>');
@@ -14705,6 +14889,8 @@ export function setup(ctx, overrides) {
                 audio.volume = liveVolume(audio);
             if (kind === 'music')
                 musicTick();
+            if (kind === 'ambience')
+                ambTick();
         }));
         const m = s.querySelector('.af-btn');
         m.addEventListener('click', () => {
@@ -14715,6 +14901,8 @@ export function setup(ctx, overrides) {
                 audio.volume = liveVolume(audio);
             if (kind === 'music')
                 musicTick();
+            if (kind === 'ambience')
+                ambTick();
         });
         return s;
     }
@@ -17914,6 +18102,20 @@ export function setup(ctx, overrides) {
         ]));
         mus.appendChild(sceneMoodFold());
         page.appendChild(mus);
+        const amb = card('Background sound', 'A loop for the place a scene is in, such as rain or a crowd, under the voices. It is apart from the music.');
+        amb.appendChild(toggle('Background sound', 'Off by default. The Director names the place each scene is in, and a loop for it plays. Its volume is in the Mixer.', 'ambienceOn', (v) => {
+            if (!v)
+                ambEnd();
+        }, () => [
+            select('Where background sound comes from', [
+                { id: 'both', label: 'Your library, then Freesound' },
+                { id: 'library', label: 'Your library only' },
+            ], S.ambienceFrom || 'both', (v) => set({ ambienceFrom: v }), 'Your library first by default. A loop found on Freesound is kept in your library, with the place as its trigger words.'),
+            toggle('Lower the background while someone speaks', 'On by default. The background sound goes down while a voice plays.', 'ambienceDip'),
+            hint('To use your own loop, upload it below, pick Not music, a background sound under Music for, and type the places it is for in its trigger words.'),
+        ]));
+        amb.setAttribute('data-af-ambience', '');
+        page.appendChild(amb);
         page.appendChild(keyCard('freesound'));
         page.appendChild(keyCard('eleven'));
         const lib = card('Your sound library', 'Every sound found or made is saved here, so the same sound is free the next time. Your own clips are used first. Trigger words make a clip play whenever a sound description holds one of them.', '<span class="af-pill">' + sounds.length + '</span>');
@@ -18022,12 +18224,14 @@ export function setup(ctx, overrides) {
             again.addEventListener('click', () => soundAgain(s.name, s.id, s.source === 'found'));
         // A sound with a mood is a music track for that mood, never a sound
         // effect.
-        const moodOpts = [{ id: '', label: 'Not music, a sound effect' }].concat(sceneMoodsNow().map((m) => ({ id: m.id, label: m.name })));
+        // '#loop' marks a background sound for a scene, played under it on a
+        // loop. A mood id never holds "#".
+        const moodOpts = [{ id: '', label: 'Not music, a sound effect' }, { id: '#loop', label: 'Not music, a background sound' }].concat(sceneMoodsNow().map((m) => ({ id: m.id, label: m.name })));
         // A track marked with a mood since deleted stays marked, and is not
         // played as a sound effect, until another is picked.
         if (s.mood && !moodOpts.some((o) => o.id === s.mood))
             moodOpts.push({ id: s.mood, label: 'A deleted mood' });
-        const moodPick = select('Music for', moodOpts, s.mood || '', (v) => {
+        const moodPick = select('Music for', moodOpts, s.loop ? '#loop' : s.mood || '', (v) => {
             rpc({ type: 'sound_edit', id: s.id, mood: v }, 15000).then((res) => {
                 if (res && Array.isArray(res.sounds))
                     sounds = res.sounds;

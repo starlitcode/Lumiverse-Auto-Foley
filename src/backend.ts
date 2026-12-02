@@ -228,6 +228,16 @@ interface Settings {
   musicFrom: 'library' | 'both';
   // The fewest seconds a mood plays before the music may change to another.
   musicGap: number;
+  // Background sound: off by default. A loop for the place the Director
+  // names at the start of each scene plays under the voices.
+  ambienceOn: boolean;
+  // How loud it is, from 0 to 1.
+  ambienceVolume: number;
+  // It is turned down while someone speaks.
+  ambienceDip: boolean;
+  // Where a loop comes from: your library only, or your library first and
+  // then Freesound.
+  ambienceFrom: 'library' | 'both';
   // Pronunciations for everyone, one pair on each line, such as "Ysmere =
   // Iz-meer". Only the panel reads it, just before a line is spoken.
   sayAs: string;
@@ -561,6 +571,10 @@ const DEFAULT_SETTINGS: Settings = {
   musicDip: true,
   musicFrom: 'both',
   musicGap: 0,
+  ambienceOn: false,
+  ambienceVolume: 0.3,
+  ambienceDip: true,
+  ambienceFrom: 'both',
   sayAs: '',
   soundSeconds: 0,
   autoplayDelay: 0,
@@ -1425,6 +1439,10 @@ function cleanSettings(raw: any): Settings {
     musicDip: bool(r.musicDip, d.musicDip),
     musicFrom: pick(r.musicFrom, ['library', 'both'] as const, d.musicFrom),
     musicGap: Math.round(num(r.musicGap, 0, 600, d.musicGap)),
+    ambienceOn: bool(r.ambienceOn, d.ambienceOn),
+    ambienceVolume: num(r.ambienceVolume, 0, 1, d.ambienceVolume),
+    ambienceDip: bool(r.ambienceDip, d.ambienceDip),
+    ambienceFrom: pick(r.ambienceFrom, ['library', 'both'] as const, d.ambienceFrom),
     sayAs: str(r.sayAs, 4000),
     soundSeconds: num(r.soundSeconds, 0, 30, d.soundSeconds),
     autoplayDelay: num(r.autoplayDelay, 0, 30, d.autoplayDelay),
@@ -4461,7 +4479,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   if (soundsOn && soundStyle !== 'voice') {
     let source = false;
     try {
-      source = (await loadSounds(userId)).some((e) => !e.mood) || (s.makeSounds && (!!(await getKey(userId, FS_KEY_NAME)) || !!(await getKey(userId))));
+      source = (await loadSounds(userId)).some((e) => !e.mood && !e.loop) || (s.makeSounds && (!!(await getKey(userId, FS_KEY_NAME)) || !!(await getKey(userId))));
     } catch (_) {
       source = true;
     }
@@ -4490,8 +4508,9 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     lineStyle: engine.style && s.tagsOn,
     music: s.musicOn,
     // Scenes are only asked for while there is more than one background to
-    // pick from, so nobody else pays for the extra words.
-    scenes: s.videoBacks.length > 1,
+    // pick from, or Background sound is on, so nobody else pays for the
+    // extra words.
+    scenes: s.videoBacks.length > 1 || s.ambienceOn,
     moods: sceneMoodsOf(s),
   };
 
@@ -4563,11 +4582,11 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
       find_speakers: s.findSpeakers,
       big_moments: s.bigMoments,
       music: s.musicOn,
-      scenes: s.videoBacks.length > 1,
+      scenes: s.videoBacks.length > 1 || s.ambienceOn,
     },
   };
   // The moods by name, each with what it is for, from the reader's list.
-  if (s.musicOn || s.videoBacks.length > 1) payload.rules.moods = sceneMoodsOf(s).map((m) => (m.about ? { name: m.name, about: m.about } : { name: m.name }));
+  if (s.musicOn || s.videoBacks.length > 1 || s.ambienceOn) payload.rules.moods = sceneMoodsOf(s).map((m) => (m.about ? { name: m.name, about: m.about } : { name: m.name }));
   if (tagsOn && engine.tags === 'list') payload.rules.tag_list = engine.list;
   if (s.engineNoteRole !== 'rules') payload._engineNote = engineNote(s, engine.id);
   if (Object.keys(hints).length) payload.rules.sound_hints = hints;
@@ -5054,6 +5073,9 @@ interface SoundEntry {
   // A music track: the mood it is played for. A sound with a mood is never
   // used as a sound effect.
   mood?: string;
+  // A background sound, looped under a scene. Its trigger words are the
+  // places it plays for. It is never used as a sound effect or as music.
+  loop?: boolean;
 }
 
 interface Credit {
@@ -5113,6 +5135,7 @@ function cleanSoundEntry(e: any): SoundEntry | null {
   if (url) entry.url = url;
   if (credit) entry.credit = credit;
   if (moodId(e.mood)) entry.mood = moodId(e.mood);
+  else if (e.loop === true) entry.loop = true;
   return entry;
 }
 
@@ -5144,7 +5167,7 @@ function matchSound(list: SoundEntry[], description: string): SoundEntry | null 
   // Your own sounds, uploaded or linked, come before made and found ones.
   // Music tracks are never a sound effect.
   const mine = (e: SoundEntry) => (e.source === 'made' || e.source === 'found' ? 1 : 0);
-  const ordered = list.filter((e) => !e.mood).sort((a, b) => mine(a) - mine(b));
+  const ordered = list.filter((e) => !e.mood && !e.loop).sort((a, b) => mine(a) - mine(b));
   for (const e of ordered) {
     if (e.triggers.some((t) => t && (' ' + want + ' ').indexOf(' ' + soundKey(t) + ' ') >= 0)) return e;
   }
@@ -5289,12 +5312,12 @@ async function findFreesound(
   s: Settings,
   desc: string,
   skip: number[],
-  music?: { queries: string[] },
-): Promise<{ b64?: string; bytes?: Uint8Array; credit?: Credit; error?: string; none?: boolean }> {
+  music?: { queries: string[]; filter?: string },
+): Promise<{ b64?: string; bytes?: Uint8Array; credit?: Credit; error?: string; none?: boolean; query?: string }> {
   for (const q of music ? music.queries : freesoundQueries(desc)) {
     const url =
       'https://freesound.org/apiv2/search/?query=' + encodeURIComponent(q) +
-      '&filter=' + encodeURIComponent(music ? 'duration:[30 TO 150] tag:music' : 'duration:[0.2 TO 20]') +
+      '&filter=' + encodeURIComponent(music ? music.filter || 'duration:[30 TO 150] tag:music' : 'duration:[0.2 TO 20]') +
       '&fields=id,name,username,license,url,previews&page_size=15';
     let res: any;
     try {
@@ -5332,6 +5355,7 @@ async function findFreesound(
       return {
         b64,
         bytes,
+        query: q,
         credit: {
           title: str(r.name, 160).trim() || 'A Freesound sound',
           by: str(r.username, 80).trim() || 'a Freesound user',
@@ -5503,7 +5527,9 @@ async function soundFor(userId: string | undefined, description: string, again?:
         continue;
       }
       const skip = old && old.credit ? old.credit.seen.concat([old.credit.fsId]) : [];
-      const got = await findFreesound(fsKey, s, desc, skip);
+      // Find another for a background sound looks for another recording of
+      // the place, as long as one.
+      const got = await findFreesound(fsKey, s, desc, skip, old && old.loop ? { queries: ambienceQueries(old.triggers[0] || desc), filter: 'duration:[20 TO 240]' } : undefined);
       if (got.error) {
         why.push(got.error);
         continue;
@@ -5573,6 +5599,97 @@ async function musicFor(userId: string | undefined, mood: string, skip: string[]
   return keepSound(userId, list, null, got.credit.title, got.bytes, got.b64 || '', 'found', got.credit, mood);
 }
 
+// ---- Background sound ----
+// The pick in a sound's Music for box that marks it as a background sound.
+// A mood id never holds "#", so it cannot be taken for a mood.
+const LOOP_PICK = '#loop';
+
+// The background sound in the library that fits a place, and why: one whose
+// trigger words are all in the place's words, the longest first, then one
+// whose name holds at least half of the place's words. Your own sounds come
+// before found ones.
+function matchLoop(list: SoundEntry[], scene: string): { e: SoundEntry; why: string } | null {
+  const want = soundKey(scene);
+  if (!want) return null;
+  const mine = (e: SoundEntry) => (e.source === 'made' || e.source === 'found' ? 1 : 0);
+  const loops = list.filter((e) => e.loop).sort((a, b) => mine(a) - mine(b));
+  let best: { e: SoundEntry; why: string } | null = null;
+  let bestLen = 0;
+  for (const e of loops)
+    for (const t of e.triggers) {
+      const k = soundKey(t);
+      if (k && (' ' + want + ' ').indexOf(' ' + k + ' ') >= 0 && k.length > bestLen) {
+        bestLen = k.length;
+        best = { e, why: 'its trigger words "' + t + '" are in the place' };
+      }
+    }
+  if (best) return best;
+  const words = want.split(' ').filter((w) => w.length > 2);
+  if (!words.length) return null;
+  let top = 0;
+  for (const e of loops) {
+    const theirs = soundKey(e.name).split(' ');
+    const shared = words.filter((w) => theirs.indexOf(w) >= 0);
+    const score = shared.length / words.length;
+    if (shared.length && score >= 0.5 && score > top) {
+      top = score;
+      best = { e, why: 'its name shares the words "' + shared.join(' ') + '" with the place' };
+    }
+  }
+  return best;
+}
+
+// The searches on Freesound for a place: its first words, then fewer, each
+// with "ambience", which is how most background recordings there are named.
+function ambienceQueries(scene: string): string[] {
+  const words = soundKey(scene).split(' ').filter((w) => w.length > 2);
+  const out: string[] = [];
+  for (const n of [4, 2, 1]) {
+    const q = words.slice(0, n).join(' ');
+    if (q && out.indexOf(q + ' ambience') < 0) out.push(q + ' ambience');
+  }
+  return out;
+}
+
+// A background sound for the place a scene is in. Your library first, then,
+// with Where background sound comes from allowing it, a recording found on
+// Freesound and kept in the library, with the place as its trigger words.
+async function ambienceFor(userId: string | undefined, scene: string): Promise<{ id?: string; base64?: string; url?: string; mime?: string; name?: string; credit?: Credit; why?: string; error?: string }> {
+  const place = soundKey(scene);
+  if (!place) return { error: 'The scene "' + scene + '" has no words to look for.' };
+  const list = await loadSounds(userId);
+  const hit = matchLoop(list, scene);
+  if (hit) {
+    const e = hit.e;
+    if (e.source === 'link' && e.url) {
+      e.uses++;
+      await saveSounds(userId, list);
+      return { id: e.id, url: e.url, name: e.name, why: 'From your library: ' + hit.why + '.' };
+    }
+    try {
+      const bytes = await spindle.userStorage.readBinary('sounds/' + e.id, userId);
+      e.uses++;
+      await saveSounds(userId, list);
+      return { id: e.id, base64: toBase64(bytes), mime: e.mime, name: e.name, credit: e.credit, why: 'From your library: ' + hit.why + '.' };
+    } catch (_) {
+      return { error: 'The background sound "' + e.name + '" in your library could not be read.' };
+    }
+  }
+  const none = 'No background sound in your library fits "' + scene + '".';
+  const s = await loadSettings(userId);
+  if (s.ambienceFrom !== 'both') return { error: none + ' Mark one as a background sound in the Sounds tab, with the place in its trigger words.' };
+  const fsKey = await getKey(userId, FS_KEY_NAME);
+  if (!fsKey) return { error: none + ' Mark one as a background sound in the Sounds tab, or save a Freesound key to find one.' };
+  // Recordings already kept are skipped, so a place that matched none of
+  // them gets a new one, not a copy.
+  const seen = list.filter((e) => e.loop && e.credit).map((e) => (e.credit as Credit).fsId);
+  const got = await findFreesound(fsKey, s, place, seen, { queries: ambienceQueries(scene), filter: 'duration:[20 TO 240]' });
+  if (got.error) return { error: none + ' ' + got.error };
+  if (got.none || !got.bytes || !got.credit) return { error: none + ' Freesound found nothing for it either.' };
+  const kept = await keepSound(userId, list, null, got.credit.title, got.bytes, got.b64 || '', 'found', got.credit, undefined, { loop: true, triggers: [place] });
+  return Object.assign({}, kept, { why: 'Found on Freesound, searched for "' + got.query + '", and kept in your library.' });
+}
+
 // Saves a new sound to the library, or a new take over an old one.
 async function keepSound(
   userId: string | undefined,
@@ -5584,6 +5701,7 @@ async function keepSound(
   source: 'made' | 'found',
   credit?: Credit,
   mood?: string,
+  extra?: { loop?: boolean; triggers?: string[] },
 ): Promise<{ id?: string; base64?: string; mime?: string; name?: string; credit?: Credit; error?: string; made?: boolean }> {
   if (old) {
     try {
@@ -5610,6 +5728,8 @@ async function keepSound(
   };
   if (credit) entry.credit = credit;
   if (mood) entry.mood = mood;
+  if (extra && extra.loop) entry.loop = true;
+  if (extra && extra.triggers) entry.triggers = extra.triggers.slice(0, 12);
   try {
     await spindle.userStorage.writeBinary('sounds/' + entry.id, bytes, userId);
     list.push(entry);
@@ -6421,6 +6541,11 @@ async function panelRequest(p: any, userId: string | undefined) {
         answer({ type: 'sounds', sounds: await loadSounds(userId) });
         return;
       }
+      case 'ambience_for': {
+        const got = await ambienceFor(userId, str(p.scene, 120));
+        answer(Object.assign({ type: 'ambience' }, got));
+        return;
+      }
       case 'music_for': {
         const skip = Array.isArray(p.skip) ? p.skip.map((x: any) => str(x, 64)).slice(0, 50) : [];
         const got = await musicFor(userId, str(p.mood, 30).trim().toLowerCase(), skip);
@@ -6433,11 +6558,14 @@ async function panelRequest(p: any, userId: string | undefined) {
         if (!e) return answer({ type: 'sounds', sounds: list });
         if (typeof p.name === 'string') e.name = str(p.name, 160).trim() || e.name;
         if (Array.isArray(p.triggers)) e.triggers = p.triggers.map((t: any) => str(t, 40).trim().toLowerCase()).filter(Boolean).slice(0, 12);
-        // '' makes a music track a sound effect again.
+        // '' makes a music track or a background sound a sound effect
+        // again. LOOP_PICK makes it a background sound.
         if (typeof p.mood === 'string') {
           const known = sceneMoodsOf(await loadSettings(userId)).some((m) => m.id === p.mood);
           if (known) e.mood = p.mood;
           else delete e.mood;
+          if (p.mood === LOOP_PICK) e.loop = true;
+          else delete e.loop;
         }
         const ok = await saveSounds(userId, list);
         if (!ok) notify('warning', 'The change to this sound could not be saved.', userId);
