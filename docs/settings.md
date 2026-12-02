@@ -118,7 +118,7 @@ Thinking a model writes in the message is never read aloud. The same nine format
 
 - **Anything in square brackets**, such as an out-of-character note. Left in, the voice would read it as a voice tag.
 - **HTML and comments.** Only the words inside HTML are read. Its code is not, such as the colors and gradients of colored text, however long. A `<style>` block is never read, even one that is not closed.
-- **Web addresses and pictures.** A link written as `[the ferry times](https://example.org)` is read as "the ferry times". A web address on its own, and a picture written as `![map](https://example.org/map.png)`, are not read.
+- **Web addresses and pictures.** A link written as `[the ferry times](https://example.org)` is read as "the ferry times". A web address on its own is read as the name of its site, so `https://example.org/notes?id=4` is read as "example.org". A picture written as `![map](https://example.org/map.png)` is not read.
 - **Text in backticks and blocks between three backticks**, unless **Text in backticks** says to read them. See [Text messages in backticks](#text-messages-in-backticks).
 - **Text in double parentheses**, such as `((brb))`.
 
