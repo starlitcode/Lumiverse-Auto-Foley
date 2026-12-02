@@ -68,7 +68,7 @@ interface CastMember {
   // More settings for the person's engine, sent only to the engine that
   // takes each one. PARAM_SPEC says which keys there are.
   params: Record<string, number | string | boolean>;
-  // How this person speaks, for the Director, such as "soft-spoken, rarely shouts".
+  // How this person speaks, for the Director, such as "gets quieter instead of louder when angry".
   note: string;
   // How words are said in their lines, one pair on each line. Only the
   // panel reads it, just before a line is spoken. The Director never gets it.

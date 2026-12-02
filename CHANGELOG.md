@@ -25,6 +25,7 @@ _2026-12-02_
 ### Changed
 
 - **Text in single backticks is skipped by default.** Before, the backticks were taken out and the text was read with the text around it, while a block between three backticks was always left out. Both now follow **Text in backticks**, which is **Skip** by default. Set it to **Read as narration** to hear single backticks as before.
+- **Clearer examples for voices and acting notes.** The examples in **Acting notes**, **Gemini style** and **Fish Audio direction**, and in the docs, now describe what a listener would hear, such as "slows down on names and numbers", in place of words such as "slow and quiet".
 
 ---
 
