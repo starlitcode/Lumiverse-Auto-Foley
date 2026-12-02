@@ -2874,3 +2874,15 @@ describe("the Decision model and the reader's own characters", () => {
     expect(low.sent.find((l: any) => l.i === 1).speaker).toBe("Wren");
   });
 });
+
+describe("Shortest time between music changes", () => {
+  test("is 0 seconds by default, a whole number, and held from 0 to 600", () => {
+    const h = host();
+    expect(h.box.cleanSettings({}).musicGap).toBe(0);
+    expect(h.box.cleanSettings({ musicGap: 45 }).musicGap).toBe(45);
+    expect(h.box.cleanSettings({ musicGap: 12.6 }).musicGap).toBe(13);
+    expect(h.box.cleanSettings({ musicGap: -5 }).musicGap).toBe(0);
+    expect(h.box.cleanSettings({ musicGap: 9000 }).musicGap).toBe(600);
+    expect(h.box.cleanSettings({ musicGap: "soon" }).musicGap).toBe(0);
+  });
+});

@@ -86,7 +86,21 @@ Wynn and Halloran are made-up characters, waiting on a night train. The reader h
 | **Scene music** | Sounds tab | Off | Plays music for the mood of the scene. |
 | **Where music comes from** | Under **Scene music** | **Your library, then Freesound** | **Your library only** never searches Freesound. |
 | **Lower the music while someone speaks** | Under **Scene music** | On | The music goes to 45% of its volume while a voice plays. The narrator counts as a voice. |
+| **Shortest time between music changes (seconds)** | Under **Scene music** | 0 | A mood plays at least this long before the music changes to another. 0 lets it change on any line. See [Fewer changes](#fewer-changes). |
 | **Music** | Mixer, on the Stage tab, and the floating player | 35% | How loud the music is. **Mute** in the Mixer is for this page only. |
+
+## Fewer changes
+
+In a fast scene or a group chat, the mood can turn often, and the music then changes often too. **Shortest time between music changes** holds each mood for a number of seconds.
+
+1. Type a number of seconds in the box, under **Scene music** on the Sounds tab. It is held from 0 to 600 when you leave the box.
+2. When the music changes to a mood, the time starts.
+3. A mood the Director picks before that time is up is not played. The music stays on the mood it has. The Log says so, and how many seconds are left.
+4. Once the time is up, the music changes at the next line, to the mood the Director picked last.
+
+- The time carries on from one message to the next, so it also holds the music between replies in a group chat.
+- The Studio holds the moods the same way, counted along the performance.
+- At 0, which is the default, the music can change on any line.
 
 ## In the Studio
 

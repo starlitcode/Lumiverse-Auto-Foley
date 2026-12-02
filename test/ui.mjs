@@ -4973,6 +4973,51 @@ if (section("scene music")) {
   }
 }
 
+if (section("music changes")) {
+  console.log("Shortest time between music changes holds a mood, says so in the Log, and its box is held to its range");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await page.evaluate(() => {
+      window.__teardown();
+      document.getElementById("drawer").innerHTML = "";
+      window.__settings = Object.assign({}, window.__settings, { musicOn: true, musicVolume: 0.35, musicGap: 30 });
+      window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio });
+      window.__script = { key: "kg", messageId: "m1", author: "Ysolde Marrow-Kestrel of the Lower Quays", directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [
+        { i: 0, kind: "narration", speaker: "Narrator", text: "The bell rang twice over the yard.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "", mood: "tense" },
+        { i: 1, kind: "narration", speaker: "Narrator", text: "Then the gate swung open and the cart rolled in.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "", mood: "happy" },
+      ] };
+      window.__clipMs = 300;
+      window.__musicAsked = [];
+    });
+    await page.waitForTimeout(300);
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__musicAsked || []).length > 0, null, { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    const asked = await page.evaluate(() => window.__musicAsked.slice());
+    check(asked.length === 1 && asked[0] === "tense", size.name + ": the mood that turns within 30 seconds does not change the music (" + JSON.stringify(asked) + ")");
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    const said = await page.evaluate(() => (document.querySelector(".af-log") || {}).textContent || "");
+    check(/The mood turned to Happy, but the music stays on Tense for \d+ more seconds, under Shortest time between music changes\./.test(said), size.name + ": the Log says why the music stayed");
+    // The box sits under Scene music, and is held to 0 to 600 when it is left.
+    await toTab(page, "sounds");
+    await page.waitForTimeout(400);
+    const box = page.locator(".af-col", { hasText: "Shortest time between music changes" }).locator("input[type=number]");
+    check((await box.count()) === 1, size.name + ": the box is on the Sounds tab while Scene music is on");
+    await box.fill("900");
+    await box.blur();
+    await page.waitForTimeout(500);
+    const held = { box: await box.inputValue(), saved: await page.evaluate(() => window.__settings.musicGap) };
+    check(held.box === "600" && held.saved === 600, size.name + ": 900 is held to 600 when the box is left (" + JSON.stringify(held) + ")");
+    const h = await box.evaluate((b) => b.getBoundingClientRect().height);
+    check(!size.touch || h >= 32, size.name + ": the box is big enough to tap (" + h + ")");
+    const ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, size.name + ": the Sounds tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("full screen")) {
   console.log("The Studio's preview opens full screen, fitted to the screen, with its own controls, and closes back");
   for (const size of SIZES) {
