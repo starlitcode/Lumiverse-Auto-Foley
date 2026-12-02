@@ -366,6 +366,18 @@ describe("writing styles and text not meant to be heard", () => {
     expect(split("Tova waved. [OOC: brb]")).toEqual(["n:Tova waved."]);
   });
 
+  test("faces typed with punctuation go with the emojis", () => {
+    // Each face on its own, in speech, narration and parentheses.
+    expect(split('"Fine ;-)" Tova grinned :D and left. ^_^')).toEqual(["s:Fine", "n:Tova grinned and left."]);
+    expect(split('"Sure T_T" (she was not sure >_<) Rain fell. o_O')).toEqual(["s:Sure", "n:she was not sure Rain fell."]);
+    expect(split('"Oh >///< stop" Tova hid her face. <3 :p :^)')).toEqual(["s:Oh stop", "n:Tova hid her face."]);
+    expect(split('"Again? u_u" Two faces side by side :) :(')).toEqual(["s:Again?", "n:Two faces side by side"]);
+    // Near misses stay: a label, a list number, a decimal, a time and an address.
+    expect(split("Plan B: wait (item 8) for 0.5 seconds at 3:00 by example.org/a:b")).toEqual(["n:Plan B: wait item 8 for 0.5 seconds at 3:00 by example.org/a:b"]);
+    // With Send emojis to the voice on, faces stay too.
+    expect(split('"Fine ;-)"', { emojis: true })[0]).toContain(";-)");
+  });
+
   test("emojis in a line are not sent to the voice", () => {
     expect(split('Tova grinned 😏 and waved. "See you later! 👋❤️"')).toEqual(["n:Tova grinned and waved.", "s:See you later!"]);
     expect(split('"Fine 🙄." She left. ✨💫 👍🏽 🇺🇸')).toEqual(["s:Fine.", "n:She left."]);

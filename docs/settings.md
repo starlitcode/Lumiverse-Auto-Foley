@@ -197,6 +197,12 @@ Say the cast has Wren, with `wrenfield` under **Also called**, and nobody named 
 
 **Send emojis to the voice** is off by default, so emojis in a line are left out. Some voice services read an emoji out by its name. Turn it on if yours acts them well. A music note, such as 🎵, still marks a line as sung either way.
 
+Faces typed with punctuation go the same way, such as `;-)`, `:D`, `^_^`, `T_T`, `>///<` or `<3`. A voice reads one out as its marks, or says "smiley".
+
+- Only a face standing on its own counts: a space or the start of a line before it, and a space, the end of the line or a punctuation mark after it.
+- So `Plan B:`, a web address, `(item 8)`, `0.5` and `3:00` are read as written.
+- With **Send emojis to the voice** on, faces are sent too.
+
 ### How speech is marked
 
 **How speech is marked** says which marks count as quote marks.
