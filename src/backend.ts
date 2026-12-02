@@ -1656,6 +1656,9 @@ interface Segment {
   para?: number;
   // It was in backticks, such as a text message.
   ticked?: boolean;
+  // The user name a line in backticks was written under, when nobody in the
+  // cast has it. The name is not read. It tells the models who wrote it.
+  by?: string;
   // Faces from the reader's own list that are read as words: the face as
   // the chat shows it, the place of its first word among the line's words,
   // and how many words it is read as.
@@ -2813,6 +2816,7 @@ A JSON object with:
   Some speech lines already carry "speaker". The story itself named who said it, or another model picked it. Keep it.
   Some carry "likely_speaker" instead. That's a guess from an action right before the quote. Use it unless the text clearly points at someone else.
   A line with "sung": true is one the text itself marks as a song.
+  A line with "written_by" was typed under that user name, like a text message. The name isn't read. Lines with the same name come from the same person, so give them the same speaker.
 "rules": what you're allowed to do this time. Every rule is explained below.
 </what_you_get>
 
@@ -3851,7 +3855,7 @@ async function askDecisions(
     out.log.push('The Decision model was not used: this Lumiverse has no Decision connections for extensions. Update Lumiverse to use it.');
     return out;
   }
-  const passage = segs.map((g) => '#' + g.i + ' (' + g.kind + '): ' + g.text).join('\n');
+  const passage = segs.map((g) => '#' + g.i + ' (' + g.kind + (g.by ? ', written by ' + g.by : '') + '): ' + g.text).join('\n');
   const people = candidates(s.cast, passage, author);
   const questions: Record<string, any> = {};
   const speech = segs.filter((g) => g.kind === 'speech' && !(known && known[g.i]));
@@ -4323,6 +4327,9 @@ interface SceneRead {
   inScene: string[];
   // Names the text says speak who are not in the cast.
   found: string[];
+  // Lines in backticks under a user name nobody in the cast has, such as
+  // "rook_7: hurry", by line number: the name and the words.
+  handles: Record<number, { by: string; text: string }>;
 }
 
 function nameIn(cast: CastMember[], raw: string): { member: CastMember | null; name: string } {
@@ -4337,8 +4344,21 @@ function looksLikeName(t: string): boolean {
   return words.every((w) => /^\p{Lu}[\p{L}'’-]{1,}$/u.test(w) && !NOT_NAMES.has(w.toLowerCase()));
 }
 
+// A line with the name before it taken out. Your own faces are placed by
+// word, so each moves back by the words the name took.
+function withoutLabel(seg: Segment, text: string, more: Partial<Segment>): Segment {
+  const out: Segment = Object.assign({}, seg, more, { text });
+  if (seg.faces) {
+    const gone = countWords(seg.text) - countWords(text);
+    const faces = seg.faces.map((f) => Object.assign({}, f, { at: f.at - gone })).filter((f) => f.at >= 0);
+    if (faces.length) out.faces = faces;
+    else delete out.faces;
+  }
+  return out;
+}
+
 function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRead {
-  const out: SceneRead = { named: {}, script: {}, likely: {}, inScene: [], found: [] };
+  const out: SceneRead = { named: {}, script: {}, likely: {}, inScene: [], found: [], handles: {} };
   const NAME = '(\\p{Lu}[\\p{L}\'’-]+(?:\\s\\p{Lu}[\\p{L}\'’-]+){0,2})';
   const AFTER_A = new RegExp('^\\s*' + NAME + '\\s+(?:' + SPEECH_VERBS + ')\\b', 'u');
   const AFTER_B = new RegExp('^\\s*(?:' + SPEECH_VERBS + ')\\s+' + NAME + '\\b', 'u');
@@ -4360,7 +4380,9 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
   const LABEL = new RegExp('^' + NAME + ':\\s+(\\S[\\s\\S]*)$', 'u');
   // A line in backticks, such as a text message, can start with a user name
   // of any shape, such as "rook_7: you up?". It is that person writing when
-  // the name is someone's in the cast, as a name or under Also called.
+  // the name is someone's in the cast, as a name or under Also called. A
+  // name nobody in the cast has is still not read, when it is one word, so
+  // a sentence such as "I told you: no" keeps its words.
   const HANDLE = /^([^\s:][^:\n]{0,39}?):\s+(\S[\s\S]*)$/u;
   for (const g of segs) {
     if (g.ticked) {
@@ -4368,6 +4390,10 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
       const by = t ? findMember(cast, t[1]) : null;
       if (t && by && by.kind !== 'narrator') {
         out.script[g.i] = { name: by.name, text: t[2].trim() };
+        continue;
+      }
+      if (t && !by && !/\s/.test(t[1])) {
+        out.handles[g.i] = { by: t[1], text: t[2].trim() };
         continue;
       }
     }
@@ -4378,6 +4404,9 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
   }
   for (const g of segs) {
     if (g.kind !== 'speech') continue;
+    // A line under a user name is written by that name. The narration and
+    // the lines around it say nothing about who that is.
+    if (out.handles[g.i]) continue;
     const next = segs[g.i + 1];
     const prev = segs[g.i - 1];
     let m: RegExpMatchArray | null = null;
@@ -4411,9 +4440,12 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
   const castNames = cast.filter((c) => c.kind !== 'narrator').map((c) => [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter((n) => n && n.length >= 3));
   const namesSomeone = (text: string, but: string) =>
     castNames.some((ns, k) => cast.filter((c) => c.kind !== 'narrator')[k].name !== but && ns.some((n) => new RegExp('(^|[^\\p{L}])' + escapeRe(n) + '(?![\\p{L}])', 'u').test(text)));
+  // A line under a user name is never guessed, and a guess does not reach
+  // back past one, since someone else wrote it.
   for (const g of segs) {
-    if (g.kind !== 'speech' || known(g.i)) continue;
+    if (g.kind !== 'speech' || known(g.i) || out.handles[g.i]) continue;
     for (let k = g.i - 1; k >= 0 && segs[k].para === g.para; k--) {
+      if (out.handles[k]) break;
       const was = known(k);
       if (segs[k].kind === 'speech' && was) {
         let other = false;
@@ -4433,7 +4465,7 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
     if (who && !(g.para in paraSpeaker)) paraSpeaker[g.para] = who;
   }
   for (const g of segs) {
-    if (g.kind !== 'speech' || known(g.i) || g.para === undefined || g.para < 2) continue;
+    if (g.kind !== 'speech' || known(g.i) || out.handles[g.i] || g.para === undefined || g.para < 2) continue;
     const firstInPara = !segs.some((x) => x.para === g.para && x.i < g.i && x.kind === 'speech');
     const narrated = segs.some((x) => x.para === g.para && x.i < g.i && x.kind === 'narration' && namesSomeone(x.text, ''));
     if (!firstInPara || narrated) continue;
@@ -4728,8 +4760,14 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   // A line in script style is that person speaking. The label is not read.
   for (const k of Object.keys(scene.script)) {
     const i = Number(k);
-    segs[i] = Object.assign({}, segs[i], { kind: 'speech' as SegKind, text: scene.script[i].text });
+    segs[i] = withoutLabel(segs[i], scene.script[i].text, { kind: 'speech' as SegKind });
     fixed[i] = scene.script[i].name;
+  }
+  // A user name nobody in the cast has is not read either. The models are
+  // told it, so they can pick who wrote the line.
+  for (const k of Object.keys(scene.handles)) {
+    const i = Number(k);
+    segs[i] = withoutLabel(segs[i], scene.handles[i].text, { by: scene.handles[i].by });
   }
   let hints: Record<number, number> = {};
   const namedCount = Object.keys(scene.named).length;
@@ -4769,6 +4807,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     lines: segs.map((g) => {
       const l: any = { i: g.i, kind: g.kind, text: g.text };
       if (g.sung) l.sung = true;
+      if (g.by) l.written_by = g.by;
       if (fixed[g.i]) l.speaker = fixed[g.i];
       else if (scene.likely[g.i]) l.likely_speaker = scene.likely[g.i];
       return l;
