@@ -5,7 +5,7 @@
 - The **Studio** keeps a performance as audio or as a video. It is the one place to download audio.
 - It opens over Lumiverse in a workspace of its own, with the preview large and the settings beside it. See [The workspace](#the-workspace).
 - It holds the last message you played, or one opened from **Saved audio** with **Open in the Studio**.
-- **Saved audio**, one of its parts, is a gallery of everything saved, with names, folders, find and sort. See [Saved audio](getting-started.md#saved-audio).
+- **Saved audio**, one of its parts, is a gallery of everything saved, with names, folders, find and sort. See [Saved audio](#saved-audio).
 - **Saved looks** keeps a video's look under a name, to use again.
 - You choose which parts go in, where it starts and ends, a pause between parts, and how loud they are.
 - **Audio** saves one WAV file, or a ZIP with a WAV for each part.
@@ -193,6 +193,26 @@ Nothing leaves your device but the project itself, which is saved to your accoun
 - Up to 100 projects and 30 folders. A project is at most about 400 KB, which shapes and notes make up most of.
 - A setup file carries projects only as part of a full backup. See [A full backup](#a-full-backup). Project folders are settings, and the saved audio a project uses is never in a file.
 - **Start again** with **Settings** ticked deletes every project.
+
+## Saved audio
+
+**Saved audio**, a part of the Studio, is a gallery of every message with a saved script.
+
+- Each tile shows its name, the day it was saved, how many lines it has, its first line, and the name its files are saved under.
+- **Play** plays the saved audio of its lines, joined. Press it again to stop. Sounds and the cheer are not in it.
+- **Open in the Studio** opens the whole performance in the Studio, with its sounds from your library, to download or make a video of. See [Older performances](#older-performances).
+- **More** opens three more things:
+  - **Name**: type your own name for it. Downloads and videos of it are saved under that name. Empty uses whose script it is.
+  - **Folder**: move it into a folder. Shown once you have a folder.
+  - **Delete**: deletes the saved script and the saved audio of its lines. Press it, then press **Tap again to delete**. The next time the message plays, it is directed and spoken again.
+- **Find a saved script** lists only the scripts whose name, file name, person or first line hold what you type.
+- **Sort**: **Newest first** by default, **Oldest first**, or **By name, A to Z**.
+- **New folder** makes a folder. Each folder opens and closes, and shows how many it holds. Type over its name to rename it. **Delete the folder** asks first, and the scripts in it stay, out of any folder.
+- Play and Open in the Studio use only audio that is saved, so they spend nothing. A line with no saved audio, such as one spoken with a voice you changed since, is left out, and it says so.
+- At most 300 scripts are kept. Past that, the oldest one with no name of yours and no folder goes first, so a script you named or filed stays.
+- Its lines are kept by **Keep made audio**, which also has a size, from 50 MB to 500 MB. Past that, the oldest lines go first, even of a named script. Pick a larger size to keep more.
+- To delete everything at once, use **Clear kept audio** in the Settings tab. Its entries leave **Saved audio** at once.
+- An entry whose lines all went, such as after the oldest lines went to make room, says "The audio for this is gone." **Make it again** directs and speaks the message again, which costs a Director call and voice credits, and works while its chat is open. **Remove it** takes the entry out. Play and Open in the Studio say the same.
 
 ## Older performances
 

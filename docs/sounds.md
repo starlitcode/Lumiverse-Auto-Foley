@@ -130,6 +130,13 @@ Your own uploads and links are checked before found and made sounds at every ste
 - The library holds up to 400 sounds, music tracks included.
 - **Music for** marks a sound as a music track for one mood. A track is never played as a sound effect. See [Scene music](music.md).
 
+## Scene music and background sound
+
+**Scene music** and **Background sound** are on the Sounds tab too. Each is off by default, and each has a page of its own:
+
+- [Scene music](music.md): music for the mood of the scene, from your library or Freesound.
+- [Background sound](background-sound.md): a loop for the place of each scene, such as rain or a crowd.
+
 ## Intimate sounds
 
 **Intimate sounds**, under **Sounds** on the Director tab, lets the Director add the sounds of a sex scene between adults, such as kissing or a bed creaking. It is off by default.
