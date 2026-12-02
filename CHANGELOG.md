@@ -22,7 +22,7 @@ _2026-12-02_
 
 ### Fixed
 
-- **Faces typed with punctuation are not read aloud.** A face such as `;-)`, `^_^` or `>///<` was sent to the voice, which read out its marks or said "smiley". With **Send emojis to the voice** off, which is the default, faces are left out the same way emojis are.
+- **Faces typed with punctuation are not read aloud.** A face such as `;-)`, `^_^` or `>///<` was sent to the voice, which could read out its marks. With **Send emojis to the voice** off, which is the default, faces are left out the same way emojis are.
 - **Links and web addresses are not read aloud.** A link written as `[the ferry times](https://example.org)` lost its words, and its web address was read as narration. Now the words are read and the address is not. A web address on its own and a picture in Markdown are left out too. Shown characters such as `&hellip;` are read as what they show.
 
 ### Changed

@@ -1952,9 +1952,8 @@ const MUSIC_NOTES = /[\u266A\u266B\u266C\u{1F3B5}\u{1F3B6}]/gu;
 // voice is on. Music notes are read first, to mark a line as sung.
 const EMOJI = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\u200D\uFE0F\u20E3]/gu;
 
-// A face typed with punctuation, such as ;) or -_- or 0///0. A voice reads
-// one out as its marks, or says "smiley", so it goes the same way an emoji
-// does. Only a face standing on its own counts: a space or the start of the
+// A face typed with punctuation, such as ;) or -_- or 0///0. A voice can
+// read one out as its marks, so it goes the same way an emoji does. Only a face standing on its own counts: a space or the start of the
 // line before it, and a space, the end or a mark after it. So "Plan B:", a
 // web address, "item 8)" and "0.5" are left alone.
 const FACE_BODY =
