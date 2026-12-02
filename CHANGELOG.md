@@ -14,6 +14,7 @@ _2026-12-02_
 
 - **Text in backticks.** A new choice under **Reading messages** on the Settings tab, for text in single backticks and blocks between three backticks, such as text messages or a chat log. It can be skipped, read as narration, or read as speech in the characters' voices. Each line of a block is its own line. A user name at the start of a line, such as `rook_7:`, picks the speaker when it is someone's name or **Also called** name in the cast, and is then not read aloud. A word straight after the opening three backticks, such as `text`, is not read. See [Text messages in backticks](docs/getting-started.md#text-messages-in-backticks).
 - **Shortest time between music changes.** A new box under **Scene music** on the Sounds tab. A mood plays at least this many seconds before the music changes to another, so the music does not switch too often in a fast scene or a group chat. The Log says when a mood is held. It is 0 by default, so the music can change on any line. See [Fewer changes](docs/music.md#fewer-changes).
+- **OmniVoice on a server of your own.** An OpenAI TTS connection with "OmniVoice" in its model, name or address is read as OmniVoice, and **What this connection runs** on the Settings tab has an OmniVoice choice. A connection found as Chatterbox by a name that does not say Turbo has a line under that box, since only Chatterbox-Turbo reads tags. See [OmniVoice, on a server of your own](docs/engines.md#omnivoice-on-a-server-of-your-own).
 
 ### Fixed
 

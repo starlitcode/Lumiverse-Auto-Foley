@@ -16,7 +16,7 @@
 | Fish Audio S2, S2.1 or Drama 3 | Any short tag | No | No | Yes, with `[singing]` |
 | Gemini 3.8 Flash TTS or Flash-Lite TTS | Only its own sound tags | Yes | No | Yes, with a note |
 | Chatterbox-Turbo | Only its nine sound tags | No | No | No |
-| OmniVoice, through OpenVox | Only its own sound tags | No | No | No |
+| OmniVoice | Only its own sound tags | No | No | No |
 | Cartesia Sonic 3 or later | Only `[laughter]`, and one feeling for the whole line | No | No | No |
 
 These are not used: ElevenLabs models older than v3, Fish Audio S1, Gemini models older than 3.8, OpenRouter models other than those under [Through OpenRouter](#through-openrouter), OpenVox models other than OmniVoice and Chatterbox Turbo, Cartesia models older than Sonic 3, Chatterbox-Multilingual, Qwen3-TTS, and every other TTS provider. A line for someone on one of them is not spoken. The Stage tab, the Cast tab and **Check my setup** say which model to pick instead.
@@ -89,7 +89,8 @@ Auto Foley asks for audio as the voice made it, with no compression, wherever th
 | Gemini 3.8 | WAV, 24 kHz. Google makes only this. |
 | Fish Audio | WAV, 44.1 kHz |
 | Cartesia | WAV, at the 22.05 kHz Lumiverse asks for |
-| Chatterbox, OmniVoice | WAV, 24 kHz |
+| Chatterbox, and OmniVoice through OpenVox | WAV, 24 kHz |
+| OmniVoice on a server of your own | MP3, which Lumiverse asks an OpenAI TTS connection for |
 | ElevenLabs | MP3, 44.1 kHz, 128 kbps, ElevenLabs' own default. Its uncompressed formats at full quality need a paid plan, so Auto Foley does not ask for them. |
 | Through OpenRouter | Gemini as WAV. ElevenLabs and Fish Audio as MP3. |
 
@@ -208,13 +209,28 @@ Chatterbox runs on your own computer, through a server such as Chatterbox-TTS-Se
 1. Start the server.
 2. In Lumiverse, add a TTS connection with the **OpenAI TTS** provider.
 3. Set its address to the server's address with `/v1` at the end, such as `http://localhost:8004/v1`.
-4. Put "Chatterbox" in the connection's name, or pick **Chatterbox-Turbo** under **What this connection runs** in Auto Foley's Settings tab.
+4. Put "Chatterbox Turbo" in the connection's name, or pick **Chatterbox-Turbo** under **What this connection runs** in Auto Foley's Settings tab.
 5. Run **Chatterbox-Turbo** on the server. The server picks which model runs, and Auto Foley cannot change it.
 
 - Chatterbox-Turbo knows nine tags: `[clear throat]`, `[sigh]`, `[shush]`, `[cough]`, `[groan]`, `[sniff]`, `[gasp]`, `[chuckle]` and `[laugh]`. It reads English only.
 - Chatterbox-Multilingual takes no tags, so Auto Foley does not use it. A connection with "multilingual" in its name is taken to run it.
+- The first Chatterbox model, from before Turbo, takes no tags either. It reads a tag aloud. A connection with "Chatterbox" in its name is taken to run Turbo, so when the name does not also say "Turbo", the Settings tab says so under **What this connection runs**. Check that the server runs Chatterbox-Turbo.
 - OpenVox can run Chatterbox Turbo too. See [OmniVoice, through OpenVox](#omnivoice-through-openvox).
 - The server makes WAV by default. Lumiverse asks an OpenAI TTS connection for MP3, which the server then makes from the WAV. So Auto Foley asks for WAV, on an OpenAI TTS connection and on **Chatterbox server (direct)**.
+
+### OmniVoice, on a server of your own
+
+OmniVoice can also run on a server of your own that answers like OpenAI's voice service.
+
+1. Start the server.
+2. In Lumiverse, add a TTS connection with the **OpenAI TTS** provider.
+3. Set its address to the server's address, with `/v1` at the end if the server's own docs say so.
+4. Put "OmniVoice" in the connection's name or its model, or pick **OmniVoice** under **What this connection runs** in Auto Foley's Settings tab.
+
+- Lumiverse sends an OpenAI TTS connection the model, the text, the voice, the format and the speed. Nothing else can be sent.
+- The format is MP3, Lumiverse's default for this kind of connection.
+- OmniVoice reads the same sounds as through OpenVox, below.
+- When the model names one engine and the connection's name another, the model wins. A connection named "OmniVoice" with the model `chatterbox-turbo` is taken to run Chatterbox-Turbo.
 
 ### OmniVoice, through OpenVox
 
@@ -269,7 +285,7 @@ A proxy may drop or change some settings on the way, such as stability, the styl
 
 - **TTS connections.** An ElevenLabs, Fish Audio, Gemini or OpenRouter connection can point at a proxy address in Lumiverse. Auto Foley reads only the connection's provider and model to find the engine, never its address.
 - **The Director and the Decision model.** They are asked through your Lumiverse connections, so a proxy on those works too.
-- **OpenAI TTS connections.** Auto Foley takes one to be Chatterbox only when "Chatterbox" is in its name, or when you pick **Chatterbox-Turbo** under **What this connection runs**. A proxy address does not change that.
+- **OpenAI TTS connections.** Auto Foley takes one to be Chatterbox or OmniVoice only when "Chatterbox" or "OmniVoice" is in its model, name or address, or when you pick the engine under **What this connection runs**. A proxy address does not change that.
 
 Two things do not go through a Lumiverse connection:
 

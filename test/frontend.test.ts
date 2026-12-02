@@ -94,6 +94,25 @@ describe("which engine a connection runs", () => {
     // It names only that. A model with no tags stays unused.
     expect(engineOf({ provider: "elevenlabs" }, "eleven_flash_v2_5", "chatterbox_turbo").supported).toBe(false);
   });
+
+  test("OmniVoice found by name on an OpenAI-style connection, or picked in Settings", () => {
+    const { maybeOldChatterbox } = __testing as any;
+    expect(engineOf({ provider: "openai_tts", api_url: "http://127.0.0.1:8880/v1" }, "omnivoice").id).toBe("omnivoice");
+    expect(engineOf({ provider: "openai_tts", name: "OmniVoice at home", api_url: "http://127.0.0.1:8880/v1" }, "tts-1").id).toBe("omnivoice");
+    expect(engineOf({ provider: "openai_tts", name: "Box", api_url: "http://omni-voice.lan/v1" }, "tts-1").id).toBe("omnivoice");
+    expect(engineOf({ provider: "openai_tts", name: "Box" }, "tts-1", "omnivoice").id).toBe("omnivoice");
+    // The model is read before the name: a Chatterbox model on a connection
+    // named for OmniVoice is Chatterbox.
+    expect(engineOf({ provider: "openai_tts", name: "OmniVoice box" }, "chatterbox-turbo").id).toBe("chatterbox_turbo");
+    expect(noTagsWhy({ provider: "openai_tts" }, "tts-1")).toContain("Chatterbox-Turbo or OmniVoice");
+    // A Chatterbox connection whose name does not say Turbo is flagged,
+    // since the first Chatterbox reads tags aloud.
+    expect(maybeOldChatterbox({ provider: "openai_tts", name: "Local Chatterbox" }, "tts-1")).toBe(true);
+    expect(maybeOldChatterbox({ provider: "openai_tts", name: "Local Chatterbox Turbo" }, "tts-1")).toBe(false);
+    expect(maybeOldChatterbox({ provider: "openai_tts", name: "Box" }, "chatterbox-turbo")).toBe(false);
+    expect(maybeOldChatterbox({ provider: "openai_tts", name: "Local Chatterbox" }, "tts-1", "chatterbox_turbo")).toBe(false);
+    expect(maybeOldChatterbox({ provider: "openai_tts", name: "OmniVoice" }, "tts-1")).toBe(false);
+  });
 });
 
 describe("fitting a line to its engine", () => {

@@ -14,7 +14,7 @@ A Lumiverse extension. It gives voice acting and sound effects to your TTS, so a
 - An optional **Decision model** picks who says each quoted line.
 - It never changes the words of your story. Only the copy sent to the voice gets tags.
 
-It works only with models that act: ElevenLabs v3 and v4, Fish Audio S2 and Drama 3, Gemini 3.8, Chatterbox-Turbo, OmniVoice through OpenVox, and Cartesia Sonic 3. ElevenLabs, Fish Audio and Gemini also work through OpenRouter. See [Voice engines](docs/engines.md).
+It works only with models that act: ElevenLabs v3 and v4, Fish Audio S2 and Drama 3, Gemini 3.8, Chatterbox-Turbo, OmniVoice, and Cartesia Sonic 3. ElevenLabs, Fish Audio and Gemini also work through OpenRouter. See [Voice engines](docs/engines.md).
 
 ## It replaces Lumiverse's own TTS
 

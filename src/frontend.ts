@@ -336,9 +336,24 @@ function engineOf(conn: any, model?: string, chosen?: string): Engine {
   // the server, and only Turbo takes tags.
   if (provider === 'chatterbox_direct') return m === 'turbo' ? ENGINES.chatterbox_turbo : NO_TAGS;
   if (provider !== 'openai_tts') return NO_TAGS;
-  if (chosen === 'chatterbox_turbo') return ENGINES.chatterbox_turbo;
-  if (/chatterbox/.test(hay) && !/multilingual|\bmtl\b/.test(hay)) return ENGINES.chatterbox_turbo;
+  // Picked under What this connection runs.
+  if (chosen === 'chatterbox_turbo' || chosen === 'omnivoice') return ENGINES[chosen];
+  // Found by name. The model is read first, then the connection's name and
+  // address, so a model named for one engine wins over a name for another.
+  for (const where of [m, hay]) {
+    if (/omni-?voice/.test(where)) return ENGINES.omnivoice;
+    if (/chatterbox/.test(where)) return /multilingual|\bmtl\b/.test(hay) ? NO_TAGS : ENGINES.chatterbox_turbo;
+  }
   return NO_TAGS;
+}
+
+// An OpenAI-style connection found to run Chatterbox by its name, when the
+// name does not say Turbo. Only Chatterbox-Turbo reads tags. The first
+// Chatterbox reads a tag aloud.
+function maybeOldChatterbox(conn: any, model?: string, chosen?: string): boolean {
+  if (String((conn && conn.provider) || '').toLowerCase() !== 'openai_tts' || chosen) return false;
+  const hay = [model || (conn && conn.model), conn && conn.name, conn && conn.api_url].map((x) => String(x || '').toLowerCase()).join(' ');
+  return engineOf(conn, model).id === 'chatterbox_turbo' && !/turbo/.test(hay);
 }
 
 // Whether a model acts, for a list of models to pick from.
@@ -364,7 +379,7 @@ function noTagsWhy(conn: any, model?: string): string {
   if (provider === 'cartesia') return what + 'Cartesia models older than Sonic 3 do not. Pick a Sonic 3 model, such as sonic-3.6, on the connection.';
   if (provider === 'chatterbox_direct') return what + 'Your Chatterbox server runs the ' + (m || 'unknown') + ' model, which takes no tags. Load Chatterbox-Turbo on it, on its own web page or with model.repo_id set to chatterbox-turbo in its config.yaml.';
   if (provider === 'openai_tts' && /multilingual|\bmtl\b/.test(hay)) return what + 'Chatterbox-Multilingual does not. Run Chatterbox-Turbo on your server.';
-  if (provider === 'openai_tts') return what + 'This connection is not a Chatterbox-Turbo server. If it is one, pick Chatterbox-Turbo under What this connection runs, in the Settings tab.';
+  if (provider === 'openai_tts') return what + 'This connection is not a Chatterbox-Turbo or OmniVoice server. If it is one, pick it under What this connection runs, in the Settings tab.';
   return what + 'This connection is not one of them: ElevenLabs, Fish Audio, Gemini or Chatterbox-Turbo.';
 }
 
@@ -1225,6 +1240,7 @@ function serviceName(conn: any): string {
   if (p === 'cartesia') return 'Cartesia';
   const hay = [conn && conn.model, conn && conn.name, conn && conn.api_url].map((x) => String(x || '').toLowerCase()).join(' ');
   if (/chatterbox/.test(hay)) return 'your Chatterbox server';
+  if (/omni-?voice/.test(hay)) return 'your OmniVoice server';
   return 'the voice service';
 }
 
@@ -2851,7 +2867,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (p === 'openvox_tts') return 'OpenVox';
     if (p === 'cartesia') return 'Cartesia';
     if (p === 'chatterbox_direct') return 'Chatterbox, direct';
-    return 'Chatterbox and other servers';
+    return 'Chatterbox, OmniVoice and other servers';
   }
 
   // A provider id as a heading, such as openai_compatible as Openai compatible.
@@ -26082,23 +26098,29 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (ttsWhy) connBox.appendChild(notice('warn', ttsWhy));
       const conn = activeConnection();
       if (conn) {
-        // An OpenAI-style connection may be a Chatterbox server whose name
-        // does not say so.
+        // An OpenAI-style connection may be a Chatterbox or OmniVoice server
+        // whose name does not say so.
         if (String(conn.provider || '').toLowerCase() === 'openai_tts') {
           const found = engineOf(conn, conn.model);
           const chosen = S.engines && S.engines[conn.id] ? S.engines[conn.id] : '';
           connBox.appendChild(
             select('What this connection runs', [
-              { id: '', label: 'Found from the connection (' + (found.supported ? found.label : 'not a Chatterbox-Turbo server') + ')' },
+              { id: '', label: 'Found from the connection (' + (found.supported ? found.label : 'not a Chatterbox-Turbo or OmniVoice server') + ')' },
               { id: 'chatterbox_turbo', label: 'Chatterbox-Turbo' },
+              { id: 'omnivoice', label: 'OmniVoice' },
             ], chosen, (v) => {
               const next = Object.assign({}, S.engines || {});
               if (v) next[conn.id] = v;
               else delete next[conn.id];
               set({ engines: next });
               drawConn();
-            }, 'Found by the word Chatterbox in the connection’s name, model or address. Pick Chatterbox-Turbo here when the name does not say it.'),
+            }, 'Found by the word Chatterbox or OmniVoice in the connection’s name, model or address. Pick the engine here when the name does not say it.'),
           );
+          if (maybeOldChatterbox(conn, conn.model, chosen)) {
+            const old = hint('The name does not say Turbo. Only Chatterbox-Turbo reads tags. If the server runs another Chatterbox model, its tags are read aloud, so load Chatterbox-Turbo on it.');
+            old.setAttribute('data-af-oldcbx', '');
+            connBox.appendChild(old);
+          }
         }
         const eng = engineFor(conn, conn.model);
         connBox.appendChild(hint(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
@@ -27444,7 +27466,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
+export const __testing = { readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
