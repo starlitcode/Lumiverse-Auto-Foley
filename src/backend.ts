@@ -476,6 +476,10 @@ interface Settings {
   skipOn: boolean;
   // Send emojis in a line to the voice service. Off, they are left out.
   emojisOn: boolean;
+  // The reader's own faces, one on each line: a face alone is left out,
+  // and "face = words" is read as the words. They come before the
+  // built-in faces, whether emojisOn is on or off.
+  ownFaces: string;
   // The patterns for it, one per line. Empty uses the built-in ones.
   skipPatterns: string;
   // Which quote marks open speech: auto, or single quotes too.
@@ -593,6 +597,7 @@ const DEFAULT_SETTINGS: Settings = {
   soundCheck: true,
   skipOn: true,
   emojisOn: false,
+  ownFaces: '',
   skipPatterns: '',
   speechMarks: 'auto',
   asterisks: 'narration',
@@ -1460,6 +1465,7 @@ function cleanSettings(raw: any): Settings {
     soundCheck: bool(r.soundCheck, d.soundCheck),
     skipOn: bool(r.skipOn, d.skipOn),
     emojisOn: bool(r.emojisOn, d.emojisOn),
+    ownFaces: str(r.ownFaces, OWN_FACES_TEXT_MAX),
     skipPatterns: str(r.skipPatterns, 8000),
     speechMarks: pick(r.speechMarks, ['auto', 'single'] as const, 'auto'),
     asterisks: pick(r.asterisks, ['narration', 'thought', 'skip'] as const, 'narration'),
@@ -1650,6 +1656,10 @@ interface Segment {
   para?: number;
   // It was in backticks, such as a text message.
   ticked?: boolean;
+  // Faces from the reader's own list that are read as words: the face as
+  // the chat shows it, the place of its first word among the line's words,
+  // and how many words it is read as.
+  faces?: FaceWords[];
 }
 
 // Thinking a model writes inline. These are the formats Auto Retry and Auto
@@ -1952,22 +1962,185 @@ const MUSIC_NOTES = /[\u266A\u266B\u266C\u{1F3B5}\u{1F3B6}]/gu;
 // voice is on. Music notes are read first, to mark a line as sung.
 const EMOJI = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\u200D\uFE0F\u20E3]/gu;
 
-// A face typed with punctuation, such as ;) or -_- or 0///0. A voice can
-// read one out as its marks, so it goes the same way an emoji does. Only a face standing on its own counts: a space or the start of the
-// line before it, and a space, the end or a mark after it. So "Plan B:", a
-// web address, "item 8)" and "0.5" are left alone.
+// ---- Faces typed with punctuation ----
+// A face such as ;) or -_- or (╯°□°)╯︵ ┻━┻. A voice can read one out as its
+// marks, so it goes the same way an emoji does. Only a face standing on its
+// own counts: a space, the start of the line or an opening mark before it,
+// and a space, the end of the line or a punctuation mark after it. So
+// "Plan B:", a web address, "item 8)" and "0.5" are left alone.
+const FACE_BEFORE = '(^|[\\s"\'\u201c\u201d\u2018\u2019(\\[{*])';
+const FACE_AFTER = '(?=$|[\\s"\'\u201c\u201d\u2018\u2019)\\]}*.,!?\u2026])';
+// Faces made only of ASCII marks.
 const FACE_BODY =
-  '(?:[:;=][-\'^o]?[)(\\]\\[DPpOo3/\\\\|*<>{}]+' + // :) ;-) :D :p :3 =( :/
+  // Only ) ( and D repeat, as in :)) or :DD, each on its own, so the ) of
+  // "(laughs :D)" still closes the parentheses.
+  '(?:[>}]?[Oo]?[:;][\'"]?[-^o]?(?:\\)+|\\(+|D+|[\\]\\[PpOo03/\\\\|*<>{}cbSLXx$#&@J])' + // :) ;-) :D :'( >:( O:) :S :$
+  '|=[\'"]?[-^o]?(?:\\)+|\\(+|D+|[\\]\\[PpOo3/\\\\|*{}cbSLXx])' + // =) =D =/ (not => or =<)
   '|:\\^' + // :^
   '|[;:][-_][;:]' + // ;-; :_:
-  '|[-^><oOTuU0][_]+[-^><oOTuU0]' + // -_- ^_^ T_T >_< o_O 0_0
-  '|[-^><oOTuU][.]+[-^><oOTuU]' + // -.- ^.^ >.< (no digits, so 0.5 stays)
+  '|[-^><oOTuU0xX+@*=~;]_+[-^><oOTuU0xX+@*=~;]' + // -_- ^_^ T_T >_< o_O x_x @_@
+  '|[-^><@=~][.]+[-^><@=~]' + // -.- ^.^ >.< (no digits, so 0.5 stays)
+  '|[oOTuU][.]+[oOTuU](?!\\.)' + // o.O T.T, but not T.O. or U.T.
+  '|\\._\\.' + // ._.
+  '|T-T|[oO]-[oO]' + // T-T o-O (not 0-0, a score)
   '|[0oO>^-]/{2,}[0oO<^-]' + // 0///0 >///<
-  '|\\^\\^' + // ^^
+  '|\\^[oO]?\\^' + // ^^ ^o^
   '|</?3+' + // <3 </3
-  '|[xX]D+' + // xD XD
+  '|[xX]-?D+' + // xD X-D
+  '|\\\\o/|\\\\o|o/' + // \o/ \o o/
   ')';
-const FACE = new RegExp('(^|[\\s"\'\u201c\u201d\u2018\u2019(\\[{*])' + FACE_BODY + '(?=$|[\\s"\'\u201c\u201d\u2018\u2019)\\]}*.,!?\u2026])', 'g');
+const FACE = new RegExp(FACE_BEFORE + FACE_BODY + FACE_AFTER, 'g');
+// An ASCII face inside parentheses, such as (^_^;) or (#^.^#) or (=_=).
+const FACE_INSIDE = new RegExp('^[\\s#*\'"=]*(?:' + FACE_BODY + '|_ +_)[\\s#*;\'"=!]*$');
+// Marks that faces use and words do not. One of the first kind, or two of
+// the second, inside parentheses makes a face, as in (´・ω・`) and (°_°).
+const FACE_MARKS = 'ω‿◡▽∀Д益ʖツಠಥ╥﹏ᴗ꒳ᐛ◕´｀＾￣゜ﾟ⌒≧≦∇ᴥ\u035C\u0361෴≖ʘ┻┳ᵕᵔ';
+const FACE_MARKS_WEAK = '°•●◉⊙□ロ口ε³‸〃∩╯╰・･ーʕʔ〇○◎◔◑◐▂ᆺ¯︵━─┬┴';
+// What may stand outside the parentheses, as the arms and things held in
+// ヽ(°〇°)ﾉ, ¯\_(ツ)_/¯, (╯°□°)╯︵ and ٩(◕‿◕)۶.
+const FACE_ARM_LEFT = '[ヽヾ٩ᕕᕙᕦʕ¯_/\\\\┐└┌╰╭ノﾉ⊂づっ〜~ε=σΣ∑щ」屮ლ୧ʅ乁｡゜✧☆m┬┴─━┻o＼-]';
+const FACE_ARM_RIGHT = '[ノﾉ۶ᕗᕤ／/┘┌╯╮っづ_¯☆･ﾟ✧彡v~︵┻━┳┬┴─ლ୨ʃㄏシ」m｡゜σoヾ＼\\\\]';
+const FACE_PARENS = new RegExp(FACE_BEFORE + '(' + FACE_ARM_LEFT + '{0,6}[(（]([^()（）\\n]{1,24})[)）]' + FACE_ARM_RIGHT + '{0,8})' + FACE_AFTER, 'g');
+// A face with no parentheses, made only of face marks, such as ಠ_ಠ, ◕‿◕,
+// ʕ•ᴥ•ʔ or ┻━┻. It has at least two marks that are not ASCII, two different
+// characters, and a mark that is not a letter (or one of the eyes ಠ ಥ ʘ),
+// so a word such as ノー is read.
+const FACE_SYMBOLS = new RegExp(FACE_BEFORE + '([' + FACE_MARKS + FACE_MARKS_WEAK + '_.\\-^;\'~*=+:<>/\\\\|]{2,16})' + FACE_AFTER, 'g');
+
+function countIn(text: string, set: string): number {
+  let n = 0;
+  for (const ch of text) if (set.indexOf(ch) >= 0) n++;
+  return n;
+}
+
+// Whether the text inside parentheses is a face. An ASCII face must match
+// FACE_INSIDE, so (a), (1/2) and (0.0) are read. Any other needs face marks,
+// no ASCII digit, and no two letters together that are not face marks, so
+// (see page 4) and （はい） are read.
+function faceInside(inner: string): boolean {
+  if (/^[\x00-\x7f]*$/.test(inner)) return FACE_INSIDE.test(inner);
+  if (/[0-9]/.test(inner)) return false;
+  let rest = '';
+  for (const ch of inner) rest += FACE_MARKS.indexOf(ch) >= 0 || FACE_MARKS_WEAK.indexOf(ch) >= 0 ? ' ' : ch;
+  if (/[\p{L}\p{N}]{2,}/u.test(rest.replace(/\p{M}/gu, ''))) return false;
+  return countIn(inner, FACE_MARKS) >= 1 || countIn(inner, FACE_MARKS_WEAK) >= 2;
+}
+
+function faceSymbols(run: string): boolean {
+  const marks = countIn(run, FACE_MARKS) + countIn(run, FACE_MARKS_WEAK);
+  if (marks < 2 || new Set(Array.from(run)).size < 2) return false;
+  return /[^\p{L}\p{N}\p{M}_.\-^;'~*=+:<>/\\|]/u.test(run) || /[ಠಥʘ]/.test(run);
+}
+
+// Takes the built-in faces out of a text, each replaced by a space.
+function dropFaces(text: string): string {
+  let t = text;
+  // Twice, since two faces side by side share the space between them.
+  for (let k = 0; k < 2; k++) {
+    t = t.replace(FACE_PARENS, (m, before, _all, inner) => (faceInside(inner) ? before + ' ' : m));
+    // A period or colon at the end of a run ends the sentence, so it stays.
+    t = t.replace(FACE_SYMBOLS, (m, before, run) => {
+      const end = (run.match(/[.:;']+$/) || [''])[0];
+      const face = run.slice(0, run.length - end.length);
+      return faceSymbols(face) ? before + ' ' + end : m;
+    });
+    t = t.replace(FACE, '$1 ');
+  }
+  return t;
+}
+
+// ---- Your own faces ----
+// One on each line. "face" alone is left out, and "face = words" is read as
+// the words. The face is matched exactly as typed, standing on its own as a
+// built-in face does, longest first.
+type FaceWords = { face: string; at: number; n: number };
+type OwnFace = { face: string; words: string };
+const OWN_FACES_MAX = 200;
+const OWN_FACES_TEXT_MAX = 4000;
+function ownFaceList(text: string): OwnFace[] {
+  const out: OwnFace[] = [];
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    // The first " = " with space on both sides splits the face from its
+    // words, so a face such as =) or =^_^= keeps its own "=".
+    const m = line.match(/^(.*?\S)\s+=(?:\s+(.*))?$/);
+    const face = (m ? m[1] : line).slice(0, 60);
+    // The words are said as plain text: letters, numbers, spaces and plain
+    // punctuation. A mark that would start speech, an aside or a tag, such
+    // as a quote mark, an asterisk or a bracket, is taken out.
+    const words = String((m && m[2]) || '')
+      .replace(/[^\p{L}\p{N}\p{M}\s.,!?'\u2019-]/gu, ' ')
+      .replace(/(^|[^\p{L}\p{N}])['\u2019-]+/gu, '$1 ')
+      .replace(/['\u2019-]+(?![\p{L}\p{N}])/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200);
+    out.push({ face, words: /[\p{L}\p{N}]/u.test(words) ? words : '' });
+  }
+  return out.slice(0, OWN_FACES_MAX);
+}
+
+// Marks that hold the words put in for one of your own faces while a
+// message is split: open, the face's number, the words, close. They are
+// characters no story uses, and are taken out before a line is sent.
+const OWN_OPEN = '\uE006';
+const OWN_CLOSE = '\uE007';
+const OWN_NUMBER = 0xe100;
+
+// Marks each of your own faces with its number, or takes the face out when
+// it has no words. The words go in with fillOwnFaces, after the built-in
+// faces are taken out, so a face in them, such as xD, stays.
+function markOwnFaces(text: string, list: OwnFace[]): string {
+  if (!list.length) return text;
+  const order = list.map((f, k) => ({ f, k })).sort((a, b) => b.f.face.length - a.f.face.length);
+  const alt = order.map((x) => x.f.face.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|');
+  const byFace = new Map<string, number>();
+  for (const x of order) if (!byFace.has(x.f.face)) byFace.set(x.f.face, x.k);
+  let re: RegExp;
+  try {
+    re = new RegExp(FACE_BEFORE + '(' + alt + ')' + FACE_AFTER, 'g');
+  } catch (_) {
+    return text;
+  }
+  return text.replace(re, (_m, before, face) => {
+    const k = byFace.get(String(face).replace(/\s+/g, ' '));
+    const own = k === undefined ? null : list[k];
+    if (!own || !own.words) return before + ' ';
+    return before + OWN_OPEN + String.fromCharCode(OWN_NUMBER + (k as number)) + OWN_CLOSE;
+  });
+}
+function fillOwnFaces(text: string, list: OwnFace[]): string {
+  return text.replace(/\uE006([\uE100-\uE1FF])\uE007/g, (_m, num) => {
+    const own = list[num.charCodeAt(0) - OWN_NUMBER];
+    return own ? OWN_OPEN + num + own.words + OWN_CLOSE : ' ';
+  });
+}
+
+function countWords(text: string): number {
+  const w = wordsOf(text);
+  return w ? w.split(' ').length : 0;
+}
+
+// Takes the marks out of a finished line, and notes where each face's words
+// are, by word, so the panel can light the face in the chat while the voice
+// says its words. Marks cut apart by a long line being split are dropped.
+function takeOwnFaces(text: string, list: OwnFace[]): { text: string; faces: FaceWords[] } {
+  const faces: FaceWords[] = [];
+  let out = '';
+  let last = 0;
+  const re = /\uE006([\uE100-\uE1FF])([^\uE006\uE007]*)\uE007/g;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    out += text.slice(last, m.index);
+    const own = list[m[1].charCodeAt(0) - OWN_NUMBER];
+    const n = countWords(m[2]);
+    if (own && n) faces.push({ face: own.face, at: countWords(out.replace(/[\uE006\uE007\uE100-\uE1FF]/g, '')), n });
+    out += m[2];
+    last = m.index + m[0].length;
+  }
+  out = (out + text.slice(last)).replace(/[\uE006\uE007\uE100-\uE1FF]/g, '');
+  return { text: out, faces };
+}
 
 // Splits a message into lines in the order they are read. Text in straight
 // or curly double quotes is speech. Everything else is narration, including
@@ -2144,6 +2317,8 @@ interface SplitOptions {
   backticks?: string;
   // Keep emojis in the text sent to the voice.
   emojis?: boolean;
+  // The reader's own faces, as typed in the panel.
+  ownFaces?: string;
 }
 
 // The marks that stand for *asterisks* while a message is split. They are
@@ -2166,10 +2341,13 @@ const TICK_CLOSE = '\uE005';
 function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: ThinkPair[]): Segment[] {
   const o: SplitOptions = Array.isArray(extra) || extra === undefined ? { extra: extra as string[] | undefined, bound } : extra;
   let t = cleanForVoice(raw, o.extra, o.bound, o.skips);
-  // Faces typed with punctuation go with the emojis, before the asterisks and
-  // parentheses are read, so the ) of ;) never closes a span. Twice, since
-  // two faces side by side share the space between them.
-  if (!o.emojis) t = t.replace(FACE, '$1 ').replace(FACE, '$1 ');
+  // Your own faces come first, so they win over the built-in ones. Faces
+  // typed with punctuation go with the emojis. Both are read before the
+  // asterisks and parentheses, so the ) of ;) never closes a span.
+  const own = ownFaceList(o.ownFaces || '');
+  t = markOwnFaces(t, own);
+  if (!o.emojis) t = dropFaces(t);
+  t = fillOwnFaces(t, own);
   // A span stays on one line, so a stray asterisk cannot take a whole reply.
   t = t.replace(/\*([^*\n]{1,600})\*/g, STAR_OPEN + '$1' + STAR_CLOSE);
   t = t.replace(/\(([^()\n]{1,600})\)/g, PAREN_OPEN + '$1' + PAREN_CLOSE);
@@ -2331,10 +2509,14 @@ function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: Thi
     const bare = p.text.replace(MUSIC_NOTES, ' ');
     const text = (o.emojis ? bare : bare.replace(EMOJI, ' ')).replace(/[ \t]+/g, ' ').replace(/ ([.,!?;:])/g, '$1').trim();
     if (!/[\p{L}\p{N}]/u.test(text)) continue;
-    for (const piece of splitLong(text)) {
+    for (const long of splitLong(text)) {
+      const taken = takeOwnFaces(long, own);
+      const piece = taken.text.replace(/[ \t]+/g, ' ').trim();
+      if (!/[\p{L}\p{N}]/u.test(piece)) continue;
       const seg: Segment = { i: segs.length, kind: p.kind, text: piece, para: p.para };
       if (sung) seg.sung = true;
       if (p.ticked) seg.ticked = true;
+      if (taken.faces.length) seg.faces = taken.faces;
       segs.push(seg);
     }
   }
@@ -2779,6 +2961,8 @@ interface DirectedLine {
   mood?: string;
   // A few words naming the place, on the line a scene starts.
   scene?: string;
+  // Your own faces read as words, so the panel lights the face in the chat.
+  faces?: FaceWords[];
 }
 
 interface Script {
@@ -2904,6 +3088,7 @@ function applyDirection(
       style: '',
       sung: !!seg.sung,
     };
+    if (seg.faces) line.faces = seg.faces;
     if (!d) {
       if (answer) missing++;
       if (answer) line.note = 'The Director left this line out, so it is read as written.';
@@ -4471,7 +4656,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   }
   await readKeptScripts(uid, s);
   const skip = s.skipOn ? skipsFor(s.skipPatterns) : { list: [], bad: [] };
-  const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn });
+  const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces });
   if (!p.fresh) {
     const kept = keptScript(uid, key, messageId, segs.map((g) => g.text).join('\n'), engine.id);
     if (kept) {

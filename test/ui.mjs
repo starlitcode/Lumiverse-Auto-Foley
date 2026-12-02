@@ -5019,6 +5019,66 @@ if (section("music changes")) {
   }
 }
 
+if (section("own faces")) {
+  console.log("Your own faces: a box under Send emojis to the voice, saved, never focused on a phone; the chat lights the face while the voice says its words");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await toTab(page, "settings");
+    await page.waitForTimeout(300);
+    const box = page.locator("[data-af-ownfaces] textarea");
+    check((await box.count()) === 1, size.name + ": Your own faces is on the Settings tab");
+    const order = await page.evaluate(() => {
+      const emo = document.querySelector('[data-af-row="emojisOn"]');
+      const faces = document.querySelector("[data-af-ownfaces]");
+      const say = document.querySelector("[data-af-sayas]");
+      return !!(emo && faces && say && emo.nextElementSibling === faces && faces.nextElementSibling === say);
+    });
+    check(order, size.name + ": it sits straight under Send emojis to the voice, above Pronunciations");
+    // Nothing focuses it: not drawing the tab, and not switching emojis on.
+    const focused = () => page.evaluate(() => !!(document.activeElement && document.activeElement.closest && document.activeElement.closest("[data-af-ownfaces]")));
+    const atDraw = await focused();
+    await page.locator('[data-af-row="emojisOn"] .af-box').first().click();
+    await page.waitForTimeout(300);
+    check(!atDraw && !(await focused()), size.name + ": the box is not focused by the panel");
+    await box.fill("\\o/ = hooray\nuwu");
+    await box.evaluate((t) => t.blur());
+    await page.waitForTimeout(700);
+    check((await page.evaluate(() => window.__settings.ownFaces)) === "\\o/ = hooray\nuwu", size.name + ": the list is saved");
+    const h = await box.evaluate((t) => t.getBoundingClientRect().height);
+    check(!size.touch || h >= 32, size.name + ": the box is big enough to tap (" + h + ")");
+    const ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, size.name + ": the Settings tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), size.name + ": nothing runs off the side");
+    // A line with a face read as words: the voice is sent the words, and the
+    // chat lights the face as the chat shows it.
+    await page.evaluate(() => {
+      window.__wav = [0.1, 2.3];
+      window.__clipMs = 2400;
+      document.querySelector('[data-message-id="m1"] p').textContent = "Brin passed the test \\o/ and ran home.";
+      window.__script = { key: "kof", messageId: "m1", author: "Ysolde Marrow-Kestrel of the Lower Quays", directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [
+        { i: 0, kind: "narration", speaker: "Narrator", text: "Brin passed the test HOORAY and ran home.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "", faces: [{ face: "\\o/", at: 4, n: 1 }] },
+      ] };
+      window.__synth = [];
+    });
+    await toTab(page, "stage");
+    await pressMessage(page);
+    const seen = await page.evaluate(async () => {
+      const out = new Set();
+      for (let k = 0; k < 140; k++) {
+        const h = CSS.highlights.get("auto-foley-word");
+        if (h) for (const r of h) out.add(r.toString());
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      return Array.from(out);
+    });
+    const sent = await page.evaluate(() => (window.__synth || []).map((b) => b.text));
+    check(sent.some((t) => t === "Brin passed the test HOORAY and ran home."), size.name + ": the voice is sent the words (" + sent.join(" | ") + ")");
+    check(seen.includes("\\o/") && !seen.some((w) => /hooray/i.test(w)) && seen.includes("ran"), size.name + ": the chat lights the face, and the words after it in their place (" + seen.join(" ") + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("pronunciations")) {
   console.log("Pronunciations change only what the voice is sent: the list for everyone, then a person's own, with tags left alone");
   for (const size of SIZES) {

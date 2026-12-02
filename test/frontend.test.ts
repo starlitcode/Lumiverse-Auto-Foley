@@ -872,6 +872,31 @@ describe("pronunciations", () => {
   });
 });
 
+describe("your own faces in a line", () => {
+  const { wordCount, faceGroups } = __testing as any;
+  // A line cut into parts the way the Stage cuts it: tags, and words split at spaces.
+  const parts = (t: string) => t.split(/(\[[^\]]*\])/g).filter(Boolean).flatMap((p) => (/^\[/.test(p) ? [{ kind: "tag", text: p }] : p.split(/\s+/).filter(Boolean).map((w) => ({ kind: "word", text: w }))));
+  test("words are counted the way the backend counts them", () => {
+    expect(wordCount("[softly] Pell's café, well-known!")).toBe(5);
+    expect(wordCount("so very funny")).toBe(3);
+    expect(wordCount("...")).toBe(0);
+  });
+  test("the words put in for a face are joined into the face, with the Director's tags and capitals", () => {
+    const line = parts("[laughs] Pell grinned VERY smug, then laughed so very funny!");
+    const got = faceGroups(line, [{ face: ":3c", at: 2, n: 2 }, { face: "xD", at: 6, n: 3 }]);
+    expect(got.map((g: any) => [line.slice(g.from, g.to).map((p: any) => p.text).join(" "), g.face])).toEqual([["VERY smug,", ":3c"], ["so very funny!", "xD"]]);
+  });
+  test("a face is left as words when the parts do not cover it exactly", () => {
+    // A tag between its words.
+    expect(faceGroups(parts("Pell grinned very [beat] smug."), [{ face: ":3c", at: 2, n: 2 }])).toEqual([]);
+    // Words joined by a dash into one part with the next word.
+    expect(faceGroups(parts("Pell grinned very smug\u2014then left."), [{ face: ":3c", at: 2, n: 2 }])).toEqual([]);
+    // Nothing to join, or a broken entry.
+    expect(faceGroups(parts("Pell grinned."), undefined)).toEqual([]);
+    expect(faceGroups(parts("Pell grinned."), [{ face: "", at: 0, n: 1 }, { face: ":3", at: 9, n: 1 }])).toEqual([]);
+  });
+});
+
 describe("a line's mood, for a voice for each mood", () => {
   const { sceneMoodOf, feelingOf } = __testing as any;
   test("the scene's mood is the last one set on or before the line, in its script", () => {

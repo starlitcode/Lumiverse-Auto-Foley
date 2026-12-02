@@ -711,6 +711,53 @@ function sayWith(text, lists) {
         .map((part, k) => (k % 2 ? part : part.replace(re, (_m, before, word) => before + (to.get(String(word).toLowerCase().replace(/\s+/g, ' ')) || word))))
         .join('');
 }
+// ---- your own faces ----
+// How many characters the list holds.
+const OWN_FACES_TEXT_MAX = 4000;
+// The words of a text, counted the way the backend counts them when it
+// checks the Director kept every word: tags left out, accents taken off,
+// and anything that is not a letter or a number between words.
+function wordCount(text) {
+    const w = String(text || '')
+        .replace(/\[[^\]]*\]/g, ' ')
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim();
+    return w ? w.split(' ').length : 0;
+}
+// Which parts of a line are the words put in for one of your own faces, so
+// they can be shown and lit as the face the chat has, while the voice says
+// the words. Each face says which word its words start at and how many there
+// are. Only whole word parts that cover them exactly, with no tag between
+// them, are joined. Otherwise the words stay as they are.
+function faceGroups(parts, faces) {
+    const out = [];
+    if (!Array.isArray(faces) || !faces.length)
+        return out;
+    const starts = [];
+    let count = 0;
+    parts.forEach((p, k) => {
+        starts[k] = count;
+        if (p.kind === 'word')
+            count += wordCount(p.text);
+    });
+    for (const f of faces) {
+        if (!f || typeof f.face !== 'string' || !f.face || !(f.n > 0))
+            continue;
+        const from = parts.findIndex((p, k) => p.kind === 'word' && starts[k] === f.at && wordCount(p.text) > 0);
+        if (from < 0 || (out.length && from < out[out.length - 1].to))
+            continue;
+        let n = 0;
+        let to = from;
+        while (to < parts.length && parts[to].kind === 'word' && n < f.n)
+            n += wordCount(parts[to++].text);
+        if (n === f.n)
+            out.push({ from, to, face: f.face });
+    }
+    return out;
+}
 // A name that is safe as a file name on every system.
 function fileName(text) {
     return String(text || '').replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'performance';
@@ -2522,6 +2569,7 @@ const DEFAULTS = {
     plainText: 'narration',
     backticks: 'skip',
     emojisOn: false,
+    ownFaces: '',
     keepAudio: 100,
     applauseSound: '',
     applauseSeconds: 5,
@@ -15175,7 +15223,28 @@ export function setup(ctx, overrides) {
             }
         }
         const ends = parts.map((p) => (p.kind === 'word' ? phraseEnd(p.text) : 0));
-        return { parts, weights, ends };
+        const groups = faceGroups(parts, line.faces);
+        if (!groups.length)
+            return { parts, weights, ends };
+        // The words put in for one of your own faces become one part showing
+        // the face, timed by the words, and ending a phrase as its last word does.
+        const out = { parts: [], weights: [], ends: [] };
+        let g = 0;
+        for (let k = 0; k < parts.length; k++) {
+            const grp = groups[g];
+            if (grp && k === grp.from) {
+                out.parts.push({ kind: 'word', text: grp.face, face: true });
+                out.weights.push(weights.slice(grp.from, grp.to).reduce((a, b) => a + b, 0));
+                out.ends.push(ends[grp.to - 1]);
+                k = grp.to - 1;
+                g++;
+                continue;
+            }
+            out.parts.push(parts[k]);
+            out.weights.push(weights[k]);
+            out.ends.push(ends[k]);
+        }
+        return out;
     }
     function paintTheater() {
         if (!stageRefs)
@@ -15384,7 +15453,8 @@ export function setup(ctx, overrides) {
         let cursor = from;
         let first = true;
         for (const p of parts) {
-            const core = p.kind === 'word' ? wordCore(p.text) : '';
+            // One of your own faces is found as the face itself.
+            const core = p.kind === 'word' ? (p.face ? p.text.toLowerCase() : wordCore(p.text)) : '';
             const i = core ? low.indexOf(core, cursor) : -1;
             if (i < 0 || i - cursor > (first ? 4000 : 80)) {
                 at.push(null);
@@ -27893,6 +27963,17 @@ export function setup(ctx, overrides) {
         ], S.narration, (v) => set({ narration: v }), 'How text read as narration is played. Read aloud uses the Narrator’s voice, and is the default. Sounds only plays the sounds of what happens with no narrator. Skip leaves narration out.'));
         r.appendChild(toggle('Send emojis to the voice', 'Off by default, so emojis are left out. Some voice services read an emoji out by its name. Turn it on if yours acts them well.', 'emojisOn'));
         {
+            const faces = area('Your own faces', S.ownFaces || '', (v) => set({ ownFaces: v.slice(0, OWN_FACES_TEXT_MAX) }), {
+                rows: 3,
+                cls: 'af-mono',
+                max: OWN_FACES_TEXT_MAX,
+                placeholder: '\\o/ = hooray',
+                help: 'One on each line. \\o/ = hooray reads the face as hooray. A face on its own is left out.',
+            });
+            faces.setAttribute('data-af-ownfaces', '');
+            r.appendChild(faces);
+        }
+        {
             const say = area('Pronunciations', S.sayAs || '', (v) => set({ sayAs: v.slice(0, SAY_TEXT_MAX) }), {
                 rows: 3,
                 cls: 'af-mono',
@@ -29084,7 +29165,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
-export const __testing = { sceneMoodOf, sayList, sayWith, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
+export const __testing = { sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same
