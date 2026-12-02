@@ -378,6 +378,68 @@ describe("writing styles and text not meant to be heard", () => {
     expect(split('"Fine ;-)"', { emojis: true })[0]).toContain(";-)");
   });
 
+  test("common kaomoji and Western faces are faces too", () => {
+    // Kaomoji with marks that are not ASCII, with their arms and what they hold.
+    expect(split("Brin shrugged ¯\\_(ツ)_/¯ and left.")).toEqual(["n:Brin shrugged and left."]);
+    expect(split("Pell lost again (╯°□°)╯︵ ┻━┻ and sulked.")).toEqual(["n:Pell lost again and sulked."]);
+    expect(split('"Sure ( ͡° ͜ʖ ͡°)" Brin winked.')).toEqual(["s:Sure", "n:Brin winked."]);
+    expect(split("Odd (´・ω・`) then ಠ_ಠ then ʕ•ᴥ•ʔ then ٩(◕‿◕)۶ then ヽ(°〇°)ﾉ then m(_ _)m then (°_°) done.")).toEqual(["n:Odd then then then then then then done."]);
+    // A period after a face still ends the sentence.
+    expect(split("Brin sighed ಠ_ಠ. Pell left ┻━┻.")).toEqual(["n:Brin sighed. Pell left."]);
+    // Kaomoji typed in ASCII, inside parentheses.
+    expect(split("Pell grinned (^_^) and sighed (-_-) and cried (T_T) and blushed (#^.^#) and (^_^;) done.")).toEqual(["n:Pell grinned and sighed and cried and blushed and done."]);
+    // More Western faces.
+    expect(split("Wink ;D cry :'( mad >:( halo O:) grin =D unsure :S dead x_x dizzy @_@ meh ._. sob T-T eyes >.> wow o.O ha XD yay \\o/ hi o/ end.")).toEqual(["n:Wink cry mad halo grin unsure dead dizzy meh sob eyes wow ha yay hi end."]);
+    // A mouth repeats only as itself, so the ) after :D closes the parentheses.
+    expect(split("Brin waited (laughs :D) and left. :)) :DD")).toEqual(["n:Brin waited laughs and left."]);
+  });
+
+  test("text that looks like a face but is not stays as written", () => {
+    const near = [
+      "Turn to (see page 4) and (she said no) and (1/2) and (a) and (0.0) and (0-0).",
+      "Solve x^2 at 3:00 for Plan B: 0.5 of C++ by example.org/a_b and https://example.org/~a/x_x?q=:) today.",
+      "It ended 2-0 at 0:00 and 10:30, then T.O. and U.T. Austin, 8) and item 8) -- ... !? => =/=",
+      "**Bold** and *soft* and ~~gone~~.\n- a list item\n> a quoted line\n# A heading\n***",
+      "\u2014 Come here, \u2014 she said. -- Fine -- he said.",
+      "（笑） ジョン・スミス ノー Д. Иванов Дд (°C) (90°) 45° ・・・ ━━━━ \u2022",
+      "[OOC] (ToT) (x) (c)",
+    ];
+    // Each reads the same with faces left out as with them sent.
+    for (const t of near) expect(split(t)).toEqual(split(t, { emojis: true }));
+    expect(split("Turn to (see page 4) and (she said no) and (1/2) today.")).toEqual(["n:Turn to see page 4 and she said no and 1/2 today."]);
+    // Parentheses read as thoughts keep their text.
+    expect(split("Brin nodded (she said no) (^_^) and left.", { parens: "thought" })).toEqual(["n:Brin nodded", "s:she said no", "n:and left."]);
+  });
+
+  test("your own faces: left out, or read as the words after them", () => {
+    const own = "\\o/ = hooray\n^_^\nxD = so very funny\n:3 = smug\n:3c = very smug\nuwu";
+    const segs = (t: string, o: any = {}) => h.box.splitSegments(t, Object.assign({ ownFaces: own }, o));
+    // A face with words is read as the words, and a face on its own is left out.
+    expect(segs('"I passed \\o/" Pell said ^_^. uwu').map((g: any) => g.text)).toEqual(["I passed hooray", "Pell said."]);
+    // Your own list comes before the built-in faces, so xD is read.
+    expect(segs("Brin laughed xD and left.").map((g: any) => g.text)).toEqual(["Brin laughed so very funny and left."]);
+    // It works with Send emojis to the voice on too, and a face with no
+    // words is still left out then.
+    expect(segs("Brin laughed xD and left ^_^ :)", { emojis: true }).map((g: any) => g.text)).toEqual(["Brin laughed so very funny and left:)"]);
+    // The longest face first, so :3c is not read as :3 and a c.
+    expect(segs("Pell grinned :3c and :3 too.").map((g: any) => g.text)).toEqual(["Pell grinned very smug and smug too."]);
+    // Only a face standing on its own: a face inside a word is read.
+    expect(segs("Brin typed a^_^b and fooxD.").map((g: any) => g.text)).toEqual(["Brin typed a^_^b and fooxD."]);
+    // Each line notes where the words for a face are, by word, so the panel
+    // can light the face in the chat.
+    const g = segs("Pell grinned :3c, then laughed xD!")[0];
+    expect(g.text).toBe("Pell grinned very smug, then laughed so very funny!");
+    expect(g.faces).toEqual([{ face: ":3c", at: 2, n: 2 }, { face: "xD", at: 6, n: 3 }]);
+    // Marks that would start speech, an aside or a tag are taken out of the words.
+    expect(h.box.splitSegments('Brin waved o7 and left.', { ownFaces: 'o7 = "salute" (stiff) *now* [loud]' }).map((x: any) => x.text)).toEqual(["Brin waved salute stiff now loud and left."]);
+    // A face such as =) keeps its own "=".
+    expect(h.box.splitSegments("Pell smiled =) then.", { ownFaces: "=) = cheerful" }).map((x: any) => x.text)).toEqual(["Pell smiled cheerful then."]);
+    // Kept with the account, held to 4000 characters.
+    expect(h.box.cleanSettings({}).ownFaces).toBe("");
+    expect(h.box.cleanSettings({ ownFaces: "\\o/ = hooray" }).ownFaces).toBe("\\o/ = hooray");
+    expect(h.box.cleanSettings({ ownFaces: "x".repeat(5000) }).ownFaces.length).toBe(4000);
+  });
+
   test("emojis in a line are not sent to the voice", () => {
     expect(split('Tova grinned 😏 and waved. "See you later! 👋❤️"')).toEqual(["n:Tova grinned and waved.", "s:See you later!"]);
     expect(split('"Fine 🙄." She left. ✨💫 👍🏽 🇺🇸')).toEqual(["s:Fine.", "n:She left."]);

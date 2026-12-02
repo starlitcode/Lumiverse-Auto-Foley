@@ -9,7 +9,7 @@ Every setting on the Settings tab has a **?** beside it that says what it does. 
 - **Playing**: **Autoplay new replies**, **Prepare replies ahead**, **Keys to pause and play**, **Keep made audio** and **Reduce motion**. See [Playing on its own](#playing-on-its-own), [Keys to pause and play](#keys-to-pause-and-play) and [Playing a message again](stage.md#playing-a-message-again).
 - **The audience**: **Applause**, a crowd that cheers after a performance.
 - **Look**: **Colors for each kind of part**, **Pattern behind the panel**, **Light up words in the chat** and **A floating player**. See [Colors](#colors), [Lit words in the chat](stage.md#lit-words-in-the-chat) and [The floating player](stage.md#the-floating-player).
-- **Reading messages**: which text is read, and how. See [What is not read aloud](#what-is-not-read-aloud), [Quoted, asterisked and undecorated text](#quoted-asterisked-and-undecorated-text) and [Pronunciations](#pronunciations).
+- **Reading messages**: which text is read, and how. See [What is not read aloud](#what-is-not-read-aloud), [Quoted, asterisked and undecorated text](#quoted-asterisked-and-undecorated-text), [Emojis and faces](#emojis-and-faces) and [Pronunciations](#pronunciations).
 - **Check my setup**: says what is ready and what is missing. It speaks nothing, so it spends no voice credits.
 - **Your whole setup**: **Export to file**, **Import from file** and **Start again**. See [A full backup](studio.md#a-full-backup).
 - **Debug info**: a report to paste into an issue. See [Reporting a problem](getting-started.md#reporting-a-problem).
@@ -193,15 +193,54 @@ Say the cast has Wren, with `wrenfield` under **Also called**, and nobody named 
 2. `on my way`, by Wren. The user name is not read.
 3. `rook_7: hurry`, by whoever the Director picks. The user name is read.
 
-### Emojis
+### Emojis and faces
 
 **Send emojis to the voice** is off by default, so emojis in a line are left out. Some voice services read an emoji out by its name. Turn it on if yours acts them well. A music note, such as 🎵, still marks a line as sung either way.
 
-Faces typed with punctuation go the same way, such as `;-)`, `:D`, `^_^`, `T_T`, `>///<` or `<3`. A voice can read one out as its marks.
+Faces typed with punctuation go the same way. A voice can read one out as its marks. These are the built-in faces:
+
+- Faces typed sideways, such as `;-)`, `:D`, `:'(`, `>:(`, `<3`, `xD` and `\o/`.
+- Faces such as `^_^`, `T_T`, `-_-`, `o.O` and `>///<`.
+- Faces in parentheses, such as `(^_^)`, `` (´・ω・`) ``, `( ͡° ͜ʖ ͡°)` and `¯\_(ツ)_/¯`, with the arms and things around them, as in `(╯°□°)╯︵`.
+- Faces made only of face marks, such as `ಠ_ಠ`, `ʕ•ᴥ•ʔ` and `┻━┻`.
+
+How a face is found:
 
 - Only a face standing on its own counts: a space or the start of a line before it, and a space, the end of the line or a punctuation mark after it.
-- So `Plan B:`, a web address, `(item 8)`, `0.5` and `3:00` are read as written.
-- With **Send emojis to the voice** on, faces are sent too.
+- Text in parentheses is a face only when it holds face marks and no word of two or more letters. So `(see page 4)`, `(1/2)` and `(a)` are read as written, and **Text in parentheses** reads them as it always does.
+- So `Plan B:`, a web address, `(item 8)`, `0.5`, `3:00`, `2-0`, `T.O.` and `=>` are read as written.
+- With **Send emojis to the voice** on, the built-in faces are sent too.
+
+#### Your own faces
+
+**Your own faces** is a box under **Send emojis to the voice**. Type one face on each line.
+
+- A face on its own, such as `uwu`, is left out of what is spoken.
+- A face, then ` = `, then words, such as `\o/ = hooray`, is read as those words.
+
+The order:
+
+1. Your own faces are checked first, before the built-in faces. So `xD = laughs` reads `xD` as "laughs", where the built-in faces would leave it out.
+2. They are used with **Send emojis to the voice** on or off. With it on, a face with no words is still left out.
+3. The longest face is matched first, so `:3c` is found before `:3`.
+
+Details:
+
+- A face is matched exactly as typed, capitals included, and only where it stands on its own, the same as a built-in face.
+- Put a space on each side of the `=`. A face that holds an equals sign keeps it, as in `=) = cheerful`.
+- The words are sent to the voice, and the Director sees them as part of the line.
+- The chat keeps the face. While the voice says the words, the face is the lit word in the chat.
+- The words keep letters, numbers and plain punctuation. Quote marks, asterisks, parentheses and brackets are taken out, so the words cannot start speech, an aside or a tag.
+- A message already directed keeps its script. Press **Direct again** on the Stage tab to use a changed list on it.
+
+An example. Your list has these two lines:
+
+```
+\o/ = hooray
+uwu
+```
+
+The message `Brin passed the test \o/ uwu` is read as "Brin passed the test hooray".
 
 ### How speech is marked
 
