@@ -14,6 +14,10 @@ _2026-12-03_
 
 - **No place choice is cut off on a phone.** On the Director tab, **Where the notes go** under **Send a note when it asks again** showed "Before the mes..." on a phone. That row, **Where it goes** for the prompt and **Where the notes go** for the engine notes are now dropdowns, the same as in Auto Retry and Auto Refine.
 
+### Changed
+
+- **The Director's prompt uses the Cast tab's words for a voice type.** It asked for a new speaker's "gender" as female, male, nonbinary or unknown, while the Cast tab's **Voice type** says Female, Male, Neutral or Any. The prompt now asks for "voice_type" with the same four words as the Cast tab. Saved casts are not changed, and a prompt of your own that asks for "gender" works as before. If you have your own version of the prompt, the Director tab says the built-in text has changed.
+
 ---
 
 ## 1.15.0

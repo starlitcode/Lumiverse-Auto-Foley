@@ -244,7 +244,7 @@ The Director tab shows the whole prompt. You can change any of it.
 - The answer has to be JSON in this shape, or the message is read as written:
 
 ```json
-{"lines":[{"i":0,"speaker":"Narrator","text":"...","style":"","before":"","after":"","big":false,"sung":false,"mood":"","scene":""}],"new_speakers":[{"name":"","gender":"unknown","about":""}]}
+{"lines":[{"i":0,"speaker":"Narrator","text":"...","style":"","before":"","after":"","big":false,"sung":false,"mood":"","scene":""}],"new_speakers":[{"name":"","voice_type":"any","about":""}]}
 ```
 
 The built-in prompt follows the same approach as Auto Refine's:
