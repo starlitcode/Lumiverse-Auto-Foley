@@ -11273,7 +11273,7 @@ export function setup(ctx, overrides) {
         // Find, sort and a new folder, above the tiles.
         const tools = el('<div class="af-col af-saved-tools"></div>');
         const findId = rid('sf');
-        const find = el('<input type="search" class="af-field" autocomplete="off" spellcheck="false" placeholder="Part of a name or a line">');
+        const find = el('<input type="search" class="af-field" autocomplete="off" spellcheck="false" placeholder="Search names and lines">');
         find.id = findId;
         find.value = savedFind;
         find.setAttribute('data-af-savedfind', '');
@@ -16598,7 +16598,7 @@ export function setup(ctx, overrides) {
         // other names hold the words, with no groups. Moving people is left out
         // while it lists them, since it shows only some of the cast.
         const findId = rid('cf');
-        const find = el('<input type="search" class="af-field" autocomplete="off" spellcheck="false" placeholder="Type part of a name">');
+        const find = el('<input type="search" class="af-field" autocomplete="off" spellcheck="false" placeholder="Search names">');
         find.id = findId;
         find.value = castFind;
         find.setAttribute('data-af-castfind', '');
@@ -17869,7 +17869,7 @@ export function setup(ctx, overrides) {
             g1.appendChild(text('Also called', (m.aliases || []).join(', '), (v) => {
                 m.aliases = v.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 12);
                 save();
-            }, 'Other names, with commas', 'Other names the story uses for them, such as a first name, nickname or title. Separate them with commas.'));
+            }, 'Tam, Captain Reyke', 'Other names the story uses for them, such as a first name, nickname or title. Separate them with commas.'));
             g1.appendChild(select('Who they are', [
                 { id: 'character', label: 'Character' },
                 { id: 'persona', label: 'Persona (you)' },
@@ -17957,7 +17957,7 @@ export function setup(ctx, overrides) {
                     save();
                     paintName();
                 };
-                const idIn = text('Or type a voice name or ID', '', () => { }, 'A voice name or ID', 'For a voice the list above does not show. Type its name or its ID from your provider. It replaces the voice picked above.');
+                const idIn = text('Or type a voice name or ID', '', () => { }, '', 'For a voice the list above does not show. Type its name or its ID from your provider. It replaces the voice picked above.');
                 idIn.setAttribute('data-af-voiceid', '');
                 const box = idIn.querySelector('input');
                 if (box) {
@@ -18145,7 +18145,7 @@ export function setup(ctx, overrides) {
                             // The same as the box under their voice: a name or ID that
                             // matches a voice in the list picks it, and anything else is
                             // sent as it is typed. Saved when the box is left.
-                            const typed = text('Or type a voice name or ID', '', () => { }, 'A voice name or ID', 'For a voice the list does not show, such as one you made or cloned. It replaces the voice picked above for this mood.');
+                            const typed = text('Or type a voice name or ID', '', () => { }, '', 'For a voice the list does not show, such as one you made or cloned. It replaces the voice picked above for this mood.');
                             typed.setAttribute('data-af-moodvoiceid', md.id);
                             const box = typed.querySelector('input');
                             if (box) {
@@ -28656,6 +28656,7 @@ export function setup(ctx, overrides) {
         }));
         r.appendChild(area('Extra thinking tag names', (S.extraThinkTags || []).join('\n'), (v) => set({ extraThinkTags: v.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 20) }), {
             help: 'Optional. One name per line, or several with commas. The common thinking tags are already known.',
+            placeholder: 'plan, aside',
         }));
         page.appendChild(r);
         const c = card('Check my setup', 'Checks your TTS connection, the Director, the Decision model and the sound keys. It speaks nothing, so it spends no voice credits.');
