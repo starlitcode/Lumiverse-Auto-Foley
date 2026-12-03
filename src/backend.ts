@@ -2010,8 +2010,15 @@ const FACE_BODY =
   '|</?3+' + // <3 </3
   '|[xX]-?D+' + // xD X-D
   '|\\\\o/|\\\\o|o/' + // \o/ \o o/
+  // The same faces typed backwards, mouth first: (: ): (-: (; (= ):< )':
+  '|\\)+[\'"]?[-^o]?[:;=]<?|\\(+[\'"]?[-^o]?[:;=]' +
   ')';
 const FACE = new RegExp(FACE_BEFORE + FACE_BODY + FACE_AFTER, 'g');
+// A face typed backwards with a letter for the mouth: D: c: d: and /:. In
+// the middle of a sentence these can be a label, as in "Plan D: wait", so
+// they count only at the end of a line, or right before a closing quote
+// mark, bracket or backtick.
+const FACE_LETTERS = new RegExp(FACE_BEFORE + "((?:D+|[cdp]|[/\\\\|])['\"]?-?[:;=])" + '(?=[ \\t]*(?:$|\\n|["\u201d\u2019)\\]}*`\uE005]))', 'gm');
 // An ASCII face inside parentheses, such as (^_^;) or (#^.^#) or (=_=).
 const FACE_INSIDE = new RegExp('^[\\s#*\'"=]*(?:' + FACE_BODY + '|_ +_)[\\s#*;\'"=!]*$');
 // Marks that faces use and words do not. One of the first kind, or two of
@@ -2067,6 +2074,7 @@ function dropFaces(text: string): string {
       return faceSymbols(face) ? before + ' ' + end : m;
     });
     t = t.replace(FACE, '$1 ');
+    t = t.replace(FACE_LETTERS, '$1 ');
   }
   return t;
 }

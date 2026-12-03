@@ -201,7 +201,8 @@ Say the cast has Wren, with `wrenfield` under **Also called**, and nobody named 
 Faces typed with punctuation go the same way. A voice can read one out as its marks. These are the built-in faces:
 
 - Faces typed sideways, such as `;-)`, `:D`, `:'(`, `>:(`, `<3`, `xD` and `\o/`.
-- Faces such as `^_^`, `T_T`, `-_-`, `o.O`, `>///<` and `0\\\0`.
+- Faces such as `^_^`, `T_T`, `-_-`, `o.O`, `>///<` and `0///0`.
+- Faces typed backwards, mouth first, such as `(:`, `):`, `(;` and `(-:`. With a letter for the mouth, such as `D:` or `c:`, only at the end of a line or before a closing quote mark, since in the middle of a sentence it can be a label, as in `Plan D: wait`.
 - Faces in parentheses, such as `(^_^)`, `` (´・ω・`) ``, `( ͡° ͜ʖ ͡°)` and `¯\_(ツ)_/¯`, with the arms and things around them, as in `(╯°□°)╯︵`.
 - Faces made only of face marks, such as `ಠ_ಠ`, `ʕ•ᴥ•ʔ` and `┻━┻`.
 
