@@ -1873,7 +1873,6 @@ textarea.af-tall { min-height: 260px; }
 .af-good { background: color-mix(in srgb, var(--af-good) 12%, transparent); }
 .af-sign { flex: none; font-weight: 700; line-height: 1.45; }
 .af-crop { display: flex; flex-direction: column; gap: 8px; animation: af-in .2s ease-out both; }
-.af-group-edit { animation: af-in .2s ease-out both; }
 .af-crop-frame { position: relative; width: min(240px, 100%); aspect-ratio: 1; margin: 0 auto; overflow: hidden; border-radius: var(--af-r-md); background: #000; touch-action: none; cursor: grab; }
 .af-crop-frame:active { cursor: grabbing; }
 .af-crop-frame img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; user-select: none; -webkit-user-drag: none; }
@@ -3237,7 +3236,12 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (ws && !ws.closing) paintPermissionNotes();
     } else if (msg.type === 'sounds' && Array.isArray(msg.sounds)) {
       sounds = msg.sounds;
-      if (tab === 'sounds') renderTab();
+      // A sound uploaded, linked, found or made arrives in the library.
+      if (tab === 'sounds') {
+        const came = arriveNew('[data-af-sound]', 'data-af-sound');
+        renderTab();
+        came();
+      }
     } else if (msg.type === 'directing') {
       if (busyMessage && String(msg.messageId || '') === busyMessage && !directorWriting) {
         directorWriting = true;
@@ -3250,7 +3254,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       // The backend added someone to the cast. Its copy is the newer one.
       S = Object.assign({}, DEFAULTS, msg.settings);
       keepLocal();
-      if (tab === 'cast') renderTab();
+      if (tab === 'cast') {
+        const came = arriveNew('.af-person[data-person]', 'data-person');
+        renderTab();
+        came();
+      }
     }
   }
 
@@ -11062,8 +11070,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     const folderRow = el('<div class="af-row"></div>');
     const newFolder = button('New folder', () => {
       const name = 'Folder ' + (savedFolders().length + 1);
-      set({ savedFolders: savedFolders().concat([{ id: rid('fd'), name, open: true }]) });
+      const id = rid('fd');
+      set({ savedFolders: savedFolders().concat([{ id, name, open: true }]) });
       drawList();
+      arrive(list.querySelector('[data-af-folderid="' + id + '"]'));
     });
     newFolder.setAttribute('data-af-newfolder', '');
     folderRow.appendChild(newFolder);
@@ -11087,6 +11097,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       return out;
     };
     // Tiles in a grid, twenty at a time.
+    const seen = new Map<string, number>();
     const tilesInto = (box: HTMLElement, items: any[], key: string) => {
       const grid = el('<div class="af-gallery"></div>');
       box.appendChild(grid);
@@ -11098,7 +11109,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       const fill = () => {
         grid.replaceChildren();
         const n = savedShown[key] || 20;
-        for (const e of items.slice(0, n)) grid.appendChild(savedRow(e, said));
+        for (const e of items.slice(0, n)) {
+          const row = savedRow(e, said);
+          entryOnce(row, seen, String(e.key || ''));
+          grid.appendChild(row);
+        }
         more.hidden = items.length <= n;
       };
       fill();
@@ -11144,8 +11159,13 @@ export function setup(ctx: Ctx, overrides?: any) {
         (r: any) => {
           const got = (r && Array.isArray(r.list) ? r.list : []).filter((e: any) => e && e.lines > 0);
           const same = !!savedList && JSON.stringify(savedList) === JSON.stringify(got);
+          // A message saved while the gallery was drawn arrives in it.
+          const came = savedList ? arriveNew('[data-af-saved-row]', 'data-af-key') : null;
           savedList = got;
-          if (!same && c.isConnected) drawList();
+          if (!same && c.isConnected) {
+            drawList();
+            if (came) came();
+          }
         },
         () => {
           if (!savedList) setText(said, 'Your saved audio could not be read: the backend did not answer.');
@@ -12658,6 +12678,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         done();
       };
       try {
+        // An arrival still under way leaves its styles to this.
+        if (box) (box as any)._afArrive = ((box as any)._afArrive || 0) + 1;
         if (!box || !box.isConnected || calm() || box.hidden) return finish();
         // offsetHeight is in CSS pixels, so UI Scale does not change it.
         const tall = box.offsetHeight;
@@ -12715,6 +12737,141 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   // Several at once, such as the people picked in the cast.
   const leaveAll = (nodes: (Element | null | undefined)[]) => Promise.all(nodes.map((n) => leave(n))).then(() => {});
+  // Something added, such as a person, a mood, a sound or a folder, comes in
+  // as leave takes one out, in reverse: its space opens over several
+  // frames, so what is under it moves down with it, while it fades in and
+  // slides 4 pixels down into place. The box opens around it and cuts it off
+  // at its edge, so it never grows or zooms. Every add in the panel and the
+  // Studio uses this, so they all move the same way.
+  // A tile that shares its line in a grid or a row only fades and slides,
+  // since opening its space would push its neighbors sideways. inPlace does
+  // the same for a part drawn where another one was, whose space is already
+  // taken. With Reduce motion it is there at once.
+  // The styles are CSS transitions, as reveal's are, and are taken off once
+  // it has settled. The height is not left fitted to the one measured, so
+  // no pixel is kept spare: it goes back to its own once it lands.
+  function arrive(node: Element | null | undefined, inPlace?: boolean) {
+    const box = node as HTMLElement | null;
+    try {
+      if (!box || !box.isConnected || box.hidden || calm()) return;
+      const st = box.style as any;
+      // A list's own entry animation would hold the fade where it is, and
+      // would be read below as where it ends.
+      st.animation = 'none';
+      // offsetHeight is in CSS pixels, so UI Scale does not change it, and it
+      // is written back in the same pixels.
+      const tall = box.offsetHeight;
+      if (!(tall > 0)) return;
+      const how = getComputedStyle(box);
+      const open = !inPlace && !besideOthers(box);
+      const run = ((box as any)._afArrive = ((box as any)._afArrive || 0) + 1);
+      const keys = ['transition', 'opacity', 'transform'].concat(open ? ['height', 'minHeight', 'overflow', 'flexShrink', 'paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth', 'marginTop', 'marginBottom'] : []);
+      const was: Record<string, string> = {};
+      for (const k of keys) was[k] = st[k];
+      const goal: Record<string, string> = { opacity: how.opacity, transform: how.transform };
+      st.transition = 'none';
+      st.opacity = '0';
+      st.transform = 'translateY(-4px)';
+      if (open) {
+        // A content-box box counts its padding and edge outside its height.
+        const edges = how.boxSizing === 'border-box' ? 0 : ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((n, k) => n + (parseFloat((how as any)[k]) || 0), 0);
+        const gap = gapBeside(box);
+        Object.assign(goal, {
+          height: Math.max(0, tall - edges) + 'px',
+          paddingTop: how.paddingTop,
+          paddingBottom: how.paddingBottom,
+          borderTopWidth: how.borderTopWidth,
+          borderBottomWidth: how.borderBottomWidth,
+          marginTop: how.marginTop,
+          marginBottom: how.marginBottom,
+        });
+        st.overflow = 'hidden';
+        st.flexShrink = '0';
+        st.minHeight = '0px';
+        st.height = '0px';
+        st.paddingTop = st.paddingBottom = st.borderTopWidth = st.borderBottomWidth = '0px';
+        // The gap beside it in its list opens too, or the last few pixels
+        // come all at once.
+        st.marginTop = gap && gap.side === 'marginTop' ? -gap.px + 'px' : '0px';
+        st.marginBottom = gap && gap.side === 'marginBottom' ? -gap.px + 'px' : '0px';
+      }
+      let ended = false;
+      // It moves from the second frame on. The first frame after an add
+      // draws the list again, which can take long enough on a phone that a
+      // move started at once would be most of the way there before it is
+      // seen.
+      const go = () => {
+        if (ended || (box as any)._afArrive !== run || !box.isConnected) return;
+        // Read the layout between the two, or there is nothing to travel
+        // between.
+        void box.offsetWidth;
+        const ease = '240ms cubic-bezier(.2,.8,.28,1)';
+        const moves = ['transform'].concat(open ? ['height', 'padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width', 'margin-top', 'margin-bottom'] : []);
+        // The fade starts a moment late, as reveal's does, so it is still
+        // faint while the space opens.
+        st.transition = moves.map((p) => p + ' ' + ease).join(',') + ',opacity 200ms ease-out 60ms';
+        for (const k of Object.keys(goal)) st[k] = goal[k];
+      };
+      requestAnimationFrame(() => requestAnimationFrame(go));
+      const end = (e?: TransitionEvent) => {
+        if (e && (e.target !== box || e.propertyName !== (open ? 'height' : 'transform'))) return;
+        if (ended) return;
+        ended = true;
+        box.removeEventListener('transitionend', end);
+        // A later change, such as leave, owns the styles now.
+        if ((box as any)._afArrive !== run) return;
+        for (const k of keys) st[k] = was[k];
+      };
+      box.addEventListener('transitionend', end);
+      // A page that does not animate still puts the styles back.
+      const t = setTimeout(() => {
+        timers.delete(t);
+        end();
+      }, 700);
+      timers.add(t);
+    } catch (_) {}
+  }
+  // Whether a part shares its line with others, in a grid of several columns
+  // or a row that wraps. One alone on its line opens that line's space.
+  function besideOthers(box: HTMLElement): boolean {
+    const parent = box.parentElement;
+    if (!parent) return false;
+    const c = getComputedStyle(parent);
+    const row = /grid/.test(c.display) || (/flex/.test(c.display) && !/column/.test(c.flexDirection));
+    if (!row) return false;
+    const top = box.getBoundingClientRect().top;
+    return Array.from(parent.children).some((n) => n !== box && !(n as HTMLElement).hidden && Math.abs(n.getBoundingClientRect().top - top) < 1 && n.getBoundingClientRect().height > 0);
+  }
+  // A tile drawn again, as its list is after an add, keeps its place in its
+  // own entry fade, so the rest of the list does not fade in a second time.
+  // seen holds when each key was first drawn, for one card.
+  function entryOnce(node: HTMLElement, seen: Map<string, number>, key: string) {
+    const now = performance.now();
+    const at = seen.get(key);
+    if (at == null) seen.set(key, now);
+    else node.style.animationDelay = -(now - at) + 'ms';
+  }
+  // What matches in the panel and in the Studio's workspace, and nowhere
+  // else on the page.
+  function ourAll(sel: string): HTMLElement[] {
+    const out = new Set<HTMLElement>();
+    for (const part of [root, ws ? ws.box : null]) if (part) part.querySelectorAll(sel).forEach((n) => out.add(n as HTMLElement));
+    return Array.from(out);
+  }
+  // Marks what is in a list before an add, by the key each item holds in
+  // attr. The function it gives back is called once the list is drawn
+  // again: each item whose key is new arrives, so only what the add made
+  // moves, and the rest of the list stays still. The panel and the Studio's
+  // workspace are both looked in, since some adds draw the other again.
+  function arriveNew(sel: string, attr: string): () => void {
+    const before = new Set(ourAll(sel).map((n) => n.getAttribute(attr) || ''));
+    return () => {
+      for (const n of ourAll(sel)) {
+        const k = n.getAttribute(attr) || '';
+        if (k && !before.has(k)) arrive(n);
+      }
+    };
+  }
   // A picture that changes in place, such as one chosen or taken out, fades
   // out and the new one fades in. With Reduce motion it changes at once.
   function softSwap(node: HTMLElement, change: () => void) {
@@ -15819,9 +15976,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     c.appendChild(list);
     const row = el('<div class="af-row"></div>');
     row.appendChild(
-      button('Save', () => {
+      button('Save', async () => {
         const nm = d.name.trim().slice(0, 60);
         if (!nm) return alreadyLine(name, 'Type a name for the group first.');
+        // A new group's editor goes the way it came, and the group arrives
+        // in the list.
+        if (isNew) await leave(c);
         let id = d.id;
         if (isNew) {
           id = rid('f');
@@ -15836,10 +15996,12 @@ export function setup(ctx: Ctx, overrides?: any) {
         groupDraft = null;
         save();
         renderTab();
+        if (isNew) arrive(page.querySelector('.af-group[data-group="' + CSS.escape(id) + '"]'));
       }, 'af-primary'),
     );
     row.appendChild(
-      button('Cancel', () => {
+      button('Cancel', async () => {
+        if (isNew) await leave(c);
         groupDraft = null;
         renderTab();
       }),
@@ -15852,6 +16014,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       ? { id: f.id, name: f.name, members: new Set((S.cast as Member[]).filter((m) => m.group === f.id).map((m) => m.id)) }
       : { id: 'new', name: '', members: new Set() };
     renderTab();
+    // A new group's editor opens its space. An existing group's editor is
+    // drawn where the group was, so it only fades in.
+    arrive(page.querySelector('[data-af-group-edit="' + CSS.escape(f ? f.id : 'new') + '"]'), !!f);
   }
 
   // Picking several people at once, to put them in a group or remove them.
@@ -15945,6 +16110,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         openPeople.add(m.id);
         save();
         renderTab();
+        arrive(page.querySelector('.af-person[data-person="' + CSS.escape(m.id) + '"]'));
       }, 'af-primary'),
     );
     row.appendChild(button('New group', () => editGroup(null)));
@@ -16718,6 +16884,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           all.push({ id, name: 'Mood ' + (all.length + 1), words: [] });
           keep();
           draw();
+          arrive(body.querySelector('[data-af-mood="' + id + '"]'));
           const fresh = body.querySelector('[data-af-mood="' + id + '"] [data-af-moodname]') as HTMLInputElement | null;
           focusField(fresh);
         });
@@ -16878,6 +17045,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           all.push({ id, name: nm, about: '', search: '' });
           keep();
           draw();
+          arrive(body.querySelector('[data-af-scenemood="' + id + '"]'));
           focusField(body.querySelector('[data-af-scenemood="' + id + '"] [data-af-scenemoodname]') as HTMLInputElement | null);
         });
         add.setAttribute('data-af-scenemood-add', '');
@@ -18268,7 +18436,7 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   function soundRow(s: any): HTMLElement {
     const r = el(
-      '<div class="af-sound"><button type="button" class="af-round" title="Play" aria-label="Play">' + ICON_PLAY + '</button>' +
+      '<div class="af-sound" data-af-sound="' + esc(String(s.id)) + '"><button type="button" class="af-round" title="Play" aria-label="Play">' + ICON_PLAY + '</button>' +
         '<div class="af-sound-main"><div class="af-sound-name"></div><div class="af-sound-meta">' +
         (s.source === 'upload' ? 'Yours' : s.source === 'link' ? 'A link' : s.source === 'found' ? 'Found on Freesound' : 'Made by ElevenLabs') + ' · ' +
         (s.source === 'link' ? '' : Math.max(1, Math.round((s.bytes || 0) / 1024)) + ' KB · ') + 'played ' + (s.uses || 0) + ' times</div>' +
@@ -18654,7 +18822,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const wrap = el('<div class="af-col" data-af-row="backList"></div>');
     const list = backList();
     const bk = backNow();
-    const after = () => {
+    // fresh is set after an add, a copy or a delete: the boxes for the
+    // background now picked fade in where the last one's were.
+    const after = (fresh?: boolean) => {
       designSel = '';
       previewBack = backNow().id;
       designing = backNow().kind === 'design';
@@ -18663,6 +18833,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       studioBuild(false);
       if (studioPartsRefill) studioPartsRefill();
       if (scenesRefill) scenesRefill();
+      if (!fresh) return;
+      for (const w of ourAll('[data-af-row="backList"]')) {
+        for (const n of Array.from(w.children)) if (!n.matches('.af-row, [data-af-backsaid]')) arrive(n, true);
+        for (let n = w.nextElementSibling; n; n = n.nextElementSibling) arrive(n, true);
+      }
     };
     const pick = select('Background to change', list.map((x) => ({ id: x.id, label: x.name + (x.id === backDefault().id ? ' (for every other scene)' : '') })), bk.id, (v) => {
       backEditId = v;
@@ -18684,7 +18859,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       list.push(nb);
       backEditId = nb.id;
       set({ videoBacks: list.slice() });
-      after();
+      after(true);
     });
     add.setAttribute('data-af-back-act', 'add');
     add.disabled = list.length >= 12;
@@ -18713,7 +18888,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       backEditId = nb.id;
       set({ videoBacks: list.slice() });
-      after();
+      after(true);
     });
     dup.setAttribute('data-af-back-act', 'dup');
     dup.disabled = list.length >= 12;
@@ -18733,7 +18908,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       } catch (_) {}
       videoBgs.delete(bk.id);
       videoBgAsked.delete(bk.id);
-      after();
+      after(true);
       if (!r || r.ok === false) notify('warning', 'The background was deleted, but its picture could not be taken out of your account. It is taken out the next time your settings are saved.');
     });
     del.setAttribute('data-af-back-act', 'delete');
@@ -18891,6 +19066,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         bind.setStops(now, true);
         draw();
         onChange();
+        arrive(inner.querySelector('[data-af-row="' + key + 'Stop' + (now.length - 1) + '"]'));
       });
       add.setAttribute('data-af-stop-add', key);
       add.disabled = list.length >= 5;
@@ -18988,6 +19164,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     const tools = el('<div class="af-row"></div>');
     const said = el('<p class="af-status" role="status"></p>');
     const upload = button('Add a font', async () => {
+      // Whether the words in the font were shown when Add a font was pressed.
+      const hid = sample.hidden;
       let files: any[] = [];
       try {
         files = await ctx.uploads.pickFile({ accept: ['.ttf', '.otf', '.woff', '.woff2', 'font/ttf', 'font/otf', 'font/woff', 'font/woff2'], multiple: false, maxSizeBytes: 20 * 1024 * 1024 });
@@ -19026,6 +19204,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       for (const f2 of fontPickers) f2();
       setSaid('Added ' + ((r.font && r.font.name) || 'the font') + '. The words above are drawn in it.', false);
       onChange();
+      // The words in the new font come in: their space opens when they were
+      // not shown, and they fade in where they are when they were.
+      arrive(sample, !hid);
     });
     upload.setAttribute('data-af-font-add', key);
     const drop = button('Take this font out', async () => {
@@ -19321,9 +19502,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       const sh = newShape(addKind);
       list.push(sh);
       designSel = sh.id;
+      const came = pickArrive();
       saveDesignSoon(true);
       drawDesign();
       redrawDesign();
+      came();
     });
     add.setAttribute('data-af-shape-add', '');
     const paste = button('Paste', () => shapeAct('paste'));
@@ -19619,6 +19802,20 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (sr) sr.paste.disabled = kind !== 'sticker' || stickersNow().length >= STICKERS_MAX;
     if (dr) dr.paste.disabled = kind !== 'shape' || (backNow().shapes || []).length >= SHAPES_MAX;
   }
+  // A shape or a sticker just added or copied comes into the list, and the
+  // boxes for it open under the list when none were open, the way a delete
+  // takes both out.
+  function pickArrive(): () => void {
+    const refs = editKind === 'stickers' ? stickerRefs : designRefs;
+    const had = !!(refs && refs.editor.childElementCount);
+    const attr = editKind === 'stickers' ? 'data-af-sticker' : 'data-af-shape';
+    const came = arriveNew('[' + attr + ']', attr);
+    return () => {
+      came();
+      const now = editKind === 'stickers' ? stickerRefs : designRefs;
+      if (!had && now) arrive(now.editor);
+    };
+  }
   type ShapeAct = 'dup' | 'forward' | 'back' | 'front' | 'bottom' | 'delete' | 'copy' | 'cut' | 'paste';
   function shapeAct(what: ShapeAct): boolean {
     if (what === 'paste') return pasteItem();
@@ -19644,6 +19841,12 @@ export function setup(ctx: Ctx, overrides?: any) {
       const copy = { ...sh, stops: (sh.stops || []).slice(), id: rid('sh').replace(/[^a-z0-9]/gi, '').slice(0, 24), x: Math.min(1.5, sh.x + 0.03), y: Math.min(1.5, sh.y + 0.03) };
       all.splice(at + 1, 0, copy);
       designSel = copy.id;
+      const came = pickArrive();
+      saveDesignSoon(true);
+      drawDesign();
+      redrawDesign();
+      came();
+      return true;
     } else if (what === 'forward' || what === 'back' || what === 'front' || what === 'bottom') {
       const to = what === 'front' ? all.length - 1 : what === 'bottom' ? 0 : Math.max(0, Math.min(all.length - 1, at + (what === 'forward' ? 1 : -1)));
       if (to === at) return false;
@@ -19717,9 +19920,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       copy.id = rid('sh').replace(/[^a-z0-9]/gi, '').slice(0, 24);
       list.push(copy);
       designSel = copy.id;
+      const came = pickArrive();
       saveDesignSoon(true);
       drawDesign();
       redrawDesign();
+      came();
       paintPaste();
       return true;
     }
@@ -19746,9 +19951,11 @@ export function setup(ctx: Ctx, overrides?: any) {
         r.status.textContent = '';
         delete r.status.dataset.kind;
       }
+      const came = pickArrive();
       saveDesignSoon(true);
       drawDesign();
       redrawDesign();
+      came();
       paintPaste();
     })();
     return true;
@@ -19850,9 +20057,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     };
     list.push(k);
     designSel = id;
+    const came = pickArrive();
     saveDesignSoon(true);
     drawDesign();
     redrawDesign();
+    came();
   }
   async function stickerAct(k: VideoSticker, what: 'dup' | 'delete') {
     const r = stickerRefs;
@@ -19907,9 +20116,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     now.splice(now.indexOf(k) + 1, 0, copy);
     designSel = id;
     say('');
+    const came = pickArrive();
     saveDesignSoon(true);
     drawDesign();
     redrawDesign();
+    came();
   }
   function buildStickers(box: HTMLElement) {
     box.appendChild(el('<p class="af-note">A picture of your own on the video. Drag it on the preview. The dot at a corner changes the size. The dot above turns it.</p>'));
@@ -21171,6 +21382,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       list.push({ id, text: '', pic: false, place: 'br', size: 64, strength: 50, when: 'all', from: 0, secs: 4, backs: [], font: '', ink: '', fill: 'solid', stops: ['#f2b880'], dir: 'right', shadow: true, shadowInk: '', shadowDark: 60, shadowSoft: 10, shadowFar: 0 });
       S.videoMarks = list;
       save(true);
+      arrive(box.querySelector('[data-af-mark="' + id + '"]'));
     });
     add.setAttribute('data-af-markadd', '');
     add.disabled = list.length >= MARKS_MAX;
@@ -24848,7 +25060,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     const looks: { id: string; name: string; look: Record<string, any> }[] = Array.isArray(S.videoLooks) ? S.videoLooks : [];
     const said = el('<p class="af-note" role="status" data-af-lookssaid></p>');
     for (const l of looks) {
-      const row = el('<div class="af-row af-look" data-af-look></div>');
+      const row = el('<div class="af-row af-look"></div>');
+      row.setAttribute('data-af-look', l.id);
       const name = el('<input type="text" class="af-field af-look-name" maxlength="60" autocomplete="off">') as HTMLInputElement;
       name.value = l.name;
       name.setAttribute('aria-label', 'Name of the look');
@@ -24928,7 +25141,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       const look = sharedLookOnly(body.look);
       const brought = sharedLookAdded(look, body.files);
-      set({ videoLooks: now.concat([{ id: rid('lk'), name: n, look }]) });
+      const lookId = rid('lk');
+      set({ videoLooks: now.concat([{ id: lookId, name: n, look }]) });
       let more = '';
       if (Object.keys(brought.backgrounds).length || Object.keys(brought.stickers).length || brought.fonts.length) {
         let r: any = null;
@@ -24945,6 +25159,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       log('A shared look was added: ' + n + '.', '', 'setting');
       drawLooks(box);
+      arrive(box.querySelector('[data-af-look="' + lookId + '"]'));
       setText(box.querySelector('[data-af-lookssaid]') as HTMLElement, 'Added the look ' + n + '.' + more);
     });
     addFile.setAttribute('data-af-lookadd', '');
@@ -24965,8 +25180,10 @@ export function setup(ctx: Ctx, overrides?: any) {
         setText(said, 'Twenty looks is the most that can be saved. Delete one first.');
         return;
       }
-      set({ videoLooks: looks.concat([{ id: rid('lk'), name: n, look: lookNow() }]) });
+      const lookId = rid('lk');
+      set({ videoLooks: looks.concat([{ id: lookId, name: n, look: lookNow() }]) });
       drawLooks(box);
+      arrive(box.querySelector('[data-af-look="' + lookId + '"]'));
     });
     save.setAttribute('data-af-looksave', '');
     const addRow = el('<div class="af-col" data-af-row="lookSave"></div>');
@@ -25045,6 +25262,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       notes.push(from == null ? { text: '', when: 'all', from: 0, secs: 4, place: 'bottom' } : { text: '', when: 'from', from: Math.round(from * 10) / 10, secs: 4, place: 'bottom' });
       keep();
       drawNoteEditors(box, changed);
+      const all = box.querySelectorAll('[data-af-videonote]');
+      arrive(all[all.length - 1]);
       const last = box.querySelectorAll('[data-af-videonote] textarea');
       const t = last[last.length - 1] as HTMLTextAreaElement | undefined;
       focusField(t);
@@ -25345,15 +25564,21 @@ export function setup(ctx: Ctx, overrides?: any) {
     const tools = el('<div class="af-row af-wrap"></div>');
     const make = button('New project', async () => {
       setText(said, 'Making the project');
+      const came = arriveNew('[data-af-project-row]', 'data-af-id');
       const why = await newProject();
       setText(said, why);
-      if (!why) renderWorkspace();
+      if (!why) {
+        renderWorkspace();
+        came();
+      }
     });
     make.setAttribute('data-af-projectnew', '');
     const folder = button('New folder', () => {
       if (projectFolders().length >= 30) return setText(said, 'There are 30 folders, which is the most there can be.');
-      set({ projectFolders: projectFolders().concat([{ id: rid('fd'), name: 'Folder ' + (projectFolders().length + 1), open: true }]) });
+      const id = rid('fd');
+      set({ projectFolders: projectFolders().concat([{ id, name: 'Folder ' + (projectFolders().length + 1), open: true }]) });
       drawList();
+      arrive(list.querySelector('[data-af-folderid="' + id + '"]'));
     });
     folder.setAttribute('data-af-projectfolder', '');
     tools.appendChild(make);
@@ -25378,9 +25603,14 @@ export function setup(ctx: Ctx, overrides?: any) {
     c.appendChild(said);
     const list = el('<div class="af-col" data-af="projectlist"></div>');
     c.appendChild(list);
+    const seen = new Map<string, number>();
     const tilesInto = (box: HTMLElement, items: any[]) => {
       const grid = el('<div class="af-gallery"></div>');
-      for (const e of items) grid.appendChild(projectRow(e, said, drawList));
+      for (const e of items) {
+        const row = projectRow(e, said, drawList);
+        entryOnce(row, seen, e.id);
+        grid.appendChild(row);
+      }
       box.appendChild(grid);
     };
     const drawList = () => {
@@ -25407,8 +25637,15 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (c.isConnected) drawList();
     };
     drawList();
-    readProjects().then(() => {
-      if (c.isConnected) drawList();
+    // Drawn again only when the list read is not the one drawn, so a tile
+    // arriving is not drawn over. One made elsewhere arrives.
+    const was = JSON.stringify(projectList);
+    const had = !!projectList;
+    readProjects().then((why) => {
+      if (!c.isConnected || (!why && JSON.stringify(projectList) === was)) return;
+      const came = had ? arriveNew('[data-af-project-row]', 'data-af-id') : null;
+      drawList();
+      if (came) came();
     });
     return c;
   }
@@ -25481,9 +25718,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (openProject && openProject.id === e.id) await projectSave();
       const r = await projectAsk({ type: 'project_dup', id: e.id });
       if (!r || !r.ok) return say((r && r.error) || 'It could not be copied: the backend did not answer.');
+      const came = arriveNew('[data-af-project-row]', 'data-af-id');
       projectList = r.list;
       say('');
       redraw();
+      came();
     });
     dup.setAttribute('data-af-projectdup', '');
     const del = button('Delete', async () => {
