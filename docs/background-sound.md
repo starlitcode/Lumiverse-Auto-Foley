@@ -5,7 +5,7 @@
 - **Background sound** plays a loop for the place a scene is in, such as rain on a roof or a busy market, under the voices.
 - It is apart from **Scene music**. Each can be on without the other.
 - It is off by default. Turn it on in the **Sounds** tab.
-- The Director names the place on the line a scene starts. A loop for that place plays until the place changes.
+- The Director names the place on the line a scene starts, and up to three sounds for it, such as dryers and rain. Each is loud, medium or faint. The loops play together until the place changes.
 - The loop comes from your sound library. With none that fits, one can be found on Freesound, with your Freesound key. It is free, and it is kept in your library.
 - It fades in and out, goes down while someone speaks, and pauses with the performance.
 - Its volume is **Background** in the Mixer, on the Stage tab.
@@ -19,9 +19,17 @@
 4. Play a message. The Log says which loop plays for which place.
 5. Set how loud it is with **Background** in the Mixer, on the Stage tab.
 
+## Several sounds at once
+
+- On the line a scene starts, the Director can name up to three sounds for the place, each with a level: loud, medium or faint.
+- Each sound gets a loop of its own, picked the same way as below.
+- A loud loop plays at the **Background** volume. A medium one plays at 60% of it, and a faint one at 30%.
+- When the next scene keeps a sound, its loop carries on at the new level, and is not fetched again. The others fade out.
+- When the Director names no sounds, the place itself is the one sound, as before.
+
 ## How a loop is picked
 
-1. The Director names the place on the first line of each scene, such as "tin roof shed in the rain". It names a new place where the story moves somewhere else.
+1. The Director names the place on the first line of each scene, such as "tin roof shed in the rain". It names a new place where the story moves somewhere else. Each sound it names for the place is looked for the same way.
 2. A background sound in your library whose trigger words are all in the place is used. When more than one fits, the longest trigger words win. Your own uploads and links come before found ones.
 3. Otherwise, a background sound whose name holds at least half of the place's words is used.
 4. Otherwise, with **Where background sound comes from** set to **Your library, then Freesound**, Freesound is searched for the place's first words with "ambience" after them, such as "tin roof shed rain ambience". If nothing is found, fewer words are tried.
@@ -34,7 +42,7 @@
 
 ## What it sends
 
-- **To the Director**: `"scenes": true` in its rules, and the list of moods. It sends back a `"scene"`, a few words naming the place, on the line a scene starts. It is the same call as before, so it costs nothing extra. The rules it follows are in its prompt, which can be read and changed on the Director tab. See [The prompt](director.md#the-prompt).
+- **To the Director**: `"scenes": true` in its rules, and the list of moods. It also sends `"background_sounds": true`. It sends back a `"scene"`, a few words naming the place, on the line a scene starts, and can send a `"background"` there: up to three sounds, each with a `"sound"` and a `"level"`. It is the same call as before, so it costs nothing extra. The rules it follows are in its prompt, which can be read and changed on the Director tab. See [The prompt](director.md#the-prompt).
 - **To Freesound**, only when your library has no loop for a place and **Where background sound comes from** allows it: the place's words with "ambience", with your Freesound key. See [Privacy](privacy.md).
 
 ## An example
@@ -53,7 +61,7 @@ Odile and Brannoch are made-up characters. The reader has no background sounds y
 
 | Setting | Where | Default | What it does |
 | --- | --- | --- | --- |
-| **Background sound** | Sounds tab | Off | Plays a loop for the place of each scene. |
+| **Background sound** | Sounds tab | Off | Plays up to three loops for the place of each scene. |
 | **Where background sound comes from** | Under **Background sound** | **Your library, then Freesound** | **Your library only** never searches Freesound. |
 | **Lower the background while someone speaks** | Under **Background sound** | On | The loop goes to 45% of its volume while a voice plays. The narrator counts as a voice. |
 | **Background** | Mixer, on the Stage tab | 30% | How loud the loop is. **Mute** in the Mixer is for this page only. |

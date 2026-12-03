@@ -5403,6 +5403,97 @@ if (section("background sound")) {
   }
 }
 
+if (section("several background sounds")) {
+  console.log("Several background sounds play at once, each at its own level, and a sound the next scene keeps carries on");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await page.evaluate(() => {
+      window.__teardown();
+      document.getElementById("drawer").innerHTML = "";
+      window.__settings = Object.assign({}, window.__settings, { ambienceOn: true, ambienceVolume: 0.5, ambienceDip: false });
+      window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio });
+      window.__script = { key: "kab2", messageId: "m1", author: "Ysolde Marrow-Kestrel of the Lower Quays", directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [
+        { i: 0, kind: "narration", speaker: "Narrator", text: "The laundromat hummed past midnight.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "", scene: "laundromat at night",
+          background: [{ sound: "dryers tumbling", level: "loud" }, { sound: "a radio between stations", level: "medium" }, { sound: "rain on the glass", level: "faint" }] },
+        { i: 1, kind: "speech", speaker: "Ferryman", text: "Your shirts are done.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "" },
+        { i: 2, kind: "narration", speaker: "Narrator", text: "Outside, the street was empty.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "", scene: "empty street",
+          background: [{ sound: "rain on the glass", level: "loud" }] },
+      ] };
+      window.__clipMs = 1400;
+      window.__wav = [0.2, 0.3];
+      window.__ambAsked = [];
+    });
+    await page.waitForTimeout(300);
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__ambAsked || []).length >= 3, null, { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(2600);
+    // The stand-in player stops after a clip's length even when it loops,
+    // so a loop counts as playing once it was started.
+    const amb = () => page.evaluate(() => window.__Audio.all.filter((a) => a.dataset && a.dataset.kind === "ambience").map((a) => ({ src: a.src.replace(/^.*amb-/, ""), vol: Math.round(a.volume * 100) / 100, started: !!a.t0, loop: a.loop })));
+    const a1 = await amb();
+    const vol = (name) => (a1.find((x) => x.src.indexOf(name) === 0) || { vol: -1 }).vol;
+    check(a1.length === 3 && a1.every((x) => x.started && x.loop), size.name + ": three loops play at once (" + JSON.stringify(a1) + ")");
+    // 0.5 for loud, 0.3 for medium and 0.15 for faint, with Background at 50%.
+    check(vol("dryers") === 0.5 && vol("a-radio") === 0.3 && vol("rain") === 0.15, size.name + ": each at its own level (" + JSON.stringify(a1) + ")");
+    await page.waitForFunction(() => (window.__ambAsked || []).length >= 3 && window.__Audio.all.some((a) => a.dataset && a.dataset.kind === "ambience" && /amb-rain/.test(a.src) && a.volume >= 0.49), null, { timeout: 12000 }).catch(() => {});
+    const asked = await page.evaluate(() => window.__ambAsked.slice());
+    const a2 = await amb();
+    check(asked.filter((x) => x === "rain on the glass").length === 1, size.name + ": a sound the next scene keeps is not fetched again (" + JSON.stringify(asked) + ")");
+    check(a2.filter((x) => /^rain/.test(x.src)).length === 1 && (a2.find((x) => /^rain/.test(x.src)) || {}).vol >= 0.49, size.name + ": it carries on, at the new scene's level (" + JSON.stringify(a2) + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("said together")) {
+  console.log("A line several people say at once is made in each voice and played as one mixed clip");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await page.evaluate(() => {
+      window.__teardown();
+      document.getElementById("drawer").innerHTML = "";
+      const cast = window.__settings.cast.map((c) => (c.name === "Wyn" ? Object.assign({}, c, { voice: "v2", voiceName: "Paper Lantern", model: "eleven_v3" }) : c));
+      window.__settings = Object.assign({}, window.__settings, { cast });
+      window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio });
+      window.__script = { key: "kto", messageId: "m1", author: "Ysolde Marrow-Kestrel of the Lower Quays", directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [
+        { i: 0, kind: "speech", speaker: "Ysolde Marrow-Kestrel of the Lower Quays", together: ["Wyn"], text: "Count us in.", plain: "Count us in.", tags: [], inSounds: [], big: false, before: "", after: "", note: "" },
+      ] };
+      window.__wav = [0.1, 0.4];
+      window.__synth = [];
+      // Each clip the panel makes an address for, so the check can read it.
+      window.__blobs = {};
+      const make = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = (b) => {
+        const u = make(b);
+        window.__blobs[u] = b;
+        return u;
+      };
+    });
+    await page.waitForTimeout(300);
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__synth || []).filter((b) => /Count us in/.test(b.text)).length >= 2 && window.__Audio.all.some((a) => a.dataset && a.dataset.kind === "voice"), null, { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const out = await page.evaluate(async () => {
+      const asked = window.__synth.filter((b) => /Count us in/.test(b.text)).map((b) => b.voice);
+      const el = window.__Audio.all.find((a) => a.dataset && a.dataset.kind === "voice");
+      let channels = 0;
+      try {
+        const buf = await window.__blobs[el.src].arrayBuffer();
+        channels = new DataView(buf).getUint16(22, true);
+      } catch (_) {}
+      return { asked, channels };
+    });
+    check(out.asked.length === 2 && out.asked.indexOf("v1") >= 0 && out.asked.indexOf("v2") >= 0, size.name + ": the line is made in both voices (" + JSON.stringify(out.asked) + ")");
+    check(out.channels === 2, size.name + ": they play as one mixed clip (" + out.channels + " channels)");
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    const said = await page.evaluate(() => (document.querySelector(".af-log") || {}).textContent || "");
+    check(/Line 1 is said together by .+ and Wyn\./.test(said), size.name + ": the Log says who says it together");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("omnivoice server")) {
   console.log("An OpenAI-style connection is found as OmniVoice by name, can be picked as OmniVoice, and a Chatterbox name without Turbo is flagged");
   for (const size of SIZES) {

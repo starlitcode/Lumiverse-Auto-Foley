@@ -3071,6 +3071,38 @@ describe("background sound", () => {
     expect(out.find((m: any) => m.type === "script").script.lines[0].scene).toBe("tin roof shed in the rain");
   });
 
+  test("a scene can name up to three background sounds, each loud, medium or faint", async () => {
+    const msg = { type: "direct", chatId: "c1", messageId: "m1", swipeId: 0, name: "Mara Vell", text: "The diner was nearly empty." };
+    const reply = JSON.stringify({ lines: [{ i: 0, speaker: "Narrator", text: "The diner was nearly empty.", scene: "late diner", background: [
+      { sound: "a fryer hissing", level: "loud" }, { sound: "a radio two booths over", level: "whatever" }, { sound: "a fryer hissing", level: "faint" },
+      { sound: "rain on the front window", level: "faint" }, { sound: "a fourth sound", level: "loud" }] }], new_speakers: [] });
+    const off = host({ answers: [reply] });
+    const quiet = await off.ask(msg);
+    expect(JSON.stringify(off.calls.generate[0]).indexOf('\\"background_sounds\\":false')).toBeGreaterThan(-1);
+    expect(quiet.find((m: any) => m.type === "script").script.lines[0].background).toBeUndefined();
+    const on = host({ answers: [reply] });
+    await on.ask({ type: "save", settings: { ambienceOn: true } });
+    const out = await on.ask(msg);
+    expect(JSON.stringify(on.calls.generate[0]).indexOf('\\"background_sounds\\":true')).toBeGreaterThan(-1);
+    // The same sound twice is kept once, a level it did not name is medium, and three is the most.
+    expect(out.find((m: any) => m.type === "script").script.lines[0].background).toEqual([
+      { sound: "a fryer hissing", level: "loud" }, { sound: "a radio two booths over", level: "medium" }, { sound: "rain on the front window", level: "faint" }]);
+  });
+
+  test("a line several people say at once lists the others, each from the cast", async () => {
+    const h = host({ answers: [JSON.stringify({ lines: [
+      { i: 0, speaker: "Narrator", text: "The twins answered together." },
+      { i: 1, speaker: "Tamsin Reyes", together: ["Pell Reyes", "Narrator", "Tamsin Reyes", "Nobody Here", "pell reyes"], text: "Not tonight." },
+      { i: 2, speaker: "Narrator", together: ["Pell Reyes"], text: "They left." }] })] });
+    await h.ask({ type: "save", settings: { cast: [{ name: "Tamsin Reyes", kind: "character" }, { name: "Pell Reyes", kind: "character" }] } });
+    const out = await h.ask({ type: "direct", chatId: "c1", messageId: "m3", swipeId: 0, name: "Tamsin Reyes", text: 'The twins answered together. "Not tonight." They left.' });
+    const lines = out.find((m: any) => m.type === "script").script.lines;
+    // The speaker, the narrator and a name nobody has are left out, and each name once.
+    expect(lines[1].together).toEqual(["Pell Reyes"]);
+    // Narration is never said together.
+    expect(lines[2].together).toBeUndefined();
+  });
+
   test("a loop in the library is picked by its trigger words, then by its name, and is never a sound effect", async () => {
     const h = host({
       files: library([

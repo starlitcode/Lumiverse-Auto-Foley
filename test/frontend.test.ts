@@ -920,3 +920,25 @@ describe("a line's mood, for a voice for each mood", () => {
     expect(feelingOf(lines[2], sceneMoodOf(lines[2], lines))).toBe("scared");
   });
 });
+
+describe("voices said together", () => {
+  const { mixTogether } = __testing as any;
+  test("one voice stays as it is, in the middle", () => {
+    const [l, r] = mixTogether([new Float32Array([0.5, -0.25])], 1000);
+    expect(Array.from(l).map((x: number) => Math.round(x * 1000) / 1000)).toEqual([0.5, -0.25]);
+    expect(Array.from(r).map((x: number) => Math.round(x * 1000) / 1000)).toEqual([0.5, -0.25]);
+  });
+  test("each next voice starts a little later, and the mix never clips", () => {
+    const loud = new Float32Array(1000).fill(0.9);
+    const [l, r] = mixTogether([loud, loud, loud], 1000);
+    // 40 ms apart at 1000 samples a second: the third ends 80 samples later.
+    expect(l.length).toBe(1080);
+    let peak = 0;
+    for (let i = 0; i < l.length; i++) peak = Math.max(peak, Math.abs(l[i]), Math.abs(r[i]));
+    expect(peak).toBeLessThanOrEqual(0.9500001);
+    // The first voice stands to the left and the last to the right.
+    expect(l[10]).toBeGreaterThan(r[10]);
+    expect(r[1075]).toBeGreaterThan(l[1075]);
+  });
+});
+

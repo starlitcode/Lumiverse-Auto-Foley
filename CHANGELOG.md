@@ -6,9 +6,14 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.14.3
+## 1.15.0
 
 _2026-12-03_
+
+### Added
+
+- **Lines said together.** When the text says several people say a line at once, the Director lists the others who say it. The line is made in each of their voices and mixed into one clip, each voice a little to the left or right and a few hundredths of a second apart. It plays, is saved and goes into a video like any other line, and the Log says who said it. See [Lines said together](docs/director.md#lines-said-together).
+- **Several background sounds at once.** With **Background sound** on, the Director can name up to three sounds for a place, such as dryers and rain in a laundromat, each loud, medium or faint. They loop together under the voices, each at its own share of the **Background** volume. A sound the next scene keeps carries on. See [Several sounds at once](docs/background-sound.md#several-sounds-at-once).
 
 ### Changed
 

@@ -124,13 +124,43 @@ The same rules are used in Auto Retry and Auto Refine.
 - Each engine that can sing is told the line is sung: `[sings]` on Eleven v3, `[singing]` on Fish Audio, and a note on Gemini 3.8.
 - On an engine that cannot sing, the line is spoken.
 
+## Lines said together
+
+### In short
+
+- When the text says several people say a line at once, the Director lists the others who say it, in `"together"`.
+- The line is made in each of their voices, and the voices are mixed into one clip.
+- Each voice starts a few hundredths of a second after the one before, and stands a little to the left or right, as a group of people would.
+- The mix is no louder than one voice.
+
+### Steps
+
+1. The Director picks a speaker for the line as usual, and puts the others in `"together"`. Each must be someone in the cast, or someone it adds. The narrator never joins in.
+2. Auto Foley makes the line in the speaker's voice, then in each other voice, up to four more. Each is kept and reused on its own, like any line.
+3. The voices are mixed into one clip, which plays, is saved and goes into a video like any other line.
+4. The Log says who said it together. A voice that cannot be made is left out, and the Log says why.
+
+### What it sends
+
+- Nothing new to the Director: the prompt says when to use `"together"`, and it is in the same answer.
+- The line is sent to the voice service once for each voice, so it costs as many lines.
+
+### An example
+
+Tamsin and Pell are made-up twins. The message says: `"Not tonight," the twins answered together.`
+
+1. The Director gives the line to Tamsin, with `"together": ["Pell"]`.
+2. "Not tonight." is made in Tamsin's voice and in Pell's voice.
+3. The two are mixed, Tamsin a little to the left and Pell a little to the right, Pell 40 milliseconds later.
+4. The Log says "Line 1 is said together by Tamsin and Pell."
+
 ## Scene music
 
 With **Scene music** on, the Director also picks the mood of the scene, and marks the line where it changes. It picks from the moods listed in the rules, as `moods`. Each has a `name`, and most have an `about` that says when it fits. It answers with the name. The list is **Scene moods**, on the Sounds tab, ten by default, and yours to change. See [Changing the moods](music.md#changing-the-moods).
 
 ## Scenes
 
-With two or more backgrounds in the Studio, the Director also marks where a scene starts. It puts a few words naming the place in `"scene"`, and a mood, on that line. The rules for it are in the `<scenes>` part of the prompt. With one background, it is not asked. See [Scenes and their backgrounds](studio.md#scenes-and-their-backgrounds).
+With two or more backgrounds in the Studio, or **Background sound** on, the Director also marks where a scene starts. It puts a few words naming the place in `"scene"`, and a mood, on that line. The rules for it are in the `<scenes>` part of the prompt. With one background and **Background sound** off, it is not asked. See [Scenes and their backgrounds](studio.md#scenes-and-their-backgrounds). With **Background sound** on, it can also name up to three sounds for the place. See [Several sounds at once](background-sound.md#several-sounds-at-once).
 
 ## Notes for each voice engine
 
