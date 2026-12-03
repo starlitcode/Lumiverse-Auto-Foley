@@ -8,7 +8,7 @@ A Lumiverse extension. It gives voice acting and sound effects to your TTS, so a
 
 ## What it does
 
-- A second model, the **Director**, marks how each line is said, with voice tags such as `[through a yawn]`, `[sighs]` or `[through gritted teeth]`.
+- A second model, the **Director**, marks how each line is said, with voice tags such as `[through a yawn]`, `[sighs]` or `[mid-chew]`.
 - Sounds go with what happens: a door, footsteps, a glass breaking. They can be made inside the voice or as separate sound effects.
 - Everyone who speaks gets their own voice: your personas, the characters and the NPCs. New speakers are added by the AI, or by you.
 - An optional **Decision model** picks who says each quoted line.
