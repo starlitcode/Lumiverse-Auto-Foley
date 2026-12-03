@@ -111,6 +111,9 @@ window.__settings = {
   makeSounds: true, soundSeconds: 0, voiceVolume: 1, soundVolume: 0.8, prompt: '',
   // Off by default. On here, since most checks press them.
   messageButton: true, barButton: true, extrasMenu: true,
+  // The Studio's first tour is marked read, so it does not stand in front of
+  // the checks that open the Studio. The tour's own section turns it back.
+  studioTourSeen: true,
   cast: [
     { id: 'n', name: 'Narrator', kind: 'narrator', addedBy: 'you', aliases: [], voice: '', voiceName: '', model: '', stability: 0.5, similarity: 0.75, style: 0, speed: 1, note: 'Calm and clear.', gender: 'unknown', muted: false },
     { id: 'a', name: 'Ysolde Marrow-Kestrel of the Lower Quays', kind: 'character', addedBy: 'chat', aliases: ['Ysolde'], voice: 'v1', voiceName: 'Hollow Bell', model: 'eleven_v3', stability: 0.5, similarity: 0.75, style: 0.2, speed: 1, note: 'Dry and low.', gender: 'female', muted: false },
@@ -12324,6 +12327,224 @@ if (section("taps")) {
       }
       await context.close();
     }
+  }
+}
+
+if (section("studio first tour")) {
+  console.log("The Studio's first tour: shown once, each card beside its part, and taken again");
+  // What the tour shows now, measured on screen: the card, its part and
+  // the ring around the part. Each step names the part it points at, by
+  // the layout: the list of parts and its buttons on a laptop, and the
+  // dropdown and More on a phone.
+  const TOUR_INFO = (laptop) => {
+    const pop = document.querySelector("[data-af-tour]");
+    if (!pop || !pop.hasAttribute("data-af-open")) return null;
+    const box = document.querySelector("[data-af-ws]").getBoundingClientRect();
+    const step = pop.querySelector("[data-af-tourstep]").textContent;
+    const n = Number((step.match(/Step (\d+)/) || [])[1]) - 1;
+    const parts = laptop
+      ? ["[data-af-videopreview]", "[data-af-ws-rail]", '[data-af-ws-sec="templates"]', '[data-af-ws-sec="background"]', '[data-af-studio="video"]', '[data-af-ws="tour"]']
+      : ["[data-af-videopreview]", ".af-ws-picker", ".af-ws-picker", ".af-ws-picker", '[data-af-studio="video"]', '[data-af-ws="more"]'];
+    const part = document.querySelector("[data-af-ws] " + parts[n]);
+    const r = (el) => {
+      const b = el.getBoundingClientRect();
+      return { l: b.left, t: b.top, r: b.right, b: b.bottom };
+    };
+    const p = r(pop);
+    const t = part ? r(part) : null;
+    const ring = document.querySelector("[data-af-tourring]");
+    const g = ring ? r(ring) : null;
+    const meet = t && Math.min(p.r, t.r) - Math.max(p.l, t.l) > 0.5 && Math.min(p.b, t.b) - Math.max(p.t, t.t) > 0.5;
+    return {
+      step, n, title: pop.querySelector("[data-af-tourtitle]").textContent, text: pop.querySelector("[data-af-tourtext]").textContent,
+      next: pop.querySelector("[data-af-tournext]").textContent, back: pop.querySelector("[data-af-tourback]").disabled,
+      onScreen: p.l >= box.left - 0.5 && p.t >= box.top - 0.5 && p.r <= box.right + 0.5 && p.b <= box.bottom + 0.5 && p.l >= -0.5 && p.t >= -0.5 && p.r <= innerWidth + 0.5 && p.b <= innerHeight + 0.5,
+      found: !!t && t.r > t.l && t.b > t.t,
+      over: !!meet,
+      ringed: !!g && !!t && Number(getComputedStyle(ring).opacity) > 0.9 && g.l <= t.l + 1 && g.t <= t.t + 1 && g.r >= t.r - 1 && g.b >= t.b - 1,
+      atBottom: box.bottom - p.b < 24,
+      partHigh: t ? t.b < box.top + (box.bottom - box.top) / 2 : false,
+      slides: getComputedStyle(pop).transitionProperty.includes("opacity") && getComputedStyle(pop).transitionProperty.includes("transform"),
+      pw: p.r - p.l,
+    };
+  };
+  const tourInfo = (page, size) => page.evaluate(TOUR_INFO, !size.touch);
+  // A press on a part that may be missing when a check above failed, so
+  // the checks after it still run and say what is wrong.
+  const press = async (page, sel) => {
+    if (await page.locator(sel).count()) await page.click(sel);
+  };
+  // The preview's place and whether the example is shown.
+  const VIEW = () => ({
+    example: !!document.querySelector("[data-af-example]") && !document.querySelector("[data-af-example]").hidden,
+    at: Number(document.querySelector("[data-af-scrub] input[type=range]").value),
+  });
+  for (const size of SIZES) {
+    for (const zoom of [1, 1.25, 0.85]) {
+      const say = size.name + " at zoom " + zoom;
+      const { context, page, errors } = await open(THEMES[0], size, zoom, scale(zoom) + ";window.__settings.studioTourSeen = false;");
+      // At zoom 1 a performance is played first, so the tour can be seen
+      // to show the example and give the performance back after.
+      const played = zoom === 1;
+      if (played) {
+        await page.evaluate(() => { window.__wav = [0.1, 1.4]; window.__clipMs = 300; });
+        await pressMessage(page);
+        await page.waitForFunction(() => document.querySelector('#mount [data-af-slot="message"]').getAttribute("aria-busy") === null && (window.__synth || []).length > 0, null, { timeout: 20000 });
+        await page.waitForTimeout(3000);
+      }
+      await openWs(page);
+      await page.waitForTimeout(500);
+      let s = await tourInfo(page, size);
+      check(!!s && s.step === "Step 1 of 6" && s.title === "The preview" && s.back, say + ": the first open of the Studio shows the tour, at step 1 (" + JSON.stringify(s && [s.step, s.title]) + ")");
+      check(!!s && s.slides, say + ": the card fades and slides");
+      if (played) check((await page.evaluate(VIEW)).example, say + ": the preview shows the example during the tour");
+      // Tap targets are measured at zoom 1: a smaller UI Scale makes every
+      // button smaller on purpose.
+      const m = await page.evaluate(MEASURE, size.touch && zoom === 1);
+      check(!m.overflow.length && !m.small.length && !m.contrast.length, say + ": the tour fits, its buttons are big enough to tap, and its text is readable. " + m.overflow.concat(m.small, m.contrast).slice(0, 3).join("; "));
+      // Next walks every step, each card on screen and beside its part.
+      const seen = [];
+      for (let n = 0; n < 6; n++) {
+        s = await tourInfo(page, size);
+        if (!s) {
+          check(false, say + ": step " + (n + 1) + " shows");
+          break;
+        }
+        seen.push(s.title);
+        const where = say + ", step " + (n + 1) + " (" + s.title + ")";
+        check(s.n === n && s.found, where + ": it shows, and its part is on screen");
+        check(s.onScreen, where + ": the card is fully on screen");
+        check(!s.over, where + ": the card is not over the part it points at");
+        check(s.ringed, where + ": a ring goes around the part");
+        check(s.text.length > 20 && !/'|’/.test(s.text), where + ": it says what the part does, with no contractions (" + s.text + ")");
+        if (size.touch && s.partHigh) check(s.atBottom, where + ": on a phone, the card sits at the bottom");
+        if (shots && zoom === 1) await page.screenshot({ path: join(shots, `tour-${size.name}-${n + 1}.png`) });
+        if (n < 5) {
+          await press(page, "[data-af-tournext]");
+          await page.waitForTimeout(450);
+        }
+      }
+      check(seen.join("|") === "The preview|The parts of the Studio|Templates|Background|Make a video|This tour", say + ": the steps go in order (" + seen.join(", ") + ")");
+      check(!!s && s.next === "Done", say + ": the last step's Next says Done");
+      await press(page, "[data-af-tourback]");
+      await page.waitForTimeout(450);
+      s = await tourInfo(page, size);
+      check(!!s && s.n === 4, say + ": Back goes back a step");
+      // Close, or Done, closes it and marks it read on the account.
+      if (played) await press(page, "[data-af-tourclose]");
+      else {
+        await press(page, "[data-af-tournext]");
+        await page.waitForTimeout(450);
+        await press(page, "[data-af-tournext]");
+      }
+      await page.waitForTimeout(900);
+      check(!(await page.locator("[data-af-tour]").count()) && !(await page.locator("[data-af-tourring]").count()), say + ": " + (played ? "Close" : "Done") + " closes the tour");
+      check(await page.evaluate(() => window.__settings.studioTourSeen === true), say + ": closing it marks it read on the account");
+      check(await page.locator('[data-af-ws=""]').count() === 1, say + ": the Studio stays open");
+      if (played) {
+        const v = await page.evaluate(VIEW);
+        check(!v.example, say + ": after the tour, the performance is shown again");
+      }
+      // The next open shows no tour.
+      await page.click('[data-af-ws="close"]');
+      await page.waitForTimeout(400);
+      await openWs(page);
+      await page.waitForTimeout(500);
+      check(!(await page.locator("[data-af-tour]").count()), say + ": the next open shows no tour");
+      // Take the tour again: in the top bar on a laptop, in More on a phone.
+      let before = null;
+      if (played) {
+        // The preview is moved to 6 seconds, far from where it starts, to
+        // see it come back there.
+        await page.evaluate(() => {
+          const r = document.querySelector("[data-af-scrub] input[type=range]");
+          r.value = "6";
+          r.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await page.waitForTimeout(300);
+        before = await page.evaluate(VIEW);
+      }
+      if (size.touch) {
+        await page.click('[data-af-ws="more"]');
+        await page.waitForTimeout(300);
+        check((await page.locator('[data-af-moreitem="tour"]').count()) === 1, say + ": More holds Take the tour again");
+        await press(page, '[data-af-moreitem="tour"]');
+      } else await press(page, '[data-af-ws="tour"]');
+      await page.waitForTimeout(600);
+      s = await tourInfo(page, size);
+      check(!!s && s.n === 0, say + ": Take the tour again " + (size.touch ? "in More" : "in the top bar") + " starts it at step 1");
+      if (played) check((await page.evaluate(VIEW)).example, say + ": the preview shows the example again during the tour");
+      await press(page, "[data-af-tournext]");
+      await page.waitForTimeout(450);
+      // Escape closes the tour, and not the Studio.
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(500);
+      check(!(await page.locator("[data-af-tour]").count()) && (await page.locator('[data-af-ws=""]').count()) === 1, say + ": Escape closes the tour, and the Studio stays open");
+      if (played) {
+        await page.waitForTimeout(1200);
+        const v = await page.evaluate(VIEW);
+        check(!v.example && Math.abs(v.at - before.at) < 0.06, say + ": after it, the performance is shown again where it was (" + JSON.stringify([before, v]) + ")");
+      }
+      // From the drawer's Studio tab.
+      await page.click('[data-af-ws="close"]');
+      await page.waitForTimeout(400);
+      await page.click('.af-tab[data-tab="studio"]');
+      await page.waitForTimeout(300);
+      const go = await page.evaluate(() => {
+        const b = document.querySelector("[data-af-tourgo]");
+        const link = document.querySelector("[data-af-tourlink]");
+        return b ? { text: b.textContent, h: b.getBoundingClientRect().height, near: !!link && b.closest(".af-card") === link.closest(".af-card") } : null;
+      });
+      check(!!go && go.text === "Take the tour again" && go.near && (!size.touch || go.h >= 32 * zoom - 0.5), say + ": the drawer's Studio tab has Take the tour again, beside New to the Studio (" + JSON.stringify(go) + ")");
+      await press(page, "[data-af-tourgo]");
+      await page.waitForSelector("[data-af-ws] [data-af-videopreview]", { timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(900);
+      s = await tourInfo(page, size);
+      check(!!s && s.n === 0, say + ": Take the tour again in the drawer opens the Studio on step 1");
+      await press(page, "[data-af-tourclose]");
+      await page.waitForTimeout(400);
+      check(!(await page.locator("[data-af-tour]").count()), say + ": Close closes it");
+      check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+  // The top bar has room for Tour at every width with a mouse: nothing
+  // runs off, and the name keeps some room.
+  for (const width of [640, 720, 900, 1000, 1280]) {
+    const { context, page, errors } = await open(THEMES[0], { name: "laptop", width, height: 800, touch: false });
+    await openWs(page);
+    const bar = await page.evaluate(() => {
+      const box = document.querySelector('[data-af-ws=""]').getBoundingClientRect();
+      const acts = document.querySelector("[data-af-ws-acts]").getBoundingClientRect();
+      const tour = document.querySelector('[data-af-ws="tour"]').getBoundingClientRect();
+      const name = document.querySelector(".af-ws-name").getBoundingClientRect();
+      return { fits: acts.right <= box.right + 0.5 && tour.width > 0 && tour.right <= box.right + 0.5, name: Math.round(name.width), acts: Math.round(acts.width), tw: Math.round(tour.width), box: box.width };
+    });
+    check(bar.fits && bar.name >= 60, "at " + width + " pixels wide, the top bar fits Tour, and the name keeps room (" + JSON.stringify(bar) + ")");
+    check(!errors.length, width + " pixels: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // Before the account answers, the tour waits: the browser's copy may be
+  // out of date.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, "window.__settings.studioTourSeen = false; window.__loadFails = 99;");
+    await openWs(page);
+    await page.waitForTimeout(500);
+    check(!(await page.locator("[data-af-tour]").count()), "with the account not read, the tour does not open by itself");
+    await context.close();
+  }
+  // A project or a saved look never carries the mark, so opening one
+  // does not bring the tour back.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, "window.__settings.studioTourSeen = false;");
+    await openWs(page);
+    await page.waitForTimeout(500);
+    await press(page, "[data-af-tourclose]");
+    await page.waitForTimeout(800);
+    const undo = await page.evaluate(() => document.querySelector('[data-af-ws="undo"]').disabled);
+    check(undo, "closing the tour is not a change Undo takes back");
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
   }
 }
 

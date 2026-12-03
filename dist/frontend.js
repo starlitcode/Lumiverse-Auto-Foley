@@ -1550,6 +1550,8 @@ const ICON_LIST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const ICON_KEYS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8"/></svg>';
 const ICON_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const ICON_UNLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.3"/></svg>';
+// A question mark in a circle, for the Studio's tour.
+const ICON_TOUR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17.3h.01"/></svg>';
 const ICON_FOCUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M15 4h4a1 1 0 0 1 1 1v4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><path d="M9 20H5a1 1 0 0 1-1-1v-4"/></svg>';
 const ICON_CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>';
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>';
@@ -2249,14 +2251,26 @@ html[data-af-still] .af-ws-sec.af-ws-in, .af-ws[data-af-still] .af-ws-sec.af-ws-
 .af-ws-menu .af-ws-item { justify-content: flex-start; width: 100%; min-height: 40px; border-color: transparent; background: transparent; }
 @media (hover: hover) { .af-ws-menu .af-ws-item:hover:not(:disabled) { background: var(--af-fill-subtle); } }
 .af-ws-menu .af-ws-item[aria-pressed="true"] { color: var(--af-accent, inherit); }
-html[data-af-still] .af-ws-pop, .af-ws[data-af-still] .af-ws-pop { transition: none; transform: none; }
+/* The Studio's tour: a small card placed by the code beside the part it
+   points at, and a ring around that part. The card fades and slides 4
+   pixels, and the ring fades. */
+.af-ws-pop.af-ws-tour { top: 0; right: auto; left: 0; z-index: 7; width: min(320px, calc(100% - 24px)); gap: 8px; }
+.af-ws-tour p { margin: 0; }
+.af-ws-tourn { font-size: 11.5px; color: var(--af-muted); }
+.af-ws-tour .af-row { flex-wrap: wrap; gap: 6px; }
+.af-ws-tourring { position: absolute; z-index: 6; border: 2px solid var(--af-accent); border-radius: var(--af-r-md); pointer-events: none; opacity: 0; transition: opacity .18s ease-out; }
+.af-ws-tourring[data-af-open] { opacity: 1; }
+@container afws (max-width: 639.98px) { .af-ws-pop.af-ws-tour { width: calc(100% - 24px); } }
+html[data-af-still] .af-ws-pop, .af-ws[data-af-still] .af-ws-pop, .af-ws[data-af-still] .af-ws-tourring { transition: none; transform: none; }
 @media (prefers-reduced-motion: reduce) { .af-ws-pop { transition: none; transform: none; } }
 .af-keys { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 5px 14px; margin: 0; }
 .af-keys dt { font-weight: 600; overflow-wrap: anywhere; }
 .af-keys dd { margin: 0; color: var(--af-muted); }
 /* Narrow: the buttons in the top bar show their icons only, and the
-   list of keys is left out, since a phone has no keyboard. */
-@container afws (max-width: 899.98px) {
+   list of keys is left out, since a phone has no keyboard. With their
+   words the buttons take about 960 pixels, so under 1100 pixels the icons
+   leave the name room. */
+@container afws (max-width: 1099.98px) {
   .af-ws-acts .af-btn { padding: 7px 9px; min-width: 36px; min-height: 36px; }
   .af-ws-acts .af-btn > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
@@ -2677,6 +2691,7 @@ const DEFAULTS = {
     messageButton: false,
     barButton: false,
     guideSeen: false,
+    studioTourSeen: false,
     exportParts: ['settings', 'prompt', 'cast', 'chats'],
     importParts: ['settings', 'prompt', 'cast', 'chats'],
     resetParts: ['settings', 'prompt', 'cast', 'chats', 'sounds', 'audio', 'key'],
@@ -18989,8 +19004,12 @@ export function setup(ctx, overrides) {
     // example is true while the preview shows the example clip, which has no
     // sound and no performance behind it.
     let studioView = { sh: null, mix: null, parts: [], st: null, title: '', total: 0, length: 0, at: 0 };
-    // Whether the reader picked the example while a performance is there.
+    // Whether the example is picked while a performance is there, by the
+    // reader or by the Studio's tour while it is open.
     let studioExample = false;
+    // After the tour, the performance comes back at the place it was shown
+    // at.
+    let tourBack = null;
     let studioAsk = 0;
     let previewRun = null;
     // Repaints the trim's line, while the Trim fold is open.
@@ -19099,6 +19118,8 @@ export function setup(ctx, overrides) {
     async function studioBuild(sound) {
         const ask = ++studioAsk;
         stopPreview();
+        const back = tourBack;
+        tourBack = null;
         const sh = keptShow();
         let mix = studioView.sh === sh && !sound ? studioView.mix : null;
         if (sh && !mix) {
@@ -19142,7 +19163,7 @@ export function setup(ctx, overrides) {
         const length = intro + total + Math.min(5, Math.max(0, numOr(S.videoFadeOut, 1.5)));
         // The preview stays where it was for the same performance, and starts
         // just after the title for a new one or after a trim.
-        const at = Math.min(studioView.sh === sh && studioView.at > 0 ? studioView.at : intro + 0.8, length);
+        const at = Math.min(back && back.sh === sh ? back.at : studioView.sh === sh && studioView.at > 0 ? studioView.at : intro + 0.8, length);
         studioView = { sh, mix, parts, st, title, total, length, at };
         paintPreview();
         if (fadeWanted)
@@ -26262,6 +26283,7 @@ export function setup(ctx, overrides) {
                 focusWs();
                 if (then)
                     then();
+                firstTour();
             });
         };
         if (calm()) {
@@ -26269,8 +26291,11 @@ export function setup(ctx, overrides) {
             if (shell)
                 shell.style.opacity = '1';
             focusWs();
-            if (then)
-                requestAnimationFrame(() => then());
+            requestAnimationFrame(() => {
+                if (then)
+                    then();
+                firstTour();
+            });
         }
         else
             requestAnimationFrame(show);
@@ -26311,6 +26336,7 @@ export function setup(ctx, overrides) {
         hideHint();
         hideKeyList();
         hideMore(false);
+        endTour(true);
         studioRefs = null;
         designing = false;
         designRefs = null;
@@ -26561,6 +26587,12 @@ export function setup(ctx, overrides) {
         keysBtn.setAttribute('aria-label', 'Keyboard shortcuts');
         keysBtn.title = 'Keyboard shortcuts (?)';
         acts.appendChild(keysBtn);
+        const tourBtn = button('Tour', () => startTour(), 'af-ws-tourbtn', ICON_TOUR);
+        tourBtn.setAttribute('data-af-ws', 'tour');
+        tourBtn.setAttribute('data-af-wsextra', '');
+        tourBtn.setAttribute('aria-label', 'Take the tour again');
+        tourBtn.title = 'Take the tour again';
+        acts.appendChild(tourBtn);
         // On a phone, the bar keeps Make a video, Download audio, Undo and
         // Close. The rest are in this menu, so the name has room.
         const moreBtn = button('More', () => (morePop ? hideMore() : showMore(moreBtn)), 'af-ws-morebtn', ICON_MORE);
@@ -26639,6 +26671,9 @@ export function setup(ctx, overrides) {
         panel.appendChild(pickRow);
         showSection(secs.has(wsSection) ? wsSection : 'show', true);
         panel.scrollTop = was;
+        // The tour stays open while the workspace is drawn again.
+        if (tour)
+            paintTour(false);
     }
     function showSection(id, first = false) {
         const d = wsDraw;
@@ -26932,7 +26967,9 @@ export function setup(ctx, overrides) {
     let undoStack = [];
     let redoStack = [];
     let undoing = false;
-    const studioKey = (k) => /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap';
+    // The tour's mark starts with studio too, but it belongs to the account,
+    // not to a look, a project or Undo.
+    const studioKey = (k) => /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap' && k !== 'studioTourSeen';
     // What each Studio setting was after the last change, as text. Shapes
     // and watermarks are changed in place before they are saved, so the
     // value before a change is read from here, not from the settings.
@@ -27114,6 +27151,7 @@ export function setup(ctx, overrides) {
         // A phone has no keyboard, so its list of keys is left out there.
         if (fromMouse())
             item('keys', 'Keyboard shortcuts', ICON_KEYS);
+        item('tour', 'Take the tour again', ICON_TOUR);
         w.box.appendChild(pop);
         morePop = pop;
         from.setAttribute('aria-expanded', 'true');
@@ -27197,6 +27235,337 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
+    // ---- the tour ----
+    // A short tour of the Studio, shown the first time it opens on an
+    // account. A small card points at one part at a time, with a ring around
+    // that part. The preview shows the example clip while it is open, and
+    // what it showed before comes back after. Closing it marks it read on the
+    // account, in studioTourSeen. Take the tour again starts it over.
+    // Each step names the parts it can point at, first choice first: the list
+    // of parts is on the left in a wide workspace, and a dropdown when narrow.
+    const TOUR_STEPS = [
+        {
+            title: 'The preview',
+            at: ['[data-af-videopreview]'],
+            text: () => 'This is how your video will look, shown here with a made-up example. Press Play the preview to watch it, or Full screen to see it bigger.',
+        },
+        {
+            title: 'The parts of the Studio',
+            at: ['[data-af-ws-rail]', '.af-ws-picker'],
+            text: () => 'Each part holds one group of choices, such as the words or the speakers. Pick a part here to see its choices.',
+        },
+        {
+            title: 'Templates',
+            at: ['[data-af-ws-sec="templates"]', '.af-ws-picker', '[data-af-ws-rail]'],
+            text: () => 'Pick Templates to give the video a whole look at once. You can try a template, and nothing is kept until you press Use this template.',
+        },
+        {
+            title: 'Background',
+            at: ['[data-af-ws-sec="background"]', '.af-ws-picker', '[data-af-ws-rail]'],
+            text: () => 'Pick Background to set what is behind the words. It can be a color, a picture, or shapes you draw on the preview.',
+        },
+        {
+            title: 'Make a video',
+            at: ['[data-af-studio="video"]'],
+            text: () => 'Make a video saves the video with the look the preview shows. Download audio saves only the sound.',
+        },
+        {
+            title: 'This tour',
+            at: ['[data-af-ws="tour"]', '[data-af-ws="more"]'],
+            text: (at) => (at && at.getAttribute('data-af-ws') === 'more' ? 'Take the tour again is in this menu.' : 'Press Tour to take this tour again.') + ' The Studio tab in the drawer has Take the tour again too.',
+        },
+    ];
+    // Where the performance was shown before the tour, to show it there
+    // again after.
+    let tourWas = null;
+    // Whether the example was picked before the tour.
+    let tourHad = false;
+    // Shows which of Your performance and Example is picked.
+    function paintExamplePick() {
+        const w = ws;
+        if (!w)
+            return;
+        for (const b of Array.from(w.box.querySelectorAll('[data-af-examplepick] .af-segbtn')))
+            b.setAttribute('aria-pressed', (b.getAttribute('data-v') === 'example') === studioExample ? 'true' : 'false');
+    }
+    let tour = null;
+    // The tour opens by itself once, on an account that has answered and
+    // has not closed it before.
+    function firstTour() {
+        if (!tour && ws && !ws.closing && accountAnswered && !S.studioTourSeen)
+            startTour();
+    }
+    function startTour() {
+        const w = ws;
+        if (!w || w.closing)
+            return;
+        hideHint();
+        hideMore(false);
+        hideKeyList();
+        if (wsFocus)
+            setFocus(false);
+        if (tour) {
+            tour.step = 0;
+            paintTour(true);
+            return;
+        }
+        const pop = el('<div class="af-ws-pop af-ws-tour" role="dialog" aria-label="Studio tour" tabindex="-1" data-af-tour>' +
+            '<p class="af-ws-tourn" data-af-tourstep></p><h2 class="af-ws-h" data-af-tourtitle></h2><p data-af-tourtext></p>' +
+            '<div class="af-row"></div>' +
+            '</div>');
+        const ring = el('<div class="af-ws-tourring" aria-hidden="true" data-af-tourring></div>');
+        const row = pop.querySelector('.af-row');
+        const back = button('Back', () => tourGo(-1));
+        back.setAttribute('data-af-tourback', '');
+        const next = button('Next', () => tourGo(1), 'af-primary');
+        next.setAttribute('data-af-tournext', '');
+        const close = button('Close', () => endTour());
+        close.setAttribute('data-af-tourclose', '');
+        close.setAttribute('aria-label', 'Close the tour');
+        row.appendChild(back);
+        row.appendChild(next);
+        row.appendChild(close);
+        // The card follows its part when a list scrolls or the window changes
+        // size.
+        const follow = () => placeTour();
+        w.box.addEventListener('scroll', follow, true);
+        let ro = null;
+        try {
+            ro = new ResizeObserver(follow);
+            ro.observe(w.box);
+        }
+        catch (_) {
+            ro = null;
+        }
+        const box = w.box;
+        tour = {
+            step: 0, pop, ring, back, next, ask: 0,
+            count: pop.querySelector('[data-af-tourstep]'),
+            title: pop.querySelector('[data-af-tourtitle]'),
+            text: pop.querySelector('[data-af-tourtext]'),
+            drop: () => {
+                box.removeEventListener('scroll', follow, true);
+                if (ro)
+                    ro.disconnect();
+            },
+        };
+        // The example is picked while the tour is open, unless it already was.
+        tourHad = studioExample;
+        if (!studioExample) {
+            studioExample = true;
+            paintExamplePick();
+            if (!studioView.example) {
+                tourBack = null;
+                if (studioView.sh)
+                    tourWas = { sh: studioView.sh, at: studioView.at };
+                studioBuild(false);
+            }
+        }
+        paintTour(true);
+    }
+    function tourGo(by) {
+        const t = tour;
+        if (!t)
+            return;
+        const to = t.step + by;
+        if (to >= TOUR_STEPS.length)
+            return endTour();
+        t.step = Math.max(0, to);
+        paintTour(true);
+    }
+    // The part a step points at: the first of its parts that is on screen.
+    function tourTarget(step) {
+        const w = ws;
+        if (!w)
+            return null;
+        for (const sel of TOUR_STEPS[step].at) {
+            const t = w.box.querySelector(sel);
+            if (!t)
+                continue;
+            const r = t.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0)
+                return t;
+        }
+        return null;
+    }
+    // Fills the card for its step and shows it beside its part. A new step
+    // fades the card out, then in again at its new place.
+    function paintTour(fade) {
+        const t = tour;
+        const w = ws;
+        if (!t || !w)
+            return;
+        const ask = ++t.ask;
+        const fill = () => {
+            if (tour !== t || t.ask !== ask || !ws)
+                return;
+            const box = ws.box;
+            if (t.pop.parentElement !== box)
+                box.appendChild(t.pop);
+            if (t.ring.parentElement !== box)
+                box.appendChild(t.ring);
+            const step = TOUR_STEPS[t.step];
+            const at = tourTarget(t.step);
+            if (at) {
+                try {
+                    at.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                }
+                catch (_) { }
+            }
+            setText(t.count, 'Step ' + (t.step + 1) + ' of ' + TOUR_STEPS.length);
+            setText(t.title, step.title);
+            setText(t.text, step.text(at));
+            t.back.disabled = t.step === 0;
+            setText(t.next.querySelector('span:last-child'), t.step === TOUR_STEPS.length - 1 ? 'Done' : 'Next');
+            placeTour();
+            void t.pop.offsetWidth;
+            t.pop.setAttribute('data-af-open', '');
+            if (at)
+                t.ring.setAttribute('data-af-open', '');
+            else
+                t.ring.removeAttribute('data-af-open');
+            try {
+                if (!t.pop.contains(document.activeElement)) {
+                    // With a mouse, Next holds the keyboard, so Enter goes on.
+                    if (fromMouse())
+                        t.next.focus({ preventScroll: true });
+                    else
+                        t.pop.focus({ preventScroll: true });
+                }
+            }
+            catch (_) { }
+        };
+        if (fade && !calm() && t.pop.hasAttribute('data-af-open')) {
+            t.pop.removeAttribute('data-af-open');
+            t.ring.removeAttribute('data-af-open');
+            const tm = setTimeout(() => {
+                timers.delete(tm);
+                fill();
+            }, 180);
+            timers.add(tm);
+        }
+        else
+            fill();
+    }
+    // Puts the card beside its part, inside the workspace, and never over
+    // the part. On a phone it sits at the bottom, or at the top when its
+    // part is at the bottom. Sizes read from the screen are in zoomed pixels
+    // under UI Scale, so they are turned into the workspace's own pixels.
+    function placeTour() {
+        const t = tour;
+        const w = ws;
+        if (!t || !w || !t.pop.isConnected)
+            return;
+        const box = w.box;
+        const br = box.getBoundingClientRect();
+        const k = box.offsetWidth ? br.width / box.offsetWidth : 1;
+        const W = box.clientWidth;
+        const H = box.clientHeight;
+        const pw = t.pop.offsetWidth;
+        const ph = t.pop.offsetHeight;
+        const M = 12;
+        const G = 12;
+        const at = tourTarget(t.step);
+        let r = null;
+        if (at) {
+            const tr = at.getBoundingClientRect();
+            r = {
+                l: Math.max(0, (tr.left - br.left) / k),
+                t: Math.max(0, (tr.top - br.top) / k),
+                r: Math.min(W, (tr.right - br.left) / k),
+                b: Math.min(H, (tr.bottom - br.top) / k),
+            };
+            if (r.r <= r.l || r.b <= r.t)
+                r = null;
+        }
+        const clampX = (x) => Math.max(M, Math.min(W - pw - M, x));
+        const clampY = (y) => Math.max(M, Math.min(H - ph - M, y));
+        const spots = [];
+        if (W < 640 || !r) {
+            spots.push({ x: clampX((W - pw) / 2), y: H - ph - M });
+            if (r) {
+                spots.push({ x: clampX((W - pw) / 2), y: r.b + G });
+                spots.push({ x: clampX((W - pw) / 2), y: r.t - G - ph });
+                spots.push({ x: clampX((W - pw) / 2), y: M });
+            }
+        }
+        else {
+            // A button in the top bar gets the card under it, so the card does
+            // not cover the buttons beside it. Anything else gets it at its side.
+            const below = { x: clampX((r.l + r.r) / 2 > W / 2 ? r.r - pw : r.l), y: r.b + G };
+            if (r.t < 80)
+                spots.push(below);
+            spots.push({ x: r.r + G, y: clampY(r.t) });
+            spots.push({ x: r.l - G - pw, y: clampY(r.t) });
+            spots.push({ x: clampX(r.l), y: r.b + G });
+            spots.push({ x: clampX(r.l), y: r.t - G - ph });
+            spots.push({ x: W - pw - M, y: H - ph - M });
+            spots.push({ x: M, y: H - ph - M });
+        }
+        const inside = (p) => p.x >= M - 0.5 && p.y >= M - 0.5 && p.x + pw <= W - M + 0.5 && p.y + ph <= H - M + 0.5;
+        const cover = (p) => (r ? Math.max(0, Math.min(p.x + pw, r.r) - Math.max(p.x, r.l)) * Math.max(0, Math.min(p.y + ph, r.b) - Math.max(p.y, r.t)) : 0);
+        let best = spots.find((p) => inside(p) && !cover(p));
+        if (!best) {
+            // Nowhere is clear: the spot that covers least of the part.
+            const held = spots.map((p) => ({ x: clampX(p.x), y: clampY(p.y) }));
+            best = held.reduce((a, b) => (cover(b) < cover(a) ? b : a), held[0]);
+        }
+        t.pop.style.left = Math.round(best.x) + 'px';
+        t.pop.style.top = Math.round(best.y) + 'px';
+        if (r) {
+            t.ring.style.left = r.l - 3 + 'px';
+            t.ring.style.top = r.t - 3 + 'px';
+            t.ring.style.width = r.r - r.l + 6 + 'px';
+            t.ring.style.height = r.b - r.t + 6 + 'px';
+        }
+    }
+    // Closes the tour and marks it read. quiet is for the Studio closing:
+    // the card goes at once, and the performance comes back the next time
+    // the preview is drawn.
+    function endTour(quiet = false) {
+        const t = tour;
+        if (!t)
+            return;
+        tour = null;
+        t.ask++;
+        t.drop();
+        // The choice before the tour comes back, unless the reader picked one
+        // while it was open.
+        const back = studioExample && !tourHad;
+        if (back) {
+            studioExample = false;
+            paintExamplePick();
+        }
+        tourBack = back ? tourWas : null;
+        tourWas = null;
+        // Not while Auto Foley is being turned off, when nothing more is saved.
+        if (!S.studioTourSeen && alive)
+            set({ studioTourSeen: true });
+        t.pop.removeAttribute('data-af-open');
+        t.ring.removeAttribute('data-af-open');
+        if (quiet || calm()) {
+            t.pop.remove();
+            t.ring.remove();
+        }
+        else {
+            const tm = setTimeout(() => {
+                timers.delete(tm);
+                t.pop.remove();
+                t.ring.remove();
+            }, 180);
+            timers.add(tm);
+        }
+        if (quiet || !ws || ws.closing)
+            return;
+        if (back)
+            studioBuild(false);
+        // The keyboard goes back to the workspace, so its keys still work.
+        try {
+            if (t.pop.contains(document.activeElement))
+                ws.box.focus({ preventScroll: true });
+        }
+        catch (_) { }
+    }
     // A key pressed in the workspace. Only keys it acts on are stopped; every
     // other key, and every key while typing in a box, goes on as normal.
     function wsKey(e) {
@@ -27234,6 +27603,8 @@ export function setup(ctx, overrides) {
                     hideMore();
                 else if (keyPop)
                     hideKeyList();
+                else if (tour)
+                    endTour();
                 else if (wsFocus)
                     setFocus(false);
                 else
@@ -27241,6 +27612,9 @@ export function setup(ctx, overrides) {
                 return true;
             }
             if (S.studioKeys === false || extra || e.altKey)
+                return false;
+            // Space and Enter on the tour's buttons press them.
+            if (tour && tour.pop.contains(t))
                 return false;
             const typing = !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
             if (typing)
@@ -27438,6 +27812,12 @@ export function setup(ctx, overrides) {
         }
         c.appendChild(row);
         c.appendChild(hint('New to the Studio? The <a href="https://github.com/starlitcode/Lumiverse-Auto-Foley/blob/stable/docs/studio-tour.md" target="_blank" rel="noopener" data-af-tourlink>Studio tour</a> on GitHub shows each part, on a laptop and a phone.'));
+        // The short tour inside the Studio, from the start.
+        const again = button('Take the tour again', () => openStudio(undefined, () => startTour()));
+        again.setAttribute('data-af-tourgo', '');
+        const againRow = el('<div class="af-row"></div>');
+        againRow.appendChild(again);
+        c.appendChild(againRow);
         // Quick shortcuts.
         const box = el('<div class="af-col af-quick" data-af-quick><h4 class="af-quickh">Quick shortcuts</h4></div>');
         box.appendChild(hint('Make a video uses the look you set up in the Studio. Download audio saves the whole performance in one file, with any cuts you made in the Studio.'));
@@ -27735,6 +28115,7 @@ export function setup(ctx, overrides) {
                 studioBuild(false);
             }, 'Your performance by default. The example shows every part of the look, with no sound.');
             pick.setAttribute('data-af-row', 'studioExample');
+            pick.setAttribute('data-af-examplepick', '');
             vc.appendChild(pick);
         }
         vc.appendChild(canvas);
@@ -28785,7 +29166,7 @@ export function setup(ctx, overrides) {
     ]);
     // The setting keys each part covers. Which parts are ticked are settings
     // too, but they are never carried in a file or put back by a reset.
-    const NOT_SETTINGS = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
+    const NOT_SETTINGS = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
     const settingKeys = () => Object.keys(DEFAULTS).filter((k) => NOT_SETTINGS.indexOf(k) < 0);
     let transferSaid = '';
     let transferKind = '';
