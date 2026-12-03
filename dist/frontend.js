@@ -28354,7 +28354,7 @@ export function setup(ctx, overrides) {
             say.setAttribute('data-af-sayas', '');
             r.appendChild(say);
         }
-        r.appendChild(toggle('Leave out trackers and status blocks', 'On by default. Tables, status lines such as Time: 9:40 PM, lines that start with an emoji, folded blocks, and bars are not read. The patterns are below.', 'skipOn', undefined, () => {
+        r.appendChild(toggle('Leave out trackers and status blocks', 'On by default. Tables, tracker lines such as Mood: Tense or Time: 9:40 PM, lines that start with an emoji, folded blocks and bars are not read. The patterns are below.', 'skipOn', undefined, () => {
             const cur = S.skipPatterns || builtInSkips;
             const said = el('<div class="af-col"></div>');
             const f = area('Patterns to leave out', cur, (v) => {

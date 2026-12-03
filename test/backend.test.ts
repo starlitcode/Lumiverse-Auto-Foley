@@ -288,6 +288,58 @@ describe("writing styles and text not meant to be heard", () => {
   const split = (text: string, o: any = {}) => h.box.splitSegments(text, o).map((g: any) => g.kind[0] + ":" + g.text);
   const skips = () => h.box.skipsFor("").list;
 
+  // Tracker lines are left out with the built-in patterns: the same shapes
+  // Auto Refine hides from its model and Auto Retry reads as a finished reply.
+  const trackerLines: Array<[string, string]> = [
+  ["emoji status bar", "📍 Old Mill | 🕒 21:40 | ❤️ 32/40"],
+  ["bracketed status", "[Time: Dusk | Weather: Rain | Mood: Tense]"],
+  ["a stat bar", "Health: ▓▓▓▓░░ 80%"],
+  ["bold labels with pipes", "**Mood:** Anxious | **Outfit:** Raincoat"],
+  ["lenticular brackets", "【Affection: 42 ↑】"],
+  ["a box drawn with lines", "╔══ STATUS ══╗\n║ HP: 20/40 ║\n╚══════════╝"],
+  ["a folded block", "<details><summary>Status</summary>Mood: wary<br>Trust: 3/10</details>"],
+  ["a code block", "```\nHP: 32/40\nMP: 10/12\n```"],
+  ["a label with no number", "Location: The Old Mill"],
+  ["a mood label", "Mood: Tense"],
+  ["bold mood label", "**Mood:** Wary, but curious"],
+  ["a list of labels", "Status:\n- Health: 80%\n- Inventory: rope, lantern\n- Outfit: wool coat"],
+  ["an emoji thought line", "💭 She doesn't trust him yet"],
+  ["a thoughts label", "Thoughts: She doesn't trust him yet"],
+  ["a mood tag", "<mood>anxious</mood>"],
+  ["a stat in parentheses", "(Affection +2)"],
+  ["a day and time header", "Day 3 | Evening"],
+  ["a horizontal box rule", "────────────────"],
+    ["a possessive label", "Wren's Mood: wary"],
+  ];
+  const proseLines: Array<[string, string]> = [
+  ["script-style dialogue", "Bram: Run, before the bell rings!"],
+  ["a colon in narration", "She knew one thing for certain: the bridge would not hold."],
+  ["a time in a sentence", "By 21:40 the mill was empty, and Wren went home."],
+  ["dialogue with a number", "\"Give me 40 coins,\" Bram said, \"and the horse is yours.\""],
+  ["a word that is a label", "Mood was the wrong word for it. She was furious."],
+  ["a pipe in prose", "He wrote the names on the slate: Wren | Bram | Pell, and crossed one out."],
+  ["parentheses in prose", "(She did not say it out loud.)"],
+    ["dialogue that names a label word", "Mara: Mood swings again, Bram?"],
+  ];
+  const heard = (t: string) => h.box.splitSegments("Wren shut the door.\n\n" + t, { skips: skips() }).map((g: any) => g.text).slice(1);
+  for (const [n, t] of trackerLines) test("a tracker line is not read: " + n, () => expect(heard(t)).toEqual([]));
+  for (const [n, t] of proseLines) test("prose close to a tracker is read: " + n, () => expect(heard(t).length).toBeGreaterThan(0));
+  test("every built-in pattern is one Auto Foley accepts", () => expect(h.box.skipsFor("").bad).toEqual([]));
+
+  // A tracker can sit at the start, in the middle or at the end, and each line
+  // can be in backticks after a divider. It is left out whatever Text in
+  // backticks is set to, and a text message in backticks is still read.
+  test("a tracker in backticks is left out wherever it is, whatever Text in backticks says", () => {
+    const block = "___\n\n`Mood: flustered, pleased.`\n\n`Thoughts: Wait, did Corin just call my stitching neat?! Nobody says that about my stitching, it... makes my ears go hot.`\n\n`Fondness: 7%.`\n\n`Grudge: 0%.`";
+    const prose = "Pell turned the hem over twice before she answered. \"It's only practice,\" she said, and set the needle down.";
+    for (const bt of ["skip", "narration", "speech"])
+      for (const text of [prose + "\n\n" + block, block + "\n\n" + prose, prose + "\n\n" + block + "\n\n" + prose]) {
+        const said = h.box.splitSegments(text, { skips: skips(), backticks: bt }).map((g: any) => g.text).join(" ");
+        expect({ bt, said: /Mood|Fondness|Grudge|stitching neat/.test(said) }).toEqual({ bt, said: false });
+      }
+    expect(h.box.splitSegments("`rook_7: you up?`", { skips: skips(), backticks: "speech" }).map((g: any) => g.text)).toEqual(["rook_7: you up?"]);
+  });
+
   test("guillemets, low quotes and corner brackets are speech", () => {
     expect(split("Brin leaned in. «Not here.» He waited.")).toEqual(["n:Brin leaned in.", "s:Not here.", "n:He waited."]);
     expect(split("Sie nickte. \u201EGleich.\u201C")).toEqual(["n:Sie nickte.", "s:Gleich."]);

@@ -2201,14 +2201,24 @@ function takeOwnFaces(text: string, list: OwnFace[]): { text: string; faces: Fac
 // Built-in patterns for trackers, status blocks and other parts of a message
 // that are read with the eyes. Each is one line of the box in the Settings
 // tab, where they can be changed.
+// The words a tracker labels a line with when the value is words, such as
+// "Mood:" or "Location:". A line that opens with one of these and a colon is a
+// tracker line, not a line of dialogue: nobody in a scene is named Mood. A
+// label whose value has a number, such as "HP: 20", is matched by the status
+// line pattern instead. The same list in Auto Retry, Auto Refine and Auto
+// Foley.
+const TRACKER_LABELS =
+  'location|place|time|date|day|weather|season|mood|emotions?|feelings?|outfit|clothing|wearing|inventory|status|trust|relationship|arousal|position|thoughts?|goals?|objective|quest|condition|injur(?:y|ies)|scene|notes?|present|appearance|tracker';
+
 const BUILT_IN_SKIPS = [
   // A table, one row per line, such as | HP | 30/40 |
   '^[ \\t]*\\|.*\\|[ \\t]*$',
   // A folded block, such as <details><summary>Stats</summary>...</details>
   '<details\\b[\\s\\S]*?</details>',
   // A status line: a short label and a colon, then a value with a number in
-  // it, such as "Time: 9:40 PM" or "Health: 3 of 5", with no quote marks.
-  '^[ \\t]*[-*•]?[ \\t]*[\\p{L}][\\p{L} ]{0,24}:[ \\t]*[^"“”«»\\n]*\\d[^"“”«»\\n]*$',
+  // it, such as "Time: 9:40 PM" or "Health: 3 of 5", with no quote marks. It
+  // may be in backticks, such as `Fondness: 7%`.
+  '^[ \\t]*[-*•`]?[ \\t]*[\\p{L}][\\p{L} ]{0,24}:[ \\t]*[^"“”«»\\n]*\\d[^"“”«»\\n]*$',
   // A line that starts with an emoji, such as a location or mood marker.
   '^[ \\t]*\\p{Extended_Pictographic}.*$',
   // Text in lenticular brackets, such as 【Day 2】
@@ -2217,6 +2227,19 @@ const BUILT_IN_SKIPS = [
   '^[ \\t]*[{\\[].*[}\\]][ \\t]*$',
   // A bar drawn with block characters, such as ▓▓▓░░
   '^.*[█▓▒░■□]{3,}.*$',
+  // A tracker label and a colon, such as "Mood: Tense" or "**Location:** the
+  // mill", with or without a number after it.
+  '^[ \\t]*(?:[-*•][ \\t]*)?[*_`]{0,2}\\p{Extended_Pictographic}?[ \\t]*[*_]{0,2}(?:[\\p{L}\'’]{1,20} )?(?:[\\p{L}\'’]{1,20} )?(?:' + TRACKER_LABELS + ')[*_]{0,2}[ \\t]*:.*$',
+  // Short fields split by a pipe, such as "Day 3 | Evening": the first field
+  // 30 characters at most, and no sentence punctuation or quote marks on the
+  // line.
+  '^[ \\t]*[^|\\n.!?"“”]{1,30}\\|[^\\n.!?"“”]{0,160}$',
+  // A line with box-drawing characters, such as ║ HP: 20/40 ║
+  '^.*[─━│┃┌┐└┘├┤┬┴┼╔╗╚╝║═╠╣╦╩╬].*[─━│┃┌┐└┘├┤┬┴┼╔╗╚╝║═╠╣╦╩╬].*$',
+  // A tag named for a tracker, with what is in it, such as <mood>wary</mood>
+  '<(mood|status|stats|tracker|info|hud|location|time|weather|thoughts?)\\b[^>]*>[\\s\\S]*?</\\1\\s*>',
+  // A change to a stat on a line of its own, such as (Affection +2)
+  '^[ \\t]*[(\\[][^()\\[\\]\\n]{1,40}[+\\-−]\\d+[^()\\[\\]\\n]{0,20}[)\\]][ \\t]*$',
 ].join('\n');
 
 // One line of a pattern box as a pattern. The same reader as Auto Refine's:
