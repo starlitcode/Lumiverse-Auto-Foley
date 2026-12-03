@@ -498,6 +498,9 @@ interface Settings {
   // Text in `backticks` or a ``` block: left out, read as narration, or
   // read as speech in the speaker's own voice.
   backticks: string;
+  // Lumiverse's out-of-character notes, such as <lumiaooc name="Wisp">:
+  // read in the named person's own voice, read as narration, or left out.
+  oocRead: string;
   // The engine a connection runs, by connection id, when it is said outright
   // rather than found from the connection.
   engines: Record<string, string>;
@@ -615,6 +618,7 @@ const DEFAULT_SETTINGS: Settings = {
   quotedText: 'speech',
   plainText: 'narration',
   backticks: 'skip',
+  oocRead: 'narration',
   thinkingMode: 'off',
   thinkingEffort: 'low',
   samplers: {},
@@ -1484,6 +1488,7 @@ function cleanSettings(raw: any): Settings {
     asterisks: pick(r.asterisks, ['narration', 'thought', 'skip'] as const, 'narration'),
     parens: pick(r.parens, ['narration', 'thought', 'skip'] as const, 'narration'),
     backticks: pick(r.backticks, ['skip', 'narration', 'speech'] as const, 'skip'),
+    oocRead: pick(r.oocRead, ['narration', 'voice', 'skip'] as const, 'narration'),
     // speechRead and speechMarks "plain" are the old names of these choices,
     // read once to move a saved choice to Quoted text and Undecorated text.
     quotedText: pick(r.quotedText !== undefined ? r.quotedText : r.speechRead === 'skip' ? 'skip' : undefined, ['speech', 'narration', 'skip'] as const, 'speech'),
@@ -1676,6 +1681,9 @@ interface Segment {
   // the chat shows it, the place of its first word among the line's words,
   // and how many words it is read as.
   faces?: FaceWords[];
+  // The name on the out-of-character note the line came from. The line is
+  // that person speaking.
+  ooc?: string;
 }
 
 // Thinking a model writes inline. These are the formats Auto Retry and Auto
@@ -2349,6 +2357,25 @@ interface SplitOptions {
   emojis?: boolean;
   // The reader's own faces, as typed in the panel.
   ownFaces?: string;
+  // Lumiverse's out-of-character notes: 'narration' (the default), 'voice'
+  // or 'skip'.
+  ooc?: string;
+  // Set on the parts of a message split around out-of-character notes, so
+  // they are not looked for again.
+  oocDone?: boolean;
+}
+
+// Lumiverse's out-of-character note, found with the same pattern Lumiverse
+// uses: <lumia_ooc> or <lumiaooc>, or <lumio_ooc> or <lumioooc>, with or
+// without a name, and closed by the same tag.
+const OOC_TAG = /<(lumi[ao]_?ooc)([^>]*)>([\s\S]*?)<\/\1\s*>/gi;
+// A note with no name is said by Lumia, as Lumiverse shows it.
+const OOC_NAMELESS = 'Lumia';
+function oocNameOf(attrs: string): string {
+  const m = String(attrs || '').match(/name\s*=\s*(?:"([^"]*)"|'([^']*)'|&quot;([^&]*)&quot;|(\S+))/i);
+  const raw = m ? m[1] ?? m[2] ?? m[3] ?? m[4] ?? '' : '';
+  const name = str(raw, 60).replace(/[^\p{L}\p{N} .'-]/gu, '').trim();
+  return name || OOC_NAMELESS;
 }
 
 // The marks that stand for *asterisks* while a message is split. They are
@@ -2370,6 +2397,41 @@ const TICK_CLOSE = '\uE005';
 // parentheses inside quote marks stay part of what is said.
 function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: ThinkPair[]): Segment[] {
   const o: SplitOptions = Array.isArray(extra) || extra === undefined ? { extra: extra as string[] | undefined, bound } : extra;
+  // Out-of-character notes are found after thinking and the reader's own
+  // patterns are taken out, and before HTML is, since a note is HTML. Read as
+  // narration, a note is plain text like any other, so nothing is done here.
+  if (!o.oocDone && (o.ooc === 'voice' || o.ooc === 'skip')) {
+    let pre = stripThinking(String(raw == null ? '' : raw), o.extra, o.bound);
+    if (o.skips && o.skips.length) pre = leaveOut(pre, o.skips);
+    OOC_TAG.lastIndex = 0;
+    if (OOC_TAG.test(pre)) {
+      const inner: SplitOptions = Object.assign({}, o, { extra: [], bound: [], skips: [], oocDone: true });
+      const out: Segment[] = [];
+      // Each part starts a paragraph of its own, numbered on from the last.
+      const add = (list: Segment[], name?: string) => {
+        const base = out.length ? (out[out.length - 1].para || 0) + 1 : 0;
+        for (const g of list) {
+          g.i = out.length;
+          g.para = (g.para || 0) + base;
+          if (name) {
+            g.kind = 'speech';
+            g.ooc = name;
+          }
+          out.push(g);
+        }
+      };
+      let at = 0;
+      let m: RegExpExecArray | null;
+      OOC_TAG.lastIndex = 0;
+      while ((m = OOC_TAG.exec(pre))) {
+        add(splitSegments(pre.slice(at, m.index), inner));
+        if (o.ooc !== 'skip') add(splitSegments(m[3], inner), oocNameOf(m[2]));
+        at = m.index + m[0].length;
+      }
+      add(splitSegments(pre.slice(at), inner));
+      return out;
+    }
+  }
   let t = cleanForVoice(raw, o.extra, o.bound, o.skips);
   // Your own faces come first, so they win over the built-in ones. Faces
   // typed with punctuation go with the emojis. Both are read before the
@@ -2865,6 +2927,7 @@ A JSON object with:
   Some carry "likely_speaker" instead. That's a guess from an action right before the quote. Use it unless the text clearly points at someone else.
   A line with "sung": true is one the text itself marks as a song.
   A line with "written_by" was typed under that user name, like a text message. The name's already been taken out of "text", so don't put it back. Lines with the same name come from the same person, so give them the same speaker, someone from the cast. Don't add the user name itself to "new_speakers".
+  A line with "out_of_character": true is its speaker stepping out of the story to talk to the reader, like a comment in the margin. Keep its speaker. Tag it for how they'd say it as themselves, not for the scene's mood.
 "rules": what you're allowed to do this time. Every rule is explained below.
 </what_you_get>
 
@@ -4781,7 +4844,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   }
   await readKeptScripts(uid, s);
   const skip = s.skipOn ? skipsFor(s.skipPatterns) : { list: [], bad: [] };
-  const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces });
+  const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces, ooc: s.oocRead });
   if (!p.fresh) {
     const kept = keptScript(uid, key, messageId, segs.map((g) => g.text).join('\n'), engine.id);
     if (kept) {
@@ -4862,6 +4925,23 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     const i = Number(k);
     segs[i] = withoutLabel(segs[i], scene.handles[i].text, { by: scene.handles[i].by });
   }
+  // An out-of-character note is said by the person it names, whatever the
+  // text around it says. That person joins the cast, so a voice can be
+  // picked for them.
+  const oocNames: string[] = [];
+  for (const g of segs)
+    if (g.ooc) {
+      fixed[g.i] = g.ooc;
+      if (oocNames.indexOf(g.ooc) < 0) oocNames.push(g.ooc);
+    }
+  if (oocNames.length) {
+    const addedNow = await addSpeakers(userId, oocNames.filter((n) => !findMember(s.cast, n)).map((n) => ({ name: n, gender: 'unknown', about: '', role: 'main' })), 'chat');
+    if (addedNow.length) {
+      script.added.push(...addedNow);
+      s.cast = (await loadSettings(userId)).cast;
+    }
+    script.log.push('Out-of-character notes are read in the voice of ' + oocNames.join(', ') + (addedNow.length ? ', added to the cast.' : '.'));
+  }
   let hints: Record<number, number> = {};
   const namedCount = Object.keys(scene.named).length;
   if (namedCount) script.log.push('The text names the speaker of ' + namedCount + (namedCount === 1 ? ' quoted line.' : ' quoted lines.'));
@@ -4901,6 +4981,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
       const l: any = { i: g.i, kind: g.kind, text: g.text };
       if (g.sung) l.sung = true;
       if (g.by) l.written_by = g.by;
+      if (g.ooc) l.out_of_character = true;
       if (fixed[g.i]) l.speaker = fixed[g.i];
       else if (scene.likely[g.i]) l.likely_speaker = scene.likely[g.i];
       return l;

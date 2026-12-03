@@ -2742,6 +2742,7 @@ const DEFAULTS: any = {
   quotedText: 'speech',
   plainText: 'narration',
   backticks: 'skip',
+  oocRead: 'narration',
   emojisOn: false,
   ownFaces: '',
   keepAudio: 100,
@@ -27064,6 +27065,13 @@ export function setup(ctx: Ctx, overrides?: any) {
         { id: 'narration', label: 'Read as narration' },
         { id: 'speech', label: 'Read as speech (character voice)' },
       ], S.backticks || 'skip', (v) => set({ backticks: v }), 'Text in `single backticks` or a ``` block, such as a text message. Skip is the default.'),
+    );
+    r.appendChild(
+      select('Out-of-character notes', [
+        { id: 'narration', label: 'Read as narration' },
+        { id: 'voice', label: 'Read in the voice it names' },
+        { id: 'skip', label: 'Skip' },
+      ], S.oocRead || 'narration', (v) => set({ oocRead: v }), 'Lumiverse’s OOC comments, such as <lumiaooc name="Wisp">. Read as narration is the default. In the voice it names, that name joins the cast.'),
     );
     r.appendChild(
       select('Quoted text', [

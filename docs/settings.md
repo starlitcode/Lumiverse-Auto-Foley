@@ -146,7 +146,7 @@ Thinking a model writes in the message is never read aloud. The same nine format
 
 ## Quoted, asterisked and undecorated text
 
-Auto Foley sorts the text of a message into five kinds. Each kind has a choice under **Reading messages** in the Settings tab. Three of them are the same choices as **Speech detection** in Lumiverse's own Voice settings, but Auto Foley keeps its own, so the two can differ. **Text in parentheses** and **Text in backticks** are Auto Foley's own.
+Auto Foley sorts the text of a message into five kinds. Each kind has a choice under **Reading messages** in the Settings tab. Three of them are the same choices as **Speech detection** in Lumiverse's own Voice settings, but Auto Foley keeps its own, so the two can differ. **Text in parentheses** and **Text in backticks** are Auto Foley's own. Lumiverse's out-of-character notes have a choice of their own too. See [Out-of-character notes](#out-of-character-notes).
 
 | Setting | Which text | Choices |
 | --- | --- | --- |
@@ -193,6 +193,46 @@ Say the cast has Wren, with `wrenfield` under **Also called**, and nobody named 
 1. `Tova scrolled up.`, by the Narrator.
 2. `on my way`, by Wren. The user name is not read.
 3. `hurry`, by whoever the Director picks. The user name is not read.
+
+### Out-of-character notes
+
+Lumiverse can have a character step out of the story to comment on it, in a note such as `<lumiaooc name="Fennick">`. Lumiverse shows the note in a box of its own. **Out-of-character notes** says how Auto Foley reads it.
+
+**In short**
+
+- **Read as narration** is the default. The note's words are read by the Narrator, like any plain text.
+- **Read in the voice it names** reads the note as speech by the person named on the tag. That person joins the cast, so you can pick a voice for them.
+- **Skip** leaves the note out. The Director does not see it either.
+- A note is found the same way Lumiverse finds it: `<lumia_ooc>` or `<lumiaooc>`, closed by the same tag with a `/`. A tag with no closer is not a note, in Lumiverse or here.
+
+**With Read in the voice it names**
+
+1. The note is taken out of the message, and its words become lines of their own.
+2. Every line of the note is speech by the name on the tag, whatever marks are inside it. A note with no name is said by **Lumia**.
+3. The name is added to the cast if it is not there yet. The Log says so.
+4. The Director gets the lines with the speaker already set, marked `out_of_character`. It can add voice tags. It cannot change who says them, and neither can the Decision model.
+
+**An example**
+
+````
+Brisk lit the stove. "Kettle's on."
+
+<lumiaooc name="Fennick"><font color="#8fb8de">that stove line got me</font></lumiaooc>
+
+The pot rattled.
+````
+
+Say the cast has Brisk, and nobody named Fennick. With **Read in the voice it names**, this is read as four lines:
+
+1. `Brisk lit the stove.`, by the Narrator.
+2. `Kettle's on.`, by whoever the Director picks.
+3. `that stove line got me`, by Fennick, who is added to the cast.
+4. `The pot rattled.`, by the Narrator.
+
+With **Read as narration**, line 3 is read by the Narrator. With **Skip**, it is not read.
+
+- A note inside thinking is never read.
+- The patterns under **Leave out trackers and status blocks** run first, so a pattern of your own there can hide every note too.
 
 ### Emojis and faces
 
