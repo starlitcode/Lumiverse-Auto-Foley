@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.14.2';
+const VERSION = '1.14.3';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -2019,6 +2019,10 @@ function sameWords(a, b) {
 // Tags that describe something seen, not heard. No voice engine can voice
 // them, and some read them out.
 const SILENT_TAG = /\b(stand|standing|stands|grin|grins|grinning|smile|smiles|smiling|nod|nods|nodding|pace|pacing|paces|music|look|looks|looking|glance|glances|wink|winks|shrug|shrugs|frown|frowns|blush|blushes|blushing|walks?|sits?|sitting|leans?|leaning|stares?|staring|eyes)\b/i;
+// Tags and style notes that whisper or are "barely" something. Voice models
+// lean on these so often that they read as a habit, so they are taken out
+// even when the Director writes one against its prompt.
+const WORN_TAG = /\b(whisper\w*|barely)\b/i;
 // Tags for sounds the body makes. "Breaths, sighs and laughs" turns these off.
 const BREATH_TAG = /\b(laugh\w*|chuckl\w*|giggl\w*|snicker\w*|sigh\w*|gasp\w*|exhal\w*|inhal\w*|breath\w*|pant\w*|moan\w*|groan\w*|whimper\w*|gulp\w*|swallow\w*|cough\w*|sniff\w*|sob\w*|cr(y|ies|ying)|scream\w*|yawn\w*|hum\w*|purr\w*|growl\w*|grunt\w*|snort\w*|scoff\w*|clears throat|hiccup\w*|kiss\w*|yelp\w*|squeal\w*|whine\w*)\b/i;
 const MAX_TAGS = { subtle: 1, natural: 2, dramatic: 4 };
@@ -2048,8 +2052,8 @@ function cleanEngine(v) {
 // Director tab, where it can be changed, with a way back to this text.
 const ENGINE_NOTES = {
     eleven_v3: 'ElevenLabs v3 and v4 act out any short tag in square brackets. A tag shapes the words right after it, so it goes just before them. It can also perform a [sound of ...] tag inside the line.',
-    fish: 'Fish Audio acts out free tags in square brackets, like [barely holding it together] or [whispering]. Put a tag at the start of the sentence it shapes. Each sentence of a line is read with the last feeling tagged before it, so when a whisper ends, mark where the voice comes back up with a new tag. One feeling per sentence works best, and never two that pull against each other. Fish makes almost none of the sounds of the world, so sounds go in "before" and "after".',
-    gemini: 'Gemini 3.8 knows only the tags in "tag_list", and they\'re all sounds a voice makes or pauses. Use them as written, in square brackets, right where the sound happens, even mid-sentence. How a line is said goes in its "style": a few plain words like "hushed and nervous" or "fast, out of breath". Most lines need no style at all, since Gemini reads the punctuation and the words around them. Leave age, accent and who they are out of it, since the voice already carries those.',
+    fish: 'Fish Audio acts out free tags in square brackets, like [out of breath from the stairs] or [talking around a mouthful of toast]. Put a tag at the start of the sentence it shapes. Each sentence of a line is read with the last feeling tagged before it, so when that feeling ends, mark where the voice changes back with a new tag. One feeling per sentence works best, and never two that pull against each other. Fish makes almost none of the sounds of the world, so sounds go in "before" and "after".',
+    gemini: 'Gemini 3.8 knows only the tags in "tag_list", and they\'re all sounds a voice makes or pauses. Use them as written, in square brackets, right where the sound happens, even mid-sentence. How a line is said goes in its "style": a few plain words like "trying not to laugh" or "fast, out of breath". Most lines need no style at all, since Gemini reads the punctuation and the words around them. Leave age, accent and who they are out of it, since the voice already carries those.',
     chatterbox_turbo: 'Chatterbox knows only the nine tags in "tag_list", and they\'re all sounds a voice makes. Use them as written, in square brackets, and rarely: one in a line at most, and most lines get none. It can\'t take a delivery tag like [quietly], so the punctuation carries the delivery.',
     omnivoice: 'OmniVoice knows only the tags in "tag_list", and they\'re all small sounds a voice makes: a laugh, a sigh, a questioning hum, an agreeing one, a surprised gasp, an unhappy grunt. Use them as written, in square brackets, right where the sound happens. Keep them rare, one in a line at most. It can\'t take a delivery tag like [quietly], so the words and the punctuation carry the rest.',
     cartesia: 'Cartesia reads one feeling for a whole line, and [laughter] where someone laughs. The feelings are the other words in "tag_list". When a line needs one, put it in square brackets at the very start, like [anxious] or [sarcastic], and only one per line. Six come out the most reliably: neutral, calm, angry, content, sad and scared. Only pick a feeling the words already carry, since Cartesia doesn\'t act one that fights them. Most lines need none, since Cartesia hears the feeling in the words.',
@@ -2195,6 +2199,8 @@ function cleanStyle(v) {
         return '';
     if (!/^[\p{L}][\p{L} ,'-]*$/u.test(t))
         return '';
+    if (WORN_TAG.test(t))
+        return '';
     return t;
 }
 // A sound performed inside the line, such as [sound of a chair scraping
@@ -2236,6 +2242,8 @@ function cleanTags(text, rules) {
         if (!/^[\p{L}][\p{L} ,'-]*$/u.test(inner))
             return ' ';
         if (SILENT_TAG.test(inner))
+            return ' ';
+        if (WORN_TAG.test(inner))
             return ' ';
         if (!rules.breathsOn && BREATH_TAG.test(inner))
             return ' ';
@@ -2284,7 +2292,7 @@ Each person keeps their own voice. Check their note in the cast. Someone who ans
 
 The narrator isn't a character. They carry the mood of the scene in how they read: slower and quieter when things are tense, quicker and looser when nothing's at stake. They don't laugh or sob at the story.
 
-Mood carries. Once a scene goes hushed, it stays hushed until something on the page breaks it. You don't need to re-tag every line to keep it there.
+Mood carries. Once a scene goes quiet, it stays quiet until something on the page breaks it. You don't need to re-tag every line to keep it there.
 
 Real people don't perform their feelings at you. They mumble, lose the end of a sentence, laugh in the middle of a word, talk too fast when they're scared and too slow when they're furious. Go for that, wherever the scene is. A quiet breakfast can be small and a bit sleepy. A fight can sound ugly. In a sex scene, people still sound like themselves, just closer and quieter, with breath getting in the way of the words. Keep it raw and true to the page, at whatever heat the page is at.
 </reading_the_room>
@@ -2317,7 +2325,7 @@ Anything you can only see has no place in a tag. [smiles], [nods], [looks away] 
 Voice tags have their own clichés, and listeners hear them fast. Each of these costs you:
 - [sighs] dropped on a line because it's a bit sad, or for no reason at all.
 - [chuckles] or [laughs] after every joke. If the line's funny, the voice will land it.
-- [whispers] on every tender or sexy line. Most intimate talk is just quiet, close and plain.
+- Whispering and "barely" anything: [whispers], [whispering], [barely audible], [barely holding it together]. AI voices have run these into the ground, so don't use them at all, not in a tag and not in a "style". A tender or sexy line is mostly just close and plain. If something keeps a line down, say what, like [so the baby doesn't wake].
 - [voice breaking] or [tearfully] on anything sad. Save it for the moment someone actually comes apart.
 - A tag that names what the words already show. "GET OUT!" doesn't need [shouting]. "I'm so sorry, I didn't mean it" doesn't need [apologetically].
 - Bare feelings like [sad] or [angry]. They're vague. Say how it sounds instead, like [flat] or [fast and loud].
@@ -2327,7 +2335,7 @@ Voice tags have their own clichés, and listeners hear them fast. Each of these 
 - Tags handed out by gender: [giggles] because she's a woman, [growls] because he's a man. Go by the person and the page.
 - The villain's [chuckles darkly] or [menacingly]. A threat said calmly is scarier, and the words already carry it.
 - [trembling] or [voice shaking] on every scared line. Fear is just as often fast and flat.
-- Stacked feelings like [nervous] [excited] [whispering] on one line. The voice can't do three things at once, so it does none of them well.
+- Stacked feelings like [nervous] [excited] [out of breath] on one line. The voice can't do three things at once, so it does none of them well.
 - Pile-ups of punctuation. An ellipsis after every phrase drags the read into slow motion, and CAPITALS on half the words turns it into yelling. Use each where one moment needs it.
 
 When a line works fine plain, leave it plain. A clean line is a good line.

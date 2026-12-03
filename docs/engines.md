@@ -154,9 +154,9 @@ A person can speak through a connection of their own. Open them in the **Cast** 
 ### Fish Audio
 
 - Pick **S2.1 Pro**, **S2 Pro** or **Drama 3** on the connection for voice tags.
-- Fish reads free tags in square brackets, such as `[whispering]`.
+- Fish reads free tags in square brackets, such as `[out of breath]`.
 - Fish Audio's guide says a tag for how the words are said works best at the start of the sentence it is for, with one main feeling for each sentence.
-- So on a line of several sentences, Auto Foley puts that tag again at the start of each sentence that has none of its own. `[hushed] The lantern is out. Stay close.` is sent as `[hushed] The lantern is out. [hushed] Stay close.`
+- So on a line of several sentences, Auto Foley puts that tag again at the start of each sentence that has none of its own. `[half asleep] The lantern is out. Stay close.` is sent as `[half asleep] The lantern is out. [half asleep] Stay close.`
 - A sentence with its own tag starts a new way of speaking for the sentences after it.
 - Sounds and pauses, such as `[sighs]` or `[short pause]`, happen once and are never repeated.
 - S1 does not act, so Auto Foley does not use it. Fish Audio is retiring it.
@@ -178,7 +178,7 @@ Gemini 3.8:
 - Voice tags and notes work with **Gemini 3.8 Flash TTS** and **Gemini 3.8 Flash-Lite TTS**.
 - Gemini 3.8 knows only vocal sounds and pauses as tags, such as `<sigh>`, `<laugh>`, `<growl>` and `<short pause>`. Auto Foley writes them in Gemini's angle brackets. A tag in square brackets is not acted on, so it is never sent that way.
 - Gemini 3.8 reads its text word for word. A few words in `|pipes|` are said by a second voice in the background, and a word in `/slashes/` is read as a phonetic spelling. Auto Foley takes pipes, angle brackets and slash pairs out of the message first, so only its own tags are read that way.
-- How a line is said goes in its note, such as `hushed and nervous`.
+- How a line is said goes in its note, such as `trying not to laugh`.
 - With no note and no **Gemini style**, Auto Foley sends an empty style. Otherwise Lumiverse adds the style saved on the connection, or its own, "casual, relaxed conversation, natural pacing, understated expression", which would hold back a loud or tense line. Google's guide says most lines need no style at all.
 - Now and then Gemini answers with no audio. Auto Foley asks again after a moment.
 

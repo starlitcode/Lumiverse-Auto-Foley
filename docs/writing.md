@@ -123,7 +123,7 @@ Google's [Voice Design guide](https://aistudio.google.com/docs/voice-design) giv
 
 - Keep it to one or two clear sentences. Google says a long or contradictory paragraph gives less consistent results.
 - Write what never changes: age, gender, timbre, texture, accent, and how they usually speak.
-- Leave out moods that come and go, such as anger or a whisper. Put those in **Acting notes**. The Director adds them line by line.
+- Leave out moods that come and go, such as anger or being out of breath. Put those in **Acting notes**. The Director adds them line by line.
 
 Marisol is a made-up cheerful baker:
 
@@ -140,7 +140,7 @@ Every example below is for a made-up person. Copy the shape, and write your own 
 
 Quill is a nervous young courier.
 
-- **Acting notes:** `Talks fast when nervous. Laughs under her breath at her own jokes. Whispers when she thinks someone is listening. Sighs before bad news.`
+- **Acting notes:** `Talks fast when nervous. Laughs under her breath at her own jokes. Goes quiet and fast when she thinks someone is listening. Sighs before bad news.`
 - There is no box sent to ElevenLabs. Her accent and age come from the voice you pick, or a voice you design or clone on ElevenLabs.
 
 ### Fish Audio S2 and Drama 3
@@ -184,9 +184,9 @@ Dace is a guard who hates his job.
 
 ### ElevenLabs v3 and v4
 
-- It reads any short tag in square brackets, for a feeling, a way of speaking or a sound: `[whispers]`, `[excited]`, `[laughs]`.
+- It reads any short tag in square brackets, for a feeling, a way of speaking or a sound: `[mouth full]`, `[excited]`, `[laughs]`.
 - It can make a sound inside a line, such as a door creaking. No other engine can. On every other engine, sounds are played as sound effects.
-- In **Acting notes**, name feelings and habits the Director can turn into tags: "laughs at their own jokes", "whispers when nervous".
+- In **Acting notes**, name feelings and habits the Director can turn into tags: "laughs at their own jokes", "trails off when nervous".
 - **Stability** in the Cast tab changes how far the voice swings. Lower is more expressive. See [The cast](cast.md#a-card).
 
 ### Fish Audio S2 and Drama 3
@@ -198,7 +198,7 @@ Dace is a guard who hates his job.
 
 ### Gemini 3.8
 
-- How a line is said goes in its note, such as `hushed and nervous`. Tags are only for vocal sounds and pauses, such as `<sigh>` and `<short pause>`.
+- How a line is said goes in its note, such as `trying not to laugh`. Tags are only for vocal sounds and pauses, such as `<sigh>` and `<short pause>`.
 - **Gemini style** is sent with every line of theirs, before the line's own note, such as "pauses after the first word of every answer". Write it like a note to an actor, in a few plain words.
 - In **Acting notes**, describe the delivery in words the Director can put in notes: "flat and quiet, speeds up when angry".
 

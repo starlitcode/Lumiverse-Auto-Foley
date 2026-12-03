@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.14.2';
+const VERSION = '1.14.3';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -571,7 +571,7 @@ function clipLevel(samples, rate, voiced) {
     return 20 * Math.log10(Math.sqrt(sum / n));
 }
 // The most a voice is turned down to match the quietest voice, in dB. A
-// bigger gap is most likely a whisper or a shout the Director asked for.
+// bigger gap is most likely a shout or a quiet line the Director asked for.
 const LEVEL_MAX_DB = 6;
 // The volume factor for a voice at `mine` dB when the quietest voice in the
 // scene is at `quietest` dB. It only turns a voice down. An audio element
@@ -953,7 +953,7 @@ function tidy(text) {
 }
 // A tag that is a sound or a pause, such as [sighs] or [short pause]. It
 // happens once, where it is written. Every other tag is how the words are
-// said, such as [whispering].
+// said, such as [deadpan].
 const EVENT_TAG = /\b(laugh|chuckl|giggl|snicker|sigh|gasp|cough|sniff|sneez|groan|grunt|throat|inhal|exhal|breath|pause|sob|crie|cry|crying|yawn|hum|gulp|swallow|kiss|moan|pant|hiccup|snort|whimper|clap|knock|scream|shriek|wail|whistl|tsk|silence)/i;
 // The words before a sentence's period that are not the end of a sentence.
 const NOT_AN_END = /(?:^|\s)(?:mr|mrs|ms|dr|st|jr|sr|prof|vs|etc|e\.g|i\.e|no)\.$/i;
@@ -17766,7 +17766,7 @@ export function setup(ctx, overrides) {
         return wrap;
     }
     function renderDirector() {
-        const main = card('The Director', 'A second model reads each message before it is spoken. It marks how every line is said, with voice tags such as [whispers] or [sighs], and adds the sounds of what happens. It never changes your words.');
+        const main = card('The Director', 'A second model reads each message before it is spoken. It marks how every line is said, with voice tags such as [through a yawn] or [sighs], and adds the sounds of what happens. It never changes your words.');
         main.appendChild(toggle('Use the Director', 'On by default. Off: messages are read as written, with no voice tags and no sounds, and no second model is asked.', 'directorOn', undefined, () => {
             const rows = [];
             rows.push(segmented('How much acting', [
@@ -17786,7 +17786,7 @@ export function setup(ctx, overrides) {
                 warnBox.hidden = !warnBox.childElementCount;
             };
             paintWarn();
-            rows.push(toggle('Voice tags', 'On by default. How a line is said, such as [whispers], [shouting] or [voice breaking]. Off: no voice tags at all.', 'tagsOn', paintWarn));
+            rows.push(toggle('Voice tags', 'On by default. How a line is said, such as [deadpan], [shouting] or [talking over the rain]. Off: no voice tags at all.', 'tagsOn', paintWarn));
             rows.push(toggle('Breaths, sighs and laughs', 'On by default. Sounds a voice makes, such as [sighs], [laughs] or [gasps]. Off takes them out of every line.', 'breathsOn'));
             rows.push(toggle('Sounds', 'On by default. Sounds of what happens in the scene: a door, footsteps, a glass breaking.', 'soundsOn', paintWarn, () => [
                 segmented('How sounds are made', [

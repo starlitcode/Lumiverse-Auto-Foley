@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.14.3
+
+_2026-12-03_
+
+### Changed
+
+- **No whispering, and nothing "barely".** Voice models use tags such as `[whispering]` and `[barely holding it together]` so often that they sound like a habit. The Director's built-in prompt now tells it to use none, the note for Fish Audio and every example in the panel and the docs no longer use them, and a tag or style note with "whisper" or "barely" in it is taken out before it is spoken. If you have your own version of the prompt or the engine notes, the Director tab says the built-in text has changed. See [The Director](docs/director.md).
+
+---
+
 ## 1.14.2
 
 _2026-12-03_
