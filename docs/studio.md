@@ -88,7 +88,7 @@ Under the preview, the parts of the performance are blocks along the video.
 - A handle at the start and the end of the sound: drag the start one to cut the beginning, the end one to cut the end. The preview shows the frame at the handle while it moves. **Clear the trim** keeps it all again, and **Trim**, under **The performance and scenes**, has the same in seconds.
 - Cuts and the trim change only the video and the downloads, never the saved audio. Cuts are kept with the performance in **Saved audio**.
 
-**Undo** and **Redo**, at the top, take back a change to the Studio's settings and make it again. Deleting a background with a picture, a watermark with a picture, or a sticker, deletes the picture too, so Undo goes back no further than that.
+**Undo** and **Redo**, at the top, take back a change to the Studio's settings and make it again. Deleting a sticker, or a background or watermark that has a picture, deletes the picture too, so Undo goes back no further than that.
 
 ### What it sends
 
@@ -146,7 +146,7 @@ On a computer, these keys work while the Studio is open and you are not typing i
 
 - Opened again, the Studio shows the part it showed last.
 - If **App manipulation** is taken away while the Studio is open, it opens again in Lumiverse's window, on the same part. If it is granted while the Studio is open in the window, the next time it opens it covers the screen.
-- The workspace lays itself out by its own size, so it fits the window on a tablet, a phone turned sideways and a small laptop the same way.
+- The workspace lays itself out by its own size, so it fits the window the same way on tablets, phones turned sideways and small laptops.
 - Reduce motion, in the panel or on your device, turns off its fade and slide.
 - Only the settings and the list of parts scroll, and the preview's column when the settings sit beside it. None of them keeps room for a scroll bar. A thin bar shows over the edge while you scroll, then fades.
 
@@ -297,7 +297,7 @@ A browser that can make MP4, such as a recent Chrome or Safari, saves MP4, which
 With no performance in the Studio, the preview shows an example clip, about 25 seconds long, so you can see the look and change it before playing anything.
 
 - It has no sound. **Play the preview** plays it silently, and it starts again at the end until you stop it.
-- It shows each part of the look, and each kind of change between parts: the title, narration, two sound captions in a row, the same person twice, two made-up people taking turns, a third who speaks after them, a line with a voice tag for a mood picture, quotation marks, a second scene, and the fade at the end. Notes and hidden words show when you have them.
+- It shows each part of the look, and each kind of change between parts: the title, narration, two sound captions in a row, the same person twice, two made-up people taking turns and then a third who speaks after them, a line whose voice tag picks a mood picture, quotation marks, a second scene, and the fade at the end. Notes and hidden words show when you have them.
 - Its people, Juniper, Ansel and Bram, have pictures drawn by Auto Foley: a darker tint of their kind's color with their initial, so the ring in the full color stands out. The mood picture is a lighter tint. It never uses a picture from your cast.
 - Its second scene is a calm morning in the shop. It takes a background the same way a real scene does: one whose **Use it for** has the mood calm or a place word such as morning or shop, or else the one for every other scene.
 - Every change you make redraws it at once, at the same moment in the clip.
@@ -334,7 +334,7 @@ The chips above the templates show one group at a time: **All**, **Moods**, **Sc
 | **Rain on the window** | Quiet, sad or thoughtful scenes on a gray day. | Fade out, then in, 0.6 seconds |
 | **By the fire** | Quiet talks indoors: kitchens, taverns, a fire at night. | Fade and rise, 0.5 seconds |
 | **On the radio** | Talk shows, phone calls and stories told as a broadcast. | Dissolve, 0.4 seconds |
-| **Beach** | A day at the beach: sky, sea and sand, with a palm tree, an umbrella and shells. | Slide across, 0.45 seconds |
+| **Beach** | A day at the beach: sky, sea and sand, with shells, a palm tree and an umbrella. | Slide across, 0.45 seconds |
 
 **Styles**
 
@@ -365,7 +365,7 @@ The chips above the templates show one group at a time: **All**, **Moods**, **Sc
 | **Emo** | Black with hot pink, stars, broken hearts and a checkerboard. | Slide across, 0.35 seconds |
 | **Kawaii** | Pastel pink, baby blue and mint, with hearts, stars and clouds. | Dissolve, 0.5 seconds |
 | **Cottagecore** | Rolling green hills under a soft sky, with mushrooms and flowers, and the words on a cream card. | Dissolve, 0.6 seconds |
-| **Coquette** | Pale pink with a big bow, a string of pearls and hearts, and soft pink words. | Dissolve, 0.6 seconds |
+| **Coquette** | Pale pink, with one big bow, pearls on a string, hearts and soft pink words. | Dissolve, 0.6 seconds |
 | **Y2K** | A bright pink and blue gradient, with butterflies, stars and big shiny words. | Slide across, 0.35 seconds |
 | **Fairycore** | A dark forest glade at night, with a ring of mushrooms, butterflies and glowing words. | Soft focus, 0.6 seconds |
 | **Dark academia** | A wall of old books and candlelight, with the words typed out on a page at the bottom. | Through black, 0.8 seconds |
@@ -433,7 +433,7 @@ Each shows its flag's colors as a band of stripes near the bottom, on a dark bac
 | --- | --- | --- |
 | **Cyberpunk city** | A night city of tall buildings and neon, with the words in a dark box at the bottom, shifting from blue to pink. | Gentle zoom, 0.4 seconds |
 | **Deep space** | The dark of space, with stars, a ringed planet and a small moon. | Soft focus, 0.6 seconds |
-| **Solarpunk** | A bright green future: a city with gardens, a big sun and leaves, and the words on a white card. | Fade and rise, 0.5 seconds |
+| **Solarpunk** | A bright green future: a city with gardens, leaves and a big sun, and the words on a white card. | Fade and rise, 0.5 seconds |
 | **Hologram** | A blue screen of light from the future, with circles and grid lines, and the words typed out in glowing letters. | Dissolve, 0.3 seconds |
 
 **Supernatural**
@@ -444,7 +444,7 @@ Each shows its flag's colors as a band of stripes near the bottom, on a dark bac
 | **Monster in the dark** | Something is out there: eyes glowing between dark trees, and claw marks. | Soft focus, 0.6 seconds |
 | **Vampire** | A blood-red moon over a castle on a hill, with bats crossing the night and words in deep red. | Through black, 0.8 seconds |
 | **Werewolf** | A full moon over the pines, with a wolf howling against it in a silver-blue night. | Fade out, then in, 0.6 seconds |
-| **Samurai** | Old Japan in ink: a big red sun, a torii gate, cherry blossoms and a katana, on paper. | Soft wipe, 0.6 seconds |
+| **Samurai** | Old Japan in ink, on paper. It has a big red sun and a torii gate, with cherry blossoms and a katana. | Soft wipe, 0.6 seconds |
 | **Action** | Fights and chases: speed lines from the edges, bright bursts and bold words with a hard shadow. | Slide across, 0.3 seconds |
 | **Sorcery** | Magic and spells: a glowing circle of light behind the words, with stars and sparkles. | Soft focus, 0.6 seconds |
 
@@ -771,7 +771,7 @@ It reaches a few pixels, so it helps without holding the shape. **Snap while mov
 ### In short
 
 - You can have more than one background, and each scene of a performance can have its own.
-- The Director marks where a scene starts: a new place, a jump in time, or a mood that turns and stays turned. It does this in the call it already makes.
+- The Director marks where a scene starts. A scene starts when the story moves somewhere new, jumps ahead in time, or the mood turns and stays turned. It does this in the call it already makes.
 - Each background says which scenes it is for: some moods, some place words, or only scenes you pick it for.
 - One background is for every scene nothing else is for.
 - You can change any scene's background, start a new scene, or join one to the scene before, in the Studio.
@@ -829,7 +829,7 @@ She picks **Dock** for the first scene too. Now the whole video is blue, and reo
 
 ### How backgrounds are kept
 
-Your backgrounds are kept as a list, each with an id, a name and its own settings. One is picked for every scene nothing else is for. A picture for a background is kept in a file of its own, named by the background's id.
+Your backgrounds are kept as a list, each with its own id, name and settings. One is picked for every scene nothing else is for. A picture for a background is kept in a file of its own, named by the background's id.
 
 ## Two speakers and mood pictures
 
@@ -928,7 +928,7 @@ In the video, her logo and name sit in the bottom right corner the whole time, h
 
 ### In short
 
-- A sticker is a picture of your own on the video, such as a drawing, a frame or a texture.
+- A sticker is a picture of your own on the video, such as a drawing, frame or texture.
 - Up to 20 stickers, each placed, sized and turned on the preview with the same dots as a shape.
 - Each has an **Overlay type**, which changes how it mixes with what is under it, such as **Screen**, which makes black vanish.
 - **Fill the frame** stretches one over the whole frame. **Layer** puts it over everything or behind the words.

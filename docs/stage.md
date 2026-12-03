@@ -101,7 +101,7 @@ In the player:
 - **Who is voiced** lists the cast, like the people in a voice call:
   - The people in the message come first, in the order they speak. The rest of the cast is behind **Everyone else**, with how many there are. With no message yet, everyone is listed.
   - The person speaking has a green ring around their picture, and **Speaking** under their name. The ring fades in and stays for the whole line. It goes while the message is paused.
-  - Someone not voiced has a red microphone on their picture, a dimmed picture, and **Not voiced** under their name.
+  - Someone not voiced has a dimmed picture with a red microphone on it, and **Not voiced** under their name.
   - Everyone else has nothing extra, and the kind of part they are under their name.
   - The microphone beside a name is the same as **Do not voice** in the Cast tab.
   - The green and red are your theme's own colors for good and bad.
@@ -127,7 +127,7 @@ In the player:
 
 1. Turn it on, on the Settings tab.
 2. Play a message. When the lit word is near the top or the bottom of the chat, or out of sight, the chat scrolls so the word is a third of the way down.
-3. Scroll the chat by hand, with the mouse wheel, a finger, a key such as Page Down, or its scroll bar. The chat then stays where you put it, until the next message plays.
+3. Scroll the chat by hand, with the mouse wheel, your finger, the chat's scroll bar or a key such as Page Down. The chat then stays where you put it, until the next message plays.
 
 - The chat scrolls smoothly. With **Reduce motion** on, from the panel or the device, it jumps instead.
 - Only the box the chat scrolls in moves. Nothing inside another extension's part of the page is scrolled.

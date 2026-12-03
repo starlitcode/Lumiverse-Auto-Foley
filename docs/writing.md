@@ -184,7 +184,7 @@ Dace is a guard who hates his job.
 
 ### ElevenLabs v3 and v4
 
-- It reads any short tag in square brackets, for a feeling, a way of speaking or a sound: `[mouth full]`, `[excited]`, `[laughs]`.
+- It reads any short tag in square brackets, for any feeling, way of speaking or sound: `[mouth full]`, `[excited]`, `[laughs]`.
 - It can make a sound inside a line, such as a door creaking. No other engine can. On every other engine, sounds are played as sound effects.
 - In **Acting notes**, name feelings and habits the Director can turn into tags: "laughs at their own jokes", "trails off when nervous".
 - **Stability** in the Cast tab changes how far the voice swings. Lower is more expressive. See [The cast](cast.md#a-card).
