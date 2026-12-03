@@ -210,26 +210,26 @@ Nothing leaves your device but the project itself, which is saved to your accoun
 - **New folder** makes a folder. Each folder opens and closes, and shows how many it holds. Type over its name to rename it. **Delete the folder** asks first, and the scripts in it stay, out of any folder.
 - Play and Open in the Studio use only audio that is saved, so they spend nothing. A line with no saved audio, such as one spoken with a voice you changed since, is left out, and it says so.
 - At most 300 scripts are kept. Past that, the oldest one with no name of yours and no folder goes first, so a script you named or filed stays.
-- Its lines are kept by **Keep made audio**, which also has a size, from 50 MB to 500 MB. Past that, the oldest lines go first, even of a named script. Pick a larger size to keep more.
-- To delete everything at once, use **Clear kept audio** in the Settings tab. Its entries leave **Saved audio** at once.
+- Its lines are kept by **Keep saved audio**, which also has a size, from 50 MB to 500 MB. Past that, the oldest lines go first, even of a named script. Pick a larger size to keep more.
+- To delete everything at once, use **Clear saved audio** in the Settings tab. Its entries leave **Saved audio** at once.
 - An entry whose lines all went, such as after the oldest lines went to make room, says "The audio for this is gone." **Make it again** directs and speaks the message again, which costs a Director call and voice credits, and works while its chat is open. **Remove it** takes the entry out. Play and Open in the Studio say the same.
 
 ## Older performances
 
-The Studio holds the last message you played since the page was opened. A message played before that is in **Saved audio**, in the Studio, while **Keep made audio** is on.
+The Studio holds the last message you played since the page was opened. A message played before that is in **Saved audio**, in the Studio, while **Keep saved audio** is on.
 
 1. Find the message under **Saved audio**.
 2. Press **Open in the Studio**.
 
 The whole performance is built from what is saved, in order:
 
-- Each line comes from **Keep made audio**.
+- Each line comes from **Keep saved audio**.
 - Each sound comes from your sound library.
 - Nothing is spoken again, found, made or directed, so nothing is spent.
 - A line with no saved audio, or a sound no longer in your library, is left out, and the Studio says how many.
 - The title uses the name of whoever the script belongs to. The file name uses the name you gave it in **Saved audio**, or whose script it is, and the day it was saved.
 
-Playing the message again works too. Lines played from kept audio spend nothing, but a sound not in your library may be found or made again.
+Playing the message again works too. Lines played from saved audio spend nothing, but a sound not in your library may be found or made again.
 
 ## The performance
 
@@ -270,7 +270,7 @@ The sound can only be as good as what the voice service sends.
 
 - Auto Foley asks Gemini, Fish Audio, Cartesia, Chatterbox and OmniVoice for WAV, which is not compressed. See [The format each engine sends](engines.md#the-format-each-engine-sends).
 - On ElevenLabs, the **output format** on the TTS connection in Lumiverse is used. Pick a higher one there, such as MP3 at 192 kbps or PCM at 44.1 kHz. These need a paid plan with ElevenLabs.
-- A line kept in **Keep made audio** is played as it was first made. Press **Clear kept audio** to make lines again in a new format.
+- A line kept in **Keep saved audio** is played as it was first made. Press **Clear saved audio** to make lines again in a new format.
 
 ## Video
 

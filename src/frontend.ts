@@ -10514,7 +10514,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // audio off, no voice connection to match its lines to, no answer, or
   // audio that is gone.
   function savedMissWhy(lineWhy: string, unanswered: number): string {
-    if (!S.keepAudio) return 'Keep made audio is off, so no audio is saved to play. Turn it on in the Settings tab.';
+    if (!S.keepAudio) return 'Keep saved audio is set to Do not keep it, so no audio is saved to play. Change it in the Settings tab.';
     if (unanswered) return SAVED_NO_ANSWER;
     if (lineWhy) return lineWhy;
     return 'The audio for this is gone. A voice changed since also makes a line new.';
@@ -10541,7 +10541,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // been played, so a script saved just now shows.
   let savedRefresh: (() => void) | null = null;
   // Builds a performance from a saved script and its saved audio, and opens
-  // it in the Studio. Voices come from Keep made audio and sounds from the
+  // it in the Studio. Voices come from Keep saved audio and sounds from the
   // sound library. Nothing is made, found or directed, so nothing is spent.
   // Says what could not be included, or nothing when all of it was.
   async function openSaved(e: any, open = true, step?: (n: number, of: number) => void): Promise<string> {
@@ -10782,7 +10782,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       setText(
         said,
         !all.length
-          ? 'Nothing is saved yet. A message is saved after it plays, with Keep made audio on.'
+          ? 'Nothing is saved yet. A message is saved after it plays, unless Keep saved audio is set to Do not keep it.'
           : savedFind.trim()
             ? shown.length + ' of ' + all.length + ' match.' + (shown.length ? '' : ' Clear the box to see them all.')
             : all.length + (all.length === 1 ? ' saved script.' : ' saved scripts.'),
@@ -10828,7 +10828,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   // Draws the gallery again, while it is on screen.
   let savedDraw = () => {};
-  // After audio is deleted, by Clear kept audio, Start again or Delete,
+  // After audio is deleted, by Clear saved audio, Start again or Delete,
   // Saved audio is brought in step at once: the entries whose audio went
   // leave the gallery, its counts and folders, the players under messages
   // and Quick shortcuts. Every path that deletes audio calls this, so they
@@ -14263,7 +14263,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     } catch (_) {
       widget = null;
       widgetFailed = true;
-      log('The floating player could not be added. Check that Auto Foley has the UI panels permission, in Lumiverse under Extensions.', 'bad');
+      log('The floating player could not be added. Check that Auto Foley has the UI panels permission (ui_panels), in Lumiverse under Extensions.', 'bad');
       return;
     }
     widgetFailed = false;
@@ -14460,14 +14460,14 @@ export function setup(ctx: Ctx, overrides?: any) {
       }),
     );
     c.appendChild(
-      toggle('A floating player', 'Off by default. A round button over the chat that opens a small player: Play, the lines, the volume and quick switches. Drag it to move it. It needs the UI panels permission.', 'widgetOn', () => syncWidget(), () => [
+      toggle('A floating player', 'Off by default. A round button over the chat that opens a small player: Play, the lines, the volume and quick switches. Drag it to move it. It needs the UI panels permission (ui_panels).', 'widgetOn', () => syncWidget(), () => [
         wholeRow('widgetSize', 'How big it is', 28, 96, 44, (v) => {
           set({ widgetSize: v });
           syncWidget();
         }, 'How wide the button is, in pixels. 44 is about a comfortable thumb. Larger is easier to hit on a phone, smaller keeps it out of the way.'),
       ]),
     );
-    if (S.widgetOn && widgetFailed) c.appendChild(notice('warn', 'The floating player could not be added. Check that Auto Foley has the UI panels permission, in Lumiverse under Extensions.'));
+    if (S.widgetOn && widgetFailed) c.appendChild(notice('warn', 'The floating player could not be added. Check that Auto Foley has the UI panels permission (ui_panels), in Lumiverse under Extensions.'));
     return c;
   }
 
@@ -14589,7 +14589,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const logBox = el('<div class="af-log" aria-live="polite"></div>');
     lg.appendChild(logBox);
     lg.appendChild(
-      fold('What the Log shows', (body) => {
+      fold('Show in the Log', (body) => {
         const boxes: { id: string; box: HTMLInputElement }[] = [];
         const shown = (id: string) => !S.logShow || S.logShow[id] !== false;
         const bar = bulkBar(
@@ -17285,15 +17285,15 @@ export function setup(ctx: Ctx, overrides?: any) {
   let decisionWhy = '';
 
   const SAMPLER_FIELDS: Array<{ id: string; label: string; min: number; max: number; step: string; help: string }> = [
-    { id: 'temperature', label: 'Temperature', min: 0, max: 2, step: '0.05', help: 'How loose the choices are. The Director follows its rules better a little lower than the temperature you roleplay with.' },
-    { id: 'top_p', label: 'Top P', min: 0, max: 1, step: '0.01', help: 'Cuts the choices down to the likeliest ones, by share. 1 leaves them all in, and lower is tighter.' },
+    { id: 'temperature', label: 'Temperature', min: 0, max: 2, step: '0.05', help: 'Higher gives more varied choices, lower gives more predictable ones. The Director follows its rules better a little lower than for roleplay.' },
+    { id: 'top_p', label: 'Top P', min: 0, max: 1, step: '0.01', help: 'Keeps only the likeliest words, up to this share of the chance. 1 keeps them all. Lower keeps fewer.' },
     { id: 'top_k', label: 'Top K', min: 0, max: 500, step: '1', help: 'Cuts the choices down to this many, by count. 0 leaves them all in. Some providers ignore it.' },
-    { id: 'min_p', label: 'Min P', min: 0, max: 1, step: '0.01', help: 'Drops any choice this far below the likeliest one. 0 leaves them all in. Some providers ignore it.' },
-    { id: 'max_tokens', label: 'Longest answer (tokens)', min: 1, max: 200000, step: '1', help: 'A ceiling too low cuts the Director off mid-answer, and the message is then read as written. Leave room.' },
+    { id: 'min_p', label: 'Min P', min: 0, max: 1, step: '0.01', help: 'Drops any word less likely than this share of the likeliest word. 0 keeps them all. Some providers ignore it.' },
+    { id: 'max_tokens', label: 'Longest answer (tokens)', min: 1, max: 200000, step: '1', help: 'The most tokens the Director may write. Too low, and its answer is cut off and the message is read as written. Blank uses the connection\u2019s own.' },
     { id: 'max_context', label: 'Context size (tokens)', min: 512, max: 2000000, step: '1', help: 'The context size sent to the provider. Blank leaves it to the connection, which is nearly always right.' },
-    { id: 'frequency_penalty', label: 'Frequency penalty', min: -2, max: 2, step: '0.05', help: 'Pushes against a word the more often it has been used. 0 is off. The Director repeats your words on purpose, so leave it blank.' },
-    { id: 'presence_penalty', label: 'Presence penalty', min: -2, max: 2, step: '0.05', help: 'Pushes against a word that has been used at all. 0 is off. Best left blank here.' },
-    { id: 'repetition_penalty', label: 'Repetition penalty', min: 0, max: 2, step: '0.01', help: 'Pushes against repeated words. 1 is off. Best left blank here.' },
+    { id: 'frequency_penalty', label: 'Frequency penalty', min: -2, max: 2, step: '0.05', help: 'Makes a word less likely the more often it has been used. 0 is off. The Director repeats your words on purpose, so leave it blank.' },
+    { id: 'presence_penalty', label: 'Presence penalty', min: -2, max: 2, step: '0.05', help: 'Makes a word less likely once it has been used at all. 0 is off. Best left blank here.' },
+    { id: 'repetition_penalty', label: 'Repetition penalty', min: 0, max: 2, step: '0.01', help: 'Makes repeated words less likely. 1 is off. Best left blank here.' },
   ];
 
   function samplerRow(f: { id: string; label: string; min: number; max: number; step: string; help: string }): HTMLElement {
@@ -17484,7 +17484,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         { id: '0', label: 'Never' },
       ], String(S.timeoutSecs), (v) => set({ timeoutSecs: Number(v) }), '2 minutes by default. A Director that has not answered by then is stopped, and the message is read as written.'),
     );
-    model.appendChild(toggle('Fit the wait to the model', 'On by default. A model on your own computer or network gets five times as long, and high thinking two or three times. Off: the wait above is used as it is.', 'waitFit'));
+    model.appendChild(toggle('Fit the wait to the model', 'On by default. A model on your own computer or network gets five times as long. Thinking set to medium or higher gets 1.5 to 3 times as long. Off: the wait above is used as it is.', 'waitFit'));
     model.appendChild(priceRow('costIn', 'Input price, per million tokens', 'Your provider\u2019s input price per million tokens. Type the number, like 5 or 0.075, or paste the whole line. At 0, no cost is worked out.'));
     model.appendChild(priceRow('costOut', 'Output price, per million tokens', 'Your provider\u2019s output price per million tokens, for the text the Director writes. Type the number, or paste the whole line.'));
     model.appendChild(
@@ -17513,16 +17513,16 @@ export function setup(ctx: Ctx, overrides?: any) {
     again.appendChild(
       toggle('Send a note when it asks again', 'Off by default. On, the next ask ends with a note on what went wrong, which helps a model that refused by mistake. It makes that ask longer, which costs more.', 'askNote', undefined, () =>
         [
-          segmented('Send the notes as', [
+          segmented('Send the ask-again notes as', [
             { id: 'system', label: 'System' },
             { id: 'user', label: 'User' },
             { id: 'assistant', label: 'Assistant' },
           ], S.askNoteRole || 'user', (v) => set({ askNoteRole: v }), 'User by default. The note is the last message of the ask made again.'),
-          select('Where the notes go', [
+          select('Where the ask-again notes go', [
             { id: 'last', label: 'Last' },
             { id: 'before_message', label: 'Before the message' },
             { id: 'first', label: 'First' },
-          ], S.askNotePlace || 'last', (v) => set({ askNotePlace: v }), 'Last by default, after the message. An Assistant note at the end is a prefill, which some models refuse.'),
+          ], S.askNotePlace || 'last', (v) => set({ askNotePlace: v }), 'Last by default, after the message. An Assistant note at the end is read as the start of the answer, and some models return an error for it.'),
         ].concat(NOTE_PARTS.map((n) => {
           const cur = S.askNotes && typeof S.askNotes[n.id] === 'string' ? S.askNotes[n.id] : (builtInNotes[n.id] || '');
           const f = area(n.label, cur, (v) => {
@@ -24547,7 +24547,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       pickBox.replaceChildren();
       const list = await savedEntries();
       if (!list || !list.length) {
-        pickBox.appendChild(hint(list ? 'Nothing is saved in Saved audio yet. A message is saved after it plays, with Keep made audio on.' : 'Your saved audio could not be read: the backend did not answer.'));
+        pickBox.appendChild(hint(list ? 'Nothing is saved in Saved audio yet. A message is saved after it plays, unless Keep saved audio is set to Do not keep it.' : 'Your saved audio could not be read: the backend did not answer.'));
       } else {
         let pick = String(list[0].key);
         pickBox.appendChild(select('Saved performance', list.map((x) => ({ id: String(x.key), label: savedTitle(x) })), pick, (v) => (pick = v)));
@@ -27637,11 +27637,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   // How much made audio is kept, as last read, so the row is drawn with it.
   let keptState: any = null;
 
-  // Keep made audio: how much, how much is kept now, and a way to clear it.
+  // Keep saved audio: how much, how much is kept now, and a way to clear it.
   function keptAudioBox(): HTMLElement {
     const box = el('<div class="af-col" data-af-row="keepAudio"></div>');
     box.appendChild(
-      select('Keep made audio', [
+      select('Keep saved audio', [
         { id: '0', label: 'Do not keep it' },
         { id: '50', label: 'Up to 50 MB' },
         { id: '100', label: 'Up to 100 MB' },
@@ -27654,7 +27654,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     );
     const row = el('<div class="af-row"></div>');
     const said = el('<span class="af-note af-grow" data-af="kept"></span>');
-    const clear = button('Clear kept audio', async () => {
+    const clear = button('Clear saved audio', async () => {
       // How many entries in Saved audio go with it, read first if needed.
       let n = savedList ? savedList.length : -1;
       if (n < 0) {
@@ -27665,7 +27665,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           n = 0;
         }
       }
-      if (!(await askSure('Clear kept audio', 'This deletes the kept audio and its ' + n + (n === 1 ? ' entry' : ' entries') + ' in Saved audio. Playing them again makes them again, which costs voice credits and a Director call. There is no undo.', 'Clear', true))) return;
+      if (!(await askSure('Clear saved audio', 'This deletes the saved audio and its ' + n + (n === 1 ? ' entry' : ' entries') + ' in Saved audio. Playing them again makes them again, which costs voice credits and a Director call. There is no undo.', 'Clear', true))) return;
       clear.disabled = true;
       try {
         const r = await rpc({ type: 'clips_clear' }, 60000);
@@ -27676,7 +27676,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         keptState = r;
         showKept(r);
       } catch (_) {
-        log('The kept audio could not be cleared: the backend did not answer.', 'bad');
+        log('The saved audio could not be cleared: the backend did not answer.', 'bad');
       }
       clear.disabled = false;
     }, 'af-danger');
@@ -27729,7 +27729,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       return f;
     };
     c.appendChild(
-      segmented('Send the notes as', [
+      segmented('Send the engine notes as', [
         { id: 'rules', label: 'In the rules' },
         { id: 'system', label: 'System' },
         { id: 'user', label: 'User' },
@@ -27743,7 +27743,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // with that choice.
     const notePlace = el('<div class="af-col"></div>');
     notePlace.appendChild(
-      select('Where the notes go', [
+      select('Where the engine notes go', [
         { id: 'after_prompt', label: 'After the prompt' },
         { id: 'before_prompt', label: 'Before the prompt' },
         { id: 'after_message', label: 'After the message' },
@@ -27919,7 +27919,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (S.directorOn && !has('generation')) out.push('The Generation permission is refused, so the Director cannot be asked and messages are read as written.' + where);
     if (S.decisionsOn && !has('decisions')) out.push('The Decision models permission is refused, so the Decision model cannot be asked.' + where);
     if (S.soundsOn && S.makeSounds && !has('cors_proxy')) out.push('The CORS proxy permission is refused, so new sound effects cannot be found or made. Sounds already in your library still play.' + where);
-    if (S.widgetOn && !has('ui_panels')) out.push('The UI panels permission is refused, so the floating player cannot be shown.' + where);
+    if (S.widgetOn && !has('ui_panels')) out.push('The UI panels permission (ui_panels) is refused, so the floating player cannot be shown.' + where);
     return out;
   }
 

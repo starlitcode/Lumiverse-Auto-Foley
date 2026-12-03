@@ -2362,11 +2362,11 @@ if (section("kept")) {
   await toTab(page, "settings");
   await page.waitForTimeout(300);
   check((await page.locator('[data-af="kept"]').textContent()).includes("Kept now: " + made), "Settings says how much is kept");
-  await page.locator('[data-af-row="keepAudio"] .af-btn', { hasText: "Clear kept audio" }).click();
+  await page.locator('[data-af-row="keepAudio"] .af-btn', { hasText: "Clear saved audio" }).click();
   await page.waitForTimeout(300);
-  check((await page.locator('[data-af="kept"]').textContent()).includes("Nothing is kept"), "Clear kept audio empties it");
+  check((await page.locator('[data-af="kept"]').textContent()).includes("Nothing is kept"), "Clear saved audio empties it");
   const m = await page.evaluate(MEASURE, true);
-  check(!m.overflow.length && !m.small.length, "the Keep made audio rows fit on a phone. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+  check(!m.overflow.length && !m.small.length, "the Keep saved audio rows fit on a phone. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
   check(!errors.length, "no console errors. " + errors.slice(0, 2).join("; "));
   await context.close();
 }
@@ -2763,7 +2763,7 @@ if (section("decision line")) {
     await toTab(page, "stage");
     await page.waitForTimeout(300);
     const kind = await page.evaluate(async () => {
-      const fold = Array.from(document.querySelectorAll(".af-fold")).find((x) => /What the Log shows/.test(x.textContent));
+      const fold = Array.from(document.querySelectorAll(".af-fold")).find((x) => /Show in the Log/.test(x.textContent));
       if (fold && fold.getAttribute("aria-expanded") !== "true") fold.click();
       await new Promise((x) => setTimeout(x, 400));
       return Array.from(document.querySelectorAll(".af label, .af span")).some((x) => x.textContent.trim() === "What the Decision model answered");
@@ -3649,7 +3649,7 @@ if (section("player at the press")) {
     await page.waitForTimeout(6000);
     await page.click('.af-tab[data-tab="settings"]');
     await page.waitForTimeout(500);
-    await page.locator('[data-af-row="keepAudio"] .af-btn', { hasText: "Clear kept audio" }).click();
+    await page.locator('[data-af-row="keepAudio"] .af-btn', { hasText: "Clear saved audio" }).click();
     const closing = await page.evaluate(async () => {
       const out = [];
       for (let k = 0; k < 40; k++) {
@@ -5508,14 +5508,14 @@ if (section("where the prompt and notes go")) {
     }, label);
     const promptPlace = await rowOf("Where it goes");
     check(!!promptPlace && promptPlace.buttons.join("|") === "First|After the message", size.name + ": the prompt has a place to pick (" + JSON.stringify(promptPlace) + ")");
-    const before = await page.evaluate(() => Array.from(document.querySelectorAll("#drawer .af-col")).filter((c) => /Where the notes go/.test((c.querySelector(".af-lab") || {}).textContent || "")).map((c) => !!c.closest("[hidden]") || c.getBoundingClientRect().height < 2));
+    const before = await page.evaluate(() => Array.from(document.querySelectorAll("#drawer .af-col")).filter((c) => /Where the engine notes go/.test((c.querySelector(".af-lab") || {}).textContent || "")).map((c) => !!c.closest("[hidden]") || c.getBoundingClientRect().height < 2));
     check(before.length >= 1 && before[before.length - 1] === true, size.name + ": the engine note's place is hidden while the note is in the rules (" + JSON.stringify(before) + ")");
     await page.evaluate(() => {
-      const row = Array.from(document.querySelectorAll("#drawer .af-col")).find((c) => /^Send the notes as/.test(((c.querySelector(".af-lab") || {}).textContent || "").trim()) && c.querySelector('.af-segbtn[data-v="rules"]'));
+      const row = Array.from(document.querySelectorAll("#drawer .af-col")).find((c) => /^Send the engine notes as/.test(((c.querySelector(".af-lab") || {}).textContent || "").trim()) && c.querySelector('.af-segbtn[data-v="rules"]'));
       row.querySelector('.af-segbtn[data-v="system"]').click();
     });
     await page.waitForTimeout(800);
-    const after = await page.evaluate(() => Array.from(document.querySelectorAll("#drawer [data-af-row]")).filter((c) => /Where the notes go/.test((c.querySelector(".af-lab") || {}).textContent || "") && c.querySelector('select option[value="before_prompt"]')).map((c) => ({ shown: !c.closest("[hidden]") && c.getBoundingClientRect().height > 20 })));
+    const after = await page.evaluate(() => Array.from(document.querySelectorAll("#drawer [data-af-row]")).filter((c) => /Where the engine notes go/.test((c.querySelector(".af-lab") || {}).textContent || "") && c.querySelector('select option[value="before_prompt"]')).map((c) => ({ shown: !c.closest("[hidden]") && c.getBoundingClientRect().height > 20 })));
     check(after.length === 1 && after[0].shown, size.name + ": picking System opens it (" + JSON.stringify(after) + ")");
     await page.evaluate(() => {
       const sel = document.querySelector('#drawer select option[value="before_prompt"]').parentElement;
@@ -7338,10 +7338,10 @@ if (section("saved in step")) {
       check((await page.locator("[data-af-saved-row]").count()) === 1, say + ": the saved script is listed");
       await toTab(page, "settings");
       await page.waitForTimeout(300);
-      await page.locator(".af-btn", { hasText: "Clear kept audio" }).first().click();
+      await page.locator(".af-btn", { hasText: "Clear saved audio" }).first().click();
       await page.waitForTimeout(500);
       const asked = await page.evaluate(() => window.__askedText || "");
-      check(/This deletes the kept audio and its 1 entry in Saved audio\./.test(asked) && /There is no undo\./.test(asked), say + ": Clear kept audio says what goes (" + asked + ")");
+      check(/This deletes the saved audio and its 1 entry in Saved audio\./.test(asked) && /There is no undo\./.test(asked), say + ": Clear saved audio says what goes (" + asked + ")");
       // The gallery is read as it is drawn, before the account answers.
       const shown = await page.evaluate(async () => {
         document.querySelector('.af-tab[data-tab="studio"]').click();
@@ -7353,7 +7353,7 @@ if (section("saved in step")) {
         sel.dispatchEvent(new Event("change", { bubbles: true }));
         return document.querySelectorAll("[data-af-saved-row]").length;
       });
-      check(shown === 0, say + ": after Clear kept audio, Saved audio is empty at once (" + shown + " shown)");
+      check(shown === 0, say + ": after Clear saved audio, Saved audio is empty at once (" + shown + " shown)");
       check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
       await context.close();
     }
@@ -11082,7 +11082,7 @@ if (section("log kinds")) {
   await page.waitForTimeout(1200);
   const count = () => page.evaluate(() => document.querySelectorAll(".af-log .af-log-line:not([data-af-leaving])").length);
   const before = await count();
-  await page.locator(".af-fold", { hasText: "What the Log shows" }).click();
+  await page.locator(".af-fold", { hasText: "Show in the Log" }).click();
   await page.waitForTimeout(350);
   await page.locator('[data-af-logkind="director"] .af-box').click();
   await page.waitForTimeout(200);
@@ -11155,7 +11155,7 @@ if (section("log all none")) {
       const { context, page, errors } = await open(THEMES[0], size, 1, still ? () => (window.__settings.reduceMotion = true) : null);
       await toTab(page, "stage");
       await page.waitForTimeout(200);
-      await page.locator(".af-fold", { hasText: "What the Log shows" }).click();
+      await page.locator(".af-fold", { hasText: "Show in the Log" }).click();
       await page.waitForTimeout(350);
       const read = () =>
         page.evaluate(() => {

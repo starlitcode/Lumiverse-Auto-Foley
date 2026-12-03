@@ -11,7 +11,7 @@ The Stage tab shows the message being performed. This page also covers the playe
 
 ## Playing a message again
 
-With **Keep made audio** on, in the Settings tab:
+Unless **Keep saved audio**, in the Settings tab, is set to **Do not keep it**:
 
 - Each spoken line is kept in your account, with the message's script: the lines, who says each one, and the tags and sounds the Director added.
 - Going back to a chat later, even after closing Lumiverse, and pressing the button plays the kept lines. Nothing is spent on them, and the Log says how many were kept.
@@ -23,7 +23,7 @@ With **Keep made audio** on, in the Settings tab:
 - A line is made again only when something about it changed, such as the voice, the model or the words.
 - The last 300 scripts are kept. The oldest go first.
 - **Up to 100 MB** is the default. When the total passes it, the oldest lines go first.
-- **Clear kept audio**, under it, deletes them all, with their entries in **Saved audio**. It asks first, and says how many entries go.
+- **Clear saved audio**, under it, deletes them all, with their entries in **Saved audio**. It asks first, and says how many entries go.
 
 ## Downloads and videos
 
@@ -46,7 +46,7 @@ A quiet voice is never turned up, since the browser cannot play a clip louder th
 
 The Log on the Stage tab says what happened, newest last. Anything that went wrong says why.
 
-- **What the Log shows**, under it, has a switch for each kind of line: playing, what the Director did, voices given and people added, sounds made, settings, and problems. Every kind is shown by default.
+- **Show in the Log**, under it, has a switch for each kind of line: playing, what the Director did, voices given and people added, sounds made, settings, and problems. Every kind is shown by default.
 - **All** turns every one of those switches on, and **None** turns every one off. The line beside them says how many are on.
 - **Copy** copies every line, shown or not. **Clear the log** empties it.
 - A new line fades in and slides into place. A line that goes fades out while its space closes. Reduce motion turns this off.

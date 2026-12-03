@@ -5,7 +5,7 @@
 - Your messages are sent to the Director's connection and, when it is on, to your Decision connection. Both are connections you set up in Lumiverse.
 - Spoken lines go to your TTS engine through your TTS connection in Lumiverse. With **Chatterbox server (direct)**, they go to the server address you gave, through Lumiverse's CORS proxy.
 - The key words of a sound description go to Freesound when a new sound is searched for. A description goes to ElevenLabs only when a new sound is made there.
-- Your settings, cast and sound library are kept in Lumiverse, under your account. With **Keep made audio** on, so are the lines it spoke and the scripts.
+- Your settings, cast and sound library are kept in Lumiverse, under your account. Unless **Keep saved audio** is set to **Do not keep it**, so are the lines it spoke and the scripts.
 
 ## What is sent, and where
 
@@ -42,7 +42,7 @@ All of this is kept by Lumiverse, under your account, with `spindle.userStorage`
 - Projects in the Studio, if you make them, each in a file of its own with a list of their names. A project holds Studio settings and the id of the saved performance it uses, not audio or pictures.
 - A picture taken from a character or persona in Lumiverse, when you press **Use pictures from Lumiverse** or **Use their Lumiverse picture**, 320 pixels on a side like a picture you choose.
 - Your sound library: sounds found on Freesound, with their credit, sounds made by ElevenLabs, your uploads, and your links. A music track is kept here too, with the mood it is marked with.
-- With **Keep made audio** on, which it is by default: each spoken line, up to the size you pick, and the last 300 scripts, with their text. **Clear kept audio** deletes them, and **Do not keep it** stops it.
+- Unless **Keep saved audio** is set to **Do not keep it**, which it is not by default: each spoken line, up to the size you pick, and the last 300 scripts, with their text. **Clear saved audio** deletes them, and **Do not keep it** stops it.
 
 Your Freesound and ElevenLabs keys are kept in Lumiverse's secure storage, under your account.
 
@@ -54,7 +54,7 @@ Three things are kept in your browser:
 - Where the floating player sits on the screen, and whether it is open.
 - A copy of your settings, so the panel draws at once. The copy in your account replaces it as soon as Lumiverse answers.
 
-A script is also kept in memory on the server, up to 40 for each account, so playing one again asks nothing. With **Keep made audio** off, it is gone when Lumiverse restarts.
+A script is also kept in memory on the server, up to 40 for each account, so playing one again asks nothing. With **Keep saved audio** off, it is gone when Lumiverse restarts.
 
 When you download a file, such as a video, the audio or a backup, it is uploaded to your own Lumiverse and offered back to you as a download, which the Lumiverse app on a phone takes. Lumiverse deletes it 30 minutes after it was last read, and Auto Foley deletes older ones once it has offered four. A Lumiverse too old to offer downloads to extensions gets the browser's own download instead.
 
@@ -94,7 +94,7 @@ The rest of the repo is for working on the extension and never reaches your brow
 - `docs/` is these pages.
 - `.github/workflows/` runs the checks on pull requests.
 
-The checks rebuild `dist/` on every push and fail if it differs from `src/`, so the files Lumiverse loads always match the source. `package.json` has no install scripts, so nothing runs when Lumiverse installs the extension.
+The checks rebuild `dist/` on every push to `testing` or `stable`, and on every pull request, and fail if it differs from `src/`, so the files Lumiverse loads always match the source. `package.json` has no install scripts, so nothing runs when Lumiverse installs the extension.
 
 ---
 
