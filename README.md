@@ -81,7 +81,7 @@ Once a message has been performed, a small player sits under its text, with Back
 - It listens to Lumiverse's own generation events, and reads the message you perform.
 - The Director is asked through one of your connections in Lumiverse. The voice is made through your TTS connection, with Lumiverse's own TTS route, so every key for them stays in Lumiverse.
 - A small backend keeps your settings, cast, sounds and saved audio with your account, not in one browser.
-- Its only calls of its own go through Lumiverse's CORS proxy: to Freesound and ElevenLabs for sound effects, with your own keys, and to a Chatterbox server you add. [Privacy](docs/privacy.md) covers the four permissions it asks for and what still works without each one.
+- Its only calls of its own go through Lumiverse's CORS proxy: to Freesound and ElevenLabs for sound effects, with your own keys, and to a Chatterbox server you add. [Privacy](docs/privacy.md) covers the five permissions it asks for and what still works without each one.
 - The files Lumiverse loads are `dist/frontend.js` and `dist/backend.js`. They are plain, readable JavaScript. Nothing is minified. [Privacy](docs/privacy.md#checking-any-of-this-yourself) goes through the rest of the repo file by file.
 
 ## Help and feedback

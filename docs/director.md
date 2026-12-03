@@ -74,6 +74,12 @@ With **How sounds are made** set to **In the voice**, the Director answers, and 
 
 If the Director had sent line 3 as "Is it always this noisy?", the word check fails. Line 3 is then read as written, "Is it always this loud?", and **Now playing** says why under the line while it plays.
 
+## When the Director refuses
+
+- An answer counts as a refusal when nothing in it is in the shape asked for, and its words match the refusal lists Auto Foley shares with Auto Retry and Auto Refine. See [What the built-in list looks for](https://github.com/starlitcode/Lumiverse-Auto-Retry/blob/testing/docs/detection.md#what-the-built-in-list-looks-for).
+- An answer that refuses, then takes it back and gives the answer, is not a refusal. The rule is the one Auto Retry uses. See [A refusal taken back](https://github.com/starlitcode/Lumiverse-Auto-Retry/blob/testing/docs/detection.md#a-refusal-taken-back).
+- A refusal is asked again as **Ask again when the Director's answer fails** says, then a [second Director](#a-second-director) is asked if one is set. After that, the message is read as written.
+
 ## A second Director
 
 **Second Director**, on the Director tab under **Which connection**, is off by default.

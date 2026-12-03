@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.15.1';
+const VERSION = '1.16.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -9388,11 +9388,6 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     return null;
   }
-  // The place at a part: the last one the Director named on or before it.
-  function sceneAt(sh: Show, k: number): string {
-    const line = sceneLineAt(sh, k);
-    return line ? String(line.scene || '').trim() : '';
-  }
   // The sounds for the scene at a part, with their share of the volume.
   function ambWanted(sh: Show, k: number): { key: string; mult: number }[] {
     const line = sceneLineAt(sh, k);
@@ -11490,6 +11485,84 @@ export function setup(ctx: Ctx, overrides?: any) {
     };
     check();
   }
+  // ---- Auto Retry's page events ----
+  // Auto Retry says in the page when it is judging a reply, when it has
+  // judged it, when it sets a retry or a continue of a chat's reply, when it
+  // calls one off, and when it adds a reroll of its own. The names are the
+  // ones Auto Retry and Auto Refine use.
+  const RETRY_REROLL_EVENT = 'auto-retry:reroll-added';
+  const RETRY_SET_EVENT = 'auto-retry:retrying';
+  const RETRY_OFF_EVENT = 'auto-retry:retry-off';
+  const RETRY_JUDGING_EVENT = 'auto-retry:judging';
+  const RETRY_JUDGED_EVENT = 'auto-retry:judged';
+  // A chat whose reply Auto Retry is about to replace, until when. Ten
+  // minutes at most, in case the word that it is done never comes.
+  const retryHeld = new Map<string, number>();
+  const RETRY_HOLD_MS = 600000;
+  // A chat whose reply Auto Retry is judging, since when. Waited on for 3
+  // seconds at most, the same as Auto Refine.
+  const retryJudging = new Map<string, number>();
+  const RETRY_JUDGE_WAIT_MS = 3000;
+  // The reply left unplayed because a retry was coming, by chat, so it plays
+  // after all if the retry is called off.
+  const leftForRetry = new Map<string, string>();
+  const retryComing = (chatId: string): boolean => {
+    const until = retryHeld.get(chatId) || 0;
+    if (until && until < Date.now()) retryHeld.delete(chatId);
+    return retryHeld.has(chatId);
+  };
+  // Runs go once Auto Retry has judged the reply, unless it is going to
+  // replace it. A chat Auto Retry is not watching is not waited on.
+  function afterRetryVerdict(chatId: string, messageId: string, go: () => void) {
+    const from = Date.now();
+    const check = () => {
+      if (!alive) return;
+      const since = retryJudging.get(chatId) || 0;
+      if (since && Date.now() - from < RETRY_JUDGE_WAIT_MS) {
+        const t = setTimeout(() => {
+          timers.delete(t);
+          check();
+        }, 100);
+        timers.add(t);
+        return;
+      }
+      if (chatId && retryComing(chatId)) {
+        leftForRetry.set(chatId, messageId);
+        log('This reply is about to be retried or continued, so it is not played. The reply that comes back is.', '', 'play');
+        return;
+      }
+      go();
+    };
+    check();
+  }
+  // A reply that ended, from Lumiverse's end event or from a reroll Auto
+  // Retry added itself, which raises no end event.
+  function replyEnded(chatId: string, messageId: string) {
+    if (S.autoplay) {
+      const wait = Math.max(0, Math.min(30, Number(S.autoplayDelay) || 0)) * 1000;
+      // The status line is the playing reply's while one plays.
+      const idle = !show && !busyMessage;
+      if (!wait) {
+        if (idle) {
+          timedPhase('Waiting a moment, in case the new reply is still being changed');
+          paintStage();
+        }
+        whenQuiet(messageId, () => afterRetryVerdict(chatId, messageId, () => autoPlay(messageId)));
+      } else {
+        if (idle) {
+          phase = 'Waiting ' + S.autoplayDelay + ' s before playing the new reply';
+          paintStage();
+        }
+        const t = setTimeout(() => {
+          timers.delete(t);
+          afterRetryVerdict(chatId, messageId, () => autoPlay(messageId));
+        }, wait);
+        timers.add(t);
+      }
+    } else if (S.prepareAhead) whenQuiet(messageId, () => afterRetryVerdict(chatId, messageId, () => {
+      if (alive && S.prepareAhead) prepare(messageId);
+    }));
+  }
   try {
     disposers.push(
       ctx.events.on('GENERATION_ENDED', (p: any) => {
@@ -11498,32 +11571,70 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (!messageId) return;
         if (p.generationType === 'impersonate') return;
         if (p.chatId && activeChatId() && String(p.chatId) !== activeChatId()) return;
-        if (S.autoplay) {
-          const wait = Math.max(0, Math.min(30, Number(S.autoplayDelay) || 0)) * 1000;
-          // The status line is the playing reply's while one plays.
-          const idle = !show && !busyMessage;
-          if (!wait) {
-            if (idle) {
-              timedPhase('Waiting a moment, in case the new reply is still being changed');
-              paintStage();
-            }
-            whenQuiet(messageId, () => autoPlay(messageId));
-          } else {
-            if (idle) {
-              phase = 'Waiting ' + S.autoplayDelay + ' s before playing the new reply';
-              paintStage();
-            }
-            const t = setTimeout(() => {
-              timers.delete(t);
-              autoPlay(messageId);
-            }, wait);
-            timers.add(t);
-          }
-        } else if (S.prepareAhead) whenQuiet(messageId, () => {
-          if (alive && S.prepareAhead) prepare(messageId);
-        });
+        replyEnded(String(p.chatId || activeChatId() || ''), messageId);
       }),
     );
+  } catch (_) {}
+  // The retry's own reply starting means the hold is done with.
+  try {
+    disposers.push(
+      ctx.events.on('GENERATION_STARTED', (p: any) => {
+        const chatId = String((p && p.chatId) || '');
+        if (!chatId) return;
+        retryHeld.delete(chatId);
+        leftForRetry.delete(chatId);
+      }),
+    );
+  } catch (_) {}
+  try {
+    if (typeof window !== 'undefined') {
+      const chatOf = (e: any): string => String((e && e.detail && e.detail.chatId) || '');
+      const onReroll = (e: any) => {
+        const d = e && e.detail;
+        const chatId = chatOf(e);
+        const messageId = String((d && d.messageId) || '');
+        if (!alive || !chatId || !messageId || !onIn(chatId)) return;
+        retryHeld.delete(chatId);
+        leftForRetry.delete(chatId);
+        if (activeChatId() && chatId !== activeChatId()) return;
+        replyEnded(chatId, messageId);
+      };
+      const onSet = (e: any) => {
+        const chatId = chatOf(e);
+        if (chatId) retryHeld.set(chatId, Date.now() + RETRY_HOLD_MS);
+      };
+      const onOff = (e: any) => {
+        const chatId = chatOf(e);
+        if (!chatId) return;
+        retryHeld.delete(chatId);
+        const left = leftForRetry.get(chatId);
+        leftForRetry.delete(chatId);
+        if (left && alive && (!activeChatId() || chatId === activeChatId())) replyEnded(chatId, left);
+      };
+      const onJudging = (e: any) => {
+        const chatId = chatOf(e);
+        if (chatId) retryJudging.set(chatId, Date.now());
+      };
+      const onJudged = (e: any) => {
+        const chatId = chatOf(e);
+        if (chatId) retryJudging.delete(chatId);
+      };
+      const pairs: Array<[string, (e: any) => void]> = [
+        [RETRY_REROLL_EVENT, onReroll],
+        [RETRY_SET_EVENT, onSet],
+        [RETRY_OFF_EVENT, onOff],
+        [RETRY_JUDGING_EVENT, onJudging],
+        [RETRY_JUDGED_EVENT, onJudged],
+      ];
+      for (const [name, fn] of pairs) window.addEventListener(name, fn);
+      disposers.push(() => {
+        for (const [name, fn] of pairs) {
+          try {
+            window.removeEventListener(name, fn);
+          } catch (_) {}
+        }
+      });
+    }
   } catch (_) {}
   // A message edited after it was directed, such as a reply another
   // extension rewrote, is directed again. One playing starts again with the
@@ -27145,7 +27256,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     );
     r.appendChild(
       area('Extra thinking tag names', (S.extraThinkTags || []).join('\n'), (v) => set({ extraThinkTags: v.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 20) }), {
-        help: 'Optional. One tag name per line, with no brackets. The common thinking tags are already known.',
+        help: 'Optional. One name per line, or several with commas. The common thinking tags are already known.',
       }),
     );
     page.appendChild(r);

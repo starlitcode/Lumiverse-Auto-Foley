@@ -48,6 +48,11 @@ On the **Settings** tab:
 - **Prepare replies ahead** directs each reply in the background, with Autoplay off. Play then starts at once.
 - With **Wait before autoplay** at 0, the default, Autoplay and **Prepare replies ahead** wait until a new reply has gone 1.5 seconds with no change, and at most 10 seconds, before the Director is asked. A Play you press starts at once.
 - With Auto Refine on, its word swaps change a reply just after it ends. Auto Foley waits for those, so the Director is asked once, for the words that stay. A full refine takes longer than that wait. When it changes a reply that was already directed, the reply is directed again, which is a second Director call. Set **Wait before autoplay** longer than your refines take to avoid it.
+- With Auto Retry on, Autoplay and **Prepare replies ahead** follow what it does:
+  - While Auto Retry judges a reply, Auto Foley waits for its answer, for up to 3 seconds.
+  - A reply Auto Retry is going to retry or continue is not played or directed. The reply it gets back is. The Log says so.
+  - If Auto Retry calls the retry off, such as when you press **Cancel**, the reply plays after all.
+  - A reroll Auto Retry adds with **Several tries at once** is played like any new reply.
 - **Read your own messages** performs your messages too, with Autoplay on.
 
 While a message gets ready, the status says **Getting the script**. It changes to **The Director is writing the script** only when the Director is asked. A message played from its kept script never asks the Director, so it never says that.
@@ -110,7 +115,7 @@ Thinking a model writes in the message is never read aloud. The same nine format
 | Kimi | `◁think▷` … `◁/think▷` |
 
 - The tag names in the first three forms are `think`, `thinking`, `thought`, `thoughts`, `reasoning`, `reflection`, `scratchpad` and `analysis`.
-- **Extra thinking tag names**, on the Settings tab, is for a model that uses a tag not listed above. Write only the name, with no brackets or pipes, one per line. It applies to the first three forms.
+- **Extra thinking tag names**, on the Settings tab, is for a model that uses a tag not listed above. Write one name per line, or several with commas. A name starts with a letter, and holds letters, digits, `_`, `-` or `:`, up to 40 characters. Brackets or pipes typed around it are taken off. Up to 20 names are kept. It applies to the first three forms.
 - A closer with no opener means the opener was in the prompt. Everything before it is thinking.
 - A **Prefix** and **Suffix** saved on a connection, in Lumiverse's **Reasoning** settings, are recognized too.
 
