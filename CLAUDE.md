@@ -27,7 +27,7 @@ info**, **Build preview**, the thinking formats, and the motion of bulk buttons.
   to `stable`. Until the owner says it is announced, its date is the day it
   went to `stable`, and it moves to the announced day once the owner says so.
   Use US Eastern time (America/New_York), not UTC.
-- The owner is in US Eastern time. Every date and time uses it, not UTC.
+- Every date and time uses US Eastern time (America/New_York), not UTC.
   Make every commit with `TZ=America/New_York`, so its time is Eastern.
 - Versions follow semver. A patch only fixes things. Adding anything is a minor
   version. Bump `spindle.json`, `package.json` and the `VERSION` constants together.
@@ -130,8 +130,9 @@ Two skills are available. Load them before starting work.
   or Gemini's "understated" style, Auto Foley sends the provider's choice.
   Within that, it asks for the provider's best quality, such as Fish Audio's
   latency normal and its highest MP3 bitrate, unless that needs a paid plan
-  some readers do not have. What only Lumiverse can change goes to Lumiverse
-  as a pull request.
+  some readers do not have. No pull request goes to Lumiverse itself. What
+  only Lumiverse can change is said plainly in the docs, and Auto Foley
+  overrides what it can reach.
 - Auto Foley is only for models that act out tags. It speaks through a TTS
   connection in Lumiverse, with Lumiverse's own `/api/v1/tts/synthesize`
   route. Lumiverse keeps every speech key.
@@ -202,6 +203,14 @@ Two skills are available. Load them before starting work.
   built-in prompt's **stock_voice_words** section tells the Director the
   same, and **worn_out_tags** names the TTS habits to avoid. The voice
   lists from each provider keep their own descriptions.
+- No whispering and nothing "barely": no `[whispers]`, `[whispering]` or
+  `[barely ...]` in the prompt, the engine notes, hints, docs or examples,
+  except where **worn_out_tags** names them to avoid. `WORN_TAG` in the
+  backend takes such a tag, or a style note with those words, out of what the
+  Director writes before it is spoken.
+- An example is never the first phrasing that comes to mind, such as "slow
+  and quiet" or "just above a whisper". It is specific to one case, and says
+  what a listener would hear.
 - The paragraph about adults stays word for word unless the owner asks for a
   change. `test/repo.test.ts` checks that `docs/director.md` quotes it exactly.
 - The optional Decision model, with `spindle.decisions.evaluate`, picks
@@ -396,8 +405,10 @@ Every change to the panel or the page has to work on a phone and on a laptop.
   dropdown arrow and the smaller ▸ and ▾ are not used.
 - Lumiverse's **UI Scale** zooms the whole page. A size read with
   `getBoundingClientRect` is in zoomed screen pixels, and a size written to a
-  style is in CSS pixels. Convert before writing one back, as `cssHeight`
-  does, or a row opens to the wrong height and jumps at the end. Browser
+  style is in CSS pixels. Convert before writing one back, by dividing by
+  the ratio of `getBoundingClientRect().height` to `offsetHeight` (Auto
+  Retry and Auto Refine do it in `cssHeight`), or a row opens to the wrong
+  height and jumps at the end. Browser
   checks for size and motion run at zoom 1, 1.25 and 0.85.
 - A box fitted to a measured height leaves one pixel spare. Heights are read
   as rounded whole numbers, and with UI Scale on the real height can have a
@@ -417,10 +428,10 @@ Every change to the panel or the page has to work on a phone and on a laptop.
 
 ## Motion
 
-The owner is sensitive to flashing and to busy movement. The rules below are
-the defaults. An effect the owner asks for overrides them.
+Motion stays calm: nothing flashes, and nothing moves busily. The rules below
+are the defaults. An effect the owner asks for overrides them.
 
-- The owner prefers fades and slides. Anything that appears or goes, such as
+- Fades and slides come first. Anything that appears or goes, such as
   a pop-up, a card, an editor, a notice or a description, fades in and out
   and slides a little. It never grows or zooms.
 - Toggles, such as a switch or a tick box, may zoom, bounce or use whatever
@@ -441,7 +452,7 @@ the defaults. An effect the owner asks for overrides them.
 
 ## Notifications
 
-The owner does not want notifications to be noisy. Each extension sends one
+Notifications stay few. Each extension sends one
 only where it is needed, and leaves it out where it is not.
 
 - Send a notification when nothing else on screen shows what happened. For
@@ -458,7 +469,7 @@ only where it is needed, and leaves it out where it is not.
 
 ## Talking to the owner
 
-The owner has a learning disability. Contradictions are confusing.
+Replies to the owner are plain, and never contradict themselves.
 
 - Say what was changed, plainly, in one statement. Do not say something is
   meant to work one way and then change it to work another way in the same
