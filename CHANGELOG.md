@@ -19,6 +19,7 @@ _2026-12-03_
 
 ### Fixed
 
+- **Leaving the tab while the Director writes no longer stops the message.** On a phone or in another tab, the page can be paused and lose its connection to Lumiverse. Coming back then showed "The backend stopped. Reload the page." Now the panel asks the backend again when you come back. It gets the script the Director wrote, or waits for the one still being written, and the Director is not asked twice.
 - **Faces typed backwards are not read aloud.** A face typed mouth first, such as `(:`, `):` or `(-:`, was sent to the voice and read out as its marks. These are now left out with the other faces. One with a letter for the mouth, such as `D:` or `c:`, is left out at the end of a line or before a closing quote mark. See [Emojis and faces](docs/settings.md#emojis-and-faces).
 
 ### Changed
