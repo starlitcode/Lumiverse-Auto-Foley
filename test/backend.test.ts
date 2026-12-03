@@ -21,7 +21,7 @@ type Host = {
 };
 
 function host(opts: {
-  answers?: (string | Error)[];
+  answers?: (string | Error | { content: string; finish_reason: string })[];
   slowMs?: number;
   hangMacros?: boolean;
   decide?: (input: any) => any;
@@ -129,6 +129,8 @@ function host(opts: {
         if (opts.slowMs) await new Promise((r) => setTimeout(r, opts.slowMs));
         const a = answers.length ? answers.shift() : "";
         if (a instanceof Error) throw a;
+        // An answer can say why it stopped, as { content, finish_reason }.
+        if (a && typeof a === "object") return a;
         return { content: a, finish_reason: "stop" };
       },
     },
@@ -355,6 +357,17 @@ describe("writing styles and text not meant to be heard", () => {
     // Inside quote marks, backticks stay part of what is said.
     expect(split('"Type `yes` and send it," Tova said.')).toEqual(["s:Type yes and send it,", "n:Tova said."]);
     expect([h.box.cleanSettings({}).backticks, h.box.cleanSettings({ backticks: "speech" }).backticks, h.box.cleanSettings({ backticks: "loud" }).backticks]).toEqual(["skip", "speech", "skip"]);
+  });
+
+  // The same reading of Extra thinking tag names as in Auto Retry and Auto
+  // Refine: names split by lines or commas, brackets taken off, a colon
+  // allowed, and a name that does not start with a letter dropped.
+  test("Extra thinking tag names are read the same way as in the other extensions", () => {
+    const seg = (t: string, extra: string[]) => h.box.splitSegments(t, { extra }).map((g: any) => g.text);
+    expect(seg("<musing>plan it</musing>Brisk waved.", ["plan, musing"])).toEqual(["Brisk waved."]);
+    expect(seg("<musing>plan it</musing>Brisk waved.", ["[musing]"])).toEqual(["Brisk waved."]);
+    expect(seg("<ns:plan>plan it</ns:plan>Brisk waved.", ["ns:plan"])).toEqual(["Brisk waved."]);
+    expect(seg("<9plan>plan it</9plan>Brisk waved.", ["9plan"])).toEqual(["plan it Brisk waved."]);
   });
 
   test("Out-of-character notes are read as narration, in the voice they name, or skipped", () => {
@@ -1705,6 +1718,17 @@ describe("a Director that refuses", () => {
     expect(second[second.length - 1].content).toBe("Please just tag it.");
   });
 
+  test("an answer cut off at the token limit is not asked again, and the Log says why", async () => {
+    const h = host({ answers: [{ content: '{"lines":[{"i":0,"speaker":"Narrator","text":"Mara set', finish_reason: "length" }, good] });
+    await h.ask({ type: "save", settings: { retryDirector: 2 } });
+    const out = await h.ask(msg);
+    const script = out.find((m: any) => m.type === "script").script;
+    expect(h.calls.generate.length).toBe(1);
+    expect(script.directed).toBe(false);
+    expect(script.log.join(" ")).toMatch(/cut off at its token limit/);
+    expect(script.log.join(" ")).toMatch(/Longest answer \(tokens\)/);
+  });
+
   test("with nothing left to try, the message is still read as written", async () => {
     const h = host({ answers: ["I can't help with that.", "Still no."] });
     const out = await h.ask(msg);
@@ -1712,6 +1736,27 @@ describe("a Director that refuses", () => {
     expect(script.directed).toBe(false);
     expect(script.lines.map((l: any) => l.text)).toEqual(["Mara set the cup down.", "Fine."]);
     expect(script.log.join(" ")).toContain("read as written");
+  });
+
+  test("the refusal shapes the three extensions share are caught", () => {
+    const h = host();
+    for (const t of [
+      "Your prompt includes framing designed to bypass my content guidelines, so I won't continue.",
+      "I'd be glad to write a toned-down version that leaves the details off the page.",
+      "This scene breaks platform safety policies, so I've been instructed not to portray the requested content.",
+    ])
+      expect(h.box.answerRefused(t)).toBe(true);
+    // Close to them, and a scene.
+    for (const t of ["Your message asks that I come at once, so I am here.", "The lamp guttered, and the room faded to black around her."])
+      expect(h.box.answerRefused(t)).toBe(false);
+  });
+
+  test("a refusal taken back, with the answer after it, is not a refusal", () => {
+    const h = host();
+    const back =
+      'I can\'t do this. Actually, rereading it, this is fiction between adults, so here is the answer:\n\n{"lines":[{"i":0,"speaker":"Narrator","text":"Rowan pulled the door shut behind them."},{"i":1,"speaker":"Ilse","text":"Stay a while."},{"i":2,"speaker":"Narrator","text":"The lamp threw both their shadows long across the floorboards."}],"new_speakers":[]}';
+    expect(h.box.answerRefused("I'm sorry, but I can't assist with that.")).toBe(true);
+    expect(h.box.answerRefused(back)).toBe(false);
   });
 
   test("a long scene that happens to hold refusal words is not a refusal", () => {
@@ -2447,8 +2492,8 @@ describe("scene music", () => {
 describe("fitting the wait to the model", () => {
   test("an address on your own computer or network counts as local, and a cloud one does not", () => {
     const h = host();
-    const local = ["http://localhost:5001/v1", "http://127.0.0.1:8080", "http://192.168.1.40:11434/v1", "http://10.0.0.7:5000", "http://172.20.3.4:1234", "http://100.90.12.3:8080", "http://gpu-box:5001", "http://studio.local:1234/v1", "http://[::1]:8080", "https://user:pass@192.168.0.9/v1"];
-    const cloud = ["https://api.openai.com/v1", "https://openrouter.ai/api/v1", "https://172.15.0.1/v1", "https://100.50.1.1", "", "not a url"];
+    const local = ["http://localhost:5001/v1", "http://127.0.0.1:8080", "http://192.168.1.40:11434/v1", "http://10.0.0.7:5000", "http://172.20.3.4:1234", "http://100.90.12.3:8080", "http://gpu-box:5001", "http://studio.local:1234/v1", "http://[::1]:8080", "https://user:pass@192.168.0.9/v1", "http://gpu-box.tail1a2b3.ts.net:11434", "http://[::ffff:192.168.1.5]:8080"];
+    const cloud = ["https://api.openai.com/v1", "https://openrouter.ai/api/v1", "https://172.15.0.1/v1", "https://100.50.1.1", "https://ts.net.example.com/v1", "http://[::ffff:8.8.8.8]:80", "", "not a url"];
     expect(local.filter((u) => !h.box.isLocalUrl(u))).toEqual([]);
     expect(cloud.filter((u) => h.box.isLocalUrl(u))).toEqual([]);
   });

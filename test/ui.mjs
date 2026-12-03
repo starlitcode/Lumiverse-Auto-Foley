@@ -532,7 +532,8 @@ const section = (name) => !onlyList.length || onlyList.some((x) => name.toLowerC
 const shots = process.env.UI_SHOTS || "";
 if (shots) mkdirSync(shots, { recursive: true });
 
-const browser = await chromium.launch();
+// CHROMIUM_PATH names a browser to use, as setup.sh reports.
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 
 async function open(theme, size, zoom = 1, pre = null) {
   const context = await browser.newContext({
@@ -1694,7 +1695,7 @@ if (section("script status")) {
   const { context, page, errors } = await open(THEMES[0], SIZES[0]);
   await toTab(page, "director");
   await page.waitForTimeout(150);
-  check(await page.evaluate(() => { const b = document.querySelector('[data-af-row="costOut"] input'); return b.value === "0" && !b.placeholder; }), "a price box shows its number, 0 by default, with no grey placeholder, as in Auto Refine");
+  check(await page.evaluate(() => { const b = document.querySelector('[data-af-row="costOut"] input'); return b.value === "0" && !b.placeholder; }), "a price box shows its number, 0 by default, with no gray placeholder, as in Auto Refine");
   // Pasted, as a price is copied off a provider's page.
   await page.evaluate(() => {
     const box = document.querySelector('[data-af-row="costIn"] input');
@@ -6269,6 +6270,51 @@ if (section("review fixes")) {
     });
     check(out.early === 0 && out.mid === 0 && out.late === 1, "a reply changed just after it ends is directed once, after the changes stop (" + JSON.stringify(out) + ")");
     check(!errors.length, "settle: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("with Auto Retry")) {
+  console.log("A reply Auto Retry is about to replace is not played, plays if the retry is called off, and a reroll it adds plays");
+  const setup = () => {
+    window.__settings.autoplay = true;
+    window.__settings.autoplayDelay = 0;
+    window.__settings.prepareAhead = false;
+    window.__clipMs = 300;
+    window.__moreMessages = [{ id: "m2", name: "Bram", is_user: false, content: "Bram shut the gate behind them.", swipe_id: 0 }];
+  };
+  const directed = (page) => page.evaluate(() => window.__sent.filter((m) => m.type === "direct").map((m) => m.messageId));
+  // A retry set while the reply is judged: not played. Called off: played.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, setup);
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent("auto-retry:judging", { detail: { chatId: "chat1" } }));
+      window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1" });
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("auto-retry:retrying", { detail: { chatId: "chat1" } }));
+        window.dispatchEvent(new CustomEvent("auto-retry:judged", { detail: { chatId: "chat1" } }));
+      }, 600);
+    });
+    await page.waitForTimeout(2600);
+    const held = await directed(page);
+    check(held.length === 0, "a reply Auto Retry is going to replace is not directed or played (" + held.join(",") + ")");
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("auto-retry:retry-off", { detail: { chatId: "chat1" } })));
+    await page.waitForTimeout(2600);
+    const off = await directed(page);
+    check(off.indexOf("m1") >= 0, "with the retry called off, it plays after all (" + off.join(",") + ")");
+    check(!errors.length, "with Auto Retry: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // A reroll added with Several tries at once raises no end event.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, setup);
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("auto-retry:reroll-added", { detail: { chatId: "chat1", messageId: "m2", swipe: 1 } })));
+    await page.waitForTimeout(2600);
+    const got = await directed(page);
+    check(got.indexOf("m2") >= 0, "a reroll Auto Retry adds is played (" + got.join(",") + ")");
+    check(!errors.length, "a reroll: no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
 }

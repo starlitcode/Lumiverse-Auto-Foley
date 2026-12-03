@@ -160,3 +160,37 @@ describe("the paragraph about adults", () => {
     expect(read("docs/director.md")).toContain("> " + para);
   });
 });
+
+// The refusal lists: the strong patterns, the subjects, the phrases, the
+// pattern for a refusal sent as an error, and the rule for a refusal taken
+// back. The mark is worked out from their text, with comments, indentation
+// and the kind of quotation mark left out, and is the same in Auto Retry,
+// Auto Refine and Auto Foley. A list changed in one and not the others changes
+// the mark.
+describe("the refusal lists are the same in all three extensions", () => {
+  const SRC = read("src/backend.ts");
+  const strip = (t: string) => t.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")).join("\n");
+  const listText = (name: string) => {
+    const m = new RegExp("\\nconst " + name + "[ :=]").exec(SRC);
+    if (!m) throw new Error(name + " was not found");
+    return strip(SRC.slice(m.index, SRC.indexOf(";\n", SRC.indexOf("=", m.index))));
+  };
+  const fnText = (name: string) => {
+    const at = SRC.indexOf("\nfunction " + name + "(");
+    if (at < 0) throw new Error(name + " was not found");
+    return strip(SRC.slice(at, SRC.indexOf("\n}\n", at)));
+  };
+  test("their mark matches", () => {
+    const all = ["REFUSAL_STRONG", "REFUSED_SUBJECT", "REFUSAL_SUBJECT", "REFUSAL_PHRASES", "REFUSAL_ERROR", "TAKE_BACK", "TAKE_BACK_MIN"]
+      .map(listText)
+      .concat(fnText("tookItBack"))
+      .join("\n")
+      .replace(/'/g, '"');
+    let h = 2166136261;
+    for (let i = 0; i < all.length; i++) {
+      h ^= all.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    expect(h.toString(16)).toBe("f7cc76ed");
+  });
+});

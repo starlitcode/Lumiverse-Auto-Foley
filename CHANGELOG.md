@@ -6,6 +6,28 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.16.0
+
+_2026-12-03_
+
+### Added
+
+- **Autoplay follows Auto Retry.** A reply Auto Retry is going to retry or continue is not played or directed, and the reply it gets back is. If the retry is called off, the reply plays after all. While Auto Retry judges a reply, Auto Foley waits up to 3 seconds for its answer. A reroll Auto Retry adds with **Several tries at once** is now played like any new reply. See [Settings](docs/settings.md).
+
+### Changed
+
+- **More refusals from the Director are caught.** Auto Foley now uses the same refusal lists as Auto Retry and Auto Refine, which know more ways a model refuses. An answer up to 2000 characters long can count as a refusal, where it was 1500. An answer that refuses, then takes it back and gives the answer, is not a refusal. See [When the Director refuses](docs/director.md#when-the-director-refuses).
+- **Extra thinking tag names takes commas and brackets.** Several names can go on one line with commas, and brackets or pipes typed around a name are taken off. Auto Retry and Auto Refine read the box the same way.
+
+### Fixed
+
+- **A Director answer cut off at its token limit is not asked again.** Asking again stops at the same limit and is paid for too. The Log now says the answer was cut off, and to raise **Longest answer (tokens)** on the Director tab, or the longest answer on the connection's preset.
+- **A Gemini block with no reason is read as a refusal.** An error such as "returned no candidates" from Gemini is now asked again like a refusal, the same as in Auto Retry and Auto Refine.
+- **A connection on a Tailscale name counts as local.** **Fit the wait to the model** gave a model at an address ending in `.ts.net`, or a local IPv4 address written as IPv6, the shorter waits for a cloud model.
+- **The README said Auto Foley asks for four permissions.** It asks for five, and [Privacy](docs/privacy.md) covers each.
+
+---
+
 ## 1.15.1
 
 _2026-12-03_
