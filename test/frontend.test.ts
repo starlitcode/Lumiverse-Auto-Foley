@@ -575,12 +575,14 @@ describe("the mood of a line, for a mood picture", () => {
   });
   test("with no word matched, the first mood whose words hold the scene's mood", () => {
     expect(feelingOf({ tags: [], text: "The rain had stopped." }, "scary")).toBe("scared");
-    expect(feelingOf({ tags: [], text: "The rain had stopped." }, "cozy")).toBe("calm");
+    expect(feelingOf({ tags: [], text: "The rain had stopped." }, "tense")).toBe("nervousness");
+    // A calm or cozy scene uses the main picture.
+    expect(feelingOf({ tags: [], text: "The rain had stopped." }, "cozy")).toBe("");
     expect(feelingOf({ tags: [], text: "The rain had stopped." }, "")).toBe("");
   });
   test("words are matched whole", () => {
     expect(feelingOf({ tags: ["flatter"], text: "" }, "")).toBe("");
-    expect(feelingOf({ tags: ["flatly"], text: "" }, "")).toBe("tense");
+    expect(feelingOf({ tags: ["flatly"], text: "" }, "")).toBe("annoyance");
   });
   test("a list of your own is used in its own order", () => {
     const mine = [{ id: "m1", name: "Smug", words: ["smugly", "smirks"] }, { id: "playful", name: "Playful", words: ["smirks", "teasing"] }];
@@ -588,10 +590,18 @@ describe("the mood of a line, for a mood picture", () => {
     expect(feelingOf({ tags: ["teasing"], text: "" }, "", mine)).toBe("playful");
     expect(feelingOf({ tags: ["angrily"], text: "" }, "", mine)).toBe("");
   });
-  test("every built-in mood has words, and the scene moods are in them", () => {
+  test("every built-in mood has words, no word is in two, and the scene moods are in them", () => {
     for (const m of BUILT_IN_MOODS) expect(m.words.length).toBeGreaterThan(5);
     const all = BUILT_IN_MOODS.flatMap((m) => m.words);
-    for (const mood of ["calm", "cozy", "happy", "playful", "romantic", "sad", "tense", "scary", "action", "mysterious"]) expect(all).toContain(mood);
+    expect(new Set(all).size).toBe(all.length);
+    for (const mood of ["happy", "playful", "romantic", "sad", "tense", "scary", "mysterious"]) expect(all).toContain(mood);
+    // These use the main picture, which is the one for no mood.
+    for (const mood of ["calm", "cozy", "action"]) expect(all).not.toContain(mood);
+  });
+  test("the built-in moods are the common emotions, and the ones carried over keep their ids", () => {
+    expect(BUILT_IN_MOODS.map((m: any) => m.name)).toEqual(["Joy", "Amusement", "Love", "Desire", "Embarrassment", "Surprise", "Curiosity", "Confusion", "Annoyance", "Anger", "Sadness", "Fear", "Nervousness"]);
+    const id = (name: string) => BUILT_IN_MOODS.find((m: any) => m.name === name).id;
+    expect([id("Joy"), id("Amusement"), id("Love"), id("Anger"), id("Sadness"), id("Fear")]).toEqual(["happy", "playful", "romantic", "angry", "sad", "scared"]);
   });
 });
 

@@ -166,6 +166,7 @@ const DEFAULT_SETTINGS = {
     videoBox: false,
     videoOwnColors: false,
     videoBackRules: true,
+    videoWeather: false,
     videoQuiet: 'fade',
     videoQuietStrength: 45,
     videoKindColors: {},
@@ -422,6 +423,9 @@ function cleanShape(v) {
 // The backgrounds and the one picked. Settings saved before there was a
 // list have one background in four settings of their own, which become the
 // first entry, with the id main.
+// The times of day and the weather a background can be for, the same as
+// STORY_CUES in the panel.
+const STORY_CUE_IDS = ['morning', 'day', 'evening', 'night', 'rain', 'storm', 'snow', 'fog'];
 function cleanBacks(r) {
     let raw = Array.isArray(r.videoBacks) ? r.videoBacks : [];
     if (!raw.length)
@@ -459,6 +463,9 @@ function cleanBacks(r) {
                 .filter((w, i, all) => w && all.indexOf(w) === i)
                 .slice(0, 20),
         });
+        const cues = STORY_CUE_IDS.filter((c) => Array.isArray(b.cues) && b.cues.indexOf(c) >= 0);
+        if (cues.length)
+            list[list.length - 1].cues = cues;
     }
     if (!list.length)
         list.push({ id: 'main', name: 'Main', kind: 'dark', color: '', fill: 'solid', stops: ['#2a1f3d'], dir: 'down', dim: 40, blur: 0, shapes: [], use: 'match', moods: [], places: [] });
@@ -1052,6 +1059,7 @@ function cleanSettings(raw) {
         videoBox: bool(r.videoBox, d.videoBox),
         videoOwnColors: bool(r.videoOwnColors, d.videoOwnColors),
         videoBackRules: bool(r.videoBackRules, d.videoBackRules),
+        videoWeather: bool(r.videoWeather, d.videoWeather),
         videoQuiet: pick(r.videoQuiet, ['fade', 'darken', 'smaller', 'none'], d.videoQuiet),
         videoQuietStrength: Math.round(num(r.videoQuietStrength, 0, 90, d.videoQuietStrength)),
         videoKindColors: cleanColorMap(r.videoKindColors, (k) => (['narrator', 'character', 'persona', 'npc'].indexOf(k) >= 0 ? k : ''), 4),
@@ -2504,7 +2512,7 @@ When "music" is true in the rules, music plays quietly under the scene, and you 
 </music>
 
 <scenes>
-When "scenes" is true in the rules, the video can change what's behind the words when the scene changes. Put a few plain words naming the place in "scene" on the first line, like "night market" or "hospital waiting room", using the text's own words when it gives them. Do it again on a line where the story really moves on: it goes somewhere new, or it jumps ahead in time. A mood that turns hard and stays turned counts too. Give that same line a "mood" from the moods listed, for how the new scene feels. Everywhere else, "scene" stays "". Most messages are one scene, and that's fine.
+When "scenes" is true in the rules, the video can change what's behind the words when the scene changes. Put a few plain words naming the place in "scene" on the first line, like "night market" or "hospital waiting room", using the text's own words when it gives them. When the text says the time of day or the weather, put that in too, like "ferry deck, before dawn, drizzle". Do it again on a line where the story really moves on: it goes somewhere new, or it jumps ahead in time. A mood that turns hard and stays turned counts too. Give that same line a "mood" from the moods listed, for how the new scene feels. Everywhere else, "scene" stays "". Most messages are one scene, and that's fine.
 
 When "background_sounds" is true, that same line can also carry a "background": up to three loops that play under the whole scene. Each has a "sound", a few plain words a listener would hear, like "rain on a car roof" or "a dishwasher on its last cycle", and a "level": "loud", "medium" or "faint". Put the one the place is known for first. Only name what the text shows or the place would really have, and leave "background" out when the place is quiet.
 </scenes>
@@ -4468,9 +4476,9 @@ async function direct(userId, p) {
         lineStyle: engine.style && s.tagsOn,
         music: s.musicOn,
         // Scenes are only asked for while there is more than one background to
-        // pick from, or Background sound is on, so nobody else pays for the
-        // extra words.
-        scenes: s.videoBacks.length > 1 || s.ambienceOn,
+        // pick from, Background sound is on, or Show rain and snow is on, so
+        // nobody else pays for the extra words.
+        scenes: s.videoBacks.length > 1 || s.ambienceOn || s.videoWeather,
         background: s.ambienceOn,
         moods: sceneMoodsOf(s),
     };
@@ -4575,7 +4583,7 @@ async function direct(userId, p) {
             find_speakers: s.findSpeakers,
             big_moments: s.bigMoments,
             music: s.musicOn,
-            scenes: s.videoBacks.length > 1 || s.ambienceOn,
+            scenes: s.videoBacks.length > 1 || s.ambienceOn || s.videoWeather,
             background_sounds: s.ambienceOn,
         },
     };

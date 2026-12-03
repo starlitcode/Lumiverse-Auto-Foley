@@ -772,7 +772,8 @@ It reaches a few pixels, so it helps without holding the shape. **Snap while mov
 
 - You can have more than one background, and each scene of a performance can have its own.
 - The Director marks where a scene starts. A scene starts when the story moves somewhere new, jumps ahead in time, or the mood turns and stays turned. It does this in the call it already makes.
-- Each background says which scenes it is for: some moods, some place words, or only scenes you pick it for.
+- Each background says which scenes it is for: some moods, some place words, a time of day or the weather, or only scenes you pick it for.
+- **Show rain and snow** draws faint rain or snow over a scene whose place names it.
 - One background is for every scene nothing else is for.
 - You can change any scene's background, start a new scene, or join one to the scene before, in the Studio.
 - One background fades into the next over about a second. A video with one scene looks the same as with one background.
@@ -783,7 +784,7 @@ It reaches a few pixels, so it helps without holding the shape. **Snap while mov
 2. Press **Add a background**. Give it a **Name**, and set it up like any background.
 3. Under **Use it for**, pick one:
    - **Every scene nothing else is for**. This is the default background. There is always one.
-   - **Scenes with these moods or places**, then press the moods and type the place words, one per line.
+   - **Scenes that match the choices below**, then press the moods, press a time of day or the weather, and type the place words, one per line.
    - **Only scenes I pick it for**.
 4. Play a message. With two or more backgrounds, the Director names each scene's place and mood.
 5. In the Studio, open **Scenes** under **The performance**. Each scene shows its first words, its place, its mood and its background.
@@ -794,8 +795,8 @@ It reaches a few pixels, so it helps without holding the shape. **Snap while mov
 
 ### What it sends
 
-- With two or more backgrounds, or with [Background sound](background-sound.md) on, the Director's rules have `"scenes": true` and the list of moods, each with its name and what it is for. The list is **Scene moods**, on the Sounds tab. See [Changing the moods](music.md#changing-the-moods). It sends back a `"scene"`, a few words naming the place, on the line a scene starts, with a `"mood"`. See [The prompt](director.md#the-prompt).
-- With one background, nothing more is sent, so nothing more is spent.
+- With two or more backgrounds, with **Show rain and snow** on, or with [Background sound](background-sound.md) on, the Director's rules have `"scenes": true` and the list of moods, each with its name and what it is for. The list is **Scene moods**, on the Sounds tab. See [Changing the moods](music.md#changing-the-moods). It sends back a `"scene"`, a few words naming the place, on the line a scene starts, with a `"mood"`. The prompt asks it to put the time of day or the weather in the place too, when the text says it, such as "ferry deck, before dawn, drizzle". See [The prompt](director.md#the-prompt).
+- With one background and the other two off, nothing more is sent, so nothing more is spent.
 - Changes you make in **Scenes** are kept with the performance in **Saved audio**. They are not sent anywhere else.
 
 ### An example
@@ -803,7 +804,7 @@ It reaches a few pixels, so it helps without holding the shape. **Snap while mov
 Ilsabet has two backgrounds:
 
 - **Hall**, a red color, for **Every scene nothing else is for**.
-- **Dock**, a blue color, for **Scenes with these moods or places**, with the mood **Calm** and the place word `dock`.
+- **Dock**, a blue color, for **Scenes that match the choices below**, with the mood **Calm** and the place word `dock`.
 
 She plays a message with three lines:
 
@@ -819,10 +820,35 @@ She picks **Dock** for the first scene too. Now the whole video is blue, and reo
 
 
 - **Use backgrounds for scenes**, under the list of backgrounds, is on by default. Off, every scene uses the background for every other scene, and your other backgrounds and their **Use it for** stay as they are. A template turns it off, so the template shows the same in every scene. Turn it on to use your other backgrounds again.
-- A background is picked for a scene in this order: one you picked by hand, then the first background in the list whose moods or place words match, then the one for every other scene.
+- A background is picked for a scene in this order: one you picked by hand, then the background that matches best, then the one for every other scene. A place word counts most, then a time of day or the weather, then a mood. On a tie, the one higher in the list is used.
 - Place words match whole words in the Director's place, with capitals and punctuation left out. `dock` matches "ferry dock", and not "docker".
 - A mood comes from the Director's scene mark, or else from the mood the music last had.
 - Scenes in a row on the same background do not fade.
+
+### Time of day and weather
+
+The Director's place for a scene is read for these words. Each matches a whole word, so "rainbow" is not rain.
+
+| Choice | Words in the place |
+| --- | --- |
+| Morning | morning, dawn, daybreak, sunrise, first light, breakfast |
+| Day | day, daytime, daylight, noon, midday, afternoon, lunch, broad daylight |
+| Evening | evening, dusk, sunset, sundown, twilight, nightfall, supper, dinner |
+| Night | night, nighttime, midnight, late night, moonlight, moonlit, starlight, after dark, small hours |
+| Rain | rain, raining, rainy, rainfall, drizzle, drizzling, downpour, pouring, showers, wet |
+| Storm | storm, stormy, thunder, thunderstorm, lightning, gale, hurricane, typhoon |
+| Snow | snow, snowing, snowy, snowfall, blizzard, snowstorm, sleet, flurries |
+| Fog | fog, foggy, mist, misty, haze, hazy |
+
+### Rain and snow
+
+- **Show rain and snow**, under **Use backgrounds for scenes**, is off by default.
+- On, a scene whose place names rain or a storm has faint rain falling over its background. One that names snow has slow snow.
+- It is drawn over the background and under everything else, such as stickers and words.
+- It fades in and out with the scene's background.
+- It works with one background too. Turning it on asks the Director for each scene's place, the same as a second background does.
+- Reduce motion shows it held still on screen. A saved video always has it falling.
+- The video is drawn the same each time, so the preview and the saved video match frame for frame.
 - A message directed with one background, or read as written, is one scene. Start a scene by hand, or press **Direct again** on the Stage tab once you have two backgrounds.
 - A performance not kept in **Saved audio** keeps your scene changes for this visit only. The line under the scenes says so.
 - You can have up to 12 backgrounds. Deleting one asks first, and its scenes go to the one for every other scene.

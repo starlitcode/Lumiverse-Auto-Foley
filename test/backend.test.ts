@@ -2742,6 +2742,28 @@ describe("scenes", () => {
     expect(s.videoBacks[1].places).toEqual(["tavern", "old mill"]);
   });
 
+  test("a background keeps its times of day and weather, held to the list, and has none when none are picked", () => {
+    const h = host();
+    const s = h.box.cleanSettings({ videoBacks: [{ id: "main" }, { id: "b2", cues: ["rain", "noon", "night", "rain"] }, { id: "b3", cues: [] }] });
+    // Kept in the list's order, once each. A word that is not a cue is
+    // dropped.
+    expect(s.videoBacks[1].cues).toEqual(["night", "rain"]);
+    expect("cues" in s.videoBacks[2]).toBe(false);
+  });
+
+  test("with Show rain and snow on, the Director is asked for the place of each scene, which names the time and weather", async () => {
+    const off = host({ answers: [reply] });
+    expect(off.box.cleanSettings({}).videoWeather).toBe(false);
+    await off.ask(msg);
+    expect(JSON.stringify(off.calls.generate[0]).indexOf('\\"scenes\\":false')).toBeGreaterThan(-1);
+    const on = host({ answers: [reply] });
+    await on.ask({ type: "save", settings: { videoWeather: true } });
+    await on.ask(msg);
+    expect(JSON.stringify(on.calls.generate[0]).indexOf('\\"scenes\\":true')).toBeGreaterThan(-1);
+    const prompt = (await on.ask({ type: "load" })).find((m: any) => m.type === "state").builtInPrompt;
+    expect(prompt).toContain("When the text says the time of day or the weather, put that in too");
+  });
+
   test("scene changes made by hand are kept with the saved script", async () => {
     const h = host({ answers: [reply] });
     await h.ask({ type: "save", settings: two }, "u1");
