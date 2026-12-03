@@ -3127,6 +3127,115 @@ describe("projects", () => {
   });
 });
 
+describe("videos made", () => {
+  const look = { videoFont: "round", videoSize: 40, videoBackPick: "b2", videoBacks: [{ id: "main", name: "Main", kind: "dark" }, { id: "b2", name: "Pier", kind: "picture" }], cast: "left out", directorOn: true };
+  const made = async (h: any, file: string, userId = "u1", extra: any = {}) =>
+    (await h.ask({ type: "video_put", file, video: Object.assign({ look, keptKey: "k7", trim: { from: 2, to: 0 }, hand: { cuts: { "1": "start" }, backs: {}, out: [4] } }, extra) }, userId)).find((m: any) => m.type === "video_saved");
+  const list = async (h: any, userId = "u1") => (await h.ask({ type: "video_list" }, userId)).find((m: any) => m.type === "videos").list;
+
+  test("a record keeps the file name and the recipe, cleaned the same way as a project", async () => {
+    const h = host();
+    const r = await made(h, "  auto-foley Pell at the ferry 2026-12-03.mp4  ");
+    expect(r.ok).toBe(true);
+    const got = (await h.ask({ type: "video_get", id: r.id }, "u1")).find((m: any) => m.type === "video");
+    expect(got.ok).toBe(true);
+    expect(got.video.file).toBe("auto-foley Pell at the ferry 2026-12-03.mp4");
+    expect(got.video.keptKey).toBe("k7");
+    expect(got.video.look.videoFont).toBe("round");
+    expect(got.video.look.videoBackPick).toBe("b2");
+    // Only Studio settings are kept: no cast, no Director setting.
+    expect("cast" in got.video.look).toBe(false);
+    expect("directorOn" in got.video.look).toBe(false);
+    expect(got.video.trim).toEqual({ from: 2, to: 0 });
+    expect(got.video.hand.out).toEqual([4]);
+    const l = await list(h);
+    expect(l.length).toBe(1);
+    expect(l[0]).toMatchObject({ id: r.id, file: "auto-foley Pell at the ferry 2026-12-03.mp4", keptKey: "k7", backs: ["main", "b2"] });
+    const long = await made(h, "x".repeat(400));
+    expect((await list(h)).find((e: any) => e.id === long.id).file.length).toBe(160);
+  });
+
+  test("the newest 30 are kept, newest first, and the files of older ones are taken out", async () => {
+    const h = host();
+    const ids: string[] = [];
+    for (let n = 0; n < 32; n++) {
+      ids.push((await made(h, "video " + n + ".webm")).id);
+      // Each a millisecond apart, so the order is known.
+      await new Promise((r) => setTimeout(r, 2));
+    }
+    const l = await list(h);
+    expect(l.length).toBe(30);
+    expect(l[0].file).toBe("video 31.webm");
+    expect(l[29].file).toBe("video 2.webm");
+    for (const id of ids.slice(0, 2)) expect(h.files.has("u1/videos/" + id + ".json")).toBe(false);
+    for (const id of ids.slice(2)) expect(h.files.has("u1/videos/" + id + ".json")).toBe(true);
+  });
+
+  test("each account has its own list", async () => {
+    const h = host();
+    const r = await made(h, "harbor.mp4", "u1");
+    expect((await list(h, "u1")).length).toBe(1);
+    expect(await list(h, "u2")).toEqual([]);
+    const other = (await h.ask({ type: "video_get", id: r.id }, "u2")).find((m: any) => m.type === "video");
+    expect(other.ok).toBe(false);
+    expect(other.error).toBe("The record of this video is no longer saved.");
+    expect([...h.files.keys()].some((k) => k.startsWith("u2/videos/"))).toBe(false);
+  });
+
+  test("a list that cannot be read is never written over, and nothing new is kept", async () => {
+    const first = host();
+    await made(first, "one.mp4");
+    const saved = new Map(first.files);
+    const before = saved.get("u1/videos/index.json");
+    const h = host({ files: saved, failRead: (p) => p === "videos/index.json" });
+    const out = await h.ask({ type: "video_put", file: "two.mp4", video: { look, keptKey: "" } }, "u1");
+    const failed = out.find((m: any) => m.type === "failed");
+    expect(failed && failed.readFailed).toBe(true);
+    expect(failed.error).toBe("The list of videos you made could not be read from your account. Nothing was changed.");
+    expect(out.some((m: any) => m.type === "video_saved")).toBe(false);
+    expect(h.files.get("u1/videos/index.json")).toBe(before);
+    expect([...h.files.keys()].filter((k) => k.startsWith("u1/videos/")).length).toBe(2);
+    // Delete reads the list first too, so it writes nothing either.
+    const drop = await h.ask({ type: "video_drop", id: "vdx" }, "u1");
+    expect(drop.find((m: any) => m.type === "failed").readFailed).toBe(true);
+    expect(h.files.get("u1/videos/index.json")).toBe(before);
+    // The list read fails as a list, not as an empty one.
+    const l = await h.ask({ type: "video_list" }, "u1");
+    expect(l.some((m: any) => m.type === "videos")).toBe(false);
+    expect(l.find((m: any) => m.type === "failed").readFailed).toBe(true);
+  });
+
+  test("a picture a video's look uses stays, a picture is kept while the list cannot be read, and Start again and Delete take records out", async () => {
+    const h = host();
+    let broken = false;
+    const g = host({ failRead: (p) => broken && p === "videos/index.json" });
+    for (const x of [h, g]) {
+      await x.ask({ type: "save", settings: { videoBacks: look.videoBacks, videoBackPick: "b2" } }, "u1");
+      await x.ask({ type: "video_bg_put", id: "b2", picture: "data:image/png;base64,AAAA" }, "u1");
+    }
+    await made(h, "pier.mp4");
+    // On g, a video whose look does not use the picture.
+    await made(g, "plain.mp4", "u1", { look: { videoBacks: [look.videoBacks[0]] } });
+    await h.ask({ type: "save", settings: { videoBacks: [look.videoBacks[0]], videoBackPick: "main" } }, "u1");
+    expect((await h.ask({ type: "video_bg_get", id: "b2" }, "u1")).find((m: any) => m.type === "video_bg").picture).toBe("data:image/png;base64,AAAA");
+    // With the list of videos unreadable, no picture is taken out.
+    broken = true;
+    await g.ask({ type: "save", settings: { videoBacks: [look.videoBacks[0]], videoBackPick: "main" } }, "u1");
+    broken = false;
+    expect((await g.ask({ type: "video_bg_get", id: "b2" }, "u1")).find((m: any) => m.type === "video_bg").picture).toBe("data:image/png;base64,AAAA");
+    const check = (await h.ask({ type: "reset_check", parts: ["settings"] }, "u1")).find((m: any) => m.type === "reset_check");
+    expect(check.already).toEqual([]);
+    const two = await made(h, "mill.webm");
+    const drop = (await h.ask({ type: "video_drop", id: two.id }, "u1")).find((m: any) => m.type === "video_dropped");
+    expect(drop.ok).toBe(true);
+    expect(drop.list.map((e: any) => e.file)).toEqual(["pier.mp4"]);
+    expect(h.files.has("u1/videos/" + two.id + ".json")).toBe(false);
+    await h.ask({ type: "reset", parts: ["settings"] }, "u1");
+    expect(await list(h)).toEqual([]);
+    expect([...h.files.keys()].some((k) => /^u1\/videos\/vd/.test(k))).toBe(false);
+  });
+});
+
 describe("a file handed to Lumiverse to save", () => {
   // 2.5 MiB of made-up bytes, so the copy takes three reads and three writes.
   const bytes = new Uint8Array(2.5 * 1048576).map((_, i) => (i * 7) % 251);

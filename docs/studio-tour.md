@@ -73,7 +73,7 @@ The preview is at the top. The settings are under it and scroll on their own. **
 
 | Part | What it changes |
 | --- | --- |
-| Projects | Saves how a video is made, to open again later. See [Projects](studio.md#projects). |
+| Projects | Saves how a video is made, to open again later. Lists the videos you made, to open their look again. See [Projects](studio.md#projects) and [Videos you made](studio.md#videos-you-made). |
 | Saved audio | The performance the video uses. |
 | The performance and scenes | Trims the start and end, and picks a background for each scene. |
 | Templates | The whole look at once. See [Templates](studio.md#templates). |
