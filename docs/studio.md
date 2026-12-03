@@ -610,7 +610,7 @@ The pictures move on their own during a transition. A person on screen in both l
 
 | Place | Default |
 | --- | --- |
-| Opening, Ending | In from black, out to black. On a light background, the opening comes in from a darker shade of the background in place of black, so it is not a sudden change from dark to light. Ending takes as long as **Fade to black at the end**. |
+| Opening, Ending | A short fade in and a fade out. **Behind the opening** and **Behind the ending** pick what shows around them. Ending takes as long as **The ending, in seconds**. |
 | Between lines | The transition under **Moving between lines**. Moves the pictures, names and words as one. |
 | Scene change | The same as between lines, where a new scene starts. |
 | Background on a scene change | A slow fade. |
@@ -654,7 +654,11 @@ With the switch off, a place that uses one goes back to its default. **Reduce mo
 
 - **Title at the start**: on by default. The title shows for two seconds before the first line.
 - **Title**, under it: empty uses the chat's name, while **Show names** is on. A title you type is always shown.
-- **Fade to black at the end, in seconds**: 1.5 by default. 0 ends at once.
+- **The ending, in seconds**: 1.5 by default. 0 ends at once.
+- **Behind the opening** and **Behind the ending**: what shows around the video while it comes in and while it goes, with or without an animation picked for them.
+  - **The background**, the default. The background is there from the first frame to the last, and only what is on it comes in or goes: the words, the pictures and the stickers. Through a heart, for example, shows the words through the heart over the background.
+  - **A darker shade of the background**. The frame comes in from a darker shade of the first scene's background, and goes to a darker shade of the last one's. It is never black unless the background is.
+  - **Black**.
 
 ### Sounds
 

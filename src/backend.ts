@@ -410,6 +410,10 @@ interface Settings {
   videoTitleOn: boolean;
   videoTitleText: string;
   videoFadeOut: number;
+  // What shows around the opening and the ending: the background, a
+  // darker shade of it, or black.
+  videoOpenFrom: 'back' | 'shade' | 'black';
+  videoEndTo: 'back' | 'shade' | 'black';
   videoCaptions: boolean;
   // Notes shown over the video: the words, when they show, and where.
   videoNotes: { text: string; when: 'all' | 'start' | 'end' | 'from'; from: number; secs: number; place: 'top' | 'bottom' }[];
@@ -735,6 +739,8 @@ const DEFAULT_SETTINGS: Settings = {
   videoTitleOn: true,
   videoTitleText: '',
   videoFadeOut: 1.5,
+  videoOpenFrom: 'back',
+  videoEndTo: 'back',
   videoCaptions: true,
   videoNotes: [],
   savedFolders: [],
@@ -1616,6 +1622,8 @@ function cleanSettings(raw: any): Settings {
     videoTitleOn: bool(r.videoTitleOn, d.videoTitleOn),
     videoTitleText: str(r.videoTitleText, 120).trim(),
     videoFadeOut: Math.round(num(r.videoFadeOut, 0, 5, d.videoFadeOut) * 10) / 10,
+    videoOpenFrom: pick(r.videoOpenFrom, ['back', 'shade', 'black'] as const, d.videoOpenFrom),
+    videoEndTo: pick(r.videoEndTo, ['back', 'shade', 'black'] as const, d.videoEndTo),
     videoCaptions: bool(r.videoCaptions, d.videoCaptions),
     videoNotes: cleanNotesList(r.videoNotes),
     savedFolders: cleanSavedFolders(r.savedFolders),
