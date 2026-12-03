@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.14.1';
+const VERSION = '1.14.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -10188,10 +10188,21 @@ export function setup(ctx, overrides) {
         return null;
     }
     // While a message is open for editing, its row of buttons is gone and there
-    // is nothing for this button to do.
+    // is nothing for this button to do. Lumiverse's own marks come first. A text
+    // box another extension draws in the message, such as on a card under the
+    // reply, is not the host's editor, and neither is one of this extension's
+    // own, so neither takes the button off.
     function beingEdited(msg) {
         try {
-            return !!msg.querySelector('[data-spindle-mount="message_edit_actions"],textarea[name="message-edit-content"],textarea,[contenteditable="true"]');
+            if (msg.querySelector('[data-spindle-mount="message_edit_actions"],textarea[name="message-edit-content"]'))
+                return true;
+            const boxes = msg.querySelectorAll('textarea,[contenteditable="true"]');
+            for (let i = 0; i < boxes.length; i++) {
+                const box = boxes[i];
+                if (box.closest(OTHER_UI) || box.closest('[class^="af-"],[class*=" af-"]'))
+                    continue;
+                return true;
+            }
         }
         catch (_) { }
         return false;

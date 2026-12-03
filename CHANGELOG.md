@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.14.2
+
+_2026-12-02_
+
+### Fixed
+
+- **The Auto Foley button and player stay when another extension draws in a message.** Auto Foley took its button and its player off a message that held a text box, to keep them off a message open for editing. A text box another extension put in the message, such as on a card under the reply, counted too. Now only Lumiverse's own editor counts.
+
+---
+
 ## 1.14.1
 
 _2026-12-02_

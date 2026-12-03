@@ -716,6 +716,20 @@ if (section("perform")) {
   check((await btn.count()) === 1, "the message gets one Auto Foley button");
   check((await btn.getAttribute("class")).includes("_actionBtn_ab12c_3"), "the button wears the host button's class");
   check((await page.evaluate(() => document.querySelector('#mount [data-af-slot="message"] svg').getAttribute("width"))) === "16", "its icon is the host icon's size");
+  // A card another extension draws in the message, with a text box in it, is
+  // not the message open for editing: the button stays.
+  const besideCard = await page.evaluate(async () => {
+    const card = document.createElement("div");
+    card.setAttribute("data-spindle-extension-root", "other-ext");
+    card.innerHTML = "<textarea>Notes</textarea>";
+    document.querySelector('[data-message-id="m1"]').insertBefore(card, document.getElementById("row"));
+    await new Promise((r) => setTimeout(r, 700));
+    const kept = !!document.querySelector('#mount [data-af-slot="message"]');
+    card.remove();
+    await new Promise((r) => setTimeout(r, 700));
+    return kept;
+  });
+  check(besideCard, "a text box another extension draws in the message leaves the button there");
   await btn.click();
   await page.waitForTimeout(150);
   check((await page.evaluate(() => window.__sent.some((m) => m.type === "direct" && m.messageId === "m1" && m.chatId === "chat1"))), "the message is sent to be directed, with its chat");
