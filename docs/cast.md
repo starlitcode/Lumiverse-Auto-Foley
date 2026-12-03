@@ -114,18 +114,27 @@ And:
 
 ### The built-in list
 
+These are the emotions most sets of character pictures use. A person's main picture is for every line no mood matches, so there is no neutral mood.
+
 | Mood | Words |
 | --- | --- |
-| Happy | happy, happily, cheerful, cheerfully, joyful, delighted, excited, excitedly, elated, laughs, laughing, laughter, chuckles, chuckling, giggles, giggling, grinning, beaming, brightly, warmly |
-| Sad | sad, sadly, sorrowful, mournful, tearful, tearfully, crying, cries, sobs, sobbing, sniffles, heartbroken, grieving, choked, despairing, wistful, wistfully |
-| Angry | angry, angrily, furious, furiously, enraged, shouts, shouting, yells, yelling, snaps, snapping, snarls, growls, seething, irritated, annoyed, bitter, bitterly, hostile |
-| Scared | scared, scary, afraid, frightened, terrified, fearful, fearfully, panicked, panicking, nervous, nervously, trembling, shaky, shakily, gasps, whimpers, anxious, anxiously |
-| Calm | calm, calmly, cozy, gentle, gently, soothing, soothingly, steady, steadily, relaxed, peaceful, serene, softly, patient, patiently |
-| Playful | playful, playfully, teasing, teasingly, teases, mischievous, mischievously, sly, slyly, cheeky, smirking, smirks, sing-song, singsong, giddy |
-| Romantic | romantic, tender, tenderly, loving, lovingly, affectionate, affectionately, sultry, seductive, seductively, breathy, longing, adoring, flirtatious, flirty, intimate |
-| Tense | tense, tensely, action, mysterious, urgent, urgently, strained, cold, coldly, flat, flatly, wary, warily, guarded, clipped, curt, curtly, grim, grimly |
+| Joy | happy, happily, joy, joyful, joyfully, cheerful, cheerfully, delighted, excited, excitedly, elated, glad, gleeful, gleefully, beaming, brightly, warmly |
+| Amusement | amused, laughs, laughing, laughter, chuckles, chuckling, giggles, giggling, snickers, grinning, playful, playfully, teasing, teasingly, teases, mischievous, mischievously, cheeky, smirking, smirks, sing-song, singsong, giddy |
+| Love | love, loving, lovingly, romantic, tender, tenderly, affectionate, affectionately, adoring, adoringly, fond, fondly, sweetly, longing, devoted |
+| Desire | desire, sultry, seductive, seductively, breathy, flirtatious, flirty, flirting, flirts, intimate, lustful, hungrily, aroused, needy, moans, moaning, panting, pants |
+| Embarrassment | embarrassed, flustered, blushing, blushes, sheepish, sheepishly, awkward, awkwardly, shy, shyly, bashful, mortified, stammers, stammering, stutters, stuttering |
+| Surprise | surprised, surprise, shocked, startled, astonished, stunned, amazed, disbelief, gasps, gasping, wide-eyed |
+| Curiosity | curious, curiously, intrigued, inquisitive, interested, wondering, mysterious, questioning, probing |
+| Confusion | confused, confusedly, puzzled, baffled, bewildered, perplexed, uncertain, uncertainly, unsure, hesitant, hesitantly, lost |
+| Annoyance | annoyed, irritated, irritably, exasperated, huffs, huffing, grumbles, grumbling, impatient, impatiently, sarcastic, sarcastically, dryly, flatly, curt, curtly, coldly |
+| Anger | angry, angrily, furious, furiously, enraged, livid, shouts, shouting, yells, yelling, roars, snaps, snapping, snarls, growls, seething, bitter, bitterly, hostile |
+| Sadness | sad, sadly, sorrowful, mournful, tearful, tearfully, crying, cries, sobs, sobbing, sniffles, heartbroken, grieving, choked, despairing, wistful, wistfully, dejected |
+| Fear | scared, scary, afraid, frightened, terrified, fearful, fearfully, horrified, panicked, panicking, trembling, shaky, shakily, whimpers, whimpering |
+| Nervousness | nervous, nervously, anxious, anxiously, tense, tensely, uneasy, worried, worriedly, wary, warily, jittery, fidgeting, fidgets, guarded, strained |
 
-The words scary, cozy, action and mysterious are there for the scene's mood. When an update changes the built-in list and you have your own, a notice says so, and your list is not changed.
+The words scary, tense and mysterious are there for the scene's mood. A calm, cozy or action scene uses the main picture. When an update changes the built-in list and you have your own, a notice says so, and your list is not changed.
+
+If you have a picture or a voice for a mood that is no longer built in, such as Calm or Tense, the moods you had are kept as your own list, so nothing is lost. **Back to built-in** takes the new list.
 
 ## Voices for moods
 
@@ -134,7 +143,7 @@ A person can have a voice for each mood. A line in that mood is said in that voi
 ### In short
 
 - Open the person on the Cast tab, and open **Voices for moods**, under their voice.
-- Each mood in **Moods for pictures** is one line, with the voice it uses, such as "Angry: Their usual voice". Tap it to change the voice.
+- Each mood in **Moods for pictures** is one line, with the voice it uses, such as "Anger: Their usual voice". Tap it to change the voice.
 - A mood can use a voice from the list, or a custom voice typed in by its name or ID.
 - A line's mood is found the same way as for a mood picture. See [How a line's mood is found](#how-a-lines-mood-is-found).
 - Each connection keeps its own voices for moods, as it keeps its own voice.
@@ -159,15 +168,15 @@ A person can have a voice for each mood. A line in that mood is said in that voi
 
 ### An example
 
-Tamsin Reyke is a made-up character with the voice Lark. Under **Voices for moods**, **Angry** has the voice Grit, picked from the list. **Scared** has `tamsin-shaken`, a cloned voice typed in the box.
+Tamsin Reyke is a made-up character with the voice Lark. Under **Voices for moods**, **Anger** has the voice Grit, picked from the list. **Fear** has `tamsin-shaken`, a cloned voice typed in the box.
 
 The Director writes a scene that starts with the scene's mood `scary`:
 
 | Line | Its mood | Voice |
 | --- | --- | --- |
-| `[angrily] Who left the gate open?` | Angry, from its tag | Grit |
-| `Keep close to the wall.` | Scared, from the scene's mood | `tamsin-shaken` |
-| `[softly] It is only the wind.` | Calm, which has no voice picked | Lark |
+| `[angrily] Who left the gate open?` | Anger, from its tag | Grit |
+| `Keep close to the wall.` | Fear, from the scene's mood | `tamsin-shaken` |
+| `[laughs] It is only the wind.` | Amusement, which has no voice picked | Lark |
 
 ## How much a box holds
 

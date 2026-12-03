@@ -5217,7 +5217,7 @@ if (section("mood voices")) {
     check(opts[0] === "Their usual voice" && opts.some((o) => /^Grit/.test(o)), size.name + ": each mood offers the connection's voices (" + opts.join(" | ") + ")");
     await angry.selectOption("v2");
     await page.waitForTimeout(300);
-    check(/^Angry: Grit$/.test(((await moodRow("angry").locator("> .af-fold span:last-child").textContent()) || "").trim()), size.name + ": the line for the mood shows the voice picked");
+    check(/^Anger: Grit$/.test(((await moodRow("angry").locator("> .af-fold span:last-child").textContent()) || "").trim()), size.name + ": the line for the mood shows the voice picked");
     // Two moods, each with a custom voice typed in.
     for (const [id, typed] of [["scared", "ember-clone-1"], ["sad", "frost-clone-2"]]) {
       await moodRow(id).locator("> .af-fold").click();
@@ -5239,7 +5239,7 @@ if (section("mood voices")) {
     check(one.angry && one.angry.voice === "v2" && one.angry.voiceName === "Grit", size.name + ": a voice picked from the list is saved for that connection (" + JSON.stringify(saved) + ")");
     check(one.scared && one.scared.voice === "ember-clone-1" && one.sad && one.sad.voice === "frost-clone-2", size.name + ": two typed custom voices are saved, one for each mood");
     check(one.calm && one.calm.voice === "v3" && one.calm.voiceName === "Lark", size.name + ": a typed name in the list picks that voice");
-    check(/^Scared: ember-clone-1$/.test(((await moodRow("scared").locator("> .af-fold span:last-child").textContent()) || "").trim()), size.name + ": the line for the mood shows the typed voice");
+    check(/^Fear: ember-clone-1$/.test(((await moodRow("scared").locator("> .af-fold span:last-child").textContent()) || "").trim()), size.name + ": the line for the mood shows the typed voice");
     check((await page.evaluate(() => document.activeElement && document.activeElement.tagName)) !== "INPUT", size.name + ": no box is left focused by the code");
     await page.locator('.af-person[data-kind="narrator"] .af-person-head').first().click();
     await page.waitForTimeout(600);
@@ -8672,7 +8672,7 @@ if (section("leaving rows")) {
   const SHAPE = (id, x) => ({ id, kind: "rect", x, y: 0.5, w: 200, h: 120, rot: 0, fill: "#ff0000", grad: "none", stops: [], dir: "down", clear: 0, text: "" });
   const KINDS = [
     { name: "a scene mood", tab: "sounds", fold: "Scene moods", item: '[data-af-scenemood="cozy"]', next: '[data-af-scenemood="happy"]', press: '[data-af-scenemood="cozy"] [data-af-scenemood-act="delete"]' },
-    { name: "a mood for pictures", tab: "cast", fold: "Moods for pictures", item: '[data-af-mood="sad"]', next: '[data-af-mood="angry"]', press: '[data-af-mood="sad"] [data-af-mood-act="delete"]' },
+    { name: "a mood for pictures", tab: "cast", fold: "Moods for pictures", item: '[data-af-mood="sad"]', next: '[data-af-mood="scared"]', press: '[data-af-mood="sad"] [data-af-mood-act="delete"]' },
     { name: "a sound", tab: "sounds", item: ".af-sounds > .af-sound", next: ".af-sounds > .af-sound:nth-child(2)", press: ".af-sounds > .af-sound .af-danger" },
     { name: "a person", tab: "cast", item: '[data-person="b"]', next: '[data-person="c"]', before: '[data-person="b"] .af-person-head', pressText: { within: '[data-person="b"]', text: "Remove" } },
     { name: "a note", ws: "Notes", pre: `window.__settings.videoNotes = [{ text: "First note", when: "all", from: 0, secs: 4, place: "bottom" }, { text: "Second note", when: "all", from: 0, secs: 4, place: "bottom" }];`, item: "[data-af-videonote]", next: "[data-af-videonote]:nth-of-type(2)", pressText: { within: "[data-af-videonote]", text: "Remove this note" } },
@@ -9015,6 +9015,48 @@ if (section("effects that flash")) {
   check(on >= 6 && off === 0 && calmOn === 0, "Strobe flashes only with the switch on, and Reduce motion stops it on screen (" + [on, off, calmOn].join(", ") + " big swings)");
 }
 
+if (section("shape mask motion")) {
+  console.log("Through a heart and Through a star change what is seen from the first frame to the last, as the ease says: no jump when they start or end, and the change spread over the track");
+  const PLAIN = `window.__settings.videoBacks = [{ id: "main", name: "Main", kind: "color", color: "#d0d8e0", fill: "solid", stops: [], dir: "down", dim: 0, blur: 0, shapes: [], use: "match", moods: [], places: [] }]; window.__settings.videoBackPick = "main"; window.__settings.videoEdges = 0; window.__settings.videoTitleOn = false; window.__settings.videoInk = "#ffffff";`;
+  const laptop = SIZES.find((x) => !x.touch) || SIZES[0];
+  // The opening plays the in at the start of the video, and the end plays
+  // the out at its end. Brightness is read at 60 frames a second.
+  for (const id of ["thru-heart", "thru-star"]) for (const [place, from, to] of [["open", 0, 1.5], ["end", -1.6, 0]]) {
+    const p = await open(THEMES[0], laptop, 1, PLAIN + `window.__settings.videoAnims = { ${place}: { id: "${id}", secs: 1.2, delay: 0 } };`);
+    await openWs(p.page);
+    await p.page.waitForTimeout(400);
+    const r = await p.page.evaluate(async ([from, to]) => {
+      const s = document.querySelector("[data-af-scrub] input");
+      s.step = "any";
+      const max = Number(s.max);
+      const a = from < 0 ? max + from : from;
+      const b = to <= 0 ? max + to : to;
+      const ts = [];
+      const means = [];
+      for (let t = a; t <= b + 1e-6; t += 1 / 60) {
+        s.value = String(t); s.dispatchEvent(new Event("input", { bubbles: true }));
+        await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x)));
+        const c = document.querySelector("[data-af-videopreview]");
+        const k = document.createElement("canvas"); k.width = 160; k.height = 90;
+        const g = k.getContext("2d"); g.drawImage(c, 0, 0, 160, 90);
+        const d = g.getImageData(0, 0, 160, 90).data;
+        let sum = 0; for (let i = 0; i < d.length; i += 4) sum += (d[i] + d[i + 1] + d[i + 2]) / 3;
+        ts.push(t); means.push(sum / (d.length / 4));
+      }
+      let step = 0;
+      for (let i = 1; i < means.length; i++) step = Math.max(step, Math.abs(means[i] - means[i - 1]));
+      const lo = Math.min(...means);
+      const hi = Math.max(...means);
+      // How long the change from a tenth of the way to nine tenths takes.
+      const at = (f) => { const v = lo + (hi - lo) * f; const n = means.findIndex((m, i) => i > 0 && (means[i - 1] - v) * (m - v) <= 0); return n < 0 ? NaN : ts[n]; };
+      return { step, range: hi - lo, spread: Math.abs(at(0.9) - at(0.1)) };
+    }, [from, to]);
+    check(r.range > 15 && r.step < r.range * 0.04, id + " as " + place + ": no jump between two frames (largest " + r.step.toFixed(1) + " of " + r.range.toFixed(0) + ")");
+    check(r.spread > 0.6, id + " as " + place + ": the change is spread over the track (" + r.spread.toFixed(2) + " s of 1.2)");
+    check(!p.errors.length, id + " as " + place + ": no page errors. " + p.errors.slice(0, 2).join(" | "));
+    await p.context.close();
+  }
+}
 if (section("built-in animations")) {
   console.log("Only built-in animations: each calm one passes the frame-by-frame check, each place can be chosen by look, nothing makes animations of your own, and one saved by an older build plays as the default");
   const PLAIN = `window.__settings.videoBacks = [{ id: "main", name: "Main", kind: "color", color: "#506070", fill: "solid", stops: [], dir: "down", dim: 40, blur: 0, shapes: [], use: "match", moods: [], places: [] }]; window.__settings.videoBackPick = "main"; window.__settings.videoEdges = 0; window.__settings.videoTitleOn = false; window.__settings.videoInk = "#ffffff";`;
@@ -10518,15 +10560,107 @@ if (section("mood pictures")) {
     const person = page.locator(".af-person").filter({ hasText: "Ferryman" }).first();
     await person.locator(".af-fold", { hasText: "Pictures for moods" }).click();
     await page.waitForTimeout(400);
-    await person.locator('[data-af-moodchoose="calm"]').click();
+    await person.locator('[data-af-moodchoose="desire"]').click();
     await page.waitForTimeout(800);
     await person.locator(".af-btn", { hasText: "Use this" }).click();
     await page.waitForTimeout(800);
-    const kept = await page.evaluate(() => ({ list: (window.__settings.cast.find((m) => m.name === "Ferryman") || {}).moodPics, file: Object.keys(window.__moodPics || {}).filter((k) => /:calm$/.test(k) && window.__moodPics[k]).length, thumb: !!document.querySelector('[data-af-moodpic="calm"] img') }));
-    check(JSON.stringify(kept.list) === '["calm"]' && kept.file === 1 && kept.thumb, "a picture for a mood is cropped, kept in a file of its own, and shown (" + JSON.stringify(kept) + ")");
+    const kept = await page.evaluate(() => ({ list: (window.__settings.cast.find((m) => m.name === "Ferryman") || {}).moodPics, file: Object.keys(window.__moodPics || {}).filter((k) => /:desire$/.test(k) && window.__moodPics[k]).length, thumb: !!document.querySelector('[data-af-moodpic="desire"] img') }));
+    check(JSON.stringify(kept.list) === '["desire"]' && kept.file === 1 && kept.thumb, "a picture for a mood is cropped, kept in a file of its own, and shown (" + JSON.stringify(kept) + ")");
     const m = await page.evaluate(MEASURE, true);
     check(!m.overflow.length && !m.small.length, "phone: the Cast tab fits with the mood pictures open. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
     check(!errors.length, "mood pictures: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // A picture or a voice for a mood that is no longer built in, with no
+  // list of their own: the moods they had are kept as their own list. With
+  // neither, the built-in list is used.
+  for (const [what, extra, keep] of [["a picture", '{ moodPics: ["calm"] }', true], ["a voice", '{ moodVoices: { c1: { tense: { voice: "v9", voiceName: "Nine" } } } }', true], ["nothing", "{}", false]]) {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, `window.__settings.moodList = []; const fm = window.__settings.cast.find((m) => m.name === "Ferryman"); Object.assign(fm, ${extra});`);
+    await page.waitForTimeout(400);
+    const st = await page.evaluate(() => (window.__settings.moodList || []).map((x) => x.name));
+    check(keep ? st.includes("Calm") && st.includes("Tense") && st.includes("Happy") : st.length === 0, "with " + what + " for a mood no longer built in, " + (keep ? "the old moods are kept as their own" : "the built-in moods are used") + " (" + st.join(", ") + ")");
+    check(!errors.length, "old moods kept: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("story cues")) {
+  console.log("A scene's time of day or weather picks a background, and Show rain and snow draws calm rain that Reduce motion holds still");
+  // Red for every other scene, blue for night, green for tense. The first
+  // scene is on a dock in the rain. The last is tense and at night, so the
+  // night background wins on its score.
+  const pre = (weather, still) => `window.__settings.videoBacks = [
+      { id: "main", name: "Hall", kind: "color", color: "#c02020", dim: 0, blur: 0, shapes: [], use: "match", moods: [], places: [] },
+      { id: "b2", name: "Night", kind: "color", color: "#2040c0", dim: 0, blur: 0, shapes: [], use: "match", moods: [], places: [], cues: ["night"] },
+      { id: "b3", name: "Tense", kind: "color", color: "#20a040", dim: 0, blur: 0, shapes: [], use: "match", moods: ["tense"], places: [] },
+    ];
+    window.__settings.videoBackPick = "main";
+    window.__settings.videoEdges = 0;
+    window.__settings.videoWeather = ${weather};
+    window.__settings.reduceMotion = ${still};
+    window.__keptList = [{ key: "k", messageId: "m1", chatId: "chat1", author: "Ysolde", keptAt: 1, lines: 3, first: "", how: "directed" }];`;
+  const runs = {};
+  for (const [name, weather, still] of [["on", true, false], ["off", false, false], ["still", true, true]]) {
+    const { context, page, errors } = await open(THEMES[0], SIZES.find((x) => !x.touch) || SIZES[0], 1, pre(weather, still));
+    await page.evaluate(() => {
+      window.__wav = [0.1, 0.3];
+      window.__clipMs = 400;
+      window.__script = { key: "k", messageId: "m1", author: "Ysolde", directed: true, added: [], sent: 1, back: 1, counted: true, log: [], lines: [
+        { i: 0, kind: "narration", speaker: "Narrator", text: "The rain kept on over the water at the ferry dock.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "", scene: "ferry dock in the rain", mood: "calm" },
+        { i: 1, kind: "speech", speaker: "Wyn", text: "We should not wait here much longer, the lamps are failing.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "" },
+        { i: 2, kind: "narration", speaker: "Narrator", text: "By night the long hall was empty but for the lamps.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "", scene: "long hall, late at night", mood: "tense" },
+      ] };
+    });
+    await pressMessage(page);
+    await page.waitForFunction(() => document.querySelector('#mount [data-af-slot="message"]').getAttribute("aria-busy") === null && (window.__synth || []).length >= 3, null, { timeout: 20000 });
+    await page.waitForTimeout(3000);
+    await openWs(page);
+    await page.waitForTimeout(1500);
+    runs[name] = await page.evaluate(async () => {
+      const r = document.querySelector("[data-af-scrub] input");
+      r.step = "any";
+      const c = document.querySelector("[data-af-videopreview]");
+      const g = c.getContext("2d");
+      const at = async (t) => {
+        r.value = String(t);
+        r.dispatchEvent(new Event("input", { bubbles: true }));
+        await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x)));
+        return Array.from(g.getImageData(0, 0, c.width, Math.round(c.height * 0.3)).data);
+      };
+      const max = Number(r.max);
+      // The last scene, after its background faded in and before the end
+      // fades out.
+      const last = await at(max - 0.85);
+      let blue = 0, green = 0;
+      for (let i = 0; i < last.length; i += 4) { blue += last[i + 2]; green += last[i + 1]; }
+      // The rainy first scene, after the opening.
+      const a = await at(1.6);
+      const b = await at(1.8);
+      let moved = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 20) moved++;
+      // Pixels lighter than the red background: rain drawn over it.
+      let light = 0;
+      for (let i = 0; i < a.length; i += 4) if (a[i + 1] > 60 && a[i + 2] > 60) light++;
+      return { blue: blue > green * 2, moved, light };
+    });
+    check(runs[name].blue, name + ": a tense scene at night uses the night background, which scores higher than the mood (" + JSON.stringify(runs[name]) + ")");
+    check(!errors.length, name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  check(runs.on.moved > 30 && runs.on.light > 30, "with Show rain and snow on, rain falls over the rainy scene (" + JSON.stringify(runs.on) + ")");
+  check(runs.off.light === 0 && runs.off.moved < 5, "with it off, there is no rain (" + runs.off.light + " light pixels, " + runs.off.moved + " moved)");
+  check(runs.still.light > 30 && runs.still.moved < 5, "with Reduce motion on, the rain is shown and held still (" + runs.still.moved + " pixels moved)");
+  // The Background section with the time and weather chips, on a phone.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, pre(false, false));
+    await openWs(page);
+    await wsSec(page, "Background");
+    await page.waitForTimeout(400);
+    await page.evaluate(() => { const s = document.querySelector('[data-af-row="backUse"] select'); });
+    const chips = await page.evaluate(() => Array.from(document.querySelectorAll("[data-af-backcue]")).map((b) => b.textContent));
+    const m = await page.evaluate(MEASURE, true);
+    check(m && !m.overflow.length && !m.small.length, "phone: the Background section fits with the time and weather chips. " + (m ? m.overflow.concat(m.small).slice(0, 2).join("; ") : ""));
+    check(!errors.length, "Background with cues: no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
 }

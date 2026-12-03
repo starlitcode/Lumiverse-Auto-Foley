@@ -12,10 +12,14 @@ _2026-12-03_
 
 ### Added
 
+- **A time of day and the weather for backgrounds.** Under **Use it for**, a background can now be for **Morning**, **Day**, **Evening**, **Night**, **Rain**, **Storm**, **Snow** or **Fog**. A scene whose place names one, such as "the docks at night", uses that background. **Scenes with these moods or places** is now **Scenes that match the choices below**. The Director's prompt now asks it to put the time of day or the weather in the place when the text says it. If you use a prompt of your own, the Director tab says the built-in one changed. See [Time of day and weather](docs/studio.md#time-of-day-and-weather).
+- **Show rain and snow.** Off by default, under **Background** in the Studio. On, faint rain or slow snow falls over a scene whose place names it, in the preview and in the video. Reduce motion holds it still on screen. See [Rain and snow](docs/studio.md#rain-and-snow).
 - **Autoplay follows Auto Retry.** A reply Auto Retry is going to retry or continue is not played or directed, and the reply it gets back is. If the retry is called off, the reply plays after all. While Auto Retry judges a reply, Auto Foley waits up to 3 seconds for its answer. A reroll Auto Retry adds with **Several tries at once** is now played like any new reply. See [Settings](docs/settings.md).
 
 ### Changed
 
+- **The built-in moods are the emotions most character picture sets use.** They are now **Joy**, **Amusement**, **Love**, **Desire**, **Embarrassment**, **Surprise**, **Curiosity**, **Confusion**, **Annoyance**, **Anger**, **Sadness**, **Fear** and **Nervousness**. Pictures and voices for Happy, Playful, Romantic, Angry, Sad and Scared stay with Joy, Amusement, Love, Anger, Sadness and Fear. If you had a picture or a voice for Calm or Tense, your old moods are kept as your own list, so nothing is lost, and **Back to built-in** takes the new ones. See [The built-in list](docs/cast.md#the-built-in-list).
+- **The best match picks a scene's background.** A place word counts most, then a time of day or the weather, then a mood. Before, the first background in the list with any match was used.
 - **More refusals from the Director are caught.** Auto Foley now uses the same refusal lists as Auto Retry and Auto Refine, which know more ways a model refuses. An answer up to 2000 characters long can count as a refusal, where it was 1500. An answer that refuses, then takes it back and gives the answer, is not a refusal. See [When the Director refuses](docs/director.md#when-the-director-refuses).
 - **Extra thinking tag names takes commas and brackets.** Several names can go on one line with commas, and brackets or pipes typed around a name are taken off. Auto Retry and Auto Refine read the box the same way.
 
@@ -26,7 +30,10 @@ _2026-12-03_
 
 ### Fixed
 
+- **A picture background moves in the preview after a change.** After some changes in the Studio, the slow move on a picture stopped until the Studio was opened again.
+- **A saved video moves with Reduce motion on.** Reduce motion held the picture still in the saved video too. It now only holds things still on screen.
 - **A Director answer cut off at its token limit is not asked again.** Asking again stops at the same limit and is paid for too. The Log now says the answer was cut off, and to raise **Longest answer (tokens)** on the Director tab, or the longest answer on the connection's preset.
+- **Through a heart and Through a star move smoothly from start to end.** Going out, the star cut off the frame's corners in one step at the start, and both rushed through most of the change near the end. Coming in, the corners appeared in one step at the end. Both shapes now grow and shrink by how much of the frame they cover, so the change follows the ease from the first frame to the last. Templates that use them get the same fix.
 - **A Gemini block with no reason is read as a refusal.** An error such as "returned no candidates" from Gemini is now asked again like a refusal, the same as in Auto Retry and Auto Refine.
 - **A connection on a Tailscale name counts as local.** **Fit the wait to the model** gave a model at an address ending in `.ts.net`, or a local IPv4 address written as IPv6, the shorter waits for a cloud model.
 - **The README said Auto Foley asks for four permissions.** It asks for five, and [Privacy](docs/privacy.md) covers each.

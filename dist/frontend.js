@@ -2286,7 +2286,30 @@ html[data-af-still] .af-ws-pop, .af-ws[data-af-still] .af-ws-pop { transition: n
   .af-ws-stage { padding: 16px 20px; }
 }
 `;
+// The emotions most sets of character pictures use. A person's main picture
+// is for every line no mood matches, so there is no neutral mood. Joy,
+// Amusement, Love, Anger, Sadness and Fear keep the ids of the moods they
+// replaced, so pictures added for those stay with them.
 const BUILT_IN_MOODS = [
+    { id: 'happy', name: 'Joy', words: ['happy', 'happily', 'joy', 'joyful', 'joyfully', 'cheerful', 'cheerfully', 'delighted', 'excited', 'excitedly', 'elated', 'glad', 'gleeful', 'gleefully', 'beaming', 'brightly', 'warmly'] },
+    { id: 'playful', name: 'Amusement', words: ['amused', 'laughs', 'laughing', 'laughter', 'chuckles', 'chuckling', 'giggles', 'giggling', 'snickers', 'grinning', 'playful', 'playfully', 'teasing', 'teasingly', 'teases', 'mischievous', 'mischievously', 'cheeky', 'smirking', 'smirks', 'sing-song', 'singsong', 'giddy'] },
+    { id: 'romantic', name: 'Love', words: ['love', 'loving', 'lovingly', 'romantic', 'tender', 'tenderly', 'affectionate', 'affectionately', 'adoring', 'adoringly', 'fond', 'fondly', 'sweetly', 'longing', 'devoted'] },
+    { id: 'desire', name: 'Desire', words: ['desire', 'sultry', 'seductive', 'seductively', 'breathy', 'flirtatious', 'flirty', 'flirting', 'flirts', 'intimate', 'lustful', 'hungrily', 'aroused', 'needy', 'moans', 'moaning', 'panting', 'pants'] },
+    { id: 'embarrassment', name: 'Embarrassment', words: ['embarrassed', 'flustered', 'blushing', 'blushes', 'sheepish', 'sheepishly', 'awkward', 'awkwardly', 'shy', 'shyly', 'bashful', 'mortified', 'stammers', 'stammering', 'stutters', 'stuttering'] },
+    { id: 'surprise', name: 'Surprise', words: ['surprised', 'surprise', 'shocked', 'startled', 'astonished', 'stunned', 'amazed', 'disbelief', 'gasps', 'gasping', 'wide-eyed'] },
+    { id: 'curiosity', name: 'Curiosity', words: ['curious', 'curiously', 'intrigued', 'inquisitive', 'interested', 'wondering', 'mysterious', 'questioning', 'probing'] },
+    { id: 'confusion', name: 'Confusion', words: ['confused', 'confusedly', 'puzzled', 'baffled', 'bewildered', 'perplexed', 'uncertain', 'uncertainly', 'unsure', 'hesitant', 'hesitantly', 'lost'] },
+    { id: 'annoyance', name: 'Annoyance', words: ['annoyed', 'irritated', 'irritably', 'exasperated', 'huffs', 'huffing', 'grumbles', 'grumbling', 'impatient', 'impatiently', 'sarcastic', 'sarcastically', 'dryly', 'flatly', 'curt', 'curtly', 'coldly'] },
+    { id: 'angry', name: 'Anger', words: ['angry', 'angrily', 'furious', 'furiously', 'enraged', 'livid', 'shouts', 'shouting', 'yells', 'yelling', 'roars', 'snaps', 'snapping', 'snarls', 'growls', 'seething', 'bitter', 'bitterly', 'hostile'] },
+    { id: 'sad', name: 'Sadness', words: ['sad', 'sadly', 'sorrowful', 'mournful', 'tearful', 'tearfully', 'crying', 'cries', 'sobs', 'sobbing', 'sniffles', 'heartbroken', 'grieving', 'choked', 'despairing', 'wistful', 'wistfully', 'dejected'] },
+    { id: 'scared', name: 'Fear', words: ['scared', 'scary', 'afraid', 'frightened', 'terrified', 'fearful', 'fearfully', 'horrified', 'panicked', 'panicking', 'trembling', 'shaky', 'shakily', 'whimpers', 'whimpering'] },
+    { id: 'nervousness', name: 'Nervousness', words: ['nervous', 'nervously', 'anxious', 'anxiously', 'tense', 'tensely', 'uneasy', 'worried', 'worriedly', 'wary', 'warily', 'jittery', 'fidgeting', 'fidgets', 'guarded', 'strained'] },
+];
+// The moods built in before the list above. A person with a picture or a
+// voice for one that is no longer built in keeps this list as their own,
+// once, so nothing they set is lost. The Settings tab then says the built-in moods
+// changed, and Back to built-in takes the new ones.
+const MOODS_BEFORE = [
     { id: 'happy', name: 'Happy', words: ['happy', 'happily', 'cheerful', 'cheerfully', 'joyful', 'delighted', 'excited', 'excitedly', 'elated', 'laughs', 'laughing', 'laughter', 'chuckles', 'chuckling', 'giggles', 'giggling', 'grinning', 'beaming', 'brightly', 'warmly'] },
     { id: 'sad', name: 'Sad', words: ['sad', 'sadly', 'sorrowful', 'mournful', 'tearful', 'tearfully', 'crying', 'cries', 'sobs', 'sobbing', 'sniffles', 'heartbroken', 'grieving', 'choked', 'despairing', 'wistful', 'wistfully'] },
     { id: 'angry', name: 'Angry', words: ['angry', 'angrily', 'furious', 'furiously', 'enraged', 'shouts', 'shouting', 'yells', 'yelling', 'snaps', 'snapping', 'snarls', 'growls', 'seething', 'irritated', 'annoyed', 'bitter', 'bitterly', 'hostile'] },
@@ -2722,6 +2745,7 @@ const DEFAULTS = {
     videoBox: false,
     videoOwnColors: false,
     videoBackRules: true,
+    videoWeather: false,
     videoQuiet: 'fade',
     videoQuietStrength: 45,
     videoKindColors: {},
@@ -5204,6 +5228,31 @@ export function setup(ctx, overrides) {
         const list = backList();
         return list.find((b) => b.id === backEditId) || backDefault();
     }
+    // ---- scenes ----
+    // The times of day and the weather a background can be for. A scene's
+    // place, as the Director writes it, is read for these words. A word is
+    // matched whole, so "rainbow" is not rain.
+    const STORY_CUES = [
+        { id: 'morning', name: 'Morning', words: ['morning', 'dawn', 'daybreak', 'sunrise', 'first light', 'breakfast'] },
+        { id: 'day', name: 'Day', words: ['day', 'daytime', 'daylight', 'noon', 'midday', 'afternoon', 'lunch', 'broad daylight'] },
+        { id: 'evening', name: 'Evening', words: ['evening', 'dusk', 'sunset', 'sundown', 'twilight', 'nightfall', 'supper', 'dinner'] },
+        { id: 'night', name: 'Night', words: ['night', 'nighttime', 'midnight', 'late night', 'moonlight', 'moonlit', 'starlight', 'after dark', 'small hours'] },
+        { id: 'rain', name: 'Rain', words: ['rain', 'raining', 'rainy', 'rainfall', 'drizzle', 'drizzling', 'downpour', 'pouring', 'showers', 'wet'] },
+        { id: 'storm', name: 'Storm', words: ['storm', 'stormy', 'thunder', 'thunderstorm', 'lightning', 'gale', 'hurricane', 'typhoon'] },
+        { id: 'snow', name: 'Snow', words: ['snow', 'snowing', 'snowy', 'snowfall', 'blizzard', 'snowstorm', 'sleet', 'flurries'] },
+        { id: 'fog', name: 'Fog', words: ['fog', 'foggy', 'mist', 'misty', 'haze', 'hazy'] },
+    ];
+    // The cues a place names, in the order of STORY_CUES.
+    function cuesOf(placeText) {
+        const text = ' ' + String(placeText || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ') + ' ';
+        return STORY_CUES.filter((c) => c.words.some((w) => text.indexOf(' ' + w + ' ') >= 0)).map((c) => c.id);
+    }
+    // The weather drawn over a scene with Show rain and snow on: snow, or
+    // rain for rain or a storm, or none.
+    function skyOf(placeText) {
+        const c = cuesOf(placeText);
+        return c.indexOf('snow') >= 0 ? 'snow' : c.indexOf('rain') >= 0 || c.indexOf('storm') >= 0 ? 'rain' : '';
+    }
     function scenesOf(sh) {
         if (!sh || !sh.items.length)
             return [];
@@ -5229,8 +5278,10 @@ export function setup(ctx, overrides) {
         }
         return out;
     }
-    // The background for a scene: the first one whose Use it for matches its
-    // mood or a word of its place, or else the one for every other scene.
+    // The background for a scene. Each background whose Use it for matches
+    // is scored: 3 for one of its place words, 2 for its time of day or
+    // weather, 1 for its mood. The highest wins, and the first in the list on
+    // a tie. With none, the one for every other scene.
     function sceneBack(placeText, mood) {
         const dflt = backDefault().id;
         // Off, every scene uses the background for every other scene. A
@@ -5238,10 +5289,25 @@ export function setup(ctx, overrides) {
         if (S.videoBackRules === false)
             return dflt;
         const place = ' ' + placeText.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ') + ' ';
-        const hit = backList().find((b) => b.id !== dflt && b.use !== 'hand' &&
-            ((!!mood && (b.moods || []).indexOf(mood) >= 0) ||
-                (b.places || []).some((w) => !!w && place.indexOf(' ' + w.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').trim() + ' ') >= 0)));
-        return hit ? hit.id : dflt;
+        const cues = cuesOf(placeText);
+        let best = '';
+        let top = 0;
+        for (const b of backList()) {
+            if (b.id === dflt || b.use === 'hand')
+                continue;
+            let score = 0;
+            if ((b.places || []).some((w) => !!w && place.indexOf(' ' + w.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').trim() + ' ') >= 0))
+                score = 3;
+            else if ((b.cues || []).some((c) => cues.indexOf(c) >= 0))
+                score = 2;
+            else if (!!mood && (b.moods || []).indexOf(mood) >= 0)
+                score = 1;
+            if (score > top) {
+                top = score;
+                best = b.id;
+            }
+        }
+        return best || dflt;
     }
     // Sends the hand changes to be kept with the saved script. A script that
     // is not kept keeps them for this visit, and the line under the scenes
@@ -6759,15 +6825,24 @@ export function setup(ctx, overrides) {
     function stageScenes(parts, sh, only, fixed) {
         const dflt = backDefault().id;
         const times = [];
+        const sky = [];
         for (const sc of scenesOf(sh)) {
             const p = parts.find((x) => x.k >= sc.k);
             if (!p)
                 continue;
-            if (times.length && times[times.length - 1].t >= p.start)
+            const kind = S.videoWeather ? skyOf(sc.place) : '';
+            if (times.length && times[times.length - 1].t >= p.start) {
                 times[times.length - 1] = { t: p.start, id: sc.back };
-            else
+                sky[sky.length - 1] = { t: p.start, kind };
+            }
+            else {
                 times.push({ t: p.start, id: sc.back });
+                sky.push({ t: p.start, kind });
+            }
         }
+        if (!sky.length)
+            sky.push({ t: 0, kind: '' });
+        sky[0].t = 0;
         if (fixed)
             times.splice(0, times.length, ...fixed.map((x) => ({ ...x })));
         if (only && backList().some((b) => b.id === only))
@@ -6780,7 +6855,7 @@ export function setup(ctx, overrides) {
             times.push({ t: 0, id: dflt });
         times[0].t = 0;
         const used = Array.from(new Set(times.map((x) => x.id)));
-        return { times, backs: used.map((id) => backList().find((b) => b.id === id) || backDefault()) };
+        return { times, backs: used.map((id) => backList().find((b) => b.id === id) || backDefault()), sky };
     }
     // The fonts a look draws with, ready before a frame is drawn, so the
     // first frame is not drawn in a stand-in font. A font of your own is
@@ -6862,7 +6937,7 @@ export function setup(ctx, overrides) {
         const full = videoSize();
         const W = Math.round(full.w * scale);
         const H = Math.round(full.h * scale);
-        const { times, backs } = stageScenes(parts, sh, only, fixed);
+        const { times, backs, sky } = stageScenes(parts, sh, only, fixed);
         const walls = new Map();
         for (const bk of backs)
             if (bk.kind === 'picture') {
@@ -6876,7 +6951,7 @@ export function setup(ctx, overrides) {
         const edges = canvasOf(W, H);
         drawEdges(edges.getContext('2d'), W, H);
         const st = {
-            w: W, h: H, back: layers.get(times[0].id), walls, layers, scenes: times, moves: new Map(), edges, from: 0, to: 0, still: calm(),
+            w: W, h: H, back: layers.get(times[0].id), walls, layers, scenes: times, sky, moves: new Map(), edges, from: 0, to: 0, still: reduced(),
             pics: new Map(), a: canvasOf(W, H), b: canvasOf(W, H),
             small: canvasOf(Math.round(W / 4), Math.round(H / 4)), font: videoFont(), nameFont: fontStack(nameFontChoice()),
             bylineFont: fontStack(String(S.videoBylineFont || S.videoFont || 'book')),
@@ -7790,6 +7865,7 @@ export function setup(ctx, overrides) {
     // and watermark behind the words, the title or the line, and the notes.
     function frameBody(g, t, parts, total, st, title, intro, fadeOut) {
         drawBackAt(g, st, t - intro);
+        drawSky(g, st, t - intro);
         // Stickers behind the words, then a watermark in the middle, which is
         // drawn under the words, so it never covers them.
         drawStickers(g, st, t, intro, total, fadeOut, 'back');
@@ -8062,6 +8138,76 @@ export function setup(ctx, overrides) {
         }
         else
             drawLayer(g, st, i, at);
+    }
+    // Rain or snow over a scene whose place says so. Each drop or flake has a
+    // place and a speed worked out from its number, so a frame at a moment is
+    // always drawn the same, in the preview and in a saved video. A new
+    // scene's weather fades in over SCENE_FADE_S, as its background does.
+    // With Reduce motion on screen it is held still. Rain falls at about half
+    // the frame's height a second and snow at about a twentieth, both faint,
+    // so neither moves busily.
+    function drawSky(g, st, at) {
+        const sky = st.sky;
+        if (!sky || !sky.length)
+            return;
+        let i = 0;
+        while (i + 1 < sky.length && at >= sky[i + 1].t)
+            i++;
+        const since = at - sky[i].t;
+        const k = i > 0 && sky[i - 1].kind !== sky[i].kind ? ease(Math.min(1, Math.max(0, since) / SCENE_FADE_S)) : 1;
+        // The time before the first line, under the title, is below 0, and the
+        // rain falls through it too.
+        const when = st.still ? 0 : at + 100;
+        if (k < 1 && sky[i - 1].kind)
+            skyLayer(g, st, sky[i - 1].kind, when, 1 - k);
+        if (sky[i].kind)
+            skyLayer(g, st, sky[i].kind, when, k);
+    }
+    function skyLayer(g, st, kind, at, alpha) {
+        if (alpha <= 0.001)
+            return;
+        const W = st.w;
+        const H = st.h;
+        const u = Math.min(W, H) / 1080;
+        const rnd = (n, salt) => {
+            const x = Math.sin(n * 12.9898 + salt * 78.233) * 43758.5453;
+            return x - Math.floor(x);
+        };
+        const count = Math.round((kind === 'snow' ? 90 : 140) * Math.min(2, (W * H) / (1920 * 1080)) + 0.5);
+        g.save();
+        g.globalCompositeOperation = 'source-over';
+        if (kind === 'snow') {
+            g.fillStyle = '#ffffff';
+            for (let n = 0; n < count; n++) {
+                const r = (1.5 + 2.5 * rnd(n, 3)) * u;
+                const v = (40 + 50 * rnd(n, 4)) * u;
+                const run = H + r * 4;
+                const y = ((rnd(n, 2) * run + at * v) % run) - r * 2;
+                const x = rnd(n, 1) * W + Math.sin(at * 0.5 + rnd(n, 5) * 6.283) * 14 * u;
+                g.globalAlpha = alpha * (0.35 + 0.35 * rnd(n, 6));
+                g.beginPath();
+                g.arc(x, y, r, 0, Math.PI * 2);
+                g.fill();
+            }
+        }
+        else {
+            g.strokeStyle = '#dfe8f2';
+            g.lineCap = 'round';
+            g.lineWidth = Math.max(1, 1.4 * u);
+            for (let n = 0; n < count; n++) {
+                const len = (16 + 14 * rnd(n, 3)) * u;
+                const v = (420 + 180 * rnd(n, 4)) * u;
+                const run = H + len * 2;
+                const y = ((rnd(n, 2) * run + at * v) % run) - len;
+                const x = rnd(n, 1) * (W + H * 0.15) - y * 0.15;
+                g.globalAlpha = alpha * (0.16 + 0.14 * rnd(n, 6));
+                g.beginPath();
+                g.moveTo(x, y);
+                g.lineTo(x - len * 0.15, y + len);
+                g.stroke();
+            }
+        }
+        g.restore();
     }
     // One scene's background. A picture moves once across its scene, with an
     // ease in and out: in turn it zooms in, moves right, zooms out and moves
@@ -8355,6 +8501,113 @@ export function setup(ctx, overrides) {
             return { open: e, hideWipe: true };
         return { open: s.hide ? 1 - e : e, hideWipe: false };
     }
+    // A shape mask grows by how much of the frame it covers, not by its size.
+    // A heart or a star has to grow far past the frame's edges before it
+    // covers the corners, so grown by size it spends most of its time off
+    // the frame and then rushes. Grown by cover, what is seen changes with the
+    // ease from the first frame to the last, and the shape covers the whole
+    // frame exactly when it is fully open.
+    // For each shape, frame size and middle, this keeps the size, as a share
+    // of the distance from the middle to the farthest corner, that covers
+    // the whole frame, and how much of the frame is covered at sizes from
+    // nothing up to that.
+    const coverCache = new Map();
+    let shapeScratch = null;
+    const COVER_STEPS = 64;
+    function shapeCover(kind, W, H, cx, cy) {
+        const key = kind + '|' + Math.round(W) + '|' + Math.round(H) + '|' + Math.round(cx) + '|' + Math.round(cy);
+        const had = coverCache.get(key);
+        if (had)
+            return had;
+        const reach = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
+        // Without a canvas to test on, the size by distance alone.
+        let made = { full: 1.35, cover: [] };
+        try {
+            if (!shapeScratch)
+                shapeScratch = canvasOf(8, 8);
+            const g = shapeScratch.getContext('2d');
+            const pathAt = (f) => {
+                const ext = reach * f;
+                const def = { id: 'r', kind, x: 0, y: 0, w: ext * 2, h: ext * 2, rot: 0, fill: '', grad: 'none', stops: [], dir: 'down', clear: 0, text: '' };
+                g.setTransform(1, 0, 0, 1, 0, 0);
+                g.save();
+                g.translate(cx, cy);
+                shapePath(g, def, ext * 2, ext * 2);
+                g.restore();
+            };
+            const edge = [];
+            for (let n = 0; n <= 16; n++) {
+                const t = n / 16;
+                edge.push([t * W, 0.5], [t * W, H - 0.5], [0.5, t * H], [W - 0.5, t * H]);
+            }
+            const inside = [];
+            for (let y = 0; y < 27; y++)
+                for (let x = 0; x < 48; x++)
+                    inside.push([((x + 0.5) * W) / 48, ((y + 0.5) * H) / 27]);
+            const covers = (f) => {
+                pathAt(f);
+                return edge.every(([x, y]) => g.isPointInPath(x, y));
+            };
+            let lo = 0.3;
+            let hi = 8;
+            if (covers(hi)) {
+                for (let n = 0; n < 24; n++) {
+                    const mid = (lo + hi) / 2;
+                    if (covers(mid))
+                        hi = mid;
+                    else
+                        lo = mid;
+                }
+                const cover = [0];
+                for (let n = 1; n < COVER_STEPS; n++) {
+                    pathAt((hi * n) / COVER_STEPS);
+                    let k = 0;
+                    for (const [x, y] of inside)
+                        if (g.isPointInPath(x, y))
+                            k++;
+                    // Never less than at a smaller size, so the cover only grows.
+                    cover.push(Math.max(cover[n - 1], k / inside.length));
+                }
+                cover.push(1);
+                made = { full: hi, cover };
+            }
+        }
+        catch (_) { }
+        coverCache.set(key, made);
+        return made;
+    }
+    // The size, as a share of the distance from the middle to the farthest
+    // corner, at which a shape mask covers the given share of what it covers
+    // at its full size.
+    function shapeAt(m, W, H, open) {
+        const cx = keyOr(m.cx, 0.5) * W;
+        const cy = keyOr(m.cy, 0.5) * H;
+        const size = Math.max(0, keyOr(m.size, 100)) / 100;
+        const { full, cover } = shapeCover(m.shape || 'heart', W, H, cx, cy);
+        const o = Math.min(1, Math.max(0, open));
+        if (cover.length < 2)
+            return full * size * o;
+        // How much the shape covers at a size, read between two kept steps.
+        const coverAt = (f) => {
+            const at = Math.min(COVER_STEPS, Math.max(0, (f / full) * COVER_STEPS));
+            const n = Math.min(COVER_STEPS - 1, Math.floor(at));
+            return cover[n] + (cover[n + 1] - cover[n]) * (at - n);
+        };
+        const want = o * coverAt(Math.min(full, full * size));
+        if (want <= 0)
+            return 0;
+        // The first step that covers enough, and the size between it and the
+        // step before.
+        let n = 1;
+        while (n < COVER_STEPS && cover[n] < want)
+            n++;
+        const a = cover[n - 1];
+        const b = cover[n];
+        const part = b > a ? (want - a) / (b - a) : 1;
+        const f = (full * (n - 1 + part)) / COVER_STEPS;
+        // A shape set larger than the frame grows on past it at the end.
+        return size > 1 && o > 0 ? f + (full * size - full) * o : f;
+    }
     function revealPath(g, m, W, H, scale) {
         const cx = keyOr(m.cx, 0.5) * W;
         const cy = keyOr(m.cy, 0.5) * H;
@@ -8377,9 +8630,9 @@ export function setup(ctx, overrides) {
             g.closePath();
         }
         else if (m.type === 'shape') {
-            // A shape from the shape picker, large enough at full size to cover
-            // the frame from its middle.
-            const ext = Math.hypot(dx, dy) * 1.35 * scale * size;
+            // A shape from the shape picker. Its size here is already worked out
+            // by shapeAt, as a share of the distance to the farthest corner.
+            const ext = Math.hypot(dx, dy) * scale;
             const def = { id: 'r', kind: m.shape || 'heart', x: 0, y: 0, w: ext * 2, h: ext * 2, rot: 0, fill: '', grad: 'none', stops: [], dir: 'down', clear: 0, text: '' };
             g.save();
             g.translate(cx, cy);
@@ -8456,10 +8709,11 @@ export function setup(ctx, overrides) {
             // A soft edge is the shape drawn a few times, each a little larger and
             // fainter, added together.
             const steps = f > 0 ? 12 : 1;
+            const base = m.type === 'shape' ? shapeAt(m, W, H, open) : open;
             mg.globalCompositeOperation = 'lighter';
             for (let i = 0; i < steps; i++) {
                 mg.globalAlpha = 1 / steps;
-                revealPath(mg, m, W, H, Math.max(0, open * (1 + (f * i) / Math.max(1, steps - 1))));
+                revealPath(mg, m, W, H, Math.max(0, base * (1 + (f * i) / Math.max(1, steps - 1))));
                 mg.fill();
             }
             mg.globalCompositeOperation = 'source-over';
@@ -9068,6 +9322,7 @@ export function setup(ctx, overrides) {
         const chunks = [];
         try {
             st = await videoStage(parts, sh);
+            st.still = false;
             canvas.width = st.w;
             canvas.height = st.h;
             g = canvas.getContext('2d');
@@ -12207,7 +12462,9 @@ export function setup(ctx, overrides) {
     // still is set while a part is drawn again in place, so folds opened
     // back as they were open at once, with no motion.
     let still = false;
-    const calm = () => still || !!S.reduceMotion || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    // Reduce motion, from the panel or the device.
+    const reduced = () => !!S.reduceMotion || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const calm = () => still || reduced();
     // Reduce motion is marked on the page, since a hint opens outside the panel.
     function paintStill() {
         try {
@@ -19191,6 +19448,25 @@ export function setup(ctx, overrides) {
             }
             inner.appendChild(labelRow('Moods', 'A scene the Director gives one of these moods.'));
             inner.appendChild(chips);
+            const cueChips = el('<div class="af-row af-moods" role="group" aria-label="Time of day and weather"></div>');
+            for (const c of STORY_CUES) {
+                const on = (bk.cues || []).indexOf(c.id) >= 0;
+                const chip = el('<button type="button" class="af-segbtn af-mood" aria-pressed="' + (on ? 'true' : 'false') + '"></button>');
+                chip.textContent = c.name;
+                chip.setAttribute('data-af-backcue', c.id);
+                chip.addEventListener('click', () => {
+                    const has = (bk.cues || []).indexOf(c.id) >= 0;
+                    bk.cues = STORY_CUES.map((x) => x.id).filter((x) => (x === c.id ? !has : (bk.cues || []).indexOf(x) >= 0));
+                    chip.setAttribute('aria-pressed', has ? 'false' : 'true');
+                    set({ videoBacks: list.slice() });
+                    studioBuild(false);
+                    if (scenesRefill)
+                        scenesRefill();
+                });
+                cueChips.appendChild(chip);
+            }
+            inner.appendChild(labelRow('Time of day and weather', 'A scene whose place names one, such as the docks at night.'));
+            inner.appendChild(cueChips);
             const placeId = rid('bp');
             inner.appendChild(labelRow('Place words', 'One per line, such as tavern. A scene whose place has one of them.', placeId));
             const places = el('<textarea class="af-field" rows="3" spellcheck="false" id="' + placeId + '" data-af-backplaces></textarea>');
@@ -19211,7 +19487,7 @@ export function setup(ctx, overrides) {
             const now = isDefault ? 'every' : bk.use === 'hand' ? 'hand' : 'match';
             const use = select('Use it for', [
                 { id: 'every', label: 'Every scene nothing else is for' },
-                { id: 'match', label: 'Scenes with these moods or places' },
+                { id: 'match', label: 'Scenes that match the choices below' },
                 { id: 'hand', label: 'Only scenes I pick it for' },
             ], now, (v) => {
                 if (v === 'every')
@@ -27691,6 +27967,7 @@ export function setup(ctx, overrides) {
                 const b = outer;
                 b.appendChild(backManager(draw));
                 b.appendChild(toggle('Use backgrounds for scenes', 'On by default. Each scene uses the background its Use it for matches. Off, every scene uses the one for every other scene. A template turns it off.', 'videoBackRules', () => look()));
+                b.appendChild(toggle('Show rain and snow', 'Off by default. Faint rain or snow falls over a scene whose place names it. Reduce motion holds it still on screen.', 'videoWeather', () => look()));
                 const bk = backNow();
                 const colorBox = el('<div class="af-sub"><div class="af-under"></div></div>');
                 colorBox.firstElementChild.appendChild(colorRow('backColor', 'Background color', 'A very dark gray by default. A design is drawn over it.', '--af-none', '#141218', 'Use the built-in color', look, {
@@ -29509,6 +29786,14 @@ export function setup(ctx, overrides) {
         if (r.fresh && !S.movedSeen && MOVED_DEFAULTS.length)
             told.movedSeen = MOVED_DEFAULTS.map(movedRowMark).join(' ');
         const mark = builtInMark();
+        // Pictures for a mood that is no longer built in, with no list of
+        // their own: the moods they had are kept as their own list.
+        if (!(Array.isArray(S.moodList) && S.moodList.length)) {
+            const gone = (id) => !BUILT_IN_MOODS.some((b) => b.id === id) && MOODS_BEFORE.some((b) => b.id === id);
+            const kept = (S.cast || []).some((m) => (m.moodPics || []).some(gone) || Object.values(m.moodVoices || {}).some((byMood) => Object.keys(byMood || {}).some(gone)));
+            if (kept)
+                told.moodList = JSON.parse(JSON.stringify(MOODS_BEFORE));
+        }
         if (S.builtInSeen !== mark && (!S.builtInSeen || !ownBuiltIns().length))
             told.builtInSeen = mark;
         if (Object.keys(told).length)

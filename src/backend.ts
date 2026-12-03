@@ -163,6 +163,9 @@ interface VideoBack {
   use: 'match' | 'hand';
   moods: string[];
   places: string[];
+  // The times of day and the weather it is for, by STORY_CUE_IDS. Left out
+  // when there are none.
+  cues?: string[];
 }
 
 interface Settings {
@@ -374,6 +377,7 @@ interface Settings {
   videoBox: boolean;
   videoOwnColors: boolean;
   videoBackRules: boolean;
+  videoWeather: boolean;
   videoQuiet: 'fade' | 'darken' | 'smaller' | 'none';
   videoQuietStrength: number;
   videoKindColors: Record<string, string>;
@@ -702,6 +706,7 @@ const DEFAULT_SETTINGS: Settings = {
   videoBox: false,
   videoOwnColors: false,
   videoBackRules: true,
+  videoWeather: false,
   videoQuiet: 'fade',
   videoQuietStrength: 45,
   videoKindColors: {},
@@ -981,6 +986,9 @@ function cleanShape(v: any): VideoShapeDef | null {
 // The backgrounds and the one picked. Settings saved before there was a
 // list have one background in four settings of their own, which become the
 // first entry, with the id main.
+// The times of day and the weather a background can be for, the same as
+// STORY_CUES in the panel.
+const STORY_CUE_IDS = ['morning', 'day', 'evening', 'night', 'rain', 'storm', 'snow', 'fog'];
 function cleanBacks(r: any): { videoBacks: VideoBack[]; videoBackPick: string } {
   let raw: any[] = Array.isArray(r.videoBacks) ? r.videoBacks : [];
   if (!raw.length)
@@ -1015,6 +1023,8 @@ function cleanBacks(r: any): { videoBacks: VideoBack[]; videoBackPick: string } 
         .filter((w: string, i: number, all: string[]) => w && all.indexOf(w) === i)
         .slice(0, 20),
     });
+    const cues = STORY_CUE_IDS.filter((c) => Array.isArray(b.cues) && b.cues.indexOf(c) >= 0);
+    if (cues.length) list[list.length - 1].cues = cues;
   }
   if (!list.length) list.push({ id: 'main', name: 'Main', kind: 'dark', color: '', fill: 'solid', stops: ['#2a1f3d'], dir: 'down', dim: 40, blur: 0, shapes: [], use: 'match', moods: [], places: [] });
   const want = String(r.videoBackPick == null ? '' : r.videoBackPick);
@@ -1577,6 +1587,7 @@ function cleanSettings(raw: any): Settings {
     videoBox: bool(r.videoBox, d.videoBox),
     videoOwnColors: bool(r.videoOwnColors, d.videoOwnColors),
     videoBackRules: bool(r.videoBackRules, d.videoBackRules),
+    videoWeather: bool(r.videoWeather, d.videoWeather),
     videoQuiet: pick(r.videoQuiet, ['fade', 'darken', 'smaller', 'none'] as const, d.videoQuiet),
     videoQuietStrength: Math.round(num(r.videoQuietStrength, 0, 90, d.videoQuietStrength)),
     videoKindColors: cleanColorMap(r.videoKindColors, (k) => (['narrator', 'character', 'persona', 'npc'].indexOf(k) >= 0 ? k : ''), 4),
@@ -3068,7 +3079,7 @@ When "music" is true in the rules, music plays quietly under the scene, and you 
 </music>
 
 <scenes>
-When "scenes" is true in the rules, the video can change what's behind the words when the scene changes. Put a few plain words naming the place in "scene" on the first line, like "night market" or "hospital waiting room", using the text's own words when it gives them. Do it again on a line where the story really moves on: it goes somewhere new, or it jumps ahead in time. A mood that turns hard and stays turned counts too. Give that same line a "mood" from the moods listed, for how the new scene feels. Everywhere else, "scene" stays "". Most messages are one scene, and that's fine.
+When "scenes" is true in the rules, the video can change what's behind the words when the scene changes. Put a few plain words naming the place in "scene" on the first line, like "night market" or "hospital waiting room", using the text's own words when it gives them. When the text says the time of day or the weather, put that in too, like "ferry deck, before dawn, drizzle". Do it again on a line where the story really moves on: it goes somewhere new, or it jumps ahead in time. A mood that turns hard and stays turned counts too. Give that same line a "mood" from the moods listed, for how the new scene feels. Everywhere else, "scene" stays "". Most messages are one scene, and that's fine.
 
 When "background_sounds" is true, that same line can also carry a "background": up to three loops that play under the whole scene. Each has a "sound", a few plain words a listener would hear, like "rain on a car roof" or "a dishwasher on its last cycle", and a "level": "loud", "medium" or "faint". Put the one the place is known for first. Only name what the text shows or the place would really have, and leave "background" out when the place is quiet.
 </scenes>
@@ -5050,9 +5061,9 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     lineStyle: engine.style && s.tagsOn,
     music: s.musicOn,
     // Scenes are only asked for while there is more than one background to
-    // pick from, or Background sound is on, so nobody else pays for the
-    // extra words.
-    scenes: s.videoBacks.length > 1 || s.ambienceOn,
+    // pick from, Background sound is on, or Show rain and snow is on, so
+    // nobody else pays for the extra words.
+    scenes: s.videoBacks.length > 1 || s.ambienceOn || s.videoWeather,
     background: s.ambienceOn,
     moods: sceneMoodsOf(s),
   };
@@ -5150,7 +5161,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
       find_speakers: s.findSpeakers,
       big_moments: s.bigMoments,
       music: s.musicOn,
-      scenes: s.videoBacks.length > 1 || s.ambienceOn,
+      scenes: s.videoBacks.length > 1 || s.ambienceOn || s.videoWeather,
       background_sounds: s.ambienceOn,
     },
   };
