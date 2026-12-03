@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.15.1
+
+_2026-12-03_
+
+### Fixed
+
+- **No place choice is cut off on a phone.** On the Director tab, **Where the notes go** under **Send a note when it asks again** showed "Before the mes..." on a phone. That row, **Where it goes** for the prompt and **Where the notes go** for the engine notes are now dropdowns, the same as in Auto Retry and Auto Refine.
+
+---
+
 ## 1.15.0
 
 _2026-12-03_
