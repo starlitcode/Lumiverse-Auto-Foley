@@ -18,6 +18,7 @@ _2026-12-03_
 
 ### Changed
 
+- **Clearer examples in empty boxes.** **Extra thinking tag names** shows `plan, aside`, the same as in Auto Retry and Auto Refine. **Also called** shows an example of names with commas. The search boxes on the Cast tab and in Saved audio start with Search. The two boxes for a typed voice no longer repeat their label inside the box.
 - **The built-in moods are the emotions most character picture sets use.** They are now **Joy**, **Amusement**, **Love**, **Desire**, **Embarrassment**, **Surprise**, **Curiosity**, **Confusion**, **Annoyance**, **Anger**, **Sadness**, **Fear** and **Nervousness**. Pictures and voices for Happy, Playful, Romantic, Angry, Sad and Scared stay with Joy, Amusement, Love, Anger, Sadness and Fear. If you had a picture or a voice for Calm or Tense, your old moods are kept as your own list, so nothing is lost, and **Back to built-in** takes the new ones. See [The built-in list](docs/cast.md#the-built-in-list).
 - **The best match picks a scene's background.** A place word counts most, then a time of day or the weather, then a mood. Before, the first background in the list with any match was used.
 - **More refusals from the Director are caught.** Auto Foley now uses the same refusal lists as Auto Retry and Auto Refine, which know more ways a model refuses. An answer up to 2000 characters long can count as a refusal, where it was 1500. An answer that refuses, then takes it back and gives the answer, is not a refusal. See [When the Director refuses](docs/director.md#when-the-director-refuses).

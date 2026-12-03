@@ -10545,7 +10545,7 @@ if (section("mood list")) {
     await page.click("[data-af-mood-back]");
     await page.waitForTimeout(600);
     const back = await page.evaluate(() => ({ asked: window.__asked, list: window.__settings.moodList, shown: document.querySelectorAll("[data-af-mood]").length }));
-    check(back.asked === 1 && JSON.stringify(back.list) === "[]" && back.shown === 8, size.name + ": Back to built-in asks, then puts the eight built-in moods back (" + JSON.stringify(back) + ")");
+    check(back.asked === 1 && JSON.stringify(back.list) === "[]" && back.shown === 13, size.name + ": Back to built-in asks, then puts the thirteen built-in moods back (" + JSON.stringify(back) + ")");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
