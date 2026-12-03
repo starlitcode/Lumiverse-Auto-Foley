@@ -813,8 +813,8 @@ function wordWeight(word) {
     return letters ? Math.max(1, Math.round(letters / 2)) : 0;
 }
 // How a word ends a phrase, for where the voice pauses: 2 after the end of
-// a sentence, 1 after a comma, a semicolon, a colon, a dash or a closing
-// bracket, and 0 for none. A closing quote mark after it is skipped.
+// a sentence, 1 after commas, semicolons, colons, dashes and closing
+// brackets, and 0 for none. A closing quote mark after it is skipped.
 function phraseEnd(word) {
     const w = String(word || '').replace(/["”’'*_)\]]+$/, '');
     if (/[.!?…]$/.test(w))
@@ -843,8 +843,8 @@ function phraseEnd(word) {
 // - The weights were then checked on real narrator lines, where a comma
 //   said with a clear pause has to be paired with it.
 // - A pause left unpaired is a stop inside a phrase, and costs a little.
-// The weights come from many made-up readings with an uneven pace, a speed
-// of their own for each sentence, pauses at most sentence ends, at some
+// The weights come from many made-up readings with an uneven pace: each
+// sentence has its own speed, and pauses come at most sentence ends, at some
 // commas and now and then inside a phrase.
 const PAUSE_FRAMES = 8;
 const PAIR_REACH = 8;
@@ -1472,8 +1472,8 @@ const PER_DAY = /per[ _]?(?:model[ _]?per[ _]?)?day/i;
 // Words that are hard from a provider, and that a gateway's page can also use
 // about itself.
 const HARD_LOOSE = /\b(?:forbidden|permission|not allowed|not found|does not exist|model missing)\b/i;
-// Errors that clear if you wait: a rate limit, a busy or loading server, a
-// gateway that could not get through, a dropped connection.
+// Errors that clear if you wait: rate limits, servers that are busy or
+// loading, gateways that could not get through and dropped connections.
 const WAIT_ERROR = /\b(?:408|409|425|429|5\d\d)\b|rate.?limit|too many requests|quota|overloaded|capacity|try again|temporar(?:y|ily)|time(?:d ?| |-)?out|network|gateway|unavailable|server error|(?:no healthy|no available|bad) upstream|upstream (?:connect|error|request|server|service|time)|provider returned error|connection (?:was |is |has been )?(?:closed|reset|refused|lost|dropped|error|failed|failure|terminated)|closed unexpectedly|(?:unable|failed|could not) to connect|socket|terminated|econn\w+|etimedout|epipe|eai_again|enotfound|ehostunreach|enetunreach|und_err\w*|fetch failed|busy|loading/i;
 function errorKind(text) {
     const stated = STATED_STATUS.exec(text);
@@ -1603,8 +1603,8 @@ const PANEL_CSS = `
   --af-accent-line: var(--lumiverse-primary-050, rgba(147,112,219,.5));
   --af-sound: var(--af-kc-sound, var(--lumiverse-warning, #f59e0b));
   --af-sound-soft: var(--af-kc-sound-soft, var(--lumiverse-warning-015, rgba(245,158,11,.15)));
-  /* One fixed color for each kind of part, the same in every theme, so a
-     narrator line, a character, you, an NPC, a sound and a voice tag can be
+  /* One fixed color for each kind of part, the same in every theme, so
+     narrator lines, characters, you, NPCs, sounds and voice tags can be
      told apart at a glance. Used for rings, marks and chips, never for text. */
   --af-k-narrator: var(--af-kc-narrator, #8b9cb8);
   --af-k-character: var(--af-kc-character, #a78bfa);
@@ -2301,11 +2301,11 @@ const MOOD_WORDS_MAX = 30;
 const BUILT_IN_SCENE_MOODS = [
     { id: 'calm', name: 'Calm', about: 'Quiet and settled. Nothing is at stake.', search: 'calm ambient music' },
     { id: 'cozy', name: 'Cozy', about: 'Warm and safe, like a home or a friend nearby.', search: 'cozy acoustic music' },
-    { id: 'happy', name: 'Happy', about: 'Bright and glad. Good news, a win, a party.', search: 'happy upbeat music' },
+    { id: 'happy', name: 'Happy', about: 'Bright and glad. Good news, wins and parties.', search: 'happy upbeat music' },
     { id: 'playful', name: 'Playful', about: 'Teasing, silly or light. Jokes and games.', search: 'playful whimsical music' },
     { id: 'romantic', name: 'Romantic', about: 'Tender or longing, between people who care for each other.', search: 'romantic piano music' },
     { id: 'sad', name: 'Sad', about: 'Loss, hurt or grief.', search: 'sad piano music' },
-    { id: 'tense', name: 'Tense', about: 'Something could go wrong. An argument, a threat, a wait.', search: 'tense suspense music' },
+    { id: 'tense', name: 'Tense', about: 'Something could go wrong. Arguments, threats and waiting.', search: 'tense suspense music' },
     { id: 'scary', name: 'Scary', about: 'Fear and horror. Something is out there.', search: 'horror dark ambient music' },
     { id: 'action', name: 'Action', about: 'A fight, a chase or a race against time.', search: 'action battle music' },
     { id: 'mysterious', name: 'Mysterious', about: 'Something hidden, strange or not yet known.', search: 'mysterious ambient music' },
@@ -6026,8 +6026,9 @@ export function setup(ctx, overrides) {
             pts([[0.24 * w, -0.32 * h], [0.33 * w, -0.32 * h], [0.33 * w, 0.5 * h], [0.24 * w, 0.5 * h]]),
             pts([[-0.03 * w, -0.32 * h], [0.03 * w, -0.32 * h], [0.03 * w, -0.18 * h], [-0.03 * w, -0.18 * h]]),
         ],
-        // A wolf sitting with its head thrown back to howl, facing left: a long
-        // snout, an ear laid back, a ruff of fur on the chest and a bushy tail.
+        // A wolf sitting with its head thrown back to howl, facing left. It has
+        // a long snout and one ear laid back, fur in a ruff on its chest and a
+        // bushy tail.
         // The outline runs through the middle of each pair of points, so its
         // corners are rounded, except at the snout, the ear and the ruff.
         wolf: (w, h) => [smoothOutline(WOLF.map(([x, y, sharp]) => [x * w, y * h, sharp]))],
@@ -10681,8 +10682,8 @@ export function setup(ctx, overrides) {
     // What each tile last said, kept so a tile drawn again says it too.
     const savedNotes = {};
     disposers.push(stopSavedPlay);
-    // One thing plays at a time: a message, a saved script, a sample from
-    // the Cast or Sounds tab, or the Studio's preview. Starting one stops the
+    // One thing plays at a time: any message, saved script, sample from the
+    // Cast or Sounds tab, or the Studio's preview. Starting one stops the
     // others, so two are never heard over each other.
     function hush(keep) {
         if (keep !== 'show' && (show || busyMessage)) {
@@ -12251,9 +12252,9 @@ export function setup(ctx, overrides) {
         chatRowPaint();
     }
     // ---- the "?" beside a setting ----
-    // A mouse opens it on hover, a keyboard on focus, a finger on a tap. Which
-    // one is happening is read from each event, since a phone can claim it
-    // hovers. The description fades and slides 4 pixels, and goes on a tap
+    // A mouse opens it by hovering and a keyboard by focus. A finger taps it.
+    // Which one is happening is read from each event, since a phone can claim
+    // it hovers. The description fades and slides 4 pixels, and goes on a tap
     // anywhere else, a scroll, Escape, or the screen changing size.
     let hintPop = null;
     let hintAnchor = null;
@@ -17430,7 +17431,7 @@ export function setup(ctx, overrides) {
             g1.appendChild(text('Also called', (m.aliases || []).join(', '), (v) => {
                 m.aliases = v.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 12);
                 save();
-            }, 'Other names, with commas', 'Other names the story uses for them, such as a first name, a nickname or a title. Separate them with commas.'));
+            }, 'Other names, with commas', 'Other names the story uses for them, such as a first name, nickname or title. Separate them with commas.'));
             g1.appendChild(select('Who they are', [
                 { id: 'character', label: 'Character' },
                 { id: 'persona', label: 'Persona (you)' },
@@ -18609,9 +18610,9 @@ export function setup(ctx, overrides) {
         // With words to hide, one of them is in the first line, so its cover
         // shows from the start.
         const hide = list.length && list[0].length ? ' ' + list[0].join(' ') : '';
-        // Every kind of change happens once: narration to a caption, a caption
-        // to a caption, a caption to a line, the same person twice, one person
-        // to two, two to two, two to one when a third speaks, and a new scene.
+        // Every kind of change happens once: narration to a caption, caption to
+        // caption, caption to line, the same person twice, one person to two,
+        // two to two, two to one when a third speaks, and a new scene.
         const lines = [
             { who: 'n', text: 'Rain tapped on the window of the little shop' + hide + '.', len: 2.6 },
             { who: 's', text: 'thunder rolling', len: 1.4 },
@@ -22017,7 +22018,7 @@ export function setup(ctx, overrides) {
         {
             id: 'beach',
             name: 'Beach',
-            suits: 'A day at the beach: sky, sea and sand, with a palm tree, an umbrella and shells.',
+            suits: 'A day at the beach: sky, sea and sand, with shells, a palm tree and an umbrella.',
             look: {
                 videoFont: 'round', videoSize: 104, videoInk: '#ffffff', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
                 videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#0b3954', videoWordShadowDark: 80,
@@ -22583,7 +22584,7 @@ export function setup(ctx, overrides) {
         {
             id: 'coquette',
             name: 'Coquette',
-            suits: 'Pale pink with a big bow, a string of pearls and hearts, and soft pink words.',
+            suits: 'Pale pink, with one big bow, pearls on a string, hearts and soft pink words.',
             look: {
                 videoFont: 'book', videoSize: 108, videoInk: '#6b2440', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'linear',
                 videoWordStops: ['#c4507a'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
@@ -24119,7 +24120,7 @@ export function setup(ctx, overrides) {
         {
             id: 'solar',
             name: 'Solarpunk',
-            suits: 'A bright green future: a city with gardens, a big sun and leaves, and the words on a white card.',
+            suits: 'A bright green future: a city with gardens, leaves and a big sun, and the words on a white card.',
             look: {
                 videoFont: 'round', videoSize: 100, videoInk: '#1e3d2a', videoWords: 'fade', videoPlace: 'lower', videoQuotes: true, videoWordFill: 'solid',
                 videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
@@ -24368,7 +24369,7 @@ export function setup(ctx, overrides) {
         {
             id: 'samurai',
             name: 'Samurai',
-            suits: 'Old Japan in ink: a big red sun, a torii gate, cherry blossoms and a katana, on paper.',
+            suits: 'Old Japan in ink, on paper. It has a big red sun and a torii gate, with cherry blossoms and a katana.',
             look: {
                 videoFont: 'book', videoSize: 108, videoInk: '#1a1410', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
                 videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
@@ -26756,8 +26757,8 @@ export function setup(ctx, overrides) {
         const extra = IS_MAC ? e.ctrlKey : e.metaKey;
         const key = e.key;
         const act = () => {
-            // Escape in a text box, a text area or a number box only leaves
-            // the box. With a mouse the box loses focus. On a touch screen
+            // Escape in any text box, text area or number box only leaves the
+            // box. With a mouse the box loses focus. On a touch screen
             // nothing else happens, so the keyboard is left as it is.
             if (key === 'Escape') {
                 const box = t.closest('textarea, [contenteditable=""], [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"]):not([type="file"])');

@@ -26,11 +26,11 @@ The Director picks from the **Scene moods** list, under **Scene music** on the S
 | --- | --- | --- |
 | Calm | Quiet and settled. Nothing is at stake. | calm ambient music |
 | Cozy | Warm and safe, like a home or a friend nearby. | cozy acoustic music |
-| Happy | Bright and glad. Good news, a win, a party. | happy upbeat music |
+| Happy | Bright and glad. Good news, wins and parties. | happy upbeat music |
 | Playful | Teasing, silly or light. Jokes and games. | playful whimsical music |
 | Romantic | Tender or longing, between people who care for each other. | romantic piano music |
 | Sad | Loss, hurt or grief. | sad piano music |
-| Tense | Something could go wrong. An argument, a threat, a wait. | tense suspense music |
+| Tense | Something could go wrong. Arguments, threats and waiting. | tense suspense music |
 | Scary | Fear and horror. Something is out there. | horror dark ambient music |
 | Action | A fight, a chase or a race against time. | action battle music |
 | Mysterious | Something hidden, strange or not yet known. | mysterious ambient music |

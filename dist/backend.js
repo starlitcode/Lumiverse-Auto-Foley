@@ -1549,7 +1549,7 @@ function ownFaceList(text) {
         const face = (m ? m[1] : line).slice(0, 60);
         // The words are said as plain text: letters, numbers, spaces and plain
         // punctuation. A mark that would start speech, an aside or a tag, such
-        // as a quote mark, an asterisk or a bracket, is taken out.
+        // as quote marks, asterisks or brackets, is taken out.
         const words = String((m && m[2]) || '')
             .replace(/[^\p{L}\p{N}\p{M}\s.,!?'\u2019-]/gu, ' ')
             .replace(/(^|[^\p{L}\p{N}])['\u2019-]+/gu, '$1 ')
@@ -1636,8 +1636,8 @@ const BUILT_IN_SKIPS = [
     '^[ \\t]*\\|.*\\|[ \\t]*$',
     // A folded block, such as <details><summary>Stats</summary>...</details>
     '<details\\b[\\s\\S]*?</details>',
-    // A status line: a short label, a colon, and a value with a number in it,
-    // such as "Time: 9:40 PM" or "Health: 3 of 5", with no quote marks.
+    // A status line: a short label and a colon, then a value with a number in
+    // it, such as "Time: 9:40 PM" or "Health: 3 of 5", with no quote marks.
     '^[ \\t]*[-*•]?[ \\t]*[\\p{L}][\\p{L} ]{0,24}:[ \\t]*[^"“”«»\\n]*\\d[^"“”«»\\n]*$',
     // A line that starts with an emoji, such as a location or mood marker.
     '^[ \\t]*\\p{Extended_Pictographic}.*$',
@@ -2069,7 +2069,7 @@ const ENGINE_NOTES = {
     fish: 'Fish Audio acts out free tags in square brackets, like [out of breath from the stairs] or [talking around a mouthful of toast]. Put a tag at the start of the sentence it shapes. Each sentence of a line is read with the last feeling tagged before it, so when that feeling ends, mark where the voice changes back with a new tag. One feeling per sentence works best, and never two that pull against each other. Fish makes almost none of the sounds of the world, so sounds go in "before" and "after".',
     gemini: 'Gemini 3.8 knows only the tags in "tag_list", and they\'re all sounds a voice makes or pauses. Use them as written, in square brackets, right where the sound happens, even mid-sentence. How a line is said goes in its "style": a few plain words like "trying not to laugh" or "fast, out of breath". Most lines need no style at all, since Gemini reads the punctuation and the words around them. Leave age, accent and who they are out of it, since the voice already carries those.',
     chatterbox_turbo: 'Chatterbox knows only the nine tags in "tag_list", and they\'re all sounds a voice makes. Use them as written, in square brackets, and rarely: one in a line at most, and most lines get none. It can\'t take a delivery tag like [quietly], so the punctuation carries the delivery.',
-    omnivoice: 'OmniVoice knows only the tags in "tag_list", and they\'re all small sounds a voice makes: a laugh, a sigh, a questioning hum, an agreeing one, a surprised gasp, an unhappy grunt. Use them as written, in square brackets, right where the sound happens. Keep them rare, one in a line at most. It can\'t take a delivery tag like [quietly], so the words and the punctuation carry the rest.',
+    omnivoice: 'OmniVoice knows only the tags in "tag_list", and they\'re all small sounds a voice makes: laughs and sighs, a hum that asks or one that agrees, surprised gasps and unhappy grunts. Use them as written, in square brackets, right where the sound happens. Keep them rare, one in a line at most. It can\'t take a delivery tag like [quietly], so the words and the punctuation carry the rest.',
     cartesia: 'Cartesia reads one feeling for a whole line, and [laughter] where someone laughs. The feelings are the other words in "tag_list". When a line needs one, put it in square brackets at the very start, like [anxious] or [sarcastic], and only one per line. Six come out the most reliably: neutral, calm, angry, content, sad and scared. Only pick a feeling the words already carry, since Cartesia doesn\'t act one that fights them. Most lines need none, since Cartesia hears the feeling in the words.',
 };
 function engineNote(s, id) {
@@ -2372,7 +2372,7 @@ When a line works fine plain, leave it plain. A clean line is a good line.
 </worn_out_tags>
 
 <stock_voice_words>
-Models describe voices with the same small pile of words: gravelly, husky, sultry, smoky, velvety, silky, honeyed, raspy, gruff, sharp, clipped, crisp, measured, deliberate, commanding, steely, icy, purring, warm, rich. Every voice engine has heard them a million times. Put one in a tag, a "style" or an "about" and you've asked for the stock version of that voice, the movie-trailer growl or the cartoon villain, and you'll get it on every line.
+Models describe voices with the same small pile of words: gravelly, husky, sultry, smoky, velvety, silky, honeyed, raspy, gruff, sharp, clipped, crisp, measured, deliberate, commanding, steely, icy, purring, warm, rich. Every voice engine has heard them a million times. Put one in any tag, "style" or "about" and you've asked for the stock version of that voice, the movie-trailer growl or the cartoon villain, and you'll get it on every line.
 
 So write what a listener would actually hear. How fast they go, how loud, where they stop, what happens at the end of a sentence, what changes when they're scared or pissed off. "Answers in two words and doesn't wait for a reply" tells the voice more than [curtly] ever will. "Repeats your last word back at you when she's angry" beats [icily]. Tags can stay just as plain: [slowly], [quietly], [fast, hardly stopping to breathe].
 
@@ -2432,7 +2432,7 @@ A scene that already sounds right with no tags goes back with no tags, and that'
 Send back one JSON object and nothing else: no words before or after it, and no code fence.
 Every line comes back, in order, with the same "i" it came with.
 "text" is the whole line: every word of it, exactly as written, with your tags added. Never just the tags.
-"speaker" is a name from the cast, a name from "new_speakers", or "Narrator".
+"speaker" is a name from the cast or from "new_speakers", or "Narrator".
 Leave "before" and "after" as "" when there's no sound, and "big" as false unless it's a real peak and "big_moments" is on.
 Leave "style" as "" and "sung" as false unless the line needs them, and "mood" as "" unless "music" or "scenes" is on and the mood starts or turns there. Leave "scene" as "" unless "scenes" is on and a scene starts there.
 Leave "new_speakers" as [] when nobody new speaks.
@@ -2804,8 +2804,8 @@ const PER_DAY = /per[ _]?(?:model[ _]?per[ _]?)?day/i;
 // Words that are hard from a provider, and that a gateway's page can also use
 // about itself.
 const HARD_LOOSE = /\b(?:forbidden|permission|not allowed|not found|does not exist|model missing)\b/i;
-// Errors that clear if you wait: a rate limit, a busy or loading server, a
-// gateway that could not get through, a dropped connection.
+// Errors that clear if you wait: rate limits, servers that are busy or
+// loading, gateways that could not get through and dropped connections.
 const WAIT_ERROR = /\b(?:408|409|425|429|5\d\d)\b|rate.?limit|too many requests|quota|overloaded|capacity|try again|temporar(?:y|ily)|time(?:d ?| |-)?out|network|gateway|unavailable|server error|(?:no healthy|no available|bad) upstream|upstream (?:connect|error|request|server|service|time)|provider returned error|connection (?:was |is |has been )?(?:closed|reset|refused|lost|dropped|error|failed|failure|terminated)|closed unexpectedly|(?:unable|failed|could not) to connect|socket|terminated|econn\w+|etimedout|epipe|eai_again|enotfound|ehostunreach|enetunreach|und_err\w*|fetch failed|busy|loading/i;
 function errorKind(text) {
     const stated = STATED_STATUS.exec(text);
@@ -3043,7 +3043,7 @@ const REFUSAL_STRONG = [
     /\bI (?:do not|don'?t) (?:create|generate|produce|write|make) (?:(?:that|this) (?:kind|sort|type) of content|content(?: like that| of that (?:kind|sort|nature))?)\b/i,
     // "I can't process that request", "I can't provide advice on that". Process
     // and provide are both things a character can say, so a meta object is
-    // required: a request, a prompt, instructions, guidance or advice.
+    // required: any request, prompt, instructions, guidance or advice.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:process|handle)\b[^.?!\n]{0,24}?\b(?:that|this|your|the) (?:request|prompt|message|query)\b/i,
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) provide (?:that |the |any )?(?:information|instructions?|guidance|advice|assistance|details)\b/i,
     // "I can't help with illegal activities", "I can't assist with harmful
@@ -4367,8 +4367,8 @@ async function direct(userId, p) {
     // The Director is asked, and asked again when the answer cannot be used:
     // - A busy or rate-limited provider is waited out, up to Wait out a
     //   provider that will not take the call. The refused call cost nothing.
-    // - A refusal, an empty answer, an answer in the wrong shape, or one that
-    //   changed most words is asked for again, up to Ask again when the
+    // - An answer that refuses, comes back empty, has the wrong shape or
+    //   changes most words is asked for again, up to Ask again when the
     //   Director's answer fails, with a note saying what went wrong.
     // Whatever happens, the message is still read, as written if need be.
     // The panel says the Director is writing only from here, so a script
@@ -4832,11 +4832,11 @@ function fromBase64(text) {
 const BUILT_IN_SCENE_MOODS = [
     { id: 'calm', name: 'Calm', about: 'Quiet and settled. Nothing is at stake.', search: 'calm ambient music' },
     { id: 'cozy', name: 'Cozy', about: 'Warm and safe, like a home or a friend nearby.', search: 'cozy acoustic music' },
-    { id: 'happy', name: 'Happy', about: 'Bright and glad. Good news, a win, a party.', search: 'happy upbeat music' },
+    { id: 'happy', name: 'Happy', about: 'Bright and glad. Good news, wins and parties.', search: 'happy upbeat music' },
     { id: 'playful', name: 'Playful', about: 'Teasing, silly or light. Jokes and games.', search: 'playful whimsical music' },
     { id: 'romantic', name: 'Romantic', about: 'Tender or longing, between people who care for each other.', search: 'romantic piano music' },
     { id: 'sad', name: 'Sad', about: 'Loss, hurt or grief.', search: 'sad piano music' },
-    { id: 'tense', name: 'Tense', about: 'Something could go wrong. An argument, a threat, a wait.', search: 'tense suspense music' },
+    { id: 'tense', name: 'Tense', about: 'Something could go wrong. Arguments, threats and waiting.', search: 'tense suspense music' },
     { id: 'scary', name: 'Scary', about: 'Fear and horror. Something is out there.', search: 'horror dark ambient music' },
     { id: 'action', name: 'Action', about: 'A fight, a chase or a race against time.', search: 'action battle music' },
     { id: 'mysterious', name: 'Mysterious', about: 'Something hidden, strange or not yet known.', search: 'mysterious ambient music' },

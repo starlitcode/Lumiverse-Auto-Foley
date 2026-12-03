@@ -120,7 +120,7 @@ The same rules are used in Auto Retry and Auto Refine.
 
 ## Asking again with a note
 
-**Send a note when it asks again**, on the Director tab, is off by default. On, an ask made again after a refusal, an empty answer, an answer in the wrong shape or changed words ends with a note on what went wrong. Each note can be changed there.
+**Send a note when it asks again**, on the Director tab, is off by default. When it is on and the Director is asked again, the new ask ends with a note on what went wrong. The Director may have refused, sent back nothing, sent an answer in the wrong shape or changed words. Each note can be changed there.
 
 - **Send the notes as**: **System**, **User** (the default) or **Assistant**.
 - **Where the notes go**: **Last** (the default), after the message, **Before the message**, or **First**. An **Assistant** note at the end is a prefill, which some models refuse.
@@ -249,7 +249,7 @@ The Director tab shows the whole prompt. You can change any of it.
 The built-in prompt follows the same approach as Auto Refine's:
 
 - **The user sets the tone.** A scene comes out at the strength it went in. The Director adds no drama and takes none away.
-- **Reading the room.** Tags come from the page: the mood the narration sets, and each person's note in the cast. People sound like people, in a quiet scene, a fight or a sex scene, at the strength the page is written at.
+- **Reading the room.** Tags come from the page: the mood the narration sets, and each person's note in the cast. People sound like people in quiet scenes, fights and sex scenes, at the strength the page is written at.
 - **Worn-out tags.** It names the habits that make tagged speech sound fake, such as `[sighs]` on every line, `[chuckles]` after every joke, `[seductively]` all through a sex scene, or tags picked by gender, so the Director avoids them.
 - **Be specific.** A tag names what is happening to this person on this page, such as `[through a yawn]` or `[mouth full]`, rather than something that would fit any scene.
 - **Stock voice words.** It names words such as gravelly, husky, clipped and deliberate, which push a voice toward a stock performance. The Director writes what a listener would hear instead, such as how fast someone talks or where they stop. See [Words to leave out](writing.md#words-to-leave-out).

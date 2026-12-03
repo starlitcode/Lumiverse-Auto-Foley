@@ -133,7 +133,7 @@ Thinking a model writes in the message is never read aloud. The same nine format
 | What | Example |
 | --- | --- |
 | A table | `\| Mood \| tired \|` |
-| A status line: a short label, a colon, and a number | `Time: 11:20 PM` |
+| A status line: a short label and a colon, then a number | `Time: 11:20 PM` |
 | A line that starts with an emoji | `📍 The east dock` |
 | A folded block | `<details>` … `</details>` |
 | Text in lenticular brackets | `【Day 4】` |

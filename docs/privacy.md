@@ -80,7 +80,7 @@ A refused permission is said where it is needed: at the top of each tab while so
 - It never sends your Freesound or ElevenLabs key anywhere but its own host: `freesound.org` and `api.elevenlabs.io`. Neither key is sent back to the panel or put in settings.
 - Apart from Lumiverse's own routes, and a sound you added by link, it never calls any host other than Freesound, ElevenLabs and a Chatterbox server you add. Every speech key for your TTS connections stays in Lumiverse.
 - It never sends earlier messages in the chat anywhere.
-- It never runs text as code. There is no `eval` and no `new Function`, so nothing in a message, a note or a model's answer can run.
+- It never runs text as code. There is no `eval` and no `new Function`, so nothing in any message, note or model's answer can run.
 
 ## Checking any of this yourself
 

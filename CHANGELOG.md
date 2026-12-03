@@ -25,6 +25,7 @@ _2026-12-03_
 
 - **No whispering, and nothing "barely".** Voice models use tags such as `[whispering]` and `[barely holding it together]` so often that they sound like a habit. The Director's built-in prompt now tells it to use none, the note for Fish Audio and every example in the panel and the docs no longer use them, and a tag or style note with "whisper" or "barely" in it is taken out before it is spoken. If you have your own version of the prompt or the engine notes, the Director tab says the built-in text has changed. See [The Director](docs/director.md).
 - **The Director's prompt says less that is vague or contradicts itself.** Its examples are specific now, in place of stock ones such as "talks slowly, long pauses". It says to keep a tag to six plain words, the same as Auto Foley keeps, and never to repeat a word for a stutter, since that changes the words. On Cartesia, whose tags are only feelings, the note for the engine wins over the rule against bare feelings. A line typed under a user name gets a speaker from the cast, and the user name is not added as a new person. The note sent when an answer changed the words now names CAPITALS, ellipses and dashes too, as the prompt allows them.
+- **Plainer wording.** Lists that repeated "a" before every item now read plainly, in the Director's prompt, the note for OmniVoice, the **Happy** and **Tense** scene moods, a hint, four template descriptions and on GitHub. If you have your own version of the prompt, the notes or the scene moods, the panel says the built-in text has changed.
 
 ---
 
