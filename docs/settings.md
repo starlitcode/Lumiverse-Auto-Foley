@@ -6,7 +6,7 @@ Every setting on the Settings tab has a **?** beside it that says what it does. 
 
 - **Auto Foley**: **Auto Foley is on**, the **This chat** row, **TTS connection** and **What this connection runs**. See [Turning it off in one chat](#turning-it-off-in-one-chat) and [Voice engines](engines.md).
 - **Buttons**: **A player under each message**, **A button on every message**, **A button in the chat's row of controls**, and **In the Extras menu**. See [The player under a message](stage.md#the-player-under-a-message).
-- **Playing**: **Autoplay new replies**, **Prepare replies ahead**, **Keys to pause and play**, **Keep made audio** and **Reduce motion**. See [Playing on its own](#playing-on-its-own), [Keys to pause and play](#keys-to-pause-and-play) and [Playing a message again](stage.md#playing-a-message-again).
+- **Playing**: **Autoplay new replies**, **Prepare replies ahead**, **Keys to pause and play**, **Keep saved audio** and **Reduce motion**. See [Playing on its own](#playing-on-its-own), [Keys to pause and play](#keys-to-pause-and-play) and [Playing a message again](stage.md#playing-a-message-again).
 - **The audience**: **Applause**, a crowd that cheers after a performance.
 - **Look**: **Colors for each kind of part**, **Pattern behind the panel**, **Light up words in the chat** and **A floating player**. See [Colors](#colors), [Lit words in the chat](stage.md#lit-words-in-the-chat) and [The floating player](stage.md#the-floating-player).
 - **Reading messages**: which text is read, and how. See [What is not read aloud](#what-is-not-read-aloud), [Quoted, asterisked and undecorated text](#quoted-asterisked-and-undecorated-text), [Emojis and faces](#emojis-and-faces) and [Pronunciations](#pronunciations).

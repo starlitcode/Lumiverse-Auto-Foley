@@ -279,11 +279,11 @@ Lumiverse sends back only the audio, with no price. Auto Foley counts what it se
 
 ## Proxies
 
-Auto Foley never calls a voice service itself. Lumiverse makes the call, to the address saved on the connection. So a proxy set up in Lumiverse works with Auto Foley.
+Auto Foley does not call a TTS service itself. Lumiverse makes the call, to the address saved on the connection. So a proxy set up in Lumiverse works with Auto Foley. The two exceptions are at the end of this section.
 
 A proxy may drop or change some settings on the way, such as stability, the style or the latency. A voice can then sound different than on a direct connection. When a connection for ElevenLabs, Fish Audio, Gemini, OpenRouter or Cartesia has an address on another host, the Settings tab says so, under the engine. If a voice sounds wrong, play the same line through a direct connection to compare, before reporting a problem.
 
-- **TTS connections.** An ElevenLabs, Fish Audio, Gemini or OpenRouter connection can point at a proxy address in Lumiverse. Auto Foley reads only the connection's provider and model to find the engine, never its address.
+- **TTS connections.** An ElevenLabs, Fish Audio, Gemini or OpenRouter connection can point at a proxy address in Lumiverse. Auto Foley finds the engine from the connection's provider and model. The address is only read to warn that it is on another host, and to find Chatterbox or OmniVoice, as below.
 - **The Director and the Decision model.** They are asked through your Lumiverse connections, so a proxy on those works too.
 - **OpenAI TTS connections.** Auto Foley takes one to be Chatterbox or OmniVoice only when "Chatterbox" or "OmniVoice" is in its model, name or address, or when you pick the engine under **What this connection runs**. A proxy address does not change that.
 

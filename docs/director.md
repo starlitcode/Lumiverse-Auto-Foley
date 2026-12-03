@@ -129,8 +129,8 @@ The same rules are used in Auto Retry and Auto Refine.
 
 **Send a note when it asks again**, on the Director tab, is off by default. When it is on and the Director is asked again, the new ask ends with a note on what went wrong. The Director may have refused, sent back nothing, sent an answer in the wrong shape or changed words. Each note can be changed there.
 
-- **Send the notes as**: **System**, **User** (the default) or **Assistant**.
-- **Where the notes go**: **Last** (the default), after the message, **Before the message**, or **First**. An **Assistant** note at the end is a prefill, which some models refuse.
+- **Send the ask-again notes as**: **System**, **User** (the default) or **Assistant**.
+- **Where the ask-again notes go**: **Last**, after the message (the default), **Before the message**, or **First**. An **Assistant** note at the end is a prefill, which some models refuse.
 
 ## Singing
 
@@ -180,10 +180,10 @@ With two or more backgrounds in the Studio, or **Background sound** on, the Dire
 
 The Director tab has a note for each engine. It says how that engine reads tags, and it is sent with the rules.
 
-- **Send the notes as** says where the note goes in the request:
+- **Send the engine notes as** says where the note goes in the request:
   - **In the rules**, the default: inside the rules sent with each message, as `engine_note`, beside the other rules the Director follows, such as whether sounds are on.
   - **System**, **User** or **Assistant**: as a message of its own, with that role. Most people can leave it on In the rules.
-- **Where the notes go** shows only for a note sent as a message of its own: **After the prompt** (the default), **Before the prompt**, or **After the message**.
+- **Where the engine notes go** shows only for a note sent as a message of its own: **After the prompt** (the default), **Before the prompt**, or **After the message**.
 - The engine your connection runs is shown first, open, under **In use now**. Every other engine has its own fold, in the same order as the table in [Voice engines](engines.md).
 - **Back to built-in** puts the built-in note back. It asks first.
 

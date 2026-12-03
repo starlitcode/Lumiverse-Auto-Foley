@@ -19,6 +19,9 @@ _2026-12-03_
 - **More refusals from the Director are caught.** Auto Foley now uses the same refusal lists as Auto Retry and Auto Refine, which know more ways a model refuses. An answer up to 2000 characters long can count as a refusal, where it was 1500. An answer that refuses, then takes it back and gives the answer, is not a refusal. See [When the Director refuses](docs/director.md#when-the-director-refuses).
 - **Extra thinking tag names takes commas and brackets.** Several names can go on one line with commas, and brackets or pipes typed around a name are taken off. Auto Retry and Auto Refine read the box the same way.
 
+- **Clearer names.** **Keep made audio** and **Clear kept audio** are now **Keep saved audio** and **Clear saved audio**, to match **Saved audio**. **What the Log shows** is now **Show in the Log**, the same as in Auto Retry and Auto Refine. On the Director tab, the two pairs of note rows are now **Send the ask-again notes as** and **Where the ask-again notes go**, and **Send the engine notes as** and **Where the engine notes go**. They work the same.
+- **Plainer hints.** The samplers, **Longest answer (tokens)** and **Fit the wait to the model** say plainly what they do.
+
 ### Fixed
 
 - **A Director answer cut off at its token limit is not asked again.** Asking again stops at the same limit and is paid for too. The Log now says the answer was cut off, and to raise **Longest answer (tokens)** on the Director tab, or the longest answer on the connection's preset.
