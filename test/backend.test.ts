@@ -671,6 +671,19 @@ describe("the Director's answer", () => {
     expect(got.newSpeakers.map((s: any) => s.name)).toEqual(["Old Harl"]);
   });
 
+  // The prompt asks for "voice_type" in the Cast tab's words. It is saved as
+  // casts always were, and "gender" from a prompt of your own still works.
+  test("a new speaker's voice type is read in the Cast tab's words, and the old ones", async () => {
+    const got = h.box.applyDirection(segs(), { lines: [], new_speakers: [
+      { name: "Quill", voice_type: "neutral" }, { name: "Dorran", voice_type: "any" }, { name: "Ysa", voice_type: "Female" },
+      { name: "Pell", gender: "nonbinary" }, { name: "Mott", gender: "unknown" }, { name: "Brin", gender: "male" }, { name: "Cato" },
+    ] }, cast, "Mara Vell", {}, rules);
+    expect(got.newSpeakers.map((s: any) => s.name + ":" + s.gender)).toEqual(["Quill:nonbinary", "Dorran:unknown", "Ysa:female", "Pell:nonbinary", "Mott:unknown", "Brin:male"]);
+    const state = (await host({}).ask({ type: "load" })).find((m: any) => m.type === "state");
+    expect(state.builtInPrompt).toContain('"voice_type" (female, male, neutral or any)');
+    expect(state.builtInPrompt).not.toMatch(/nonbinary or unknown/);
+  });
+
   test("effects are dropped when sounds are made in the voice", () => {
     const voiceOnly = Object.assign({}, rules, { effects: false });
     const got = h.box.applyDirection(segs(), { lines: [{ i: 0, speaker: "Narrator", text: "Mara turned.", after: "a door creaking" }] }, cast, "Mara Vell", {}, voiceOnly);

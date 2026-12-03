@@ -17503,8 +17503,8 @@ export function setup(ctx, overrides) {
                 { id: 'unknown', label: 'Any' },
                 { id: 'female', label: 'Female' },
                 { id: 'male', label: 'Male' },
-                // Saved as nonbinary, the word the Director uses for the person.
-                // Shown as Neutral, which is the kind of voice it picks.
+                // Saved as nonbinary, as casts have always been saved. The
+                // Director's prompt calls it neutral, the same as this row.
                 { id: 'nonbinary', label: 'Neutral' },
             ], m.gender, (v) => {
                 m.gender = v;

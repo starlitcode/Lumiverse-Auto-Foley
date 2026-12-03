@@ -2473,7 +2473,7 @@ When "background_sounds" is true, that same line can also carry a "background": 
 </scenes>
 
 <new_speakers>
-When "find_speakers" is true and someone speaks who isn't in the cast, use the name the text gives them, or a short plain one if it gives none, like "Bartender". List them in "new_speakers" with "gender" (female, male, nonbinary or unknown), "role" (main or minor) and "about": a few words on how they sound, like "older man, starts every answer with 'well', then goes off on a side story" or "young woman, asks a question and answers it herself before anyone else can". Take it from the text, and keep the stock voice words out of it. Use nonbinary only when the text says it, like "they" for one person or the word itself, and unknown when you can't tell. A main role is someone the story follows, and a minor one is a bartender or a passerby. Anyone in a sex scene is an adult.
+When "find_speakers" is true and someone speaks who isn't in the cast, use the name the text gives them, or a short plain one if it gives none, like "Bartender". List them in "new_speakers" with "voice_type" (female, male, neutral or any), "role" (main or minor) and "about": a few words on how they sound, like "older man, starts every answer with 'well', then goes off on a side story" or "young woman, asks a question and answers it herself before anyone else can". Take it from the text, and keep the stock voice words out of it. Use neutral only when the text says they're nonbinary, like "they" for one person or the word itself, and any when you can't tell. A main role is someone the story follows, and a minor one is a bartender or a passerby. Anyone in a sex scene is an adult.
 </new_speakers>
 
 <clean_run>
@@ -2564,6 +2564,18 @@ function findMember(cast, name) {
     }
     return null;
 }
+// A new speaker's voice type, in the words the prompt and the Cast tab use:
+// female, male, neutral or any. It is saved as it always was, with neutral as
+// nonbinary and any as unknown, so saved casts need no change. "gender" with
+// nonbinary or unknown, from a prompt of your own, is read the same way.
+function voiceTypeOf(v) {
+    const t = String(v == null ? '' : v).toLowerCase().trim();
+    if (t === 'female' || t === 'male')
+        return t;
+    if (t === 'neutral' || t === 'nonbinary' || t === 'non-binary')
+        return 'nonbinary';
+    return 'unknown';
+}
 // Turns the Director's answer into the lines that are played. Every line of
 // the message is kept, in order, whatever the Director sent. A line it left
 // out, changed the words of, or gave a bad shape to is read as written.
@@ -2586,7 +2598,7 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
                 continue;
             newSpeakers.push({
                 name,
-                gender: pick(String(s.gender || '').toLowerCase(), ['female', 'male', 'nonbinary', 'unknown'], 'unknown'),
+                gender: voiceTypeOf(s.voice_type !== undefined ? s.voice_type : s.gender),
                 about: str(s.about, 120).trim(),
                 role: String(s.role || '').toLowerCase() === 'main' ? 'main' : 'minor',
             });
