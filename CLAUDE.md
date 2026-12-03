@@ -61,7 +61,9 @@ Two skills are available. Load them before starting work.
   `dist/backend.js` in a sandbox, so build before testing.
 - `bun run test:ui` drives the built `dist/frontend.js` in headless Chromium.
 - `UI_ONLY=name bun run test:ui` runs only the browser check sections whose
-  title holds that name. Run the full suite before anything goes to `stable`.
+  title holds that name. Several names can be joined with `|`. Run the full
+  suite before anything goes to `stable`. It takes over two hours in one
+  run, so it can be run as parts, each a list of section names, side by side.
   `UI_SHOTS=folder` saves a screenshot of every tab.
 - The browser checks load Lumiverse's own page-wide CSS, `HOST_CSS` in
   `test/ui.mjs`, copied from `frontend/src/theme/reset.css` and `global.css`

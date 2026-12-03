@@ -2948,9 +2948,10 @@ export function setup(ctx, overrides) {
         return out;
     }
     const pending = new Map();
-    // The ids of requests already answered. A request asked again after the
-    // page was put away can be answered twice, and the second answer is not
-    // news for anything else.
+    // Each request already answered, by its id and the type of its answer. A
+    // request asked again after the page was put away can be answered twice,
+    // and that second answer is not news. Anything else that comes later under
+    // the same id, such as the sound list after a sound is added, still is.
     const settled = [];
     // A page put away, such as another tab or another app on a phone, can have
     // its timers held and its connection to Lumiverse dropped. The backend's
@@ -2985,7 +2986,7 @@ export function setup(ctx, overrides) {
             if (!msg || typeof msg !== 'object')
                 return;
             const id = String(msg.requestId || '');
-            if (id && settled.indexOf(id) >= 0)
+            if (id && settled.indexOf(id + ' ' + String(msg.type || '')) >= 0)
                 return;
             if (id && pending.has(id)) {
                 const p = pending.get(id);
@@ -3004,7 +3005,7 @@ export function setup(ctx, overrides) {
                 }
                 pending.delete(id);
                 clearTimeout(p.timer);
-                settled.push(id);
+                settled.push(id + ' ' + String(msg.type || ''));
                 if (settled.length > 40)
                     settled.shift();
                 p.resolve(msg);

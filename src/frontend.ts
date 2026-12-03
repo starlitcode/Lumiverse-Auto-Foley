@@ -3078,9 +3078,10 @@ export function setup(ctx: Ctx, overrides?: any) {
   // ---- talking to the backend ----
   type Pending = { resolve: (v: any) => void; reject: (e: any) => void; timer: any; arm?: () => void; again?: () => void; away?: boolean };
   const pending = new Map<string, Pending>();
-  // The ids of requests already answered. A request asked again after the
-  // page was put away can be answered twice, and the second answer is not
-  // news for anything else.
+  // Each request already answered, by its id and the type of its answer. A
+  // request asked again after the page was put away can be answered twice,
+  // and that second answer is not news. Anything else that comes later under
+  // the same id, such as the sound list after a sound is added, still is.
   const settled: string[] = [];
   // A page put away, such as another tab or another app on a phone, can have
   // its timers held and its connection to Lumiverse dropped. The backend's
@@ -3109,7 +3110,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       ctx.onBackendMessage((msg: any) => {
         if (!msg || typeof msg !== 'object') return;
         const id = String(msg.requestId || '');
-        if (id && settled.indexOf(id) >= 0) return;
+        if (id && settled.indexOf(id + ' ' + String(msg.type || '')) >= 0) return;
         if (id && pending.has(id)) {
           const p = pending.get(id)!;
           // A sound list or a changed cast can come after the main answer
@@ -3126,7 +3127,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           }
           pending.delete(id);
           clearTimeout(p.timer);
-          settled.push(id);
+          settled.push(id + ' ' + String(msg.type || ''));
           if (settled.length > 40) settled.shift();
           p.resolve(msg);
           return;
