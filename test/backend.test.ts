@@ -395,6 +395,11 @@ describe("writing styles and text not meant to be heard", () => {
     expect(split("Pell grinned (^_^) and sighed (-_-) and cried (T_T) and blushed (#^.^#) and (^_^;) done.")).toEqual(["n:Pell grinned and sighed and cried and blushed and done."]);
     // More Western faces.
     expect(split("Wink ;D cry :'( mad >:( halo O:) grin =D unsure :S dead x_x dizzy @_@ meh ._. sob T-T eyes >.> wow o.O ha XD yay \\o/ hi o/ end.")).toEqual(["n:Wink cry mad halo grin unsure dead dizzy meh sob eyes wow ha yay hi end."]);
+    // Faces typed backwards, mouth first.
+    expect(split("Marta waved (: and frowned ): then winked (; and (-: and )-: and ):< and )': and (= done.")).toEqual(["n:Marta waved and frowned then winked and and and and and done."]);
+    // With a letter for the mouth, only at the end of a line or before a closing mark.
+    expect(split('"The kettle broke D:" Marta laughed. Then c:')).toEqual(["s:The kettle broke", "n:Marta laughed. Then"]);
+    expect(split("Fine /:\nGood d:")).toEqual(["n:Fine Good"]);
     // A mouth repeats only as itself, so the ) after :D closes the parentheses.
     expect(split("Brin waited (laughs :D) and left. :)) :DD")).toEqual(["n:Brin waited laughs and left."]);
   });
@@ -408,6 +413,7 @@ describe("writing styles and text not meant to be heard", () => {
       "\u2014 Come here, \u2014 she said. -- Fine -- he said.",
       "（笑） ジョン・スミス ノー Д. Иванов Дд (°C) (90°) 45° ・・・ ━━━━ \u2022",
       "[OOC] (ToT) (x) (c)",
+      "Plan D: wait for the bus. Option c: walk. Exhibit d: the map. And/: or (see: notes) and item (a): here.",
     ];
     // Each reads the same with faces left out as with them sent.
     for (const t of near) expect(split(t)).toEqual(split(t, { emojis: true }));

@@ -17,6 +17,10 @@ _2026-12-03_
 
 - **Pick where the prompt and each note go.** On the Director tab, **Where it goes** sends the prompt first or after the message. The note for each engine, when it is a message of its own, goes after the prompt, before it or after the message. The note sent when the Director is asked again goes last, before the message or first. See [The Director](docs/director.md#asking-again-with-a-note).
 
+### Fixed
+
+- **Faces typed backwards are not read aloud.** A face typed mouth first, such as `(:`, `):` or `(-:`, was sent to the voice and read out as its marks. These are now left out with the other faces. One with a letter for the mouth, such as `D:` or `c:`, is left out at the end of a line or before a closing quote mark. See [Emojis and faces](docs/settings.md#emojis-and-faces).
+
 ### Changed
 
 - **No whispering, and nothing "barely".** Voice models use tags such as `[whispering]` and `[barely holding it together]` so often that they sound like a habit. The Director's built-in prompt now tells it to use none, the note for Fish Audio and every example in the panel and the docs no longer use them, and a tag or style note with "whisper" or "barely" in it is taken out before it is spoken. If you have your own version of the prompt or the engine notes, the Director tab says the built-in text has changed. See [The Director](docs/director.md).
