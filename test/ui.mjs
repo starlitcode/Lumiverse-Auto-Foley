@@ -10016,34 +10016,60 @@ if (section("transition sweep")) {
               if (m < 25 || m > 185) return false;
               return (B > R + 8 && B > G + 14) || (R > G + 14 && R > B && B > G) || (G > R + 20 && B > R + 14 && Math.abs(G - B) < 30);
             };
-            // A picture is tall, and a name under it is a short line of
-            // letters in the same tints. So a point counts only when the
-            // tint also runs a few rows above and below it. Without this, a
-            // wide font makes a row of sliding names count as pictures.
-            const up = Math.max(2, Math.round(h * 0.012));
-            const tall = (x, y) => y >= up && y < h - up && tint((y * w + x) * 4) && tint(((y - up) * w + x) * 4) && tint(((y + up) * w + x) * 4);
-            let best = -1, bestN = 0;
-            for (let y = 0; y < h; y++) {
-              let n = 0;
-              for (let x = 0; x < w; x++) if (tall(x, y)) n++;
-              if (n > bestN) { bestN = n; best = y; }
-            }
-            // A picture is a solid run along that row. The edges of letters
-            // can share a tint, but only in short pieces.
-            const long = Math.max(6, Math.round(w * 0.025));
-            // The letter on a picture leaves a gap, so close gaps of a few
-            // pixels, and count a run only when most of it is tinted.
-            const gap = Math.max(3, Math.round(w * 0.035));
-            let pics = 0, from = -1, last = -1, got = 0;
-            const end = () => { if (from >= 0 && last - from >= long && got >= (last - from + 1) * 0.6) pics++; };
-            if (best >= 0 && bestN > 4) {
-              for (let x = 0; x < w; x++) if (tall(x, best)) {
-                if (from < 0 || x - last > gap) { end(); from = x; got = 0; }
-                last = x;
-                got++;
+            // Each picture is one connected patch of its tint: the tint runs
+            // around the letter on it, so the letter does not split it. A
+            // name under a picture is in the same tints but is a short line
+            // of small letters, so a patch counts only when it is as tall and
+            // as full as a picture. This reads the same in any font, and
+            // whatever text passes over the pictures.
+            const minH = Math.max(8, Math.round(w * 0.025));
+            const mask = new Uint8Array(w * h);
+            for (let i = 0; i < w * h; i++) mask[i] = tint(i * 4) ? 1 : 0;
+            const seen = new Uint8Array(w * h);
+            const stack = [];
+            const boxes = [];
+            let pics = 0;
+            for (let i = 0; i < w * h; i++) {
+              if (!mask[i] || seen[i]) continue;
+              let n = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+              seen[i] = 1;
+              stack.push(i);
+              while (stack.length) {
+                const k = stack.pop();
+                const x = k % w, y = (k - x) / w;
+                n++;
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+                for (const j of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, y > 0 ? k - w : -1, y < h - 1 ? k + w : -1])
+                  if (j >= 0 && mask[j] && !seen[j]) { seen[j] = 1; stack.push(j); }
               }
-              end();
+              if (n >= 4) boxes.push({ x0, x1, y0, y1, n });
             }
+            // A line of words across a picture cuts it into a top and a
+            // bottom part. Parts that stand over each other, with no more
+            // than a picture's height between them, are one picture. Two
+            // pictures side by side never overlap across.
+            for (let joined = true; joined; ) {
+              joined = false;
+              for (let a = 0; a < boxes.length && !joined; a++)
+                for (let b = a + 1; b < boxes.length && !joined; b++) {
+                  const A = boxes[a], B = boxes[b];
+                  const across = Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0) + 1;
+                  const narrow = Math.min(A.x1 - A.x0, B.x1 - B.x0) + 1;
+                  const apart = Math.max(A.y0, B.y0) - Math.min(A.y1, B.y1);
+                  if (across >= narrow * 0.5 && apart <= minH) {
+                    boxes[a] = { x0: Math.min(A.x0, B.x0), x1: Math.max(A.x1, B.x1), y0: Math.min(A.y0, B.y0), y1: Math.max(A.y1, B.y1), n: A.n + B.n };
+                    boxes.splice(b, 1);
+                    joined = true;
+                  }
+                }
+            }
+            // A picture here covers several hundred points. Two names that
+            // overlap while they move can make a patch as tall as the
+            // smallest picture, but only a few dozen points in size.
+            for (const B of boxes) if (B.y1 - B.y0 + 1 >= minH && B.x1 - B.x0 + 1 >= minH * 0.6 && B.n >= minH * minH * 1.5) pics++;
             out.push({ t, total, y: fin(yel), c: fin(cy), pics });
           }
           return { out, shots };
