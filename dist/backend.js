@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.14.3';
+const VERSION = '1.15.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -2192,6 +2192,22 @@ function fitTag(tag, list) {
         return e;
     return '';
 }
+// The loops the Director names for a scene: up to three, each a few plain
+// words a listener would hear, and loud, medium or faint. A level it did not
+// name is medium.
+function cleanBackground(list) {
+    const out = [];
+    for (const b of list.slice(0, 6)) {
+        const sound = str(b && b.sound, 80).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (!sound || !/^[\p{L}\p{N} ,'-]+$/u.test(sound) || out.some((o) => o.sound.toLowerCase() === sound.toLowerCase()))
+            continue;
+        const lv = String((b && b.level) || '').toLowerCase();
+        out.push({ sound, level: lv === 'loud' || lv === 'faint' ? lv : 'medium' });
+        if (out.length >= 3)
+            break;
+    }
+    return out;
+}
 // A note on how a line is said, for an engine that takes it beside the line.
 function cleanStyle(v) {
     const t = str(v, 120).replace(/\s+/g, ' ').trim();
@@ -2350,6 +2366,8 @@ A cast note might use one of those words anyway, since people write them. Don't 
 </stock_voice_words>
 
 <who_speaks>
+When the text says several people say a line at once, like "they said in unison" or "the twins answered together", give "speaker" one of them and list the others in "together", by the same names. Leave "together" out everywhere else.
+
 For narration, the speaker is "Narrator". For speech, pick the right person from the cast. Use the clues around the quote: who's named in the narration next to it, who was just talking, who's being answered, whose name is in the line. People in "in_scene" are the likeliest. If "speaker" is already filled in, keep it.
 
 Dialogue never switches owners. When a quote really could be two people, go with the one the narration points at.
@@ -2384,6 +2402,8 @@ When "music" is true in the rules, music plays quietly under the scene, and you 
 
 <scenes>
 When "scenes" is true in the rules, the video can change what's behind the words when the scene changes. Put a few plain words naming the place in "scene" on the first line, like "night market" or "hospital waiting room", using the text's own words when it gives them. Do it again on a line where the story really moves on: it goes somewhere new, or it jumps ahead in time. A mood that turns hard and stays turned counts too. Give that same line a "mood" from the moods listed, for how the new scene feels. Everywhere else, "scene" stays "". Most messages are one scene, and that's fine.
+
+When "background_sounds" is true, that same line can also carry a "background": up to three loops that play under the whole scene. Each has a "sound", a few plain words a listener would hear, like "rain on a car roof" or "a dishwasher on its last cycle", and a "level": "loud", "medium" or "faint". Put the one the place is known for first. Only name what the text shows or the place would really have, and leave "background" out when the place is quiet.
 </scenes>
 
 <new_speakers>
@@ -2402,6 +2422,7 @@ Every line comes back, in order, with the same "i" it came with.
 Leave "before" and "after" as "" when there's no sound, and "big" as false unless it's a real peak and "big_moments" is on.
 Leave "style" as "" and "sung" as false unless the line needs them, and "mood" as "" unless "music" or "scenes" is on and the mood starts or turns there. Leave "scene" as "" unless "scenes" is on and a scene starts there.
 Leave "new_speakers" as [] when nobody new speaks.
+A line only carries "together" when several people say it at once, as a list of names, like "together":["..."]. A line only carries "background" when it has a "scene" and "background_sounds" is on, like "background":[{"sound":"a crowd at a bar","level":"medium"}].
 
 {"lines":[{"i":0,"speaker":"Narrator","text":"...","style":"","before":"","after":"","big":false,"sung":false,"mood":"","scene":""}],"new_speakers":[]}
 </your_answer>`;
@@ -2547,6 +2568,27 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
             const place = str(d.scene, 80).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
             if (place)
                 line.scene = place;
+        }
+        if (rules.background && line.scene && Array.isArray(d.background)) {
+            const bg = cleanBackground(d.background);
+            if (bg.length)
+                line.background = bg;
+        }
+        // Others who say the line at the same time, each someone from the cast or
+        // a new speaker, and never the speaker twice.
+        if (seg.kind === 'speech' && Array.isArray(d.together)) {
+            const all = [];
+            for (const raw of d.together.slice(0, 8)) {
+                const who = str(raw, 80).trim();
+                const member = findMember(cast, who);
+                const name = member ? member.name : newSpeakers.find((x) => x.name.toLowerCase() === who.toLowerCase())?.name || '';
+                if (name && name !== line.speaker && all.indexOf(name) < 0 && name.toLowerCase() !== 'narrator')
+                    all.push(name);
+                if (all.length >= 4)
+                    break;
+            }
+            if (all.length)
+                line.together = all;
         }
         return line;
     });
@@ -4190,6 +4232,7 @@ async function direct(userId, p) {
         // pick from, or Background sound is on, so nobody else pays for the
         // extra words.
         scenes: s.videoBacks.length > 1 || s.ambienceOn,
+        background: s.ambienceOn,
         moods: sceneMoodsOf(s),
     };
     // The text first: a quote the story itself says who spoke, such as
@@ -4274,6 +4317,7 @@ async function direct(userId, p) {
             big_moments: s.bigMoments,
             music: s.musicOn,
             scenes: s.videoBacks.length > 1 || s.ambienceOn,
+            background_sounds: s.ambienceOn,
         },
     };
     // The moods by name, each with what it is for, from the reader's list.

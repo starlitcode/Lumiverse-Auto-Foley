@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.14.3';
+const VERSION = '1.15.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -581,6 +581,46 @@ function levelGain(mine, quietest) {
     if (!isFinite(down))
         return 1;
     return Math.round(Math.pow(10, -down / 20) * 1000) / 1000;
+}
+// Voices saying one line at the same time, mixed into two channels. Each
+// voice starts a little after the one before, as people never start at
+// exactly the same moment, and stands a little to the left or right. Each
+// is turned down so the mix is not louder than one voice, and the whole mix
+// is turned down further if its loudest point would clip.
+const TOGETHER_GAP_SECS = 0.04;
+function mixTogether(voices, rate) {
+    const n = voices.length;
+    const gap = Math.round(TOGETHER_GAP_SECS * rate);
+    let len = 0;
+    for (let k = 0; k < n; k++)
+        len = Math.max(len, voices[k].length + k * gap);
+    const left = new Float32Array(len);
+    const right = new Float32Array(len);
+    const g = n > 0 ? 1 / Math.sqrt(n) : 1;
+    for (let k = 0; k < n; k++) {
+        const pan = n > 1 ? -0.35 + (0.7 * k) / (n - 1) : 0;
+        const angle = ((pan + 1) * Math.PI) / 4;
+        const gl = g * Math.cos(angle) * Math.SQRT2;
+        const gr = g * Math.sin(angle) * Math.SQRT2;
+        const v = voices[k];
+        const at = k * gap;
+        for (let i = 0; i < v.length; i++) {
+            const x = Number(v[i]) || 0;
+            left[at + i] += x * gl;
+            right[at + i] += x * gr;
+        }
+    }
+    let peak = 0;
+    for (let i = 0; i < len; i++)
+        peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
+    if (peak > 0.95) {
+        const down = 0.95 / peak;
+        for (let i = 0; i < len; i++) {
+            left[i] *= down;
+            right[i] *= down;
+        }
+    }
+    return [left, right];
 }
 // A WAV file of 24-bit samples, from one channel or two. 24 bits keeps the
 // quiet ends of each line as clean as the browser decoded them, and every
@@ -3746,7 +3786,85 @@ export function setup(ctx, overrides) {
         const got = await madeVoiceClip(line, signal, onWait, req);
         if (got && got.blob && !got.saved)
             got.chars = Array.from(String(req.body.text || '')).length;
+        if (got && got.blob && line.kind === 'speech' && Array.isArray(line.together) && line.together.length)
+            return await saidTogether(line, got, signal, onWait, lines);
         return got;
+    }
+    // A line several people say at once. It is made in each voice, each kept
+    // and reused on its own as any line is, and the voices are mixed into one
+    // clip, so the player, saved audio and a video all treat it as one line.
+    // A voice that cannot be made is left out, and the Log says why.
+    async function saidTogether(line, first, signal, onWait, lines) {
+        if (!(first.blob instanceof Blob))
+            return first;
+        const blobs = [first.blob];
+        const names = [speakerName(line)];
+        let chars = first.chars || 0;
+        let allSaved = !!first.saved;
+        for (const who of (line.together || []).slice(0, 4)) {
+            if (signal.aborted)
+                return first;
+            const other = Object.assign({}, line, { speaker: who, together: undefined });
+            const req = await voiceRequest(other, false, lines);
+            if (!req.body) {
+                log('Line ' + (line.i + 1) + ' is said together, but ' + speakerName(other) + ' is left out: ' + String(req.why || 'there is no voice for them.'), 'bad');
+                continue;
+            }
+            const got = await madeVoiceClip(other, signal, onWait, req);
+            if (!got || !(got.blob instanceof Blob)) {
+                log('Line ' + (line.i + 1) + ' is said together, but ' + speakerName(other) + ' is left out: ' + String((got && got.why) || 'no sound came back.'), 'bad');
+                continue;
+            }
+            if (!got.saved) {
+                chars += Array.from(String(req.body.text || '')).length;
+                allSaved = false;
+            }
+            blobs.push(got.blob);
+            names.push(speakerName(other));
+        }
+        if (blobs.length < 2)
+            return first;
+        const mixed = await mixClips(blobs);
+        if (!mixed) {
+            log('The voices for line ' + (line.i + 1) + ' could not be mixed, so ' + names[0] + ' says it alone.', 'bad');
+            return first;
+        }
+        log('Line ' + (line.i + 1) + ' is said together by ' + names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + '.');
+        return { blob: mixed, saved: allSaved, chars };
+    }
+    async function mixClips(blobs) {
+        try {
+            const w = window;
+            const Off = w.OfflineAudioContext || w.webkitOfflineAudioContext;
+            if (!Off)
+                return null;
+            const RATE = 44100;
+            const voices = [];
+            for (const b of blobs) {
+                const data = await b.arrayBuffer();
+                const ctxA = new Off(1, 1, RATE);
+                const buf = await new Promise((done, fail) => {
+                    const r = ctxA.decodeAudioData(data, done, fail);
+                    if (r && typeof r.then === 'function')
+                        r.then(done, fail);
+                });
+                if (!buf || !buf.length)
+                    return null;
+                // Two channels are folded into one first, so each voice is placed
+                // by the mix alone.
+                const one = new Float32Array(buf.length);
+                for (let c = 0; c < buf.numberOfChannels; c++) {
+                    const d = buf.getChannelData(c);
+                    for (let i = 0; i < d.length; i++)
+                        one[i] += d[i] / buf.numberOfChannels;
+                }
+                voices.push(one);
+            }
+            return wavBlob(mixTogether(voices, RATE), RATE);
+        }
+        catch (_) {
+            return null;
+        }
     }
     async function madeVoiceClip(line, signal, onWait, req) {
         const body = req.body;
@@ -9371,33 +9489,56 @@ export function setup(ctx, overrides) {
             musicNow.leaving = true;
         musicRun();
     }
-    let ambNow = null;
+    const AMB_LEVELS = { loud: 1, medium: 0.6, faint: 0.3 };
+    // The loops playing for the scene now, and the ones fading out.
+    let ambNow = [];
     const ambGoing = [];
     let ambTimer = null;
-    // The place being fetched, so a second ask for it waits for the first.
-    let ambAsking = '';
+    // The sounds being fetched, so a second ask for one waits for the first.
+    const ambAsking = new Set();
     // What could not be found, said once a visit.
     const ambSaid = new Set();
-    // The place at a part: the last one the Director named on or before it.
-    function sceneAt(sh, k) {
+    // The line a scene starts on, at or before a part.
+    function sceneLineAt(sh, k) {
         for (let j = Math.min(k, sh.items.length - 1); j >= 0; j--) {
             const line = sh.items[j] && sh.items[j].line;
             if (line && line.scene)
-                return String(line.scene).trim();
+                return line;
         }
-        return '';
+        return null;
     }
-    function ambLevel() {
+    // The place at a part: the last one the Director named on or before it.
+    function sceneAt(sh, k) {
+        const line = sceneLineAt(sh, k);
+        return line ? String(line.scene || '').trim() : '';
+    }
+    // The sounds for the scene at a part, with their share of the volume.
+    function ambWanted(sh, k) {
+        const line = sceneLineAt(sh, k);
+        if (!line)
+            return [];
+        const out = [];
+        for (const b of Array.isArray(line.background) ? line.background : []) {
+            const key = String((b && b.sound) || '').trim();
+            if (key && !out.some((o) => o.key === key))
+                out.push({ key, mult: AMB_LEVELS[String(b.level)] || AMB_LEVELS.medium });
+            if (out.length >= 3)
+                break;
+        }
+        if (!out.length && line.scene)
+            out.push({ key: String(line.scene).trim(), mult: 1 });
+        return out;
+    }
+    function ambLevel(t) {
         if (muted.ambience || !S.ambienceOn)
             return 0;
-        const v = Math.min(1, Math.max(0, Number(S.ambienceVolume) || 0));
+        const v = Math.min(1, Math.max(0, Number(S.ambienceVolume) || 0)) * t.mult;
         const speaking = !!audio && !paused && audio.dataset && audio.dataset.kind === 'voice';
         return S.ambienceDip !== false && speaking ? v * 0.45 : v;
     }
     // Each step moves a 50th of the level, so a fade takes about two seconds.
     // With reduce motion it still fades, since a jump in sound is not motion.
     function ambTick() {
-        const want = ambLevel();
         const step = Math.max(0.002, Math.min(1, Math.max(0, Number(S.ambienceVolume) || 0)) / 50);
         const toward = (t, goal) => {
             const v = Number(t.el.volume) || 0;
@@ -9408,14 +9549,16 @@ export function setup(ctx, overrides) {
             catch (_) { }
             return next;
         };
-        if (ambNow && toward(ambNow, ambNow.leaving ? 0 : want) <= 0 && ambNow.leaving) {
-            ambLetGo(ambNow);
-            ambNow = null;
+        for (const t of ambNow.slice()) {
+            if (toward(t, t.leaving ? 0 : ambLevel(t)) <= 0 && t.leaving) {
+                ambLetGo(t);
+                ambNow = ambNow.filter((x) => x !== t);
+            }
         }
         for (const t of ambGoing.slice())
             if (toward(t, 0) <= 0)
                 ambLetGo(t);
-        if (!ambNow && !ambGoing.length && ambTimer) {
+        if (!ambNow.length && !ambGoing.length && ambTimer) {
             clearInterval(ambTimer);
             ambTimer = null;
         }
@@ -9440,53 +9583,68 @@ export function setup(ctx, overrides) {
             ambGoing.splice(at, 1);
     }
     disposers.push(() => {
-        if (ambNow)
-            ambLetGo(ambNow);
-        ambNow = null;
-        for (const t of ambGoing.slice())
+        for (const t of ambNow.concat(ambGoing))
             ambLetGo(t);
+        ambNow = [];
         if (ambTimer)
             clearInterval(ambTimer);
         ambTimer = null;
     });
-    // Called as each part starts. Starts the loop for the place at that part,
-    // or fades to it from another one.
+    // Called as each part starts. Brings the loops in line with the scene at
+    // that part: the ones it still wants carry on, the rest fade out, and any
+    // new one is fetched and fades in.
     async function ambFor(sh, k) {
         if (!S.ambienceOn)
             return;
-        const scene = sceneAt(sh, k);
-        if (!scene)
+        const want = ambWanted(sh, k);
+        if (!want.length)
             return;
-        if (ambNow && ambNow.scene === scene) {
-            ambNow.leaving = false;
-            ambRun();
-            return;
+        for (const t of ambNow) {
+            const w = want.find((x) => x.key === t.key);
+            if (w) {
+                t.leaving = false;
+                t.mult = w.mult;
+            }
+            else if (!t.leaving) {
+                t.leaving = true;
+            }
         }
-        if (ambAsking === scene)
+        ambRun();
+        await Promise.all(want.filter((w) => !ambNow.some((t) => t.key === w.key && !t.leaving)).map((w) => ambAdd(sh, w.key, w.mult)));
+    }
+    // Whether the scene playing now still wants this sound.
+    function ambStillWanted(sh, key) {
+        return show === sh && !!S.ambienceOn && ambWanted(sh, sh.index).some((x) => x.key === key);
+    }
+    async function ambAdd(sh, key, mult) {
+        if (ambAsking.has(key))
             return;
-        ambAsking = scene;
+        ambAsking.add(key);
         let got = null;
         try {
-            got = await rpc({ type: 'ambience_for', scene }, 120000);
+            got = await rpc({ type: 'ambience_for', scene: key }, 120000);
         }
         catch (e) {
             got = { error: 'Background sound could not be fetched: ' + String((e && e.message) || e) };
         }
-        ambAsking = '';
-        if (show !== sh || !S.ambienceOn || sceneAt(sh, sh.index) !== scene)
+        ambAsking.delete(key);
+        if (!ambStillWanted(sh, key))
             return;
         if (!got || (!got.base64 && !got.url)) {
-            const why = (got && got.error) || 'No background sound could be found for "' + scene + '".';
+            const why = (got && got.error) || 'No background sound could be found for "' + key + '".';
             if (!ambSaid.has(why)) {
                 ambSaid.add(why);
                 log(why, 'bad', 'sound');
             }
             return;
         }
-        // The same recording for a place named in other words carries on.
-        if (ambNow && got.id && ambNow.id === String(got.id)) {
-            ambNow.scene = scene;
-            ambNow.leaving = false;
+        // The same recording, asked for in other words, carries on rather than
+        // playing twice.
+        const same = got.id ? ambNow.find((t) => t.id === String(got.id)) : null;
+        if (same) {
+            same.key = key;
+            same.mult = mult;
+            same.leaving = false;
             ambRun();
             return;
         }
@@ -9497,7 +9655,7 @@ export function setup(ctx, overrides) {
             url = got.url ? String(got.url) : URL.createObjectURL(base64ToBlob(got.base64, got.mime || 'audio/mpeg'));
         }
         catch (e) {
-            log('The background sound for "' + scene + '" could not be read: ' + String((e && e.message) || e), 'bad', 'sound');
+            log('The background sound for "' + key + '" could not be read: ' + String((e && e.message) || e), 'bad', 'sound');
             return;
         }
         const el = new AudioCtor();
@@ -9506,11 +9664,13 @@ export function setup(ctx, overrides) {
         el.volume = 0;
         if (el.dataset)
             el.dataset.kind = 'ambience';
-        if (ambNow) {
-            ambNow.leaving = true;
-            ambGoing.push(ambNow);
+        // A sound fading out under the same name makes room for this one.
+        for (const t of ambNow.filter((x) => x.key === key)) {
+            ambNow = ambNow.filter((x) => x !== t);
+            t.leaving = true;
+            ambGoing.push(t);
         }
-        ambNow = { el, scene, id: String(got.id || ''), url, leaving: false };
+        ambNow.push({ el, key, id: String(got.id || ''), url, mult, leaving: false });
         if (!paused) {
             try {
                 const p = el.play();
@@ -9519,11 +9679,11 @@ export function setup(ctx, overrides) {
             }
             catch (_) { }
         }
-        log('Background sound for "' + scene + '": ' + String(got.name || 'a recording') + (got.credit ? ', by ' + got.credit.by + ' on Freesound' : '') + '. ' + String(got.why || ''), '', 'sound');
+        log('Background sound for "' + key + '": ' + String(got.name || 'a recording') + (got.credit ? ', by ' + got.credit.by + ' on Freesound' : '') + '. ' + String(got.why || ''), '', 'sound');
         ambRun();
     }
     function ambPause(on) {
-        for (const t of (ambNow ? [ambNow] : []).concat(ambGoing)) {
+        for (const t of ambNow.concat(ambGoing)) {
             try {
                 if (on)
                     t.el.pause();
@@ -9537,11 +9697,11 @@ export function setup(ctx, overrides) {
         }
         ambRun();
     }
-    // The performance stopped: the loop fades out. A next message in the same
-    // place, started while it fades, carries it on.
+    // The performance stopped: the loops fade out. A next message in the same
+    // place, started while they fade, carries them on.
     function ambEnd() {
-        if (ambNow)
-            ambNow.leaving = true;
+        for (const t of ambNow)
+            t.leaving = true;
         ambRun();
     }
     // Plays the show from item k to the end. The index can be moved while a
@@ -18184,7 +18344,7 @@ export function setup(ctx, overrides) {
         mus.appendChild(sceneMoodFold());
         page.appendChild(mus);
         const amb = card('Background sound', 'A loop for the place a scene is in, such as rain or a crowd, under the voices. It is apart from the music.');
-        amb.appendChild(toggle('Background sound', 'Off by default. The Director names the place each scene is in, and a loop for it plays. Its volume is in the Mixer.', 'ambienceOn', (v) => {
+        amb.appendChild(toggle('Background sound', 'Off by default. The Director names the place each scene is in, and up to three loops for it play. Their volume is in the Mixer.', 'ambienceOn', (v) => {
             if (!v)
                 ambEnd();
         }, () => [
@@ -29176,7 +29336,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
-export const __testing = { sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
+export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same
