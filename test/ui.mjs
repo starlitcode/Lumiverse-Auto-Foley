@@ -4589,16 +4589,28 @@ if (section("connection settings")) {
 if (section("colors")) {
   console.log("Colors for the player and the lit word, picked in their own editor");
   // The color drawn at the middle of an element, read from a screenshot.
-  const drawn = async (page, sel) => {
+  // With most, the color drawn most often in it instead: the background of
+  // a word, wherever its letters fall in another font.
+  const drawn = async (page, sel, most = false) => {
     const buf = await page.locator(sel).first().screenshot();
-    return page.evaluate(async (b64) => {
+    return page.evaluate(async ([b64, most]) => {
       const img = await createImageBitmap(await (await fetch("data:image/png;base64," + b64)).blob());
       const c = document.createElement("canvas");
       c.width = img.width; c.height = img.height;
       const g = c.getContext("2d");
       g.drawImage(img, 0, 0);
-      return Array.from(g.getImageData(Math.floor(img.width / 2), Math.floor(img.height / 2), 1, 1).data).slice(0, 3);
-    }, buf.toString("base64"));
+      if (!most) return Array.from(g.getImageData(Math.floor(img.width / 2), Math.floor(img.height / 2), 1, 1).data).slice(0, 3);
+      const d = g.getImageData(0, 0, img.width, img.height).data;
+      const seen = new Map();
+      let top = "", topN = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const k = d[i] + "," + d[i + 1] + "," + d[i + 2];
+        const n = (seen.get(k) || 0) + 1;
+        seen.set(k, n);
+        if (n > topN) { topN = n; top = k; }
+      }
+      return top.split(",").map(Number);
+    }, [buf.toString("base64"), most]);
   };
   for (const size of SIZES) {
     const { context, page, errors } = await open(THEMES[0], size);
@@ -4637,7 +4649,7 @@ if (section("colors")) {
     await page.waitForTimeout(500);
     const word = await page.evaluate(() => document.documentElement.style.getPropertyValue("--af-word"));
     check(word === "rgba(0,255,136,0.2)", where + ": the lit word takes the color at 20 per cent (" + word + ")");
-    const lit = await drawn(page, ".af-wordsample");
+    const lit = await drawn(page, ".af-wordsample", true);
     check(lit[1] > lit[0] + 20 && lit[1] > lit[2], where + ": the sample word is drawn green (" + lit.join(",") + ")");
     const m = await page.evaluate(MEASURE, !!size.touch);
     check(!m.overflow.length && !m.small.length, where + ": the color rows fit, with tap targets big enough. " + m.overflow.concat(m.small).slice(0, 3).join("; "));
@@ -9990,10 +10002,16 @@ if (section("transition sweep")) {
               if (m < 25 || m > 185) return false;
               return (B > R + 8 && B > G + 14) || (R > G + 14 && R > B && B > G) || (G > R + 20 && B > R + 14 && Math.abs(G - B) < 30);
             };
+            // A picture is tall, and a name under it is a short line of
+            // letters in the same tints. So a point counts only when the
+            // tint also runs a few rows above and below it. Without this, a
+            // wide font makes a row of sliding names count as pictures.
+            const up = Math.max(2, Math.round(h * 0.012));
+            const tall = (x, y) => y >= up && y < h - up && tint((y * w + x) * 4) && tint(((y - up) * w + x) * 4) && tint(((y + up) * w + x) * 4);
             let best = -1, bestN = 0;
             for (let y = 0; y < h; y++) {
               let n = 0;
-              for (let x = 0; x < w; x++) if (tint((y * w + x) * 4)) n++;
+              for (let x = 0; x < w; x++) if (tall(x, y)) n++;
               if (n > bestN) { bestN = n; best = y; }
             }
             // A picture is a solid run along that row. The edges of letters
@@ -10005,7 +10023,7 @@ if (section("transition sweep")) {
             let pics = 0, from = -1, last = -1, got = 0;
             const end = () => { if (from >= 0 && last - from >= long && got >= (last - from + 1) * 0.6) pics++; };
             if (best >= 0 && bestN > 4) {
-              for (let x = 0; x < w; x++) if (tint((best * w + x) * 4)) {
+              for (let x = 0; x < w; x++) if (tall(x, best)) {
                 if (from < 0 || x - last > gap) { end(); from = x; got = 0; }
                 last = x;
                 got++;
