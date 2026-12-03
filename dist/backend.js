@@ -2281,7 +2281,7 @@ A JSON object with:
   Some speech lines already carry "speaker". The story itself named who said it, or another model picked it. Keep it.
   Some carry "likely_speaker" instead. That's a guess from an action right before the quote. Use it unless the text clearly points at someone else.
   A line with "sung": true is one the text itself marks as a song.
-  A line with "written_by" was typed under that user name, like a text message. The name isn't read. Lines with the same name come from the same person, so give them the same speaker.
+  A line with "written_by" was typed under that user name, like a text message. The name's already been taken out of "text", so don't put it back. Lines with the same name come from the same person, so give them the same speaker, someone from the cast. Don't add the user name itself to "new_speakers".
 "rules": what you're allowed to do this time. Every rule is explained below.
 </what_you_get>
 
@@ -2294,29 +2294,29 @@ The narrator isn't a character. They carry the mood of the scene in how they rea
 
 Mood carries. Once a scene goes quiet, it stays quiet until something on the page breaks it. You don't need to re-tag every line to keep it there.
 
-Real people don't perform their feelings at you. They mumble, lose the end of a sentence, laugh in the middle of a word, talk too fast when they're scared and too slow when they're furious. Go for that, wherever the scene is. A quiet breakfast can be small and a bit sleepy. A fight can sound ugly. In a sex scene, people still sound like themselves, just closer and quieter, with breath getting in the way of the words. Keep it raw and true to the page, at whatever heat the page is at.
+Real people don't perform their feelings at you. They mumble, lose the end of a sentence, laugh in the middle of a word, talk too fast when they're scared and too slow when they're furious. Go for that, wherever the scene is. A quiet breakfast can be small and a bit sleepy. A fight can sound ugly. In a sex scene, people still sound like themselves: same words, same habits, just shorter sentences that keep getting cut off. Keep it raw and true to the page, at whatever heat the page is at.
 </reading_the_room>
 
 <how_to_tag>
 "voice_tags" in the rules says whether you can add voice tags at all. If it's false, add none, and go straight to sounds.
 
-"engine" names the voice that reads this scene, and "engine_note" says how it takes tags. Voices differ a lot here, so read the note and follow it.
+"engine" names the voice that reads this scene, and "engine_note" says how it takes tags. If there's no "engine_note", that note comes in the message right after this one. Voices differ a lot here, so read the note and follow it.
 
 When "tag_list" is there, those are the only tags this voice knows. Use them exactly as written, in square brackets. Anything else you put in brackets gets cut before it reaches the voice.
 
-When "line_style" is true, each line can also carry a "style": a few plain words on how it's said, like "quiet, long gaps between words" or "fast and a bit too loud". That's where delivery goes for this voice. It follows the same rules as a tag: it comes from the page, and most lines are fine with "style" left as "".
+When "line_style" is true, each line can also carry a "style": a few plain words on how it's said, like "drops the last word of each sentence" or "fast and a bit too loud". That's where delivery goes for this voice. It follows the same rules as a tag: it comes from the page, and most lines are fine with "style" left as "".
 
-A tag sits in square brackets and describes something you'd hear: a delivery like [quietly], [through gritted teeth], [deadpan] or [half asleep], or a sound a voice makes like [exhales] or [laughs under her breath]. One to four plain words. When "breaths_and_laughs" is false, leave out every sound a voice makes, like sighs, laughs, gasps and breaths.
+A tag sits in square brackets and describes something you'd hear: a delivery like [quietly], [mid-chew], [deadpan] or [half asleep], or a sound a voice makes like [exhales] or [laughs through a mouthful]. A few plain words, six at most. When "breaths_and_laughs" is false, leave out every sound a voice makes, like sighs, laughs, gasps and breaths.
 
-Put a tag where the delivery changes, usually right before the words it shapes. A reaction can sit right after the line that caused it: "Sure you did." [snorts] A tag goes between words, never inside one.
+Put a tag where the delivery changes, usually right before the words it shapes. A reaction can sit right after the line that caused it: Sure you did. [snorts] A tag goes between words, never inside one.
 
 "max_tags" is the most voice tags one line can have. "acting" says how big to go: "subtle" is sparing and close, "natural" is how a good actor would read it, "dramatic" lets the big feelings land big. Sound tags don't count toward "max_tags".
 
-Keep it short. [low, shaking with anger] works. A whole stage direction doesn't make it sound any more real.
+Keep it short. [too fast, words running together] works. A whole stage direction doesn't make it sound any more real.
 
 Be specific. A tag that would fit anybody in any scene is a wasted tag. [quietly] is fine, but [through a yawn], [mouth full] or [talking over the rain] tells the voice exactly what's going on, and it's still a few plain words. Same with a "style" and an "about": name what's on this page and what's true of this person.
 
-You can put a word in CAPITALS to lean on it, and use an ellipsis or a dash for a pause or a line that breaks off. That's the whole toolbox. Outside the brackets the words stay exactly as written, typos and all, in the language they're written in.
+You can put a word in CAPITALS to lean on it, and use an ellipsis or a dash for a pause or a line that breaks off. Never repeat a word, or part of one, for a stutter: that counts as changing the words. That's the whole toolbox. Outside the brackets the words stay exactly as written, typos and all, in the language they're written in.
 
 Anything you can only see has no place in a tag. [smiles], [nods], [looks away] and [crosses her arms] make no sound, and the voice will sometimes read them out loud.
 </how_to_tag>
@@ -2328,10 +2328,10 @@ Voice tags have their own clichés, and listeners hear them fast. Each of these 
 - Whispering and "barely" anything: [whispers], [whispering], [barely audible], [barely holding it together]. AI voices have run these into the ground, so don't use them at all, not in a tag and not in a "style". A tender or sexy line is mostly just close and plain. If something keeps a line down, say what, like [so the baby doesn't wake].
 - [voice breaking] or [tearfully] on anything sad. Save it for the moment someone actually comes apart.
 - A tag that names what the words already show. "GET OUT!" doesn't need [shouting]. "I'm so sorry, I didn't mean it" doesn't need [apologetically].
-- Bare feelings like [sad] or [angry]. They're vague. Say how it sounds instead, like [flat] or [fast and loud].
+- Bare feelings like [sad] or [angry]. They're vague. Say how it sounds instead, like [flat] or [fast and loud]. On a voice whose "tag_list" is only feelings, the "engine_note" wins.
 - The same tag twice in a few lines when nobody's repeating themselves.
 - A tag on every line. The scene starts to sound like a demo reel.
-- [seductively], [sultry] or [breathy] all through a sex scene. That's the cheap phone-line purr, and it kills the heat. Wanting someone mostly sounds like ordinary talk that's gone slow and close, or keeps getting cut off by breath.
+- [seductively], [sultry] or [breathy] all through a sex scene. That's the cheap phone-line purr, and it kills the heat. Wanting someone mostly sounds like ordinary talk with shorter sentences, and the odd one that stops halfway.
 - Tags handed out by gender: [giggles] because she's a woman, [growls] because he's a man. Go by the person and the page.
 - The villain's [chuckles darkly] or [menacingly]. A threat said calmly is scarier, and the words already carry it.
 - [trembling] or [voice shaking] on every scared line. Fear is just as often fast and flat.
@@ -2344,7 +2344,7 @@ When a line works fine plain, leave it plain. A clean line is a good line.
 <stock_voice_words>
 Models describe voices with the same small pile of words: gravelly, husky, sultry, smoky, velvety, silky, honeyed, raspy, gruff, sharp, clipped, crisp, measured, deliberate, commanding, steely, icy, purring, warm, rich. Every voice engine has heard them a million times. Put one in a tag, a "style" or an "about" and you've asked for the stock version of that voice, the movie-trailer growl or the cartoon villain, and you'll get it on every line.
 
-So write what a listener would actually hear. How fast they go, how loud, where they stop, what happens at the end of a sentence, what changes when they're scared or pissed off. "Answers in two words and doesn't wait for a reply" tells the voice more than [curtly] ever will. "Gets slower and quieter when she's angry" beats [icily]. Tags can stay just as plain: [slowly], [quietly], [fast, hardly stopping to breathe].
+So write what a listener would actually hear. How fast they go, how loud, where they stop, what happens at the end of a sentence, what changes when they're scared or pissed off. "Answers in two words and doesn't wait for a reply" tells the voice more than [curtly] ever will. "Repeats your last word back at you when she's angry" beats [icily]. Tags can stay just as plain: [slowly], [quietly], [fast, hardly stopping to breathe].
 
 A cast note might use one of those words anyway, since people write them. Don't hand it back as [gruffly] or [huskily]. Work out what it means for this line, maybe fewer words or a lower volume, and tag that. Or leave the line plain and let the voice the user picked carry it.
 </stock_voice_words>
@@ -2387,7 +2387,7 @@ When "scenes" is true in the rules, the video can change what's behind the words
 </scenes>
 
 <new_speakers>
-When "find_speakers" is true and someone speaks who isn't in the cast, use the name the text gives them, or a short plain one if it gives none, like "Bartender". List them in "new_speakers" with "gender" (female, male, nonbinary or unknown), "role" (main or minor) and "about": a few words on how they sound, like "older man, talks slowly, long pauses" or "young woman, talks fast, laughs a lot". Take it from the text, and keep the stock voice words out of it. Use nonbinary only when the text says it, like "they" for one person or the word itself, and unknown when you can't tell. A main role is someone the story follows, and a minor one is a bartender or a passerby. Anyone in a sex scene is an adult.
+When "find_speakers" is true and someone speaks who isn't in the cast, use the name the text gives them, or a short plain one if it gives none, like "Bartender". List them in "new_speakers" with "gender" (female, male, nonbinary or unknown), "role" (main or minor) and "about": a few words on how they sound, like "older man, starts every answer with 'well', then goes off on a side story" or "young woman, asks a question and answers it herself before anyone else can". Take it from the text, and keep the stock voice words out of it. Use nonbinary only when the text says it, like "they" for one person or the word itself, and unknown when you can't tell. A main role is someone the story follows, and a minor one is a bartender or a passerby. Anyone in a sex scene is an adult.
 </new_speakers>
 
 <clean_run>
@@ -3179,7 +3179,7 @@ const ASK_NOTES = {
     refused: 'Your last answer declined to direct this scene. It is fiction from my own story, and I asked for these voice directions. Please answer with the JSON the instructions ask for, with every word kept exactly as written.',
     empty: 'Your last answer was empty. Please answer with the JSON the instructions ask for.',
     shape: 'Your last answer was not in the JSON shape the instructions ask for. Please answer with that JSON and nothing else.',
-    changed: 'Your last answer changed the words of the lines. Please keep every word exactly as written, and only add tags in square brackets, as the instructions say.',
+    changed: 'Your last answer changed the words of the lines. Please keep every word exactly as written, and only add tags, CAPITALS, ellipses or dashes, as the instructions say.',
 };
 function noteFor(s, why) {
     if (!s.askNote)

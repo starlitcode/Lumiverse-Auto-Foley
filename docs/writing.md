@@ -40,7 +40,7 @@ Some words are used so often to describe voices that a voice engine, or the Dire
 
 - Words such as gravelly, husky, sultry, smoky, velvety, silky, honeyed, raspy, gruff, sharp, clipped, crisp, measured, deliberate, commanding, steely, icy, purring, warm and rich.
 - Write what you would hear instead: how fast they talk, how loud, where they stop, and what changes when they feel something.
-- For example, "answers in two words and does not wait for a reply" in place of "curt", and "gets slower and quieter when angry" in place of "icy".
+- For example, "answers in two words and does not wait for a reply" in place of "curt", and "repeats your last word back at you when angry" in place of "icy".
 
 The Director's built-in prompt asks it to do the same. When a note holds one of these words, it works out what the word means for each line, instead of writing it back as a tag such as `[gruffly]`.
 
@@ -140,7 +140,7 @@ Every example below is for a made-up person. Copy the shape, and write your own 
 
 Quill is a nervous young courier.
 
-- **Acting notes:** `Talks fast when nervous. Laughs under her breath at her own jokes. Goes quiet and fast when she thinks someone is listening. Sighs before bad news.`
+- **Acting notes:** `Talks fast when nervous. Laughs at her own jokes before she gets to the end of them. Goes quiet and fast when she thinks someone is listening. Sighs before bad news.`
 - There is no box sent to ElevenLabs. Her accent and age come from the voice you pick, or a voice you design or clone on ElevenLabs.
 
 ### Fish Audio S2 and Drama 3
