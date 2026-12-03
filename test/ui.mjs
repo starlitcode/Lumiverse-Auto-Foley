@@ -5445,6 +5445,42 @@ if (section("several background sounds")) {
   }
 }
 
+if (section("where the prompt and notes go")) {
+  console.log("The Director tab picks where the prompt and each note go, and the engine note's place shows only for a message of its own");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await toTab(page, "director");
+    await page.waitForTimeout(400);
+    const rowOf = (label) => page.evaluate((label) => {
+      const lab = Array.from(document.querySelectorAll("#drawer .af-col")).find((c) => {
+        const l = c.querySelector(".af-lab");
+        return l && l.textContent.trim().indexOf(label) === 0;
+      });
+      if (!lab) return null;
+      const hid = !!lab.closest("[hidden]");
+      return { hidden: hid, height: Math.round(lab.getBoundingClientRect().height), buttons: Array.from(lab.querySelectorAll(".af-segbtn")).map((b) => b.textContent.trim()) };
+    }, label);
+    const promptPlace = await rowOf("Where it goes");
+    check(!!promptPlace && promptPlace.buttons.join("|") === "First|After the message", size.name + ": the prompt has a place to pick (" + JSON.stringify(promptPlace) + ")");
+    const before = await page.evaluate(() => Array.from(document.querySelectorAll("#drawer .af-col")).filter((c) => /Where the notes go/.test((c.querySelector(".af-lab") || {}).textContent || "")).map((c) => !!c.closest("[hidden]") || c.getBoundingClientRect().height < 2));
+    check(before.length >= 1 && before[before.length - 1] === true, size.name + ": the engine note's place is hidden while the note is in the rules (" + JSON.stringify(before) + ")");
+    await page.evaluate(() => {
+      const row = Array.from(document.querySelectorAll("#drawer .af-col")).find((c) => /^Send the notes as/.test(((c.querySelector(".af-lab") || {}).textContent || "").trim()) && c.querySelector('.af-segbtn[data-v="rules"]'));
+      row.querySelector('.af-segbtn[data-v="system"]').click();
+    });
+    await page.waitForTimeout(800);
+    const after = await page.evaluate(() => Array.from(document.querySelectorAll("#drawer [data-af-row]")).filter((c) => /Where the notes go/.test((c.querySelector(".af-lab") || {}).textContent || "") && c.querySelector('.af-segbtn[data-v="before_prompt"]')).map((c) => ({ shown: !c.closest("[hidden]") && c.getBoundingClientRect().height > 20 })));
+    check(after.length === 1 && after[0].shown, size.name + ": picking System opens it (" + JSON.stringify(after) + ")");
+    await page.evaluate(() => document.querySelector('#drawer .af-segbtn[data-v="before_prompt"]').click());
+    await page.waitForTimeout(300);
+    check((await page.evaluate(() => window.__settings.engineNotePlace)) === "before_prompt", size.name + ": the pick is saved");
+    const ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, size.name + ": the Director tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("said together")) {
   console.log("A line several people say at once is made in each voice and played as one mixed clip");
   for (const size of SIZES) {

@@ -1353,6 +1353,22 @@ describe("the prompt's role and the Decision questions", () => {
     expect(second[second.length - 1].role).toBe("assistant");
   });
 
+  test("the prompt, the engine note and the note after a refusal each go where the reader picked", async () => {
+    // P is the prompt, M the message, E the engine note and A the note.
+    const order = (msgs: any[]) => msgs.map((m: any) => (m.content.indexOf("<the_director>") >= 0 ? "P" : m.content.indexOf('"lines"') >= 0 ? "M" : /ElevenLabs/.test(m.content) && m.content.length < 600 ? "E" : "A")).join("");
+    for (const [places, want] of [
+      [{}, "PEMA"],
+      [{ promptPlace: "after_message" }, "MPEA"],
+      [{ engineNotePlace: "before_prompt", askNotePlace: "first" }, "AEPM"],
+      [{ engineNotePlace: "after_message", askNotePlace: "before_message" }, "PAME"],
+    ] as const) {
+      const h = host({ answers: ["I can't help with that.", ""] });
+      await h.ask({ type: "save", settings: Object.assign({ engineNoteRole: "system", askNote: true, retryDirector: 1 }, places) });
+      await h.ask(msg);
+      expect([JSON.stringify(places), order(h.calls.generate[1].messages)]).toEqual([JSON.stringify(places), want]);
+    }
+  });
+
   test("a question the reader wrote is asked, with the line number filled in", async () => {
     let seen: any = null;
     const h = host({ answers: [""], decide: (input: any) => { seen = input; return {}; } });

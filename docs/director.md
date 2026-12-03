@@ -118,6 +118,13 @@ All on the Director tab:
 
 The same rules are used in Auto Retry and Auto Refine.
 
+## Asking again with a note
+
+**Send a note when it asks again**, on the Director tab, is off by default. On, an ask made again after a refusal, an empty answer, an answer in the wrong shape or changed words ends with a note on what went wrong. Each note can be changed there.
+
+- **Send the notes as**: **System**, **User** (the default) or **Assistant**.
+- **Where the notes go**: **Last** (the default), after the message, **Before the message**, or **First**. An **Assistant** note at the end is a prefill, which some models refuse.
+
 ## Singing
 
 - A line someone sings is marked as sung. The Director marks it, and so does a music note in the text, such as ♪. The note is not read.
@@ -168,7 +175,8 @@ The Director tab has a note for each engine. It says how that engine reads tags,
 
 - **Send the notes as** says where the note goes in the request:
   - **In the rules**, the default: inside the rules sent with each message, as `engine_note`, beside the other rules the Director follows, such as whether sounds are on.
-  - **System**, **User** or **Assistant**: as a message of its own, with that role, right after the prompt. Most people can leave it on In the rules.
+  - **System**, **User** or **Assistant**: as a message of its own, with that role. Most people can leave it on In the rules.
+- **Where the notes go** shows only for a note sent as a message of its own: **After the prompt** (the default), **Before the prompt**, or **After the message**.
 - The engine your connection runs is shown first, open, under **In use now**. Every other engine has its own fold, in the same order as the table in [Voice engines](engines.md).
 - **Back to built-in** puts the built-in note back. It asks first.
 
@@ -227,6 +235,7 @@ The two questions the Decision model is asked are in the Director tab, under **U
 The Director tab shows the whole prompt. You can change any of it.
 
 - **Send it as** sends the prompt as the system message, the default, or as a user or assistant message. Some models follow a prompt better as a user message. The message itself is always sent as user.
+- **Where it goes** sends the prompt **First** (the default), before the message, or **After the message**, so it is the last thing read before the answer.
 - **Back to the built-in prompt** puts the built-in one back. It asks first, since there is no undo. When the prompt is already the built-in one, it says so and changes nothing.
 - When an update changes the built-in prompt, notes, questions or patterns, and you have your own version of one, a notice on every tab says so. Your version is not changed. **Got it** hides the notice. On the built-in text, you get the new wording with no notice.
 - When an update changes a default setting you were on, a notice says what changed and why. **Take it** moves you to the new default. **Keep mine** leaves your value.
