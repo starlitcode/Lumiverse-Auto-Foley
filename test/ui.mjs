@@ -11845,6 +11845,154 @@ if (section("log motion")) {
   }
 }
 
+if (section("anything added")) {
+  console.log("Anything added fades in and slides 4 pixels while its space opens, and with Reduce motion is there at once");
+  const FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
+  const fontB64 = existsSync(FONT) ? readFileSync(FONT).toString("base64") : "";
+  const PRE = `window.__settings.videoBacks = [{ id: "main", name: "Main", kind: "design", color: "#000000", fill: "solid", stops: [], dir: "down", dim: 40, blur: 0, shapes: [], use: "match", moods: [], places: [] }]; window.__settings.videoBackPick = "main"; window.__settings.videoWordFill = "linear"; window.__settings.videoWordStops = ["#3060c0"];`;
+  // A fold, opened only if it is closed.
+  const openFold = (page, words) => page.evaluate((words) => {
+    const b = [...document.querySelectorAll(".af-fold")].find((x) => x.textContent.includes(words));
+    if (b && b.getAttribute("aria-expanded") !== "true") b.click();
+  }, words).then(() => page.waitForTimeout(400));
+  const cast = (page) => toTab(page, "cast").then(() => page.waitForTimeout(300));
+  const ws = (title) => async (page) => {
+    await openWs(page);
+    await wsSec(page, title);
+    await page.waitForTimeout(350);
+  };
+  // Each add: how to get to it, the button, and how the new item is found.
+  // attr finds it by a key the list did not hold before. last finds the
+  // last one, once there is one more. fresh finds a node drawn again in
+  // place. shown finds one that was hidden and now shows. mode is open for
+  // a space that opens, fade for a part that only fades and slides, and auto
+  // for a tile, which opens its line when it is alone on it.
+  const ADDED = [
+    { name: "a person, by Add someone", go: cast, text: "Add someone", sel: ".af-person[data-person]", attr: "data-person", mode: "open" },
+    { name: "a group's editor, by New group", go: cast, text: "New group", sel: "[data-af-group-edit]", attr: "data-af-group-edit", mode: "open" },
+    { name: "a group, by Save", go: (page) => page.fill('[data-af-group-edit] input[type="text"]', "Pier crew"), btn: "[data-af-group-edit] .af-btn.af-primary", sel: ".af-group[data-group]", attr: "data-group", mode: "open" },
+    { name: "a mood, by Add a mood", go: async (page) => { await cast(page); await openFold(page, "Moods for pictures"); }, btn: "[data-af-mood-add]", sel: "[data-af-mood]", attr: "data-af-mood", mode: "open" },
+    { name: "a scene mood, by Add a mood", go: async (page) => { await toTab(page, "sounds"); await page.waitForTimeout(300); await openFold(page, "Scene moods"); }, btn: "[data-af-scenemood-add]", sel: "[data-af-scenemood]", attr: "data-af-scenemood", mode: "open" },
+    { name: "a sound, by Add the link", go: (page) => page.locator("[data-af-link] input").first().fill("https://example.com/rain-on-tin.mp3"), text: "Add the link", sel: "[data-af-sound]", attr: "data-af-sound", mode: "open" },
+    { name: "a folder of saved audio, by New folder", go: ws("Saved audio"), btn: "[data-af-ws] [data-af-newfolder]", sel: "[data-af-ws] [data-af-savedfolder]", attr: "data-af-folderid", mode: "open" },
+    { name: "a folder of projects, by New folder", go: ws("Projects"), btn: "[data-af-projectfolder]", sel: "[data-af-projects] [data-af-savedfolder]", attr: "data-af-folderid", mode: "open" },
+    { name: "a project, by New project", go: ws("Projects"), btn: "[data-af-projectnew]", sel: "[data-af-project-row]", attr: "data-af-id", mode: "auto" },
+    { name: "a project, by Duplicate", go: ws("Projects"), btn: "[data-af-project-row] [data-af-projectdup]", sel: "[data-af-project-row]", attr: "data-af-id", mode: "auto" },
+    { name: "a note, by Add a note", go: ws("Notes"), btn: '[data-af-studio="noteadd"]', sel: "[data-af-videonote]", pick: "last", mode: "open" },
+    { name: "a watermark, by Add a watermark", go: ws("Watermarks"), btn: "[data-af-markadd]", sel: "[data-af-mark]", attr: "data-af-mark", mode: "open" },
+    { name: "a look, by Save this look", go: async (page) => { await ws("Saved looks")(page); await page.fill("[data-af-lookname]", "Tidepool"); }, btn: "[data-af-looksave]", sel: "[data-af-look]", attr: "data-af-look", mode: "open" },
+    { name: "a look, by Add a look from a file", go: async (page) => { await ws("Saved looks")(page); await page.evaluate(() => (window.__pickJson = JSON.stringify({ app: "Auto Foley", kind: "look", name: "Brine", look: {} }))); }, btn: "[data-af-lookadd]", sel: "[data-af-look]", attr: "data-af-look", mode: "open" },
+    { name: "a color, by Add a color", go: ws("Shape and words"), btn: '[data-af-stop-add="videoWordFill"]', sel: '[data-af-row^="videoWordFillStop"]', attr: "data-af-row", mode: "open" },
+    { name: "a font, by Add a font", go: async (page) => { await page.evaluate((b64) => { window.__fontFile = { name: "Plain.ttf", base64: b64 }; }, fontB64); await ws("Shape and words")(page); }, btn: '[data-af-font-add="videoFont"]', sel: '[data-af-row="videoFont"] [data-af-fontsample]', pick: "shown", mode: "open", skip: !fontB64 },
+    { name: "a shape, by Add the shape", go: ws("Background"), btn: "[data-af-shape-add]", sel: "[data-af-shape]", attr: "data-af-shape", mode: "auto" },
+    { name: "a shape, by Duplicate", go: ws("Background"), btn: '[data-af-shape-edit] [data-af-shape-act="dup"]', sel: "[data-af-shape]", attr: "data-af-shape", mode: "auto" },
+    { name: "a background, by Add a background", go: ws("Background"), btn: '[data-af-back-act="add"]', sel: '[data-af-row="backName"]', pick: "fresh", mode: "fade" },
+    { name: "a background, by Duplicate", go: ws("Background"), btn: '[data-af-back-act="dup"]', sel: '[data-af-row="backName"]', pick: "fresh", mode: "fade" },
+    { name: "a sticker, by Add a sticker", go: ws("Stickers"), btn: "[data-af-sticker-add]", sel: "[data-af-sticker]", attr: "data-af-sticker", mode: "auto" },
+    // The sticker just added is still picked, so its Duplicate shows.
+    { name: "a sticker, by Duplicate", go: async () => {}, btn: '[data-af-sticker-act="dup"]', sel: "[data-af-sticker]", attr: "data-af-sticker", mode: "auto" },
+  ];
+  // Presses the button and reads the new item on every frame: its height,
+  // how faded it is and how far it is moved, and the faintest of the items
+  // that were there before.
+  const WATCH = async (c) => {
+    const all = () => [...document.querySelectorAll(c.sel)];
+    const keyOf = (n) => (c.attr ? n.getAttribute(c.attr) || "" : "");
+    const oldNodes = new Set(all());
+    const oldKeys = new Set(all().map(keyOf));
+    const oldCount = all().length;
+    const shownBefore = all().some((n) => !n.hidden && n.getBoundingClientRect().height > 0);
+    const find = () => {
+      const now = all();
+      if (c.pick === "shown") return now.find((n) => !n.hidden && n.getBoundingClientRect().height > 0) || null;
+      if (c.pick === "last") return now.length > oldCount ? now[now.length - 1] : null;
+      if (c.pick === "fresh") return now.find((n) => !oldNodes.has(n)) || null;
+      return now.find((n) => keyOf(n) && !oldKeys.has(keyOf(n))) || null;
+    };
+    const others = (got) => all().filter((n) => n !== got && n.getBoundingClientRect().height > 0 && (c.attr ? oldKeys.has(keyOf(n)) : c.pick === "last"));
+    const b = c.btn ? document.querySelector(c.btn) : [...document.querySelectorAll(".af-btn")].find((x) => x.textContent.trim() === c.text && x.getBoundingClientRect().height > 0);
+    if (!b) return { error: "no button" };
+    b.click();
+    let got = null;
+    const t0 = performance.now();
+    while (!got && performance.now() - t0 < 5000) {
+      await new Promise((r) => requestAnimationFrame(r));
+      got = find();
+    }
+    if (!got) return { error: "nothing new appeared" };
+    const frames = [];
+    let faintest = 1;
+    const t1 = performance.now();
+    while (performance.now() - t1 < 450) {
+      const s = getComputedStyle(got);
+      const m = new DOMMatrixReadOnly(s.transform === "none" ? undefined : s.transform);
+      frames.push({ h: got.getBoundingClientRect().height, o: Number(s.opacity), y: m.f });
+      for (const n of others(got)) faintest = Math.min(faintest, Number(getComputedStyle(n).opacity));
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    await new Promise((r) => setTimeout(r, 300));
+    const end = got.isConnected ? got.getBoundingClientRect().height : -1;
+    // Alone on its line, a tile opens the line's space.
+    const p = got.parentElement;
+    const pc = p ? getComputedStyle(p) : null;
+    const row = !!pc && (/grid/.test(pc.display) || (/flex/.test(pc.display) && !/column/.test(pc.flexDirection)));
+    const top = got.getBoundingClientRect().top;
+    const beside = row && [...p.children].some((n) => n !== got && !n.hidden && n.getBoundingClientRect().height > 0 && Math.abs(n.getBoundingClientRect().top - top) < 1);
+    const left = { transition: got.style.transition, height: got.style.height, overflow: got.style.overflow };
+    return { frames, end, faintest, beside, left, shownBefore };
+  };
+  const runs = [];
+  for (const size of SIZES) {
+    for (const zoom of [1, 1.25, 0.85]) runs.push({ size, zoom, still: "" });
+    runs.push({ size, zoom: 1, still: "setting" });
+  }
+  runs.push({ size: SIZES[1], zoom: 1, still: "device" });
+  for (const run of runs) {
+    const tag = run.size.name + ", zoom " + run.zoom + (run.still === "setting" ? ", Reduce motion" : run.still === "device" ? ", the device's reduce motion" : "");
+    const { context, page, errors } = await open(THEMES[0], run.size, run.zoom, PRE + (run.still === "setting" ? "window.__settings.reduceMotion = true;" : ""));
+    if (run.still === "device") await page.emulateMedia({ reducedMotion: "reduce" });
+    if (run.zoom !== 1) await page.evaluate(scale(run.zoom));
+    for (const c of ADDED) {
+      if (c.skip) continue;
+      const say = tag + ": " + c.name;
+      try {
+        await c.go(page);
+      } catch (e) {
+        check(false, say + ": could not get to it (" + String(e.message || e).split("\n")[0] + ")");
+        continue;
+      }
+      const r = await page.evaluate(WATCH, { btn: c.btn, text: c.text, sel: c.sel, attr: c.attr, pick: c.pick });
+      if (r.error) {
+        check(false, say + ": " + r.error);
+        continue;
+      }
+      const f = r.frames;
+      const hs = f.map((x) => Math.round(x.h));
+      const mode = c.mode === "auto" ? (r.beside ? "fade" : "open") : c.pick === "shown" && r.shownBefore ? "fade" : c.mode;
+      const detail = " (heights " + hs.slice(0, 12).join(",") + " to " + Math.round(r.end) + "; opacity " + f.slice(0, 3).map((x) => x.o.toFixed(2)).join(",") + "; moved " + f[0].y.toFixed(1) + ")";
+      if (run.still) {
+        check(f[0].o > 0.99 && Math.abs(f[0].h - r.end) <= 1 && Math.abs(f[0].y) < 0.01, say + ": is there at once, at its full height" + detail);
+      } else {
+        check(f[0].o < 0.9, say + ": starts faded" + detail);
+        if (mode === "open") {
+          const steps = f.slice(1).map((x, i) => x.h - f[i].h);
+          const travel = r.end - f[0].h;
+          const middle = f.filter((x) => x.h > f[0].h + 1 && x.h < r.end - 1).length;
+          check(f[0].h < r.end * 0.5 && middle >= 3 && Math.max(...steps) < travel * 0.6 && Math.min(...steps) > -1, say + ": its space opens over several frames, never in one step" + detail);
+          check(Math.abs(f[f.length - 1].h - r.end) <= 1, say + ": and lands at its own height, with no jump at the end" + detail);
+        } else {
+          check(Math.max(...hs) - Math.min(...hs) <= 1 && f[0].y < -1, say + ": fades and slides in where it is, without growing" + detail);
+        }
+        check(f[f.length - 1].o > 0.99 && Math.abs(f[f.length - 1].y) < 0.01, say + ": and ends still and solid" + detail);
+      }
+      check(r.faintest > 0.99, say + ": nothing that was there before fades (" + r.faintest.toFixed(2) + ")");
+      check(!r.left.transition && !r.left.height && !r.left.overflow, say + ": no style is left on it once it lands (" + JSON.stringify(r.left) + ")");
+    }
+    check(!errors.length, tag + ": no errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
 if (section("log all none")) {
   console.log("All and None over the Log switches, as in Auto Refine");
   for (const size of SIZES) {
