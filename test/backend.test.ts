@@ -651,6 +651,20 @@ describe("directing a message, end to end", () => {
     new_speakers: [],
   });
 
+  // A panel whose page was put away asks again under the same id. That ask
+  // shares the run, or takes its answer once done, so the Director is asked
+  // once. fresh is on, so a kept script cannot stand in for the shared run.
+  test("an ask sent again under the same id asks the Director once", async () => {
+    const h = host({ answers: [good, good, good], slowMs: 300 });
+    const again = Object.assign({}, msg, { requestId: "same-id", fresh: true });
+    const [a, b] = await Promise.all([h.ask(again), h.ask(again)]);
+    const c = await h.ask(again);
+    expect(h.calls.generate.length).toBe(1);
+    for (const out of [a, b, c]) expect(out.some((m) => m.type === "script" && m.requestId === "same-id")).toBe(true);
+    await h.ask(Object.assign({}, msg, { requestId: "other-id", fresh: true }));
+    expect(h.calls.generate.length).toBe(2);
+  });
+
   // The panel waits through a slow Director only while the backend says it
   // is still working, so the backend says so every 10 seconds.
   test("a slow Director is reported as still working, and the script still comes", async () => {

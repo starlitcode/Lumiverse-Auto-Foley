@@ -141,6 +141,11 @@ function answer(msg) {
       return reply({ type: 'state', fresh: window.__fresh !== false, settings: window.__settings, sounds: window.__sounds, hasKey: true, builtInPrompt: '<the_director>\\nYou direct.\\n</the_director>', builtInSkips: '^[ \\\\t]*\\\\|.*\\\\|[ \\\\t]*$\\n【[^】\\\\n]*】', version: '0', decisions: true });
     case 'save': window.__saves = (window.__saves || 0) + 1; window.__settings = msg.settings; return reply({ type: 'saved', ok: true, settings: msg.settings });
     case 'direct': {
+      // Each ask's id, so a check can see an ask sent again under its own id.
+      window.__directIds = (window.__directIds || []).concat(msg.requestId);
+      // An answer lost while the page was put away: nothing comes back, not
+      // even the word that the backend is still working.
+      if (window.__directLost > 0) { window.__directLost--; return; }
       // A check can hold the answer, and send the note that the Director is
       // being asked, as the backend does when no kept script is found.
       if (window.__directingAt != null) setTimeout(() => backendFns.forEach((fn) => fn({ type: 'directing', messageId: msg.messageId })), window.__directingAt);
@@ -3836,6 +3841,41 @@ if (section("still working")) {
         check(said.every((x) => !x.cut), where + ": and the reason is shown whole (" + JSON.stringify(said) + ")");
       }
       check(!errors.length, where + ", " + label + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+}
+
+if (section("page put away")) {
+  console.log("A page put away while the Director writes asks again when it is shown, and the message plays");
+  // The first answer is lost while the page is away, as on a phone that
+  // drops its connection. The panel gives up after 0.8 seconds with no word.
+  // In the second case the timer runs out before the page hears it is back.
+  const hide = (page, state, tell) => page.evaluate(([state, tell]) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    if (tell) document.dispatchEvent(new Event("visibilitychange"));
+  }, [state, tell]);
+  for (const size of SIZES) {
+    for (const [label, tellBack] of [["told it is back", true], ["timer runs out first", false]]) {
+      const where = size.name + ", " + label;
+      const { context, page, errors } = await open(THEMES[0], size, 1, () => {
+        window.__directWait = 800;
+      });
+      await page.evaluate(() => { window.__directLost = 1; window.__directIds = []; window.__played = 0; });
+      await toTab(page, "stage");
+      await page.waitForTimeout(150);
+      await pressMessage(page);
+      await page.waitForTimeout(200);
+      await hide(page, "hidden", true);
+      await page.waitForTimeout(2000);
+      const away = await page.evaluate(() => (document.querySelector(".af") || {}).innerText || "");
+      check(!/backend stopped/.test(away), where + ": nothing is given up on while the page is away");
+      await hide(page, "visible", tellBack);
+      await page.waitForTimeout(2500);
+      const got = await page.evaluate(() => ({ played: window.__played || 0, ids: window.__directIds || [], said: (document.querySelector(".af") || {}).innerText || "" }));
+      check(got.ids.length === 2 && got.ids[0] === got.ids[1], where + ": the ask is sent once more, under the same id (" + JSON.stringify(got.ids) + ")");
+      check(got.played > 0 && !/backend stopped/.test(got.said), where + ": the message plays, with no word that the backend stopped (" + got.played + " played)");
+      check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
       await context.close();
     }
   }

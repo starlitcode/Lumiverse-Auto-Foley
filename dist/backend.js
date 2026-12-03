@@ -5708,6 +5708,31 @@ function onPanel(p, userId) {
     });
     return run;
 }
+// The Director runs started by the panel, by account and request id. A
+// panel whose page was put away asks again under the same id, since the
+// answer can be lost while the page is away. That ask waits on the same run,
+// or takes its answer if it is done, so the Director is not asked twice.
+// Kept for 15 minutes, 20 at most.
+const directAsks = new Map();
+function directAsk(userId, requestId, p) {
+    const now = Date.now();
+    for (const [k, v] of directAsks)
+        if (now - v.at > 15 * 60000)
+            directAsks.delete(k);
+    if (!requestId)
+        return direct(userId, p);
+    const key = (userId || '') + '\u0001' + requestId;
+    const had = directAsks.get(key);
+    if (had)
+        return had.run;
+    const run = direct(userId, p);
+    directAsks.set(key, { run, at: now });
+    while (directAsks.size > 20)
+        directAsks.delete(directAsks.keys().next().value);
+    // A failed run is not kept, so asking again tries again.
+    run.catch(() => directAsks.delete(key));
+    return run;
+}
 async function panelRequest(p, userId) {
     if (!p || typeof p !== 'object')
         return;
@@ -5761,7 +5786,7 @@ async function panelRequest(p, userId) {
                 return;
             }
             case 'direct': {
-                const script = await direct(userId, p);
+                const script = await directAsk(userId, requestId, p);
                 // The cast first, so a person added for this message has their
                 // voice before the panel speaks their first line.
                 if (script.added.length)

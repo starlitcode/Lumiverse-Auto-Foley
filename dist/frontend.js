@@ -2946,13 +2946,46 @@ export function setup(ctx, overrides) {
             out.push('This engine cannot sing, so a sung line is spoken.');
         return out;
     }
-    // ---- talking to the backend ----
     const pending = new Map();
+    // The ids of requests already answered. A request asked again after the
+    // page was put away can be answered twice, and the second answer is not
+    // news for anything else.
+    const settled = [];
+    // A page put away, such as another tab or another app on a phone, can have
+    // its timers held and its connection to Lumiverse dropped. The backend's
+    // word that it is still working, and even its answer, can be lost then.
+    // So every wait starts again when the page is shown, and a request that is
+    // safe to ask twice is sent again under its own id.
+    const pageHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    const backAgain = (p) => {
+        p.away = false;
+        if (p.again)
+            p.again();
+        if (p.arm)
+            p.arm();
+    };
+    try {
+        const onShown = () => {
+            if (pageHidden()) {
+                for (const p of pending.values())
+                    p.away = true;
+                return;
+            }
+            for (const p of Array.from(pending.values()))
+                if (p.away)
+                    backAgain(p);
+        };
+        document.addEventListener('visibilitychange', onShown);
+        disposers.push(() => document.removeEventListener('visibilitychange', onShown));
+    }
+    catch (_) { }
     try {
         disposers.push(ctx.onBackendMessage((msg) => {
             if (!msg || typeof msg !== 'object')
                 return;
             const id = String(msg.requestId || '');
+            if (id && settled.indexOf(id) >= 0)
+                return;
             if (id && pending.has(id)) {
                 const p = pending.get(id);
                 // A sound list or a changed cast can come after the main answer
@@ -2970,6 +3003,9 @@ export function setup(ctx, overrides) {
                 }
                 pending.delete(id);
                 clearTimeout(p.timer);
+                settled.push(id);
+                if (settled.length > 40)
+                    settled.shift();
                 p.resolve(msg);
                 return;
             }
@@ -2980,29 +3016,49 @@ export function setup(ctx, overrides) {
     // A request to the backend. It gives up after timeoutMs with no answer.
     // A backend that says it is still working starts that wait again, so a
     // long job, such as a slow Director asked twice, is not given up on while
-    // it runs.
-    function rpc(msg, timeoutMs) {
+    // it runs. While the page is put away it is not given up on at all. With
+    // askAgain, it is sent again when the page is shown, since an answer that
+    // came while the page was away can be lost. The backend answers a request
+    // sent twice from one run of it, so nothing is done or paid for twice.
+    function rpc(msg, timeoutMs, askAgain = false) {
         return new Promise((resolve, reject) => {
             if (!alive)
                 return reject(new Error('Auto Foley was turned off.'));
             const requestId = rid('r');
+            const entry = { resolve, reject, timer: null };
             const giveUp = () => {
+                // Timers held while the page was away can run out the moment it is
+                // shown, before the page hears that it is back.
+                if (pageHidden()) {
+                    entry.away = true;
+                    if (entry.arm)
+                        entry.arm();
+                    return;
+                }
+                if (entry.away)
+                    return backAgain(entry);
                 pending.delete(requestId);
                 reject(new Error('The backend stopped. Reload the page.'));
             };
-            const entry = { resolve, reject, timer: setTimeout(giveUp, timeoutMs) };
+            entry.timer = setTimeout(giveUp, timeoutMs);
             entry.arm = () => {
                 clearTimeout(entry.timer);
                 entry.timer = setTimeout(giveUp, timeoutMs);
             };
-            const timer = entry.timer;
+            if (askAgain)
+                entry.again = () => {
+                    try {
+                        ctx.sendToBackend(Object.assign({ requestId }, msg));
+                    }
+                    catch (_) { }
+                };
             pending.set(requestId, entry);
             try {
                 ctx.sendToBackend(Object.assign({ requestId }, msg));
             }
             catch (e) {
                 pending.delete(requestId);
-                clearTimeout(timer);
+                clearTimeout(entry.timer);
                 reject(new Error('The backend could not be reached.'));
             }
         });
@@ -10188,7 +10244,7 @@ export function setup(ctx, overrides) {
             p = rpc({ type: 'direct', chatId, messageId, swipeId, text: String(m.content || ''), name: String(m.name || ''), isUser: !!m.is_user, fresh, engine }, 
             // The backend says it is still working every 10 seconds, however
             // long the Director takes, so a minute with no word means it stopped.
-            Number(opts.directWaitMs) > 0 ? Number(opts.directWaitMs) : 60000);
+            Number(opts.directWaitMs) > 0 ? Number(opts.directWaitMs) : 60000, true);
             preparing.set(key, p);
             p.then(() => preparing.delete(key), () => preparing.delete(key));
         }
