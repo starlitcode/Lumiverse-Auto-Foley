@@ -108,6 +108,36 @@ describe("the writing rules", () => {
   });
 });
 
+describe("marks for what an account has been told", () => {
+  // A mark such as guideSeen or studioTourSeen says what this account has
+  // read. It is never written to an export file, never compared by Start
+  // again, and never part of a project's look or an Undo step.
+  const front = read("src/frontend.ts");
+  const back = read("src/backend.ts");
+  const defaults = (front.match(/\nconst DEFAULTS[^=]*= \{([\s\S]*?)\n\};/) || [])[1] || "";
+  const marks = [...defaults.matchAll(/\n  ([a-zA-Z]+Seen):/g)].map((m) => m[1]);
+  const listOf = (src: string, name: string) => ((src.match(new RegExp("const " + name + " = \\[([^\\]]*)\\]")) || [])[1] || "");
+
+  test("the marks are found", () => {
+    expect(marks).toContain("guideSeen");
+    expect(marks).toContain("studioTourSeen");
+  });
+
+  test("each one is left out of the export, the import and Start again's comparison", () => {
+    for (const k of marks) {
+      expect(listOf(front, "NOT_SETTINGS")).toContain("'" + k + "'");
+      expect(listOf(back, "NOT")).toContain("'" + k + "'");
+    }
+  });
+
+  test("a mark that starts with studio or video is not part of a look", () => {
+    for (const k of marks.filter((x) => /^(video|studio|censor|audioSplit)/.test(x))) {
+      expect([k, new RegExp("const studioKey = [^\\n]*k !== '" + k + "'").test(front)]).toEqual([k, true]);
+      expect([k, new RegExp("function cleanProject[\\s\\S]*?k !== '" + k + "'").test(back)]).toEqual([k, true]);
+    }
+  });
+});
+
 describe("panel text", () => {
   // Text shown in Lumiverse names no other extension. Comments may, so only
   // quoted strings are read, with comment lines left out.

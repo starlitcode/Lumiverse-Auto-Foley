@@ -1280,6 +1280,26 @@ describe("what an account has been told", () => {
     expect(st.settings.builtInSeen).toBe("k3x9q");
     expect(st.settings.movedSeen).toBe("keepAudio:1ab2 b");
   });
+
+  test("the Studio's tour: off on a new account, kept once closed, and never part of a look or the settings Start again compares", async () => {
+    const h = host();
+    expect(h.box.cleanSettings({}).studioTourSeen).toBe(false);
+    expect(h.box.cleanSettings({ studioTourSeen: true }).studioTourSeen).toBe(true);
+    expect(h.box.cleanSettings({ studioTourSeen: "yes" }).studioTourSeen).toBe(false);
+    // A new account has not seen it, so it opens the first time.
+    expect((await h.ask({ type: "load" })).find((m) => m.type === "state").settings.studioTourSeen).toBe(false);
+    await h.ask({ type: "save", settings: { studioTourSeen: true } });
+    expect((await h.ask({ type: "load" })).find((m) => m.type === "state").settings.studioTourSeen).toBe(true);
+    // A mark is not a setting: with only the mark, the settings are still
+    // at their defaults.
+    const check = (await h.ask({ type: "reset_check", parts: ["settings"] })).find((m) => m.type === "reset_check");
+    expect(check.already).toEqual(["settings"]);
+    // A project keeps the look, not the mark, so opening one cannot bring
+    // the tour back.
+    const look = h.box.cleanProject({ look: { studioTourSeen: false, videoShape: "tall" } }).look;
+    expect(look.videoShape).toBe("tall");
+    expect("studioTourSeen" in look).toBe(false);
+  });
 });
 
 describe("more settings and Chatterbox, direct", () => {

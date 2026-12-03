@@ -465,6 +465,8 @@ interface Settings {
   messagePlayer: boolean;
   // The Start here guide on the Stage tab has been read.
   guideSeen: boolean;
+  // The tour the Studio shows the first time it opens has been closed.
+  studioTourSeen: boolean;
   // Which parts the export, the import and Start again cover.
   exportParts: string[];
   importParts: string[];
@@ -768,6 +770,7 @@ const DEFAULT_SETTINGS: Settings = {
   barButton: false,
   messagePlayer: true,
   guideSeen: false,
+  studioTourSeen: false,
   exportParts: ['settings', 'prompt', 'cast', 'chats'],
   importParts: ['settings', 'prompt', 'cast', 'chats'],
   resetParts: ['settings', 'prompt', 'cast', 'chats', 'sounds', 'audio', 'key'],
@@ -1650,6 +1653,7 @@ function cleanSettings(raw: any): Settings {
     barButton: bool(r.barButton, d.barButton),
     messagePlayer: bool(r.messagePlayer, d.messagePlayer),
     guideSeen: bool(r.guideSeen, d.guideSeen),
+    studioTourSeen: bool(r.studioTourSeen, d.studioTourSeen),
     exportParts: partList(r.exportParts, TRANSFER_PARTS, d.exportParts),
     importParts: partList(r.importParts, TRANSFER_PARTS, d.importParts),
     resetParts: partList(r.resetParts, RESET_PARTS, d.resetParts),
@@ -5504,7 +5508,8 @@ function cleanProject(v: any): any {
   const look = v && v.look && typeof v.look === 'object' ? v.look : {};
   const clean: any = cleanSettings(look);
   const keep: any = {};
-  for (const k of Object.keys(look)) if (k in clean && /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap') keep[k] = clean[k];
+  // The tour's mark starts with studio too, but it belongs to the account.
+  for (const k of Object.keys(look)) if (k in clean && /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap' && k !== 'studioTourSeen') keep[k] = clean[k];
   const trim = v && v.trim && typeof v.trim === 'object' ? { from: num(v.trim.from, 0, 36000, 0), to: num(v.trim.to, 0, 36000, 0) } : null;
   return { look: keep, keptKey: str(v && v.keptKey, 80), trim, hand: cleanSceneHand(v && v.hand) || null };
 }
@@ -7315,7 +7320,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         const parts: string[] = Array.isArray(p.parts) ? p.parts.filter((x: any) => RESET_PARTS.indexOf(x) >= 0) : [];
         const s = await loadSettings(userId);
         const fresh = cleanSettings({});
-        const NOT = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
+        const NOT = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
         const strip = (x: any) => {
           const o: any = {};
           for (const k of Object.keys(x).sort()) if (NOT.indexOf(k) < 0) o[k] = x[k];
