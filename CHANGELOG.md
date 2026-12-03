@@ -22,6 +22,8 @@ _2026-12-03_
 - **Clearer names.** **Keep made audio** and **Clear kept audio** are now **Keep saved audio** and **Clear saved audio**, to match **Saved audio**. **What the Log shows** is now **Show in the Log**, the same as in Auto Retry and Auto Refine. On the Director tab, the two pairs of note rows are now **Send the ask-again notes as** and **Where the ask-again notes go**, and **Send the engine notes as** and **Where the engine notes go**. They work the same.
 - **Plainer hints.** The samplers, **Longest answer (tokens)** and **Fit the wait to the model** say plainly what they do.
 
+- **More tracker lines are left out.** **Leave out trackers and status blocks** now also skips a tracker label with words after it, such as `Mood: Tense` or `**Location:** the mill`, short fields split by a pipe, such as `Day 3 | Evening`, lines drawn with box characters, `(Affection +2)`, and `<mood>wary</mood>`. Lines of dialogue, such as `Bram: Run!`, are still read. If you have your own patterns, the Settings tab says the built-in ones changed. See [Trackers and status blocks](docs/settings.md#trackers-and-status-blocks).
+
 ### Fixed
 
 - **A Director answer cut off at its token limit is not asked again.** Asking again stops at the same limit and is paid for too. The Log now says the answer was cut off, and to raise **Longest answer (tokens)** on the Director tab, or the longest answer on the connection's preset.

@@ -144,6 +144,13 @@ Thinking a model writes in the message is never read aloud. The same nine format
 | Text in lenticular brackets | `【Day 4】` |
 | A line that is only data in braces or square brackets | `{"hp": 30}` |
 | A bar of block characters | `Stamina ▓▓▓░░` |
+| A tracker label and a colon, with or without a number | `Mood: Tense`, `**Location:** the mill` |
+| Short fields split by a pipe | `Day 3 \| Evening` |
+| A line drawn with box characters | `║ HP: 20/40 ║` |
+| A tag named for a tracker, with what is in it | `<mood>wary</mood>` |
+| A change to a stat on a line of its own | `(Affection +2)` |
+
+The tracker labels are: location, place, time, date, day, weather, season, mood, emotion, feeling, outfit, clothing, wearing, inventory, status, trust, relationship, arousal, position, thought, goal, objective, quest, condition, injury, scene, note, present, appearance and tracker. Up to two words can come before the label, such as `Wren's Mood:`. A line of dialogue, such as `Bram: Run!`, is still read. Auto Retry and Auto Refine use the same list.
 
 - Each one is a pattern in the box under the switch. Change them, or add your own, one on each line.
 - A pattern can be written as `/pattern/flags`. A pattern that could stall Auto Foley, or that matches nothing, is not used, and the box says why.
