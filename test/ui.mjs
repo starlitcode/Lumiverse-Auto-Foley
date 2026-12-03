@@ -10171,6 +10171,407 @@ if (section("snapping")) {
   }
 }
 
+if (section("editing on the preview")) {
+  console.log("Editing on the preview: turning, two fingers, smooth drags, copy and paste, front and back, and presses that open what was pressed");
+  // A busy design: 40 shapes of many kinds, some with gradients, outlines
+  // and words, over a gradient.
+  const KINDS = ["rect", "round", "ellipse", "tri", "text", "heart", "star", "poly", "cloud", "bubble", "ring", "moon", "cat", "rose", "flower", "gear", "skyline", "castle", "wolf", "firework"];
+  const busy = [];
+  for (let n = 0; n < 40; n++) {
+    const kind = KINDS[n % KINDS.length];
+    busy.push({ id: "b" + n, kind, x: 0.1 + ((n * 37) % 80) / 100, y: 0.1 + ((n * 53) % 80) / 100, w: 160 + (n % 5) * 40, h: 120 + (n % 4) * 40, rot: (n * 17) % 90, fill: n % 2 ? "#6a4c93" : "#e0a458", grad: n % 3 ? "none" : "linear", stops: ["#1b998b", "#ff595e"], dir: "down", clear: n % 4 ? 0 : 30, text: kind === "text" ? "Pier " + n : "", lineW: n % 5 ? 0 : 6, line: "#ffffff" });
+  }
+  const BUSY = `window.__settings.videoBacks = [{ id: "main", name: "Main", kind: "design", color: "#101018", fill: "linear", stops: ["#2a1f3d", "#0d3b4f"], dir: "down", dim: 40, blur: 0, shapes: ${JSON.stringify(busy)}, use: "match", moods: [], places: [] }]; window.__settings.videoBackPick = "main";`;
+  // Every animation frame's own work is timed, so a drag's cost is read
+  // per frame. The checks' own frames go through the browser's.
+  // The shapes filled and the large pictures drawn are counted too, which
+  // does not depend on how fast the machine is: a moving picture is drawn
+  // from a picture larger than the frame.
+  const TIMED = `window.__raf = window.requestAnimationFrame.bind(window); window.__rafT = []; window.requestAnimationFrame = (cb) => window.__raf((t) => { const a = performance.now(); try { cb(t); } finally { window.__rafT.push(performance.now() - a); } });
+    window.__ops = { fill: 0, big: 0 };
+    { const P = CanvasRenderingContext2D.prototype, fill = P.fill, draw = P.drawImage;
+      P.fill = function (...a) { window.__ops.fill++; return fill.apply(this, a); };
+      P.drawImage = function (src, ...a) { if (src && src.width > this.canvas.width * 1.05) window.__ops.big++; return draw.call(this, src, ...a); }; }`;
+  // A picture of its own for the picture background: soft bands of color.
+  const maker = await browser.newPage();
+  const WALL = await maker.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 1600;
+    c.height = 900;
+    const g = c.getContext("2d");
+    const gr = g.createLinearGradient(0, 0, 1600, 900);
+    gr.addColorStop(0, "#28536b");
+    gr.addColorStop(0.5, "#c2948a");
+    gr.addColorStop(1, "#7ea8be");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 1600, 900);
+    for (let i = 0; i < 60; i++) {
+      g.fillStyle = "hsl(" + (i * 23) % 360 + ",50%,60%)";
+      g.beginPath();
+      g.arc((i * 131) % 1600, (i * 71) % 900, 30 + (i % 7) * 10, 0, Math.PI * 2);
+      g.fill();
+    }
+    return c.toDataURL("image/jpeg", 0.9);
+  });
+  const STICK = await maker.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 300;
+    c.height = 200;
+    const g = c.getContext("2d");
+    g.fillStyle = "#ff8800";
+    g.fillRect(0, 0, 150, 200);
+    g.fillStyle = "#0088ff";
+    g.fillRect(150, 0, 150, 200);
+    return c.toDataURL("image/png");
+  });
+  await maker.close();
+  const stickers = [];
+  const pics = {};
+  for (let n = 0; n < 12; n++) {
+    stickers.push({ id: "k" + n, x: 0.15 + (n % 4) * 0.22, y: 0.2 + Math.floor(n / 4) * 0.3, w: 220, h: 150, rot: n * 7, clear: 0, blend: n % 3 ? "normal" : "screen", layer: n % 2 ? "top" : "back", when: "all", from: 0, secs: 4, backs: [] });
+    pics["k" + n] = STICK;
+  }
+  const PICTURE = `window.__settings.videoBacks = [{ id: "main", name: "Main", kind: "picture", color: "#000000", fill: "solid", stops: [], dir: "down", dim: 30, blur: 6, shapes: [], use: "match", moods: [], places: [] }]; window.__settings.videoBackPick = "main"; window.__videoBgs = { main: "${WALL}" }; window.__settings.videoStickers = ${JSON.stringify(stickers)}; window.__stickers = ${JSON.stringify(pics)};`;
+
+  // ---- smooth drags: the work each frame does while a shape or a sticker
+  // is dragged, timed. A phone runs four times slower, as a mid-range
+  // phone does.
+  const dragCost = (page, touch, list, id) => page.evaluate(async ([touch, list, id]) => {
+    const frame = () => new Promise((x) => window.__raf(x));
+    const c = document.querySelector("[data-af-videopreview]");
+    c.scrollIntoView({ block: "center" });
+    await new Promise((x) => setTimeout(x, 200));
+    const r = c.getBoundingClientRect();
+    const items = list === "stickers" ? window.__settings.videoStickers : window.__settings.videoBacks[0].shapes;
+    const s = items.find((x) => x.id === id);
+    const sx = r.left + s.x * r.width, sy = r.top + s.y * r.height, x0 = s.x;
+    const ev = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 11, pointerType: touch ? "touch" : "mouse", isPrimary: true, button: 0, altKey: true }));
+    ev("pointerdown", sx, sy);
+    await frame();
+    await frame();
+    const per = [];
+    window.__ops.fill = window.__ops.big = 0;
+    for (let i = 1; i <= 60; i++) {
+      window.__rafT = [];
+      const a = performance.now();
+      ev("pointermove", sx + i * 2, sy + Math.sin(i / 6) * 20);
+      const move = performance.now() - a;
+      await frame();
+      // Reading one pixel waits for the drawing to be done, so a canvas
+      // drawn later on the graphics chip is timed too.
+      const b = performance.now();
+      c.getContext("2d").getImageData(0, 0, 1, 1);
+      per.push(move + window.__rafT.reduce((p, q) => p + q, 0) + performance.now() - b);
+    }
+    // The frame drawn during the drag, and again after the drop, when
+    // everything is drawn in full: the same but for the light grain, which
+    // moves a pixel by a few steps.
+    const grab = () => Array.from(c.getContext("2d").getImageData(0, 0, c.width, c.height).data);
+    const during = grab();
+    ev("pointerup", sx + 120, sy);
+    await new Promise((x) => setTimeout(x, 600));
+    const after = grab();
+    let off = 0;
+    for (let i = 0; i < after.length; i += 4) if (Math.abs(after[i] - during[i]) + Math.abs(after[i + 1] - during[i + 1]) + Math.abs(after[i + 2] - during[i + 2]) > 30) off++;
+    per.sort((a, b) => a - b);
+    const ops = { fill: window.__ops.fill / 60, big: window.__ops.big / 60 };
+    return { median: per[30], p90: per[54], max: per[59], moved: Math.abs(s.x - x0) > 0.01, ops, off: off / (after.length / 4) };
+  }, [touch, list, id]);
+  const perf = [];
+  for (const size of SIZES) {
+    for (const [what, pre, sec, list, id] of [["a shape on a design of 40 shapes", BUSY, "Background", "shapes", "b39"], ["a sticker of 12 on a picture", PICTURE, "Stickers", "stickers", "k5"]]) {
+      const { context, page, errors } = await open(THEMES[0], size, 1, "window.__previewScale = " + (size.touch ? 0.75 : "null") + ";" + TIMED + pre);
+      if (size.touch) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await openWs(page);
+      await page.waitForTimeout(1200);
+      await wsSec(page, sec);
+      await page.waitForTimeout(600);
+      if (list === "shapes") await page.locator('[data-af-shape="' + id + '"]').click();
+      else await page.locator('[data-af-sticker="' + id + '"]').click();
+      await page.waitForTimeout(400);
+      const t = await dragCost(page, size.touch, list, id);
+      check(t.moved, size.name + ", " + what + ": the drag moved it");
+      // Counted work, the same on any machine: the shapes are not all
+      // filled again, and a moving picture is not drawn again, each frame.
+      check(list === "shapes" ? t.ops.fill < 10 : t.ops.big < 0.1, size.name + ", " + what + ": a frame of the drag draws only what moves (" + t.ops.fill.toFixed(1) + " fills, " + t.ops.big.toFixed(1) + " large pictures)");
+      // Half the frames under one frame at 60 a second, on a phone four
+      // times slower under two.
+      check(t.median < (size.touch ? 33 : 16.7), size.name + ", " + what + ": a frame of the drag takes " + t.median.toFixed(1) + " ms");
+      check(t.off < 0.005, size.name + ", " + what + ": the frame during the drag is the frame drawn in full after it (" + (t.off * 100).toFixed(2) + "% differ)");
+      perf.push(size.name + ", " + what + ": " + t.median.toFixed(1) + " ms a frame, 90% under " + t.p90.toFixed(1) + ", most " + t.max.toFixed(1) + " (" + t.ops.fill.toFixed(1) + " fills and " + t.ops.big.toFixed(1) + " large pictures a frame)");
+      console.log("  " + perf[perf.length - 1]);
+      check(!errors.length, size.name + ", " + what + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+
+  // ---- turning: from the turn it has, with no jump at the press, and on
+  // past 180 smoothly.
+  const ONE = (extra) => `(() => {
+    const sh = (id, x, y, rot, kind) => ({ id, kind: kind || "rect", x, y, w: 300, h: 200, rot, fill: "#c03030", grad: "none", stops: ["#141218"], dir: "down", clear: 0, text: "" });
+    window.__settings.videoBacks = [{ id: "main", name: "Main", kind: "design", color: "#101018", fill: "solid", stops: ["#2a1f3d"], dir: "down", dim: 40, blur: 0, shapes: [sh("s1", 0.3, 0.4, 30), sh("s2", 0.7, 0.4, 0, "ellipse"), sh("s3", 0.5, 0.75, 0, "star")], use: "match", moods: [], places: [] },
+      { id: "b2", name: "Shop", kind: "design", color: "#203010", fill: "solid", stops: [], dir: "down", dim: 40, blur: 0, shapes: [], use: "match", moods: [], places: [] }];
+    window.__settings.videoBackPick = "main";
+    ${extra || ""}
+  })()`;
+  for (const size of SIZES) for (const zoom of [1, 1.25, 0.85]) {
+    const say = size.name + " at " + zoom;
+    const { context, page, errors } = await open(THEMES[0], size, zoom, scale(zoom) + ";" + ONE());
+    await openWs(page);
+    await wsSec(page, "Background");
+    await page.locator('[data-af-shape="s1"]').click();
+    await page.waitForTimeout(300);
+    const turn = await page.evaluate(async (touch) => {
+      const c = document.querySelector("[data-af-videopreview]");
+      c.scrollIntoView({ block: "center" });
+      await new Promise((x) => setTimeout(x, 200));
+      const r = c.getBoundingClientRect();
+      const s = window.__settings.videoBacks[0].shapes[0];
+      const k = r.width / c.width;
+      const u = Math.min(c.width, c.height) / 1080;
+      const cx = r.left + s.x * r.width, cy = r.top + s.y * r.height;
+      // The turn dot, above the turned shape: half its height and 34
+      // screen pixels from the middle, along the shape's up.
+      const D = (s.h * u / 2) * k + 34;
+      const th = (s.rot * Math.PI) / 180;
+      const ev = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 9, bubbles: true, cancelable: true, isPrimary: true, pointerType: touch ? "touch" : "mouse", button: 0, altKey: true }));
+      // Pressed 12 pixels to the side of the dot, inside its reach.
+      const px = cx + Math.sin(th) * D + Math.cos(th) * 12, py = cy - Math.cos(th) * D + Math.sin(th) * 12;
+      ev("pointerdown", px, py);
+      ev("pointermove", px, py);
+      const atPress = s.rot;
+      // Round the middle from the press, 170 degrees in steps of 10, past
+      // 180.
+      const a0 = Math.atan2(py - cy, px - cx);
+      const R = Math.hypot(px - cx, py - cy);
+      const seen = [];
+      for (let d = 10; d <= 170; d += 10) {
+        const a = a0 + (d * Math.PI) / 180;
+        ev("pointermove", cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+        seen.push(s.rot);
+      }
+      ev("pointerup", cx, cy - R);
+      await new Promise((x) => setTimeout(x, 500));
+      const box = document.querySelector('[data-af-shape-num="rot"] input');
+      return { atPress, seen, end: window.__settings.videoBacks[0].shapes[0].rot, box: box && box.value };
+    }, size.touch);
+    check(turn.atPress === 30, say + ": pressing the turn dot leaves the turn as it was (" + turn.atPress + ")");
+    let prev = 30, smooth = true;
+    for (const r of turn.seen) {
+      let d = r - prev;
+      if (d > 180) d -= 360;
+      if (d < -180) d += 360;
+      if (Math.abs(d - 10) > 1.5) smooth = false;
+      prev = r;
+    }
+    check(smooth && turn.seen.includes(180) && turn.end === -160 && turn.box === "-160", say + ": turning goes on 10 degrees a step, past 180 to -160, with no jump (" + [30].concat(turn.seen).join(" ") + ")");
+    check(!errors.length, say + ": no page errors while turning. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+
+  // ---- two fingers on a phone: pinch to size and twist to turn, around
+  // the middle.
+  for (const zoom of [1, 1.25, 0.85]) {
+    const size = SIZES.find((x) => x.touch) || SIZES[0];
+    const say = "phone at " + zoom;
+    const { context, page, errors } = await open(THEMES[0], size, zoom, scale(zoom) + ";" + ONE());
+    await openWs(page);
+    await wsSec(page, "Background");
+    await page.locator('[data-af-shape="s2"]').click();
+    await page.waitForTimeout(300);
+    const cdp = await context.newCDPSession(page);
+    const where = await page.evaluate(async () => {
+      const c = document.querySelector("[data-af-videopreview]");
+      c.scrollIntoView({ block: "center" });
+      await new Promise((x) => setTimeout(x, 200));
+      const r = c.getBoundingClientRect();
+      const s = window.__settings.videoBacks[0].shapes[1];
+      return { cx: r.left + s.x * r.width, cy: r.top + s.y * r.height };
+    });
+    // Two fingers 40 pixels each side of the middle, then 60 pixels each
+    // side and turned by twist degrees.
+    const twist = async (deg) => {
+      const pt = (id, d, a) => ({ x: where.cx + Math.cos(a) * d, y: where.cy + Math.sin(a) * d, id, radiusX: 2, radiusY: 2, force: 1 });
+      const t = (deg * Math.PI) / 180;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [pt(1, 40, Math.PI)] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [pt(1, 40, Math.PI), pt(2, 40, 0)] });
+      for (let k = 1; k <= 8; k++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [pt(1, 40 + (20 * k) / 8, Math.PI + (t * k) / 8), pt(2, 40 + (20 * k) / 8, (t * k) / 8)] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(500);
+      return page.evaluate(() => window.__settings.videoBacks[0].shapes[1]);
+    };
+    const a = await twist(30);
+    check(Math.abs(a.w - 450) <= 3 && Math.abs(a.h - 300) <= 3 && Math.abs(a.rot - 30) <= 1 && Math.abs(a.x - 0.7) < 0.002 && Math.abs(a.y - 0.4) < 0.002, say + ": a pinch out by half and a twist of 30 degrees size and turn the picked shape around its middle (" + [a.w, a.h, a.rot, a.x, a.y].join(", ") + ")");
+    const b = await twist(58);
+    check(b.rot === 90, say + ": a twist that ends near 90 degrees rests on 90 (" + b.rot + ")");
+    check(await page.evaluate(() => getComputedStyle(document.querySelector("[data-af-videopreview]")).touchAction === "none"), say + ": the preview takes the fingers, so the page does not scroll or zoom");
+    check(!errors.length, say + ": no page errors with two fingers. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+
+  // ---- copy, cut and paste, and the front and the back, by button and by
+  // key.
+  for (const size of SIZES) {
+    const say = size.name;
+    const { context, page, errors } = await open(THEMES[0], size, 1, ONE(`window.__settings.videoStickers = [{ id: "k1", x: 0.3, y: 0.5, w: 200, h: 100, rot: 0, clear: 0, blend: "normal", layer: "top", when: "all", from: 0, secs: 4, backs: [] }]; window.__stickers = { k1: "${STICK}" };`));
+    await openWs(page);
+    await wsSec(page, "Background");
+    // A button pressed through the page, so one left off by a fault is
+    // reported by the check after it.
+    const hit = (sel) => page.evaluate((sel) => { const b = document.querySelector(sel); if (b) b.click(); }, sel);
+    const shapes = (id = "main") => page.evaluate((id) => window.__settings.videoBacks.find((b) => b.id === id).shapes.map((x) => x.id + ":" + x.kind + ":" + x.x.toFixed(2)), id);
+    check(await page.locator('[data-af-shape-act="paste"]').isDisabled(), say + ": Paste is off while nothing is copied");
+    await page.locator('[data-af-shape="s1"]').click();
+    await page.waitForTimeout(300);
+    await hit('[data-af-shape-act="copy"]');
+    await page.waitForTimeout(200);
+    await hit('[data-af-shape-act="paste"]');
+    await page.waitForTimeout(400);
+    let list = await shapes();
+    const pasted = list[3] || "";
+    check(list.length === 4 && /^[a-z0-9]+:rect:0\.33$/.test(pasted) && !pasted.startsWith("s1:") && (await page.locator('[data-af-shape][aria-pressed="true"]').count()) === 1 && (await page.locator('[data-af-shape][aria-pressed="true"]').getAttribute("data-af-shape")) === pasted.split(":")[0], say + ": Copy then Paste adds the shape in front, a little lower and to the right, picked (" + list.join(" ") + ")");
+    await hit('[data-af-shape-act="cut"]');
+    await page.waitForTimeout(400);
+    list = await shapes();
+    check(list.length === 3 && !list.includes(pasted) && !(await page.locator('[data-af-shape][aria-pressed="true"]').count()), say + ": Cut takes the shape out, with no question (" + list.join(" ") + ")");
+    // Front and back.
+    await page.locator('[data-af-shape="s1"]').click();
+    await page.waitForTimeout(300);
+    await hit('[data-af-shape-act="front"]');
+    await page.waitForTimeout(300);
+    const toFront = (await shapes()).map((x) => x.split(":")[0]).join(" ");
+    await hit('[data-af-shape-act="bottom"]');
+    await page.waitForTimeout(300);
+    const toBack = (await shapes()).map((x) => x.split(":")[0]).join(" ");
+    check(toFront === "s2 s3 s1" && toBack === "s1 s2 s3", say + ": Bring to front and Send to back move the shape to the ends of the list (" + toFront + ", then " + toBack + ")");
+    check(await page.locator('[data-af-shape-act="bottom"]').isDisabled(), say + ": Send to back is off for the shape at the back");
+    const m = await page.evaluate(MEASURE, size.touch);
+    check(!m.overflow.length && !m.small.length, say + ": the shape's buttons fit. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+    // Paste into another background.
+    await page.selectOption("[data-af-backpick]", "b2");
+    await page.waitForTimeout(600);
+    await hit('[data-af-shape-act="paste"]');
+    await page.waitForTimeout(400);
+    const other = await shapes("b2");
+    check(other.length === 1 && /:rect:/.test(other[0]), say + ": a cut shape pastes into another design (" + other.join(" ") + ")");
+    await page.selectOption("[data-af-backpick]", "main");
+    await page.waitForTimeout(600);
+    if (!size.touch) {
+      // The keys, after a press on the shape's button in the list.
+      await page.locator('[data-af-shape="s2"]').click();
+      await page.waitForTimeout(300);
+      await page.keyboard.press("Control+c");
+      await page.keyboard.press("Control+v");
+      await page.waitForTimeout(400);
+      list = await shapes();
+      const viaKey = list[3] || "";
+      check(list.length === 4 && /:ellipse:0\.73$/.test(viaKey), say + ": Ctrl and C, then Ctrl and V, copy and paste the shape picked (" + list.join(" ") + ")");
+      await page.keyboard.press("Control+x");
+      await page.waitForTimeout(400);
+      check((await shapes()).length === 3, say + ": Ctrl and X cuts the shape picked");
+      await page.keyboard.press("Control+v");
+      await page.keyboard.press("Control+v");
+      await page.waitForTimeout(400);
+      list = await shapes();
+      check(list.length === 5 && list[3].endsWith(":0.76") && list[4].endsWith(":0.79"), say + ": each paste lands a little further along (" + list.join(" ") + ")");
+      await page.locator('[data-af-shape="s1"]').click();
+      await page.waitForTimeout(300);
+      await page.keyboard.press("Control+Shift+BracketRight");
+      await page.waitForTimeout(300);
+      const kf = (await shapes()).map((x) => x.split(":")[0]);
+      await page.keyboard.press("Control+Shift+BracketLeft");
+      await page.waitForTimeout(300);
+      const kb = (await shapes()).map((x) => x.split(":")[0]);
+      check(kf[kf.length - 1] === "s1" && kb[0] === "s1", say + ": Ctrl, Shift and ] or [ bring the shape to the front or send it to the back (" + kf.join(" ") + ", then " + kb.join(" ") + ")");
+      // Not while typing in a box.
+      const n0 = (await shapes()).length;
+      const wbox = page.locator('[data-af-shape-num="w"] input');
+      await wbox.focus();
+      await page.keyboard.press("Control+c");
+      await page.keyboard.press("Control+v");
+      await page.keyboard.press("Control+x");
+      await page.waitForTimeout(400);
+      check((await shapes()).length === n0, say + ": Ctrl and C, X and V do nothing to the shapes while typing in a box");
+      const keys = await page.evaluate(() => document.querySelector('[data-af-shape-act="copy"]').title + " | " + document.querySelector('[data-af-shape-act="front"]').title);
+      check(/Ctrl\+C/.test(keys) && /Ctrl\+Shift\+\]/.test(keys), say + ": the buttons' hover text names their keys (" + keys + ")");
+    }
+    // Stickers: a copy gets a picture of its own.
+    await wsSec(page, "Stickers");
+    await page.waitForTimeout(300);
+    check(await page.locator('[data-af-sticker-act="paste"]').isDisabled(), say + ": a shape cannot be pasted as a sticker");
+    await page.locator('[data-af-sticker="k1"]').click();
+    await page.waitForTimeout(300);
+    if (size.touch) await hit('[data-af-sticker-act="copy"]');
+    else await page.keyboard.press("Control+c");
+    await page.waitForTimeout(400);
+    if (size.touch) await hit('[data-af-sticker-act="paste"]');
+    else await page.keyboard.press("Control+v");
+    await page.waitForTimeout(800);
+    const st = await page.evaluate(() => ({ ids: window.__settings.videoStickers.map((x) => x.id), kept: window.__stickers }));
+    check(st.ids.length === 2 && st.ids[1] !== "k1" && st.kept[st.ids[1]] === st.kept.k1, say + ": a sticker copied and pasted gets a picture of its own (" + st.ids.join(" ") + ")");
+    if (size.touch) await hit('[data-af-sticker-act="cut"]');
+    else await page.keyboard.press("Control+x");
+    await page.waitForTimeout(600);
+    const cut = await page.evaluate(() => window.__settings.videoStickers.map((x) => x.id));
+    check(cut.length === 1, say + ": a sticker is cut (" + cut.join(" ") + ")");
+    const ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, say + ": the sticker's buttons fit. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    check(!errors.length, say + ": no page errors with copy and paste. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+
+  // ---- a press on the preview: on a sticker or a shape it opens its part
+  // with it picked, and on nothing it opens full screen.
+  for (const size of SIZES) for (const zoom of [1, 1.25, 0.85]) {
+    const say = size.name + " at " + zoom;
+    const { context, page, errors } = await open(THEMES[0], size, zoom, scale(zoom) + ";" + ONE(`window.__settings.videoStickers = [{ id: "k1", x: 0.75, y: 0.75, w: 300, h: 200, rot: 0, clear: 0, blend: "normal", layer: "top", when: "all", from: 0, secs: 4, backs: [] }]; window.__stickers = { k1: "${STICK}" };`));
+    await openWs(page);
+    await page.waitForTimeout(800);
+    await wsSec(page, "Shape and words");
+    await page.waitForTimeout(300);
+    const pressAt = async (nx, ny) => {
+      const p = await page.evaluate(async ([nx, ny]) => {
+        const c = document.querySelector("[data-af-videopreview]");
+        c.scrollIntoView({ block: "center" });
+        await new Promise((x) => setTimeout(x, 250));
+        const r = c.getBoundingClientRect();
+        return { x: r.left + nx * r.width, y: r.top + ny * r.height };
+      }, [nx, ny]);
+      if (size.touch) await page.touchscreen.tap(p.x, p.y);
+      else await page.mouse.click(p.x, p.y);
+      await page.waitForTimeout(600);
+    };
+    await pressAt(0.75, 0.75);
+    const k = await page.evaluate(() => ({ sec: (document.querySelector("[data-af-section]") || {}).getAttribute?.("data-af-section"), picked: !!document.querySelector('[data-af-sticker="k1"][aria-pressed="true"]'), editing: document.querySelector("[data-af-videopreview]").hasAttribute("data-af-designing") }));
+    check(k.sec === "stickers" && k.picked && k.editing, say + ": pressing a sticker on the preview opens Stickers with it picked (" + JSON.stringify(k) + ")");
+    await wsSec(page, "Shape and words");
+    await page.waitForTimeout(300);
+    await pressAt(0.3, 0.4);
+    const sh = await page.evaluate(() => {
+      const row = document.querySelector('[data-af-shape="s1"][aria-pressed="true"]');
+      const panel = document.querySelector("[data-af-ws-panel]");
+      const a = row && row.getBoundingClientRect(), b = panel.getBoundingClientRect();
+      return { sec: document.querySelector("[data-af-section]").getAttribute("data-af-section"), picked: !!row, seen: !!a && a.bottom > b.top && a.top < b.bottom };
+    });
+    check(sh.sec === "background" && sh.picked && sh.seen, say + ": pressing a shape on the preview opens Background with it picked and its row in view (" + JSON.stringify(sh) + ")");
+    // In Background, a press on nothing lets go of the picked shape, and
+    // the next opens full screen.
+    await pressAt(0.08, 0.08);
+    const dropped = await page.evaluate(() => ({ picked: !!document.querySelector('[data-af-shape][aria-pressed="true"]'), full: !!document.querySelector("[data-af-theater]") }));
+    check(!dropped.picked && !dropped.full, say + ": with a shape picked, a press on nothing lets go of it (" + JSON.stringify(dropped) + ")");
+    await pressAt(0.08, 0.08);
+    const full = !!(await page.locator("[data-af-theater]").count());
+    check(full, say + ": a press on nothing opens the preview full screen");
+    if (full) await page.keyboard.press("Escape");
+    await page.waitForTimeout(500);
+    // In Background, a press on the sticker over it opens Stickers.
+    await pressAt(0.75, 0.75);
+    check(await page.evaluate(() => document.querySelector("[data-af-section]").getAttribute("data-af-section") === "stickers" && !!document.querySelector('[data-af-sticker="k1"][aria-pressed="true"]')), say + ": with Background open, pressing a sticker opens Stickers with it picked");
+    check(!errors.length, say + ": no page errors with presses on the preview. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("hint places")) {
   console.log("Each description opens right by its ?, in an open fold far down a scrolled drawer, at each UI Scale");
   // Where the description is against its ?: it sits just above the row the

@@ -129,11 +129,14 @@ On a computer, these keys work while the Studio is open and you are not typing i
 | F | The preview full screen |
 | Ctrl and Z | Undo |
 | Ctrl, Shift and Z, or Ctrl and Y | Redo |
-| Delete or Backspace | Delete the shape picked, after asking, or cut the parts picked out |
+| Delete or Backspace | Delete the shape or sticker picked, after asking, or cut the parts picked out |
 | I and O | A range starts or ends where the bar is |
-| Ctrl and D | Copy the shape picked |
-| Ctrl and ] or [ | Bring the shape picked forward, or send it back |
-| Arrow keys, with the preview pressed | Move the shape picked 1 pixel, or 10 with Shift |
+| Ctrl and D | Make a copy of the shape or sticker picked |
+| Ctrl and C, or Ctrl and X | Copy or cut the shape or sticker picked |
+| Ctrl and V | Paste it |
+| Ctrl and ] or [ | Bring the shape or sticker picked forward, or send it back |
+| Ctrl, Shift and ] or [ | Bring it to the front, or send it to the back. Not on a Mac, where these keys change the browser's tab. |
+| Arrow keys, with the preview pressed | Move the shape or sticker picked 1 pixel, or 10 with Shift |
 | Ctrl and S | Say that everything is saved |
 | ? | The list of keys |
 | Escape | Close a pop-up, then full screen, then the Studio. In a text box or a number box, it only leaves the box. |
@@ -142,6 +145,7 @@ On a computer, these keys work while the Studio is open and you are not typing i
 - **Keyboard shortcuts** at the top opens the same list. On a computer with a mouse, each button's hover text says its key.
 - Lumiverse's own keys, such as Ctrl and K for the command palette, always go on to Lumiverse.
 - A key is only read inside the Studio. A key in another extension's pop-up, or one another extension or Lumiverse has already used, is left alone.
+- Ctrl and C copies text picked on the page as normal. It copies a shape or sticker only while no text is picked.
 
 ### Details
 
@@ -332,7 +336,7 @@ The sound can only be as good as what the voice service sends.
 
 The preview draws the video with your choices. **Where** moves through it. **Play the preview** plays it with its sound, from where the bar is.
 
-**Full screen** shows the preview over the whole page, in its own shape, with nothing else in view. It fades in and out. It has its own play button, bar and close button. Press **Close full screen** or Escape to go back. It does not switch your phone or browser into its own full screen, since that switch is a sudden cut to black. On another tab or app, the preview stops where it is, and **Play the preview** goes on from there.
+**Full screen**, or a press on the preview where there is no shape or sticker, shows the preview over the whole page, in its own shape, with nothing else in view. It fades in and out. It has its own play button, bar and close button. Press **Close full screen** or Escape to go back. It does not switch your phone or browser into its own full screen, since that switch is a sudden cut to black. On another tab or app, the preview stops where it is, and **Play the preview** goes on from there.
 
 **Make a video**, at the top of the Studio, records it as it plays, silently, so it takes as long as the performance and a few seconds more.
 
@@ -761,11 +765,12 @@ To put it back, tick the same part under what to take from a file, and press **I
    - Drag the shape on the preview to move it.
    - Drag the dot at its corner to change its size.
    - Drag the dot above it to turn it.
+   - On a phone, two fingers change its size and turn it at once. See [Editing on the preview](#editing-on-the-preview).
    - Or type in **Across, in percent**, **Down, in percent**, **Width**, **Height** and **Turn, in degrees**.
 6. Set **Color**, **Fill of the shape** for a gradient, and **See-through**. See [Gradients](#gradients).
 7. Press another shape in the list to change it. Press the picked one again to put it down.
 
-**Duplicate** adds a copy just beside it. **Bring forward** and **Send back** move it in front of or behind the shape next to it. **Delete** asks first.
+**Duplicate** adds a copy just beside it. **Copy**, **Cut** and **Paste** copy it into this design or another one. **Bring forward** and **Send back** move it in front of or behind the shape next to it. **Bring to front** and **Send to back** move it in front of or behind all of them. **Delete** asks first. See [Editing on the preview](#editing-on-the-preview).
 
 **Shape to add** is a grid of small pictures with their names. Some shapes have settings of their own:
 
@@ -823,7 +828,7 @@ While you drag, size or turn a shape on the preview, it snaps to helpful places 
 - the middle of the frame, across and up and down, its edges, a margin of 5% inside them, and the thirds;
 - the edges and middles of the other shapes, so shapes line up;
 - the width or height of another shape, while sizing;
-- 0, 45, 90, 135 and 180 degrees, while turning.
+- 0, 45, 90, 135 and 180 degrees, while turning, with the dot or with two fingers.
 
 It reaches a few pixels, so it helps without holding the shape. **Snap while moving**, under the shape picked, is on by default; off, nothing snaps. On a computer, hold Alt, or Option on a Mac, while dragging to move it freely that once. **Center across** and **Center up and down** put the shape picked in the middle exactly. The lines show on the preview only, never in full screen or a saved video.
 
@@ -1071,12 +1076,67 @@ In the video, faint scratches run over every frame. The candle fades in at 12 se
 - **Fill the frame** covers the whole frame, cut from the middle of the picture, so it keeps its shape. It cannot be dragged or sized while it is on. **Flip across** and **Flip up and down** still work.
 - **See-through** is solid by default and goes to 95%.
 - **When** has the same choices as a watermark. **At the start** and **At the end** are the first and last 4 seconds. A sticker fades in and out over less than half a second at the ends of its time.
-- **Bring forward** and **Send back** change which sticker is on top. **Duplicate** makes a copy with a copy of its picture. **Lock** keeps it where it is, and **Lock all** at the top locks every sticker and shape.
+- **Bring forward**, **Send back**, **Bring to front** and **Send to back** change which sticker is on top. **Duplicate** makes a copy with a copy of its picture, and so does **Paste** after **Copy** or **Cut**. See [Editing on the preview](#editing-on-the-preview). **Lock** keeps it where it is, and **Lock all** at the top locks every sticker and shape.
 - Stickers snap while they move, the same as shapes. See [Snapping](#snapping).
 - A picture is kept at most 1600 pixels on its long side, as WebP where the browser can write it and PNG where it cannot, so its see-through parts stay.
 - A GIF does not move in the video. Its first frame is used, and the panel says so when it is added.
 - Stickers are part of a saved look and of a project. A deleted sticker's picture stays on your account while a saved look or a project still uses it, and is taken out once nothing does. **Start again** with **Settings** ticked takes every sticker and its picture out.
 - Deleting a sticker cannot be undone, so **Undo** goes back no further than that.
+
+## Editing on the preview
+
+### In short
+
+- Press a shape or a sticker on the preview to change it. Its part of the Studio opens with it picked.
+- Press the preview where there is no shape or sticker to see it full screen.
+- The dot above a shape or sticker turns it from the turn it has, by as far as you go round its middle.
+- On a phone, two fingers on the preview change the size and the turn of the one picked, at the same time.
+- **Copy**, **Cut** and **Paste** copy a shape into the same design or another one, and a sticker among the stickers.
+- **Bring to front** and **Send to back** put it in front of or behind all the others.
+
+### Steps
+
+1. Press a shape or a sticker on the preview.
+   - A shape opens **Background**, on the background it is part of, with the shape picked.
+   - A sticker opens **Stickers**, with the sticker picked.
+   - The settings scroll to its name in the list.
+2. Change it on the preview:
+   - Drag it to move it.
+   - Drag the dot at its corner to change its size.
+   - Drag the dot above it to turn it.
+   - On a phone, put two fingers on the preview. Move them apart or together to change the size, and turn them to turn it. It stays centered where it is.
+3. To copy it, press **Copy**. **Cut** copies it and takes it out. Then press **Paste**, beside **Add the shape** or **Add a sticker**.
+4. Press the preview where there is nothing to let go of the one picked. Press there again to see the preview full screen.
+
+### What it sends
+
+Nothing. A copied sticker's picture is read from your account when you copy it, and saved there as a picture of its own when you paste it.
+
+### An example
+
+Odile Fenwick has a design with a lantern on it, and a sticker of a fox.
+
+1. With **Shape and words** open, she presses the lantern on the preview. **Background** opens with the lantern picked.
+2. She presses **Copy**, then **Paste** twice. Two more lanterns are added in front, each 3 points further right and lower than the one before.
+3. She picks another design in **Background to change** and presses **Paste**. A lantern is added to that design too.
+4. On her phone, she puts two fingers on the preview, spreads them to half as far apart again, and turns them by 30 degrees. The lantern is half as large again, and turned 30 degrees, around its middle.
+5. She presses the fox. **Stickers** opens with the fox picked. **Bring to front** puts it in front of the other stickers.
+6. She presses the sky, where there is nothing. The fox is let go. She presses there again, and the preview fills the screen.
+
+### Details
+
+- A press counts when it is let go where it started. A drag, or a scroll on a phone, opens nothing.
+- Only what the preview shows at that moment can be pressed: a sticker during its time under **When**, and a shape on the background of the scene shown. A sticker set to **Fill the frame** is not taken by a press, so a press reaches what is under it. Pick it in the list.
+- While **Background** is open, a press on a sticker opens **Stickers**. While **Stickers** is open, a press on a shape opens **Background**.
+- While the preview plays, a press on a shape or sticker stops it and opens it. A press on nothing opens full screen, and the preview goes on playing.
+- In focus mode, a press does not open a part or full screen. On a phone, a tap shows or hides the controls.
+- Turning goes past 180 degrees with no jump. **Turn, in degrees** goes from -180 to 180, so a turn of 190 shows as -170, which is the same turn.
+- With two fingers, the width and the height change together, so the shape keeps its look. The turn snaps the same as with the dot, and the width snaps to the width of another one. A locked shape or sticker does not change.
+- **Cut** does not ask first, since **Paste** puts it back. A locked one cannot be cut, but it can be copied.
+- What was copied is kept until Lumiverse is closed or reloaded, also after the Studio is closed. It is not saved to your account. A cut sticker's picture is kept with it, so **Paste** works after its file is taken out of your account.
+- A pasted copy goes in front of the others, picked and unlocked. Each paste lands 3 points further right and lower than the one before, up to 30.
+- **Paste** is off while nothing that fits is copied, or the list is full. A shape cannot be pasted among the stickers, or a sticker into a design.
+- While a shape or sticker is dragged, sized or turned, the preview draws again only what moves, so it stays under the finger or the pointer. On a design, the light grain that hides color bands is left out until you let go.
 
 ## Hide and bleep words
 
