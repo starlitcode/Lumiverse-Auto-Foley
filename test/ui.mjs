@@ -5502,7 +5502,8 @@ if (section("where the prompt and notes go")) {
       });
       if (!lab) return null;
       const hid = !!lab.closest("[hidden]");
-      return { hidden: hid, height: Math.round(lab.getBoundingClientRect().height), buttons: Array.from(lab.querySelectorAll(".af-segbtn")).map((b) => b.textContent.trim()) };
+      const sel = lab.querySelector("select");
+      return { hidden: hid, height: Math.round(lab.getBoundingClientRect().height), buttons: sel ? Array.from(sel.options).map((o) => o.textContent.trim()) : [] };
     }, label);
     const promptPlace = await rowOf("Where it goes");
     check(!!promptPlace && promptPlace.buttons.join("|") === "First|After the message", size.name + ": the prompt has a place to pick (" + JSON.stringify(promptPlace) + ")");
@@ -5513,13 +5514,26 @@ if (section("where the prompt and notes go")) {
       row.querySelector('.af-segbtn[data-v="system"]').click();
     });
     await page.waitForTimeout(800);
-    const after = await page.evaluate(() => Array.from(document.querySelectorAll("#drawer [data-af-row]")).filter((c) => /Where the notes go/.test((c.querySelector(".af-lab") || {}).textContent || "") && c.querySelector('.af-segbtn[data-v="before_prompt"]')).map((c) => ({ shown: !c.closest("[hidden]") && c.getBoundingClientRect().height > 20 })));
+    const after = await page.evaluate(() => Array.from(document.querySelectorAll("#drawer [data-af-row]")).filter((c) => /Where the notes go/.test((c.querySelector(".af-lab") || {}).textContent || "") && c.querySelector('select option[value="before_prompt"]')).map((c) => ({ shown: !c.closest("[hidden]") && c.getBoundingClientRect().height > 20 })));
     check(after.length === 1 && after[0].shown, size.name + ": picking System opens it (" + JSON.stringify(after) + ")");
-    await page.evaluate(() => document.querySelector('#drawer .af-segbtn[data-v="before_prompt"]').click());
+    await page.evaluate(() => {
+      const sel = document.querySelector('#drawer select option[value="before_prompt"]').parentElement;
+      sel.value = "before_prompt";
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     await page.waitForTimeout(300);
     check((await page.evaluate(() => window.__settings.engineNotePlace)) === "before_prompt", size.name + ": the pick is saved");
     const ms = await page.evaluate(MEASURE, size.touch);
     check(!ms.overflow.length && !ms.small.length, size.name + ": the Director tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    // With every row under Send a note when it asks again shown, no button in
+    // a row of choices has its words cut off.
+    await page.evaluate(() => {
+      const box = document.querySelector('#drawer [data-af-row="askNote"] .af-box, #drawer [data-af-row="askNote"] input');
+      if (box && !window.__settings.askNote) box.click();
+    });
+    await page.waitForTimeout(800);
+    const cut = await page.evaluate(() => Array.from(document.querySelectorAll("#drawer .af-segbtn")).filter((b) => b.getClientRects().length && !b.closest("[hidden]") && b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent.trim()));
+    check((await page.evaluate(() => !!window.__settings.askNote)) && cut.length === 0, size.name + ": no choice on the Director tab is cut off (" + JSON.stringify(cut) + ")");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }

@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.15.0';
+const VERSION = '1.15.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -18119,7 +18119,7 @@ export function setup(ctx, overrides) {
                 { id: 'user', label: 'User' },
                 { id: 'assistant', label: 'Assistant' },
             ], S.askNoteRole || 'user', (v) => set({ askNoteRole: v }), 'User by default. The note is the last message of the ask made again.'),
-            segmented('Where the notes go', [
+            select('Where the notes go', [
                 { id: 'last', label: 'Last' },
                 { id: 'before_message', label: 'Before the message' },
                 { id: 'first', label: 'First' },
@@ -18221,7 +18221,7 @@ export function setup(ctx, overrides) {
             { id: 'user', label: 'User' },
             { id: 'assistant', label: 'Assistant' },
         ], S.promptRole || 'system', (v) => set({ promptRole: v }), 'System by default. Some models follow a prompt better as a user message. The message itself is always sent as user.'));
-        pr.appendChild(segmented('Where it goes', [
+        pr.appendChild(select('Where it goes', [
             { id: 'first', label: 'First' },
             { id: 'after_message', label: 'After the message' },
         ], S.promptPlace || 'first', (v) => set({ promptPlace: v }), 'First by default, before the message. After the message puts it last, closest to the answer.'));
@@ -28778,7 +28778,7 @@ export function setup(ctx, overrides) {
         // Only for a note sent as a message of its own, so it opens and closes
         // with that choice.
         const notePlace = el('<div class="af-col"></div>');
-        notePlace.appendChild(segmented('Where the notes go', [
+        notePlace.appendChild(select('Where the notes go', [
             { id: 'after_prompt', label: 'After the prompt' },
             { id: 'before_prompt', label: 'Before the prompt' },
             { id: 'after_message', label: 'After the message' },
