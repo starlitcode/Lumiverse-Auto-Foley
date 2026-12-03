@@ -9131,7 +9131,9 @@ if (section("effects that flash")) {
 
 if (section("shape mask motion")) {
   console.log("Through a heart and Through a star change what is seen from the first frame to the last, as the ease says: no jump when they start or end, and the change spread over the track");
-  const PLAIN = `window.__settings.videoBacks = [{ id: "main", name: "Main", kind: "color", color: "#d0d8e0", fill: "solid", stops: [], dir: "down", dim: 0, blur: 0, shapes: [], use: "match", moods: [], places: [] }]; window.__settings.videoBackPick = "main"; window.__settings.videoEdges = 0; window.__settings.videoTitleOn = false; window.__settings.videoInk = "#ffffff";`;
+  const PLAIN = `window.__settings.videoBacks = [{ id: "main", name: "Main", kind: "color", color: "#d0d8e0", fill: "solid", stops: [], dir: "down", dim: 0, blur: 0, shapes: [], use: "match", moods: [], places: [] }]; window.__settings.videoBackPick = "main"; window.__settings.videoEdges = 0; window.__settings.videoTitleOn = false; window.__settings.videoInk = "#ffffff"; window.__settings.videoOpenFrom = "black"; window.__settings.videoEndTo = "black";`;
+  // Black around them, so the whole frame comes in and goes, and its
+  // brightness shows the motion.
   const laptop = SIZES.find((x) => !x.touch) || SIZES[0];
   // The opening plays the in at the start of the video, and the end plays
   // the out at its end. Brightness is read at 60 frames a second.
@@ -9171,6 +9173,53 @@ if (section("shape mask motion")) {
     await p.context.close();
   }
 }
+if (section("behind the opening")) {
+  console.log("Behind the opening and Behind the ending pick what shows around the video while it comes in and goes: the background by default, a darker shade, or black");
+  const laptop = SIZES.find((x) => !x.touch) || SIZES[0];
+  const base = `window.__settings.videoBacks = [{ id: "main", name: "Main", kind: "color", color: "#5a2a8a", fill: "solid", stops: [], dir: "down", dim: 0, blur: 0, shapes: [], use: "match", moods: [], places: [] }]; window.__settings.videoBackPick = "main"; window.__settings.videoEdges = 0; window.__settings.videoAnims = { open: { id: "thru-star", secs: 1.2, delay: 0 }, end: { id: "thru-star", secs: 1.2, delay: 0 } };`;
+  const seen = {};
+  for (const around of ["default", "back", "shade", "black"]) {
+    const p = await open(THEMES[0], laptop, 1, base + (around === "default" ? "" : `window.__settings.videoOpenFrom = "${around}"; window.__settings.videoEndTo = "${around}";`));
+    await openWs(p.page);
+    await p.page.waitForTimeout(400);
+    seen[around] = await p.page.evaluate(async () => {
+      const s = document.querySelector("[data-af-scrub] input");
+      s.step = "any";
+      const corner = async (t) => {
+        s.value = String(t); s.dispatchEvent(new Event("input", { bubbles: true }));
+        await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x)));
+        const c = document.querySelector("[data-af-videopreview]");
+        const d = c.getContext("2d").getImageData(4, 4, 1, 1).data;
+        return [d[0], d[1], d[2]];
+      };
+      return { open: await corner(0.15), end: await corner(Number(s.max) - 0.1) };
+    });
+    check(!p.errors.length, around + ": no page errors. " + p.errors.slice(0, 2).join(" | "));
+    await p.context.close();
+  }
+  const near = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 24;
+  const purple = [0x5a, 0x2a, 0x8a];
+  for (const when of ["open", "end"]) {
+    check(near(seen.default[when], purple) && near(seen.back[when], purple), when + ": by default the background shows around it, with no black (" + seen.default[when] + ")");
+    const sh = seen.shade[when];
+    check(!near(sh, purple) && sh[2] > 20 && sh[2] < purple[2], when + ": A darker shade is darker than the background and not black (" + sh + ")");
+    check(near(seen.black[when], [0, 0, 0]), when + ": Black is black (" + seen.black[when] + ")");
+  }
+  // The rows, under Title and ending, on a phone and a laptop.
+  for (const size of SIZES) {
+    const p = await open(THEMES[0], size, 1, base);
+    await openWs(p.page);
+    await wsSec(p.page, "Title and ending");
+    await p.page.waitForTimeout(300);
+    const rows = await p.page.evaluate(() => ["videoOpenFrom", "videoEndTo"].map((k) => { const r = document.querySelector('[data-af-row="' + k + '"] select'); return r ? r.value : null; }));
+    const m = await p.page.evaluate(MEASURE, size.touch);
+    check(rows[0] === "back" && rows[1] === "back", size.name + ": Behind the opening and Behind the ending show The background (" + rows + ")");
+    check(m && !m.overflow.length && !m.small.length, size.name + ": Title and ending fits. " + (m ? m.overflow.concat(m.small).slice(0, 2).join("; ") : ""));
+    check(!p.errors.length, size.name + ": no page errors. " + p.errors.slice(0, 2).join(" | "));
+    await p.context.close();
+  }
+}
+
 if (section("built-in animations")) {
   console.log("Only built-in animations: each calm one passes the frame-by-frame check, each place can be chosen by look, nothing makes animations of your own, and one saved by an older build plays as the default");
   const PLAIN = `window.__settings.videoBacks = [{ id: "main", name: "Main", kind: "color", color: "#506070", fill: "solid", stops: [], dir: "down", dim: 40, blur: 0, shapes: [], use: "match", moods: [], places: [] }]; window.__settings.videoBackPick = "main"; window.__settings.videoEdges = 0; window.__settings.videoTitleOn = false; window.__settings.videoInk = "#ffffff";`;

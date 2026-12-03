@@ -2521,8 +2521,8 @@ const BUILT_IN_ANIMS: AnimDef[] = [
 // The places an animation is used, in the frame and in the text. Each has a
 // default, which is what it did before an animation was picked for it.
 const ANIM_PLACES: { id: string; label: string; kind: 'frame' | 'text'; dflt: string; help: string }[] = [
-  { id: 'open', label: 'Opening', kind: 'frame', dflt: 'In from black', help: 'How the video starts.' },
-  { id: 'end', label: 'Ending', kind: 'frame', dflt: 'Out to black', help: 'How the video ends, over Fade to black at the end.' },
+  { id: 'open', label: 'Opening', kind: 'frame', dflt: 'A short fade in', help: 'How the video starts. Behind the opening, under Title and ending, picks what shows around it.' },
+  { id: 'end', label: 'Ending', kind: 'frame', dflt: 'A fade out', help: 'How the video ends, over The ending, in seconds. Behind the ending picks what shows around it.' },
   { id: 'between', label: 'Between lines', kind: 'frame', dflt: 'The transition under Moving between lines', help: 'The words, pictures and names together, from one line to the next.' },
   { id: 'scene', label: 'Scene change', kind: 'frame', dflt: 'The same as between lines', help: 'In place of Between lines, where a new scene starts.' },
   { id: 'sceneBack', label: 'Background on a scene change', kind: 'frame', dflt: 'A slow fade', help: 'How a new scene’s background comes in.' },
@@ -2918,6 +2918,8 @@ const DEFAULTS: any = {
   videoTitleOn: true,
   videoTitleText: '',
   videoFadeOut: 1.5,
+  videoOpenFrom: 'back',
+  videoEndTo: 'back',
   videoCaptions: true,
   videoNotes: [],
   savedFolders: [],
@@ -7713,48 +7715,57 @@ export function setup(ctx: Ctx, overrides?: any) {
     g.globalAlpha = 1;
     st.from = -intro;
     st.to = total + fadeOut;
-    // An animation picked for the opening or the ending moves the whole
-    // frame, so the frame is drawn on a layer of its own first.
+    // An animation picked for the opening or the ending moves the frame, so
+    // the frame is drawn on a layer of its own first. Around it shows what
+    // Behind the opening and Behind the ending pick: the background, which
+    // then stays still while only what is on it comes in or goes; a darker
+    // shade of the background; or black. The short fades with no animation
+    // picked use the same choice.
     const ou = animFor('open');
     const eu = animFor('end');
     const kOpen = ou ? (ou.secs > 0 ? (t - ou.delay) / ou.secs : 1) : 1;
     const kEnd = eu && fadeOut > 0 ? (t - (intro + total)) / fadeOut : 0;
-    const whole = (ou && kOpen < 1) || (eu && kEnd > 0);
-    const body = whole ? (animLayer(st, 7).getContext('2d') as CanvasRenderingContext2D) : g;
-    if (whole) {
+    const opening = !!ou && kOpen < 1;
+    const ending = !opening && !!eu && kEnd > 0;
+    const fadeIn = ou ? 0 : Math.max(0, 1 - t / 0.6);
+    const fadeEnd = !eu && fadeOut > 0 ? Math.max(0, Math.min(1, (t - (intro + total)) / fadeOut)) : 0;
+    const atStart = opening || (!ending && fadeIn > 0 && fadeIn >= fadeEnd);
+    const around = aroundChoice(atStart ? S.videoOpenFrom : S.videoEndTo);
+    const whole = opening || ending;
+    const fading = !whole && (fadeIn > 0 || fadeEnd > 0);
+    const keepBack = around === 'back' && (whole || fading);
+    const layered = whole || (fading && keepBack);
+    const body = layered ? (animLayer(st, 7).getContext('2d') as CanvasRenderingContext2D) : g;
+    if (layered) {
       body.setTransform(1, 0, 0, 1, 0, 0);
       body.globalAlpha = 1;
       body.globalCompositeOperation = 'source-over';
       body.clearRect(0, 0, W, H);
     }
-    frameBody(body, t, parts, total, st, title, intro, fadeOut);
-    if (whole) {
-      g.fillStyle = ou && kOpen < 1 ? openColor(st) : '#000';
-      g.fillRect(0, 0, W, H);
-      const layer = animLayer(st, 7);
-      const d: Drawer = (gg, al, x, y) => {
-        gg.save();
-        gg.globalAlpha = al;
-        gg.drawImage(layer, x, y);
-        gg.restore();
-      };
-      if (ou && kOpen < 1) runAnim(g, st, ou, 'in', kOpen, d, 8);
-      else if (eu) runAnim(g, st, eu, 'out', kEnd, d, 8);
+    if (keepBack) {
+      drawBackAt(g, st, t - intro);
+      drawSky(g, st, t - intro);
     }
-    // In at the start and out to black at the end, unless an animation is
-    // picked for them. The start comes in from a darker tint of the
-    // background, so a light look opens gently, and from black on a dark one.
-    const fadeIn = ou ? 0 : Math.max(0, 1 - t / 0.6);
-    const fadeEnd = !eu && fadeOut > 0 ? Math.max(0, Math.min(1, (t - (intro + total)) / fadeOut)) : 0;
-    if (fadeIn > 0 || fadeEnd > 0) {
-      g.shadowColor = 'transparent';
-      if (fadeIn >= fadeEnd) {
-        g.globalAlpha = fadeIn;
-        g.fillStyle = openColor(st);
-      } else {
-        g.globalAlpha = fadeEnd;
-        g.fillStyle = '#000';
+    frameBody(body, t, parts, total, st, title, intro, fadeOut, keepBack);
+    const layer = layered ? animLayer(st, 7) : null;
+    const d: Drawer = (gg, al, x, y) => {
+      gg.save();
+      gg.globalAlpha = al;
+      gg.drawImage(layer, x, y);
+      gg.restore();
+    };
+    if (whole) {
+      if (!keepBack) {
+        g.fillStyle = around === 'black' ? '#000' : shadeOf(st, atStart);
+        g.fillRect(0, 0, W, H);
       }
+      if (opening) runAnim(g, st, ou as AnimUse, 'in', kOpen, d, 8);
+      else runAnim(g, st, eu as AnimUse, 'out', kEnd, d, 8);
+    } else if (fading && keepBack) d(g, 1 - Math.max(fadeIn, fadeEnd), 0, 0);
+    else if (fading) {
+      g.shadowColor = 'transparent';
+      g.globalAlpha = Math.max(fadeIn, fadeEnd);
+      g.fillStyle = around === 'black' ? '#000' : shadeOf(st, atStart);
       g.fillRect(0, 0, W, H);
     }
     // Stickers over everything but the watermarks, then the watermarks,
@@ -7763,16 +7774,20 @@ export function setup(ctx: Ctx, overrides?: any) {
     drawMarks(g, st, t, intro, total, fadeOut, false);
     g.restore();
   }
-  // The color the video opens from: a darker tint of the first scene's
-  // background, read once from its drawing, or black when the background
-  // is dark.
-  function openColor(st: VideoStage): string {
-    const kept = (st as any).openColor;
+  // What shows around the opening or the ending. Anything else, from an
+  // older build, is the background.
+  const aroundChoice = (v: any): 'back' | 'shade' | 'black' => (v === 'shade' || v === 'black' ? v : 'back');
+  // A darker shade of the first scene's background, for the opening, or of
+  // the last one's, for the ending, read once from its drawing. A light
+  // background is darkened a little, a dark one more, and neither to black.
+  function shadeOf(st: VideoStage, first: boolean): string {
+    const keep = first ? 'shadeFirst' : 'shadeLast';
+    const kept = (st as any)[keep];
     if (kept) return kept;
     let out = '#000000';
     try {
-      const first = st.scenes && st.scenes.length ? st.layers.get(st.scenes[0].id) : null;
-      const src = first || st.back;
+      const sc = st.scenes && st.scenes.length ? st.scenes[first ? 0 : st.scenes.length - 1] : null;
+      const src = (sc && st.layers.get(sc.id)) || st.back;
       const c = canvasOf(8, 8);
       const g = c.getContext('2d') as CanvasRenderingContext2D;
       g.drawImage(src, 0, 0, 8, 8);
@@ -7790,20 +7805,20 @@ export function setup(ctx: Ctx, overrides?: any) {
       gr /= n;
       b /= n;
       const lum = (0.2126 * r + 0.7152 * gr + 0.0722 * b) / 255;
-      if (lum >= 0.3) {
-        const k = 0.9;
-        const hx = (v: number) => Math.round(Math.max(0, Math.min(255, v * k))).toString(16).padStart(2, '0');
-        out = '#' + hx(r) + hx(gr) + hx(b);
-      }
+      const k = lum >= 0.3 ? 0.9 : 0.6;
+      const hx = (v: number) => Math.round(Math.max(0, Math.min(255, v * k))).toString(16).padStart(2, '0');
+      out = '#' + hx(r) + hx(gr) + hx(b);
     } catch (_) {}
-    (st as any).openColor = out;
+    (st as any)[keep] = out;
     return out;
   }
   // Everything in a frame under the fades: the background, the stickers
   // and watermark behind the words, the title or the line, and the notes.
-  function frameBody(g: CanvasRenderingContext2D, t: number, parts: VideoPart[], total: number, st: VideoStage, title: string, intro: number, fadeOut: number) {
-    drawBackAt(g, st, t - intro);
-    drawSky(g, st, t - intro);
+  function frameBody(g: CanvasRenderingContext2D, t: number, parts: VideoPart[], total: number, st: VideoStage, title: string, intro: number, fadeOut: number, noBack = false) {
+    if (!noBack) {
+      drawBackAt(g, st, t - intro);
+      drawSky(g, st, t - intro);
+    }
     // Stickers behind the words, then a watermark in the middle, which is
     // drawn under the words, so it never covers them.
     drawStickers(g, st, t, intro, total, fadeOut, 'back');
@@ -20803,7 +20818,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             set({ videoAnims: all });
             changed();
           };
-          if (pl.id === 'end') inner.appendChild(hint('It takes as long as Fade to black at the end, under Title and ending.'));
+          if (pl.id === 'end') inner.appendChild(hint('It takes as long as The ending, in seconds, under Title and ending.'));
           else {
             const len = numberRow('Length, in seconds', numOr(c.secs, def.secs), 0, 10, 0.1, (v) => put('secs', v), def.secs + ' by default for ' + def.name + '.');
             len.setAttribute('data-af-animsecs', pl.id);
@@ -27513,10 +27528,27 @@ export function setup(ctx: Ctx, overrides?: any) {
         const byFill = gradientRows('videoBylineFill', 'Fill of the line', 'One color by default. A gradient runs across the line.', settingFill('Byline'), look);
         const byShadow = shadowRows('Byline', 'A shadow behind the line', look);
         b.appendChild(toggle('Title at the start', 'On by default. The title shows for two seconds before the first line.', 'videoTitleOn', look, () => [titleRow, byRow, byFont, byInk, byFill, byShadow]));
-        b.appendChild(numberRow('Fade to black at the end, in seconds', numOr(S.videoFadeOut, 1.5), 0, 5, 0.5, (v) => {
+        b.appendChild(numberRow('The ending, in seconds', numOr(S.videoFadeOut, 1.5), 0, 5, 0.5, (v) => {
           set({ videoFadeOut: v });
           look();
         }, '1.5 by default. 0 ends at once.'));
+        const behind = [
+          { id: 'back', label: 'The background' },
+          { id: 'shade', label: 'A darker shade of the background' },
+          { id: 'black', label: 'Black' },
+        ];
+        const openRow = select('Behind the opening', behind, aroundChoice(S.videoOpenFrom), (v) => {
+          set({ videoOpenFrom: v });
+          look();
+        }, 'The background by default. It stays, and only what is on it comes in.');
+        openRow.setAttribute('data-af-row', 'videoOpenFrom');
+        b.appendChild(openRow);
+        const endRow = select('Behind the ending', behind, aroundChoice(S.videoEndTo), (v) => {
+          set({ videoEndTo: v });
+          look();
+        }, 'The background by default. It stays, and only what is on it goes.');
+        endRow.setAttribute('data-af-row', 'videoEndTo');
+        b.appendChild(endRow);
       }),
     );
     vc.appendChild(
