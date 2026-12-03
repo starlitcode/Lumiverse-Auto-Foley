@@ -524,7 +524,10 @@ function check(ok, what) {
   }
 }
 const only = process.env.UI_ONLY || "";
-const section = (name) => !only || name.toLowerCase().includes(only.toLowerCase());
+// UI_ONLY can name several sections, joined with |, so the suite can be run
+// in parts, each in a browser of its own.
+const onlyList = only.split("|").map((x) => x.trim().toLowerCase()).filter(Boolean);
+const section = (name) => !onlyList.length || onlyList.some((x) => name.toLowerCase().includes(x));
 
 const shots = process.env.UI_SHOTS || "";
 if (shots) mkdirSync(shots, { recursive: true });
