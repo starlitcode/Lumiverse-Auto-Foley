@@ -494,6 +494,12 @@ describe("tags", () => {
   test("tags that can only be seen are dropped", () => {
     expect(h.box.cleanTags("[smiles] Hello [nods] there.", plainRules).text).toBe("Hello there.");
   });
+  test("tags that whisper or are barely something are dropped, and so is such a style note", () => {
+    const got = h.box.cleanTags("[whispering] Close the gate. [barely holding it together] Now. [Whispers] Go. [out of breath] Run.", plainRules);
+    expect(got.text).toBe("Close the gate. Now. Go. [out of breath] Run.");
+    expect(got.tags).toEqual(["out of breath"]);
+    expect([h.box.cleanStyle("a low whisper"), h.box.cleanStyle("barely audible"), h.box.cleanStyle("trying not to laugh")]).toEqual(["", "", "trying not to laugh"]);
+  });
   test("a tag that is too long is dropped", () => {
     expect(h.box.cleanTags("[speaking slowly and carefully while she counts the coins] Hi.", plainRules).text).toBe("Hi.");
   });

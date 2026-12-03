@@ -352,7 +352,9 @@ describe("Fish delivery tags per sentence", () => {
   const fish = ENGINES.fish;
 
   test("the leading delivery tag goes again at each sentence", () => {
-    expect(perSentence("[hushed] The lantern is out. Stay close to the wall.")).toBe("[hushed] The lantern is out. [hushed] Stay close to the wall.");
+    expect(perSentence("[half asleep] The lantern is out. Stay close to the wall.")).toBe("[half asleep] The lantern is out. [half asleep] Stay close to the wall.");
+    // The example in docs/engines.md.
+    expect(perSentence("[half asleep] The lantern is out. Stay close.")).toBe("[half asleep] The lantern is out. [half asleep] Stay close.");
   });
 
   test("a sound or a pause is never repeated", () => {

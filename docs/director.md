@@ -3,7 +3,7 @@
 ## In short
 
 - The Director is a second model. It reads each message before it is spoken.
-- It adds voice tags, such as `[whispers]` or `[flatly]`, where the delivery changes. It writes for the engine you use. See [Voice engines](engines.md).
+- It adds voice tags, such as `[mouth full]` or `[flatly]`, where the delivery changes. It writes for the engine you use. See [Voice engines](engines.md).
 - It adds sounds for what happens in the scene.
 - It picks who says each quoted line, unless the Decision model already did.
 - It never changes a word. If it does, that line is read as written.
@@ -17,6 +17,7 @@
 4. Auto Foley checks each line:
    - The words outside the brackets must be the same words. Capitals, ellipses and dashes may change.
    - Tags that describe something seen, such as `[smiles]`, are taken out. No voice can say them.
+   - Tags with "whisper" or "barely" in them, such as `[whispering]` or `[barely audible]`, are taken out, and so is a style note that uses those words. Voice models use them so often that they sound like a habit. The built-in prompt asks for none, and this catches any that are written anyway.
    - A line keeps no more tags than **How much acting** allows: 1, 2 or 4.
 5. A line that fails the word check is read as written. While it plays, **Now playing** on the Stage tab shows a note under it.
 
