@@ -2729,6 +2729,9 @@ const DEFAULTS: any = {
   promptRole: 'system',
   engineNoteRole: 'rules',
   askNoteRole: 'user',
+  promptPlace: 'first',
+  engineNotePlace: 'after_prompt',
+  askNotePlace: 'last',
   decisionQuestions: {},
   soundCheck: true,
   skipOn: true,
@@ -17353,6 +17356,11 @@ export function setup(ctx: Ctx, overrides?: any) {
             { id: 'user', label: 'User' },
             { id: 'assistant', label: 'Assistant' },
           ], S.askNoteRole || 'user', (v) => set({ askNoteRole: v }), 'User by default. The note is the last message of the ask made again.'),
+          segmented('Where the notes go', [
+            { id: 'last', label: 'Last' },
+            { id: 'before_message', label: 'Before the message' },
+            { id: 'first', label: 'First' },
+          ], S.askNotePlace || 'last', (v) => set({ askNotePlace: v }), 'Last by default, after the message. An Assistant note at the end is a prefill, which some models refuse.'),
         ].concat(NOTE_PARTS.map((n) => {
           const cur = S.askNotes && typeof S.askNotes[n.id] === 'string' ? S.askNotes[n.id] : (builtInNotes[n.id] || '');
           const f = area(n.label, cur, (v) => {
@@ -17453,6 +17461,12 @@ export function setup(ctx: Ctx, overrides?: any) {
         { id: 'assistant', label: 'Assistant' },
       ], S.promptRole || 'system', (v) => set({ promptRole: v }), 'System by default. Some models follow a prompt better as a user message. The message itself is always sent as user.'),
     );
+    pr.appendChild(
+      segmented('Where it goes', [
+        { id: 'first', label: 'First' },
+        { id: 'after_message', label: 'After the message' },
+      ], S.promptPlace || 'first', (v) => set({ promptPlace: v }), 'First by default, before the message. After the message puts it last, closest to the answer.'),
+    );
     const ta = el('<textarea class="af-field af-mono af-tall" spellcheck="false" aria-label="The Director’s prompt"></textarea>') as HTMLTextAreaElement;
     ta.value = S.prompt || builtInPrompt;
     pr.appendChild(ta);
@@ -17487,7 +17501,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const shareRow = el('<div class="af-row af-wrap"></div>');
     const shareSaid = el('<p class="af-note" role="status" data-af-promptsharesaid></p>');
     const share = button('Share the prompt and notes', async () => {
-      const body = { app: 'Auto Foley', kind: 'director', version: VERSION, prompt: S.prompt || '', promptRole: S.promptRole || 'system', askNotes: S.askNotes || {}, askNoteRole: S.askNoteRole || 'user', engineNotes: S.engineNotes || {}, engineNoteRole: S.engineNoteRole || 'rules', decisionQuestions: S.decisionQuestions || {}, skipPatterns: S.skipPatterns || '' };
+      const body = { app: 'Auto Foley', kind: 'director', version: VERSION, prompt: S.prompt || '', promptRole: S.promptRole || 'system', askNotes: S.askNotes || {}, askNoteRole: S.askNoteRole || 'user', engineNotes: S.engineNotes || {}, engineNoteRole: S.engineNoteRole || 'rules', promptPlace: S.promptPlace || 'first', engineNotePlace: S.engineNotePlace || 'after_prompt', askNotePlace: S.askNotePlace || 'last', decisionQuestions: S.decisionQuestions || {}, skipPatterns: S.skipPatterns || '' };
       if (!(await saveFile(new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }), 'auto-foley-director.json'))) setText(shareSaid, 'The browser would not save the file. Some private windows block downloads.');
     });
     share.setAttribute('data-af-promptshare', '');
@@ -17512,7 +17526,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (!(await askSure('Use the shared prompt', 'The Director\u2019s prompt, notes, questions and patterns are replaced by the ones in the file. Share yours first if you want a way back.', 'Use them', 'danger'))) return;
       const str2 = (v: any) => (typeof v === 'string' ? v : '');
       const obj = (v: any) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-      set({ prompt: str2(body.prompt), askNotes: obj(body.askNotes), engineNotes: obj(body.engineNotes), decisionQuestions: obj(body.decisionQuestions), skipPatterns: str2(body.skipPatterns), promptRole: str2(body.promptRole) || 'system', askNoteRole: str2(body.askNoteRole) || 'user', engineNoteRole: str2(body.engineNoteRole) || 'rules' });
+      set({ prompt: str2(body.prompt), askNotes: obj(body.askNotes), engineNotes: obj(body.engineNotes), decisionQuestions: obj(body.decisionQuestions), skipPatterns: str2(body.skipPatterns), promptRole: str2(body.promptRole) || 'system', askNoteRole: str2(body.askNoteRole) || 'user', engineNoteRole: str2(body.engineNoteRole) || 'rules', promptPlace: str2(body.promptPlace) || 'first', engineNotePlace: str2(body.engineNotePlace) || 'after_prompt', askNotePlace: str2(body.askNotePlace) || 'last' });
       log('The Director\u2019s prompt, notes, questions and patterns were taken from a shared file.', '', 'setting');
       renderTab();
     });
@@ -27189,7 +27203,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   ]);
   // The setting keys each part covers. Which parts are ticked are settings
   // too, but they are never carried in a file or put back by a reset.
-  const NOT_SETTINGS = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
+  const NOT_SETTINGS = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
   const settingKeys = () => Object.keys(DEFAULTS).filter((k) => NOT_SETTINGS.indexOf(k) < 0);
   let transferSaid = '';
   let transferKind = '';
@@ -27243,6 +27257,9 @@ export function setup(ctx: Ctx, overrides?: any) {
           body.promptRole = S.promptRole || 'system';
           body.engineNoteRole = S.engineNoteRole || 'rules';
           body.askNoteRole = S.askNoteRole || 'user';
+          body.promptPlace = S.promptPlace || 'first';
+          body.engineNotePlace = S.engineNotePlace || 'after_prompt';
+          body.askNotePlace = S.askNotePlace || 'last';
         }
         if (parts.indexOf('cast') >= 0) {
           body.cast = JSON.parse(JSON.stringify(S.cast || []));
@@ -27382,6 +27399,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (typeof body.promptRole === 'string') S.promptRole = body.promptRole;
       if (typeof body.engineNoteRole === 'string') S.engineNoteRole = body.engineNoteRole;
       if (typeof body.askNoteRole === 'string') S.askNoteRole = body.askNoteRole;
+      if (typeof body.promptPlace === 'string') S.promptPlace = body.promptPlace;
+      if (typeof body.engineNotePlace === 'string') S.engineNotePlace = body.engineNotePlace;
+      if (typeof body.askNotePlace === 'string') S.askNotePlace = body.askNotePlace;
       took.push('the Director’s prompt and notes');
     }
     if (want.indexOf('cast') >= 0 && Array.isArray(body.cast)) {
@@ -27545,8 +27565,23 @@ export function setup(ctx: Ctx, overrides?: any) {
         { id: 'system', label: 'System' },
         { id: 'user', label: 'User' },
         { id: 'assistant', label: 'Assistant' },
-      ], S.engineNoteRole || 'rules', (v) => set({ engineNoteRole: v }), 'In the rules is the default: the note goes with the rules sent beside each message. System, User and Assistant send it as a message of its own, after the prompt.'),
+      ], S.engineNoteRole || 'rules', (v) => {
+        set({ engineNoteRole: v });
+        showUnder(notePlace, v !== 'rules');
+      }, 'In the rules is the default: the note goes with the rules sent beside each message. System, User and Assistant send it as a message of its own.'),
     );
+    // Only for a note sent as a message of its own, so it opens and closes
+    // with that choice.
+    const notePlace = el('<div class="af-col"></div>');
+    notePlace.appendChild(
+      segmented('Where the notes go', [
+        { id: 'after_prompt', label: 'After the prompt' },
+        { id: 'before_prompt', label: 'Before the prompt' },
+        { id: 'after_message', label: 'After the message' },
+      ], S.engineNotePlace || 'after_prompt', (v) => set({ engineNotePlace: v }), 'After the prompt by default.'),
+    );
+    notePlace.hidden = (S.engineNoteRole || 'rules') === 'rules';
+    c.appendChild(notePlace);
     // The engine Auto Foley's connection runs is shown first and open, so its
     // note is the one in view. Every other engine has a fold of its own, in
     // the order of the engine table.

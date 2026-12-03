@@ -519,6 +519,13 @@ interface Settings {
   engineNoteRole: string;
   // Who a note sent with an ask made again is from.
   askNoteRole: string;
+  // Where each goes in the request. The prompt: first, or after the message.
+  // The engine note, when it is a message of its own: after the prompt,
+  // before it, or after the message. The note sent with an ask made again:
+  // last, before the message, or first.
+  promptPlace: string;
+  engineNotePlace: string;
+  askNotePlace: string;
   // The reader's own wording of the Decision model's questions, by name.
   decisionQuestions: Record<string, string>;
   // Leave out a sound the text around it does not show.
@@ -593,6 +600,9 @@ const DEFAULT_SETTINGS: Settings = {
   promptRole: 'system',
   engineNoteRole: 'rules',
   askNoteRole: 'user',
+  promptPlace: 'first',
+  engineNotePlace: 'after_prompt',
+  askNotePlace: 'last',
   decisionQuestions: {},
   soundCheck: true,
   skipOn: true,
@@ -1461,6 +1471,9 @@ function cleanSettings(raw: any): Settings {
     promptRole: pick(r.promptRole, ['system', 'user', 'assistant'] as const, 'system'),
     engineNoteRole: pick(r.engineNoteRole, ['rules', 'system', 'user', 'assistant'] as const, 'rules'),
     askNoteRole: pick(r.askNoteRole, ['system', 'user', 'assistant'] as const, 'user'),
+    promptPlace: pick(r.promptPlace, ['first', 'after_message'] as const, 'first'),
+    engineNotePlace: pick(r.engineNotePlace, ['after_prompt', 'before_prompt', 'after_message'] as const, 'after_prompt'),
+    askNotePlace: pick(r.askNotePlace, ['last', 'before_message', 'first'] as const, 'last'),
     decisionQuestions: cleanQuestions(r.decisionQuestions),
     soundCheck: bool(r.soundCheck, d.soundCheck),
     skipOn: bool(r.skipOn, d.skipOn),
@@ -3040,6 +3053,28 @@ interface Script {
   counted: boolean;
 }
 
+// The messages sent to the Director, in the order the reader picked: the
+// prompt, the message as JSON, the engine note when it is a message of its
+// own, and the note sent with an ask made again.
+function directorMessages(s: Settings, prompt: string, message: string, engineNoteText: string, askNoteText: string): { role: string; content: string }[] {
+  const P = { role: s.promptRole || 'system', content: prompt };
+  const M = { role: 'user', content: message };
+  const out = s.promptPlace === 'after_message' ? [M, P] : [P, M];
+  if (engineNoteText) {
+    const E = { role: s.engineNoteRole, content: engineNoteText };
+    if (s.engineNotePlace === 'before_prompt') out.splice(out.indexOf(P), 0, E);
+    else if (s.engineNotePlace === 'after_message') out.splice(out.indexOf(M) + 1, 0, E);
+    else out.splice(out.indexOf(P) + 1, 0, E);
+  }
+  if (askNoteText) {
+    const A = { role: s.askNoteRole || 'user', content: askNoteText };
+    if (s.askNotePlace === 'first') out.unshift(A);
+    else if (s.askNotePlace === 'before_message') out.splice(out.indexOf(M), 0, A);
+    else out.push(A);
+  }
+  return out;
+}
+
 // Pulls one JSON object out of what the model wrote. Models wrap it in a code
 // fence or a sentence often enough that a plain JSON.parse would fail on a
 // good answer.
@@ -4606,16 +4641,12 @@ async function askDirector(userId: string | undefined, s: Settings, payload: any
     let content = '';
     let failed = '';
     try {
-      // The note for the engine goes in the rules, or as a message of its own
-      // right after the prompt, as the reader picked.
+      // The note for the engine goes in the rules, or as a message of its own,
+      // and each part goes where the reader picked.
       const own = payload._engineNote ? String(payload._engineNote) : '';
       const sent = Object.assign({}, payload);
       delete sent._engineNote;
-      const messages: any[] = [{ role: s.promptRole || 'system', content: s.prompt.trim() || BUILT_IN_PROMPT }];
-      if (own) messages.push({ role: s.engineNoteRole, content: own });
-      messages.push({ role: 'user', content: JSON.stringify(sent) });
-      if (note) messages.push({ role: s.askNoteRole || 'user', content: note });
-      const req: any = { messages };
+      const req: any = { messages: directorMessages(s, s.prompt.trim() || BUILT_IN_PROMPT, JSON.stringify(sent), own, note) };
       const reasoning = reasoningFor(s);
       if (reasoning) req.reasoning = reasoning;
       if (Object.keys(s.samplers).length) req.parameters = Object.assign({}, s.samplers);
@@ -4625,7 +4656,7 @@ async function askDirector(userId: string | undefined, s: Settings, payload: any
       content = res && typeof res.content === 'string' ? res.content : '';
       const cost = Number(res && res.usage && res.usage.cost);
       if (Number.isFinite(cost)) script.cost += cost;
-      await addUsed(script, res && res.usage, messages.map((m: any) => String(m.content || '')), content, userId, await modelOfConnection(userId, connection));
+      await addUsed(script, res && res.usage, req.messages.map((m: any) => String(m.content || '')), content, userId, await modelOfConnection(userId, connection));
     } catch (e: any) {
       failed = String((e && e.message) || e || '');
     }
@@ -7016,7 +7047,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         const parts: string[] = Array.isArray(p.parts) ? p.parts.filter((x: any) => RESET_PARTS.indexOf(x) >= 0) : [];
         const s = await loadSettings(userId);
         const fresh = cleanSettings({});
-        const NOT = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
+        const NOT = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
         const strip = (x: any) => {
           const o: any = {};
           for (const k of Object.keys(x).sort()) if (NOT.indexOf(k) < 0) o[k] = x[k];
@@ -7031,7 +7062,7 @@ async function panelRequest(p: any, userId: string | undefined) {
           }
           else if (part === 'prompt')
             same = !s.prompt && empty(s.askNotes) && empty(s.engineNotes) && empty(s.decisionQuestions) &&
-              s.promptRole === fresh.promptRole && s.engineNoteRole === fresh.engineNoteRole && s.askNoteRole === fresh.askNoteRole;
+              s.promptRole === fresh.promptRole && s.engineNoteRole === fresh.engineNoteRole && s.askNoteRole === fresh.askNoteRole && s.promptPlace === fresh.promptPlace && s.engineNotePlace === fresh.engineNotePlace && s.askNotePlace === fresh.askNotePlace;
           else if (part === 'cast') same = JSON.stringify(s.cast) === JSON.stringify(fresh.cast) && !(s.groups || []).length && !(s.moodList || []).length;
           else if (part === 'chats') same = !(s.chatsOff || []).length;
           else if (part === 'sounds') same = !(await loadSounds(userId)).length;
@@ -7068,7 +7099,7 @@ async function panelRequest(p: any, userId: string | undefined) {
           bgsOk = (await dropVideoBgs(s, userId)) && (await dropMarkPics(s, userId)) && (await dropStickers(s, userId)) && bgsOk;
         }
         if (parts.indexOf('settings') >= 0) {
-          const keep = { cast: s.cast, groups: s.groups, moodList: s.moodList, prompt: s.prompt, promptRole: s.promptRole, engineNoteRole: s.engineNoteRole, askNoteRole: s.askNoteRole, askNotes: s.askNotes, engineNotes: s.engineNotes, decisionQuestions: s.decisionQuestions, exportParts: s.exportParts, importParts: s.importParts, resetParts: s.resetParts, builtInSeen: s.builtInSeen, movedSeen: s.movedSeen, chatsOff: s.chatsOff };
+          const keep = { cast: s.cast, groups: s.groups, moodList: s.moodList, prompt: s.prompt, promptRole: s.promptRole, engineNoteRole: s.engineNoteRole, askNoteRole: s.askNoteRole, promptPlace: s.promptPlace, engineNotePlace: s.engineNotePlace, askNotePlace: s.askNotePlace, askNotes: s.askNotes, engineNotes: s.engineNotes, decisionQuestions: s.decisionQuestions, exportParts: s.exportParts, importParts: s.importParts, resetParts: s.resetParts, builtInSeen: s.builtInSeen, movedSeen: s.movedSeen, chatsOff: s.chatsOff };
           Object.assign(s, fresh, keep);
         }
         if (parts.indexOf('prompt') >= 0) {
@@ -7079,6 +7110,9 @@ async function panelRequest(p: any, userId: string | undefined) {
           s.promptRole = 'system';
           s.engineNoteRole = 'rules';
           s.askNoteRole = 'user';
+          s.promptPlace = 'first';
+          s.engineNotePlace = 'after_prompt';
+          s.askNotePlace = 'last';
         }
         if (parts.indexOf('cast') >= 0) {
           // Each mood picture is a file of its own, found from the cast.
