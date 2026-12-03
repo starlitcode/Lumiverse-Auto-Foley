@@ -5428,12 +5428,13 @@ async function dropMarkPics(s: Settings, userId: string | undefined): Promise<bo
 
 // After the list is saved: the pictures of backgrounds no longer in it.
 async function dropLeftBgs(s: Settings, userId: string | undefined): Promise<void> {
-  // A picture a project still uses stays, though it left the list in use.
+  // A picture a project or a video made still uses stays, though it left
+  // the list in use.
   let uses: { backs: string[]; marks: string[]; stickers: string[] } = { backs: [], marks: [], stickers: [] };
   try {
-    uses = projectUses(await projectIndex(userId));
+    uses = projectUses([...(await projectIndex(userId)), ...(await videoIndex(userId))]);
   } catch (_) {
-    // With the projects unreadable, no picture is taken out.
+    // With the projects or the videos unreadable, no picture is taken out.
     return;
   }
   const keep = s.videoBacks.map((b) => b.id).concat(uses.backs);
@@ -5490,7 +5491,7 @@ async function projectIndex(userId: string | undefined): Promise<ProjectEntry[]>
   }
   return out;
 }
-function projectUses(list: ProjectEntry[]): { backs: string[]; marks: string[]; stickers: string[] } {
+function projectUses(list: { backs: string[]; marks: string[]; stickers?: string[] }[]): { backs: string[]; marks: string[]; stickers: string[] } {
   const backs: string[] = [];
   const marks: string[] = [];
   const stickers: string[] = [];
@@ -5512,6 +5513,43 @@ function cleanProject(v: any): any {
   for (const k of Object.keys(look)) if (k in clean && /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap' && k !== 'studioTourSeen') keep[k] = clean[k];
   const trim = v && v.trim && typeof v.trim === 'object' ? { from: num(v.trim.from, 0, 36000, 0), to: num(v.trim.to, 0, 36000, 0) } : null;
   return { look: keep, keptKey: str(v && v.keptKey, 80), trim, hand: cleanSceneHand(v && v.hand) || null };
+}
+
+// Videos made in the Studio: a record of each, never the video itself. A
+// record holds when it was made, the file name, and the same recipe a
+// project holds, so its look can be opened again. The newest 30 are kept,
+// each in a file of its own, with an index that names the pictures each
+// look uses, so those pictures stay.
+const VIDEO_INDEX = 'videos/index.json';
+const VIDEOS_MAX = 30;
+interface VideoEntry { id: string; at: number; file: string; keptKey: string; backs: string[]; marks: string[]; stickers: string[] }
+const videoFile = (id: string) => 'videos/' + id + '.json';
+function newVideoId(list: VideoEntry[]): string {
+  for (;;) {
+    const id = 'vd' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+    if (!list.some((x) => x.id === id)) return id;
+  }
+}
+// A failed read throws, so nothing is written over the list.
+async function videoIndex(userId: string | undefined): Promise<VideoEntry[]> {
+  const v = await readJsonStrict(VIDEO_INDEX, userId, 'The list of videos you made could not be read from your account. Nothing was changed.');
+  if (!Array.isArray(v)) return [];
+  const out: VideoEntry[] = [];
+  for (const e of v) {
+    const id = projectId(e && e.id);
+    if (!id || out.some((x) => x.id === id)) continue;
+    out.push({
+      id,
+      at: num(e.at, 0, 1e15, 0),
+      file: str(e.file, 160).trim(),
+      keptKey: str(e.keptKey, 80),
+      backs: Array.isArray(e.backs) ? e.backs.map((x: any) => backId(x)).slice(0, 12) : [],
+      marks: Array.isArray(e.marks) ? e.marks.map((x: any) => backId(x)).slice(0, 5) : [],
+      stickers: Array.isArray(e.stickers) ? e.stickers.map((x: any) => backId(x)).slice(0, STICKERS_MAX) : [],
+    });
+  }
+  // The newest first, and no more than the limit.
+  return out.sort((a, b) => b.at - a.at).slice(0, VIDEOS_MAX);
 }
 
 // Fonts of the reader's own, for videos. The list is a file of its own, and
@@ -6451,11 +6489,11 @@ async function listDecisionConnections(userId: string | undefined): Promise<{ li
   }
 }
 
-// The requests that read the list of projects and write it back. Each
-// waits for the one before it from the same account, so two tabs saving
-// at once never read the same list and lose each other's change, such as
-// a rename.
-const PROJECT_WRITES = new Set(['project_put', 'project_edit', 'project_dup', 'project_drop', 'restore_files', 'reset']);
+// The requests that read the list of projects or of videos made and write
+// it back. Each waits for the one before it from the same account, so two
+// tabs saving at once never read the same list and lose each other's
+// change, such as a rename.
+const PROJECT_WRITES = new Set(['project_put', 'project_edit', 'project_dup', 'project_drop', 'video_put', 'video_drop', 'restore_files', 'reset']);
 const projectTurns = new Map<string, Promise<void>>();
 function onPanel(p: any, userId: string | undefined): Promise<void> {
   const type = String((p && p.type) || '');
@@ -6901,6 +6939,54 @@ async function panelRequest(p: any, userId: string | undefined) {
         const ok = await writeJson(PROJECT_INDEX, next, userId);
         return answer({ type: 'project_dropped', ok, list: next, error: ok ? '' : 'The project could not be deleted from your account.' });
       }
+      case 'video_list':
+        return answer({ type: 'videos', ok: true, list: await videoIndex(userId) });
+      case 'video_get': {
+        const id = projectId(p.id);
+        const v = await readJsonStrict(videoFile(id), userId, 'This video could not be read from your account. Nothing was changed.');
+        if (!v) return answer({ type: 'video', ok: false, error: 'The record of this video is no longer saved.' });
+        return answer({ type: 'video', ok: true, id, video: Object.assign(cleanProject(v), { file: str(v.file, 160) }) });
+      }
+      case 'video_put': {
+        // A video just made. The list is read first, and a read that fails
+        // throws, so nothing is written over it.
+        const list = await videoIndex(userId);
+        const id = newVideoId(list);
+        const file = str(p.file, 160).trim() || 'A video';
+        const body = cleanProject(p.video);
+        const rec = Object.assign({ id, file }, body);
+        if (JSON.stringify(rec).length > PROJECT_MAX_CHARS) return answer({ type: 'video_saved', ok: false, error: 'The look of this video is too large to keep. Take out some shapes or notes.' });
+        if (!(await writeJson(videoFile(id), rec, userId))) return answer({ type: 'video_saved', ok: false, error: 'The record of this video could not be saved to your account.' });
+        const entry: VideoEntry = {
+          id, at: Date.now(), file, keptKey: body.keptKey,
+          backs: (body.look.videoBacks || []).map((b: any) => b.id), marks: (body.look.videoMarks || []).map((m: any) => m.id),
+          stickers: (body.look.videoStickers || []).map((k: any) => k.id),
+        };
+        // The newest 30 stay. The files of the ones after them are taken out.
+        const next = [entry].concat(list).slice(0, VIDEOS_MAX);
+        if (!(await writeJson(VIDEO_INDEX, next, userId))) {
+          try {
+            await spindle.userStorage.delete(videoFile(id), userId);
+          } catch (_) {}
+          return answer({ type: 'video_saved', ok: false, error: 'The list of videos you made could not be saved to your account.' });
+        }
+        for (const old of list.slice(VIDEOS_MAX - 1)) {
+          try {
+            await spindle.userStorage.delete(videoFile(old.id), userId);
+          } catch (_) {}
+        }
+        return answer({ type: 'video_saved', ok: true, id, list: next });
+      }
+      case 'video_drop': {
+        const list = await videoIndex(userId);
+        const id = projectId(p.id);
+        try {
+          await spindle.userStorage.delete(videoFile(id), userId);
+        } catch (_) {}
+        const next = list.filter((x) => x.id !== id);
+        const ok = await writeJson(VIDEO_INDEX, next, userId);
+        return answer({ type: 'video_dropped', ok, list: next, error: ok ? '' : 'The video could not be taken off the list on your account.' });
+      }
       case 'font_list':
         return answer({ type: 'fonts', ok: true, list: await loadFonts(userId) });
       case 'font_upload': {
@@ -7331,7 +7417,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         for (const part of parts) {
           let same = false;
           if (part === 'settings') {
-            same = strip(s) === strip(fresh) && !(await anyVideoBg(s, userId)) && !(await loadFonts(userId)).length && !(await markIndex(userId)).length && !(await stickerIndex(userId)).length && !(await projectIndex(userId)).length && !s.projectFolders.length;
+            same = strip(s) === strip(fresh) && !(await anyVideoBg(s, userId)) && !(await loadFonts(userId)).length && !(await markIndex(userId)).length && !(await stickerIndex(userId)).length && !(await projectIndex(userId)).length && !(await videoIndex(userId)).length && !s.projectFolders.length;
           }
           else if (part === 'prompt')
             same = !s.prompt && empty(s.askNotes) && empty(s.engineNotes) && empty(s.decisionQuestions) &&
@@ -7366,6 +7452,13 @@ async function panelRequest(p: any, userId: string | undefined) {
               } catch (_) {}
             }
             await writeJson(PROJECT_INDEX, [], userId);
+            // The videos made go with them, since each holds a look.
+            for (const e of await videoIndex(userId)) {
+              try {
+                await spindle.userStorage.delete(videoFile(e.id), userId);
+              } catch (_) {}
+            }
+            await writeJson(VIDEO_INDEX, [], userId);
           } catch (_) {
             bgsOk = false;
           }

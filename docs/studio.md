@@ -179,9 +179,9 @@ Nothing leaves your device but the project itself, which is saved to your accoun
 ### An example
 
 1. Tamsin plays a message from Orrin and opens the Studio. She presses **New project**. It is named **Project 1**.
-2. She uses the **Paper page** template. A moment later the top says **Project, saved**.
-3. She presses **New project** again for a second version. **Project 2** starts from the Paper page look, and she uses **Night sky** on it.
-4. She presses **Open** beside **Project 1**. Project 2 is saved first. The Paper page look comes back, and the preview shows the same frame as before.
+2. She uses the **Storybook page** template. A moment later the top says **Project, saved**.
+3. She presses **New project** again for a second version. **Project 2** starts from the Storybook page look, and she uses **Stars and moon** on it.
+4. She presses **Open** beside **Project 1**. Project 2 is saved first. The Storybook page look comes back, and the preview shows the same frame as before.
 5. Under **More**, she types **Orrin at the mill** as its name. The top of the Studio follows.
 6. Later she deletes the saved audio of Orrin's message. Opening **Orrin at the mill** shows: "The saved audio this project uses has been deleted. The video cannot be made until the project is linked to a saved performance. Everything else in it is open." She presses **Use another saved performance**, picks one, and presses **Use it**.
 
@@ -194,6 +194,61 @@ Nothing leaves your device but the project itself, which is saved to your accoun
 - Up to 100 projects and 30 folders. A project is at most about 400 KB, which shapes and notes make up most of.
 - A setup file carries projects only as part of a full backup. See [A full backup](#a-full-backup). Project folders are settings, and the saved audio a project uses is never in a file.
 - **Start again** with **Settings** ticked deletes every project.
+
+## Videos you made
+
+### In short
+
+- Each video you make in the Studio is listed under **Projects**, in **Videos you made**.
+- A row shows when the video was made and its file name.
+- **Open in the Studio** on a row puts back the look that video used, and its saved performance.
+- **Undo** puts back the look from before, in one step.
+- The video file is never kept. Only a record of how it was made.
+- The newest 30 are kept, on your account.
+
+### Steps
+
+1. Make a video with **Make a video**. Once the video is saved, it is added to the top of **Videos you made**.
+2. Change the look as much as you like.
+3. To go back to a video's look, pick **Projects** in the Studio and press **Open in the Studio** on its row.
+4. Every Studio setting that video used is put back. Its saved performance opens, with the trim and the scene changes it had.
+5. To go back to the look from before, press **Undo** once.
+6. **Delete** on a row takes it off the list. It asks first. The video file you saved stays where it is.
+
+A project that is open is saved and closed first, so the video's look is not saved into it.
+
+### What it keeps
+
+Nothing is sent anywhere. The record is saved to your account with Lumiverse, in a file of its own:
+
+- when the video was made;
+- its file name;
+- every Studio setting it used, the same settings a project keeps;
+- which saved performance it used, by its id, with its trim and scene changes.
+
+It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are named by their ids, as in a project.
+
+### An example
+
+1. Bram plays a message from Liesl Thornquist and opens the Studio.
+2. He uses the **Storybook page** template and presses **Make a video**. The video is saved as `auto-foley Liesl Thornquist 2026-12-03.mp4`.
+3. He uses **Eighties sunset** to try a new look.
+4. He picks **Projects**. Under **Videos you made**, the row says `auto-foley Liesl Thornquist 2026-12-03.mp4` and **Made Dec 3, 9:14 PM**.
+5. He presses **Open in the Studio**. The Storybook page look comes back, with Liesl's performance. The line above the list says "The look of auto-foley Liesl Thornquist 2026-12-03.mp4 is open. Undo puts your look back."
+6. He presses **Undo**. Eighties sunset is back.
+
+### Details
+
+- A video whose saved audio was deleted still opens its look. The line says so: "The saved audio this video uses has been deleted. Its look is open. Undo puts your look back." The performance on screen stays.
+- A video made from a performance that was not in **Saved audio**, such as with **Keep saved audio** set to **Do not keep it**, opens its look the same way.
+- A record is added only when the video is saved. A video that is stopped, or that the browser would not save, is not listed.
+- If the record cannot be saved to your account, a warning says so once. The video file is saved all the same.
+- If the list cannot be read from your account, the line says so, a warning says so once, and it is read again every 10 seconds while **Projects** is open. Nothing is written to the list until it can be read.
+- The list follows your account, so it is the same on every device.
+- A background, watermark or sticker picture a listed video uses stays on your account, the same as for a project.
+- When a 31st video is made, the oldest record is deleted.
+- A new row fades and slides in. Reduce motion turns that off.
+- **Start again** with **Settings** ticked deletes the list. A full backup does not hold it.
 
 ## Saved audio
 
@@ -645,7 +700,7 @@ A note is a few words for whoever watches, in a dark box at the top or the botto
 
 ### Start again
 
-Every choice in the Studio is a setting, kept on your account. **Start again** in the Settings tab, with **Settings** ticked, puts them all back: the look, the notes, the words to hide, the background pictures, your own fonts and your projects. A setup file carries the settings too, but not the background pictures, your fonts or the pictures for moods.
+Every choice in the Studio is a setting, kept on your account. **Start again** in the Settings tab, with **Settings** ticked, puts them all back: the look, the notes, the words to hide, the background pictures, your own fonts, your projects and the list of videos you made. A setup file carries the settings too, but not the background pictures, your fonts or the pictures for moods.
 
 ### A full backup
 
@@ -666,6 +721,7 @@ To put it back, tick the same part under what to take from a file, and press **I
 | Background, watermark and sticker pictures, pictures for moods | No | Yes |
 | Your fonts | No | Yes |
 | Projects | No | Yes |
+| Videos you made | No | No |
 | Saved audio, kept scripts, keys | No | No |
 
 ## Your own fonts

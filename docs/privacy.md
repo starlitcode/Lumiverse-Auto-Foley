@@ -38,8 +38,9 @@ All of this is kept by Lumiverse, under your account, with `spindle.userStorage`
 - Fonts you add in the Studio, up to 8, each up to 3 MB. A font is read only to draw your videos on your device.
 - Pictures for moods on the Cast tab, if you choose them, each in a file of its own, 320 pixels on a side like the main picture.
 - Watermark pictures in the Studio, if you choose them, each in a file of its own, at most 512 pixels on the long side.
-- Sticker pictures in the Studio, if you add them, each in a file of its own, at most 1600 pixels on the long side. A picture is taken out once no sticker, saved look or project uses it.
+- Sticker pictures in the Studio, if you add them, each in a file of its own, at most 1600 pixels on the long side. A picture is taken out once no sticker, saved look, project or video you made uses it.
 - Projects in the Studio, if you make them, each in a file of its own with a list of their names. A project holds Studio settings and the id of the saved performance it uses, not audio or pictures.
+- A record of each video you make in the Studio, the newest 30, each in a file of its own with a list of them. A record holds when the video was made, its file name, the Studio settings it used and the id of the saved performance it used. The file name can hold the chat's or the speaker's name, as the video file does. The video itself is never kept. See [Videos you made](studio.md#videos-you-made).
 - A picture taken from a character or persona in Lumiverse, when you press **Use pictures from Lumiverse** or **Use their Lumiverse picture**, 320 pixels on a side like a picture you choose.
 - Your sound library: sounds found on Freesound, with their credit, sounds made by ElevenLabs, your uploads, and your links. A music track is kept here too, with the mood it is marked with.
 - Unless **Keep saved audio** is set to **Do not keep it**, which it is not by default: each spoken line, up to the size you pick, and the last 300 scripts, with their text. **Clear saved audio** deletes them, and **Do not keep it** stops it.

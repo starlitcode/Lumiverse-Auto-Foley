@@ -9297,6 +9297,9 @@ export function setup(ctx, overrides) {
         const sh = keptShow();
         if (!sh)
             return keepSaid('Play a message first. A video can then be made of it.');
+        // The look the video is made with, as the preview shows it, kept with
+        // the record of the video once it is saved.
+        const recipe = recipeOf(S, sh, String(sh.script.key || ''));
         stopPreview();
         const w = window;
         const ACtx = w.AudioContext || w.webkitAudioContext;
@@ -9489,7 +9492,10 @@ export function setup(ctx, overrides) {
                     paintStudio();
                     return;
                 }
-                const ok = await saveFile(blob, showName(sh) + (/mp4/.test(type) ? '.mp4' : '.webm'), keepSaid);
+                const fileName = showName(sh) + (/mp4/.test(type) ? '.mp4' : '.webm');
+                const ok = await saveFile(blob, fileName, keepSaid);
+                if (ok)
+                    void keepVideoMade(fileName, recipe);
                 void decodeShow(sh).then((got) => {
                     const skipped = sh.played.length - got.length;
                     keepSaid(!ok ? 'The browser would not save the video. Some private windows block downloads.' : skipped ? 'The video is saved. ' + skipped + (skipped === 1 ? ' part' : ' parts') + ' could not be read by the browser, so the video does not have them.' : 'The video is saved.');
@@ -25616,18 +25622,22 @@ export function setup(ctx, overrides) {
     }
     // What the open project holds now.
     function projectBody(keptKey) {
-        const src = keptS();
+        return recipeOf(keptS(), keptShow(), keptKey);
+    }
+    // A recipe, as a project and a video made keep it: every Studio setting
+    // in src, the saved performance by its key, and that performance's trim
+    // and hand changes.
+    function recipeOf(src, sh, keptKey) {
         const look = {};
         for (const k of Object.keys(DEFAULTS).concat(Object.keys(src)))
             if (studioKey(k) && !(k in look))
-                look[k] = src[k] === undefined ? DEFAULTS[k] : src[k];
-        const sh = keptShow();
+                look[k] = JSON.parse(JSON.stringify(src[k] === undefined ? DEFAULTS[k] : src[k]));
         const mine = !!sh && !!keptKey && String(sh.script.key || '') === keptKey;
         return {
             look,
             keptKey,
             trim: mine && sh.trim ? { from: sh.trim.from || 0, to: sh.trim.to || 0 } : null,
-            hand: mine ? sh.sceneHand || null : null,
+            hand: mine ? JSON.parse(JSON.stringify(sh.sceneHand || null)) : null,
         };
     }
     // One request to the account at a time, so two saves never cross.
@@ -25753,33 +25763,52 @@ export function setup(ctx, overrides) {
             return r && r.error ? String(r.error) : 'The project could not be opened: the backend did not answer.';
         const pj = r.project;
         const entry = (projectList || []).find((x) => x.id === id);
+        await applyRecipe(pj, { id, name: entry ? entry.name : String(pj.name || 'A project') });
+        return '';
+    }
+    // Puts a kept recipe on the Studio, from a project or a video made: every
+    // Studio setting it holds, its saved performance, then its trim and hand
+    // changes. A project opens as a new start for Undo. A video's look is
+    // one Undo step from the look before it. Says why the performance did
+    // not open, or nothing when it did.
+    async function applyRecipe(pj, project) {
         stopTrying();
+        const before = {};
+        const patch = {};
+        for (const k of Object.keys(DEFAULTS)) {
+            if (!studioKey(k))
+                continue;
+            before[k] = JSON.parse(JSON.stringify(S[k] === undefined ? DEFAULTS[k] : S[k]));
+            patch[k] = k in pj.look ? pj.look[k] : JSON.parse(JSON.stringify(DEFAULTS[k]));
+        }
+        const what = project ? 'this project' : 'this video';
+        let why = '';
         projectApplying = true;
         try {
-            const patch = {};
-            for (const k of Object.keys(DEFAULTS))
-                if (studioKey(k))
-                    patch[k] = k in pj.look ? pj.look[k] : JSON.parse(JSON.stringify(DEFAULTS[k]));
             quietSet(patch);
             backEditId = '';
-            openProject = { id, name: entry ? entry.name : String(pj.name || 'A project'), keptKey: String(pj.keptKey || '') };
-            projectState = 'saved';
-            projectGone = '';
-            const key = openProject.keptKey;
+            if (project) {
+                openProject = { id: project.id, name: project.name, keptKey: String(pj.keptKey || '') };
+                projectState = 'saved';
+                projectGone = '';
+            }
+            const key = String(pj.keptKey || '');
             const list = key ? await savedEntries() : null;
             const e = list ? list.find((x) => x.key === key) : null;
-            let why = '';
             if (!key)
-                why = 'This project is not linked to a saved performance.';
+                why = project ? 'This project is not linked to a saved performance.' : 'The performance of this video was not in Saved audio.';
             else if (!list)
-                why = 'Your saved audio could not be read, so this project opened without its performance.';
+                why = 'Your saved audio could not be read, so ' + what + ' opened without its performance.';
             else if (!e)
-                why = 'The saved audio this project uses has been deleted.';
+                why = 'The saved audio ' + what + ' uses has been deleted.';
             else
                 why = await openSaved(e, false);
             if (why) {
-                projectGone = why;
-                if (lastShow && String(lastShow.script.key || '') !== key)
+                if (project)
+                    projectGone = why;
+                // A project is linked to its performance, so another one is not
+                // left showing under its name. A video's look stays on what shows.
+                if (project && lastShow && String(lastShow.script.key || '') !== key)
                     lastShow = null;
             }
             else if (lastShow) {
@@ -25790,8 +25819,11 @@ export function setup(ctx, overrides) {
         finally {
             projectApplying = false;
         }
-        undoStart();
-        return '';
+        if (project)
+            undoStart();
+        else
+            undoAdd(before, patch);
+        return why;
     }
     // Links the open project to another saved performance.
     async function linkProject(e) {
@@ -26072,6 +26104,143 @@ export function setup(ctx, overrides) {
         btns.appendChild(moreBtn);
         row.appendChild(btns);
         row.appendChild(moreBox);
+        return row;
+    }
+    let videoList = null;
+    let videoListWhy = '';
+    let videoReadWarned = false;
+    let videoKeepWarned = false;
+    let videoDraw = () => { };
+    // Rows already drawn, so only a new row fades and slides in.
+    const videoSeen = new Set();
+    async function readVideos() {
+        const r = await projectAsk({ type: 'video_list' });
+        if (!r || r.type === 'failed' || !Array.isArray(r.list)) {
+            videoListWhy = r && r.error ? String(r.error) : 'The list of videos you made could not be read: the backend did not answer.';
+            log(videoListWhy, 'bad', 'setting');
+            // Said once: the list says it too, but only while Projects is open.
+            if (!videoReadWarned) {
+                videoReadWarned = true;
+                notify('warning', videoListWhy);
+            }
+            return videoListWhy;
+        }
+        videoListWhy = '';
+        videoReadWarned = false;
+        videoList = r.list;
+        return '';
+    }
+    // Called once a video is saved. The backend reads the list before it
+    // writes, and a read that fails writes nothing.
+    async function keepVideoMade(file, recipe) {
+        const r = await projectAsk({ type: 'video_put', file, video: recipe });
+        if (!r || !r.ok || !Array.isArray(r.list)) {
+            const why = 'The video is saved, but it could not be added to Videos you made: ' + String((r && r.error) || 'the backend did not answer.');
+            log(why, 'bad', 'setting');
+            // Nothing else on screen says the record was not kept.
+            if (!videoKeepWarned) {
+                videoKeepWarned = true;
+                notify('warning', why);
+            }
+            return;
+        }
+        videoKeepWarned = false;
+        videoList = r.list;
+        videoListWhy = '';
+        videoDraw();
+    }
+    // Opens a video's look and performance in the Studio. A project open now
+    // is saved and closed first, so the video's look is not saved into it.
+    async function openVideoId(id) {
+        const r = await projectAsk({ type: 'video_get', id });
+        if (!r || !r.ok || !r.video)
+            return r && r.error ? String(r.error) : 'The video could not be opened: the backend did not answer.';
+        if (openProject)
+            closeProject();
+        const why = await applyRecipe(r.video, null);
+        return why ? why + ' Its look is open. Undo puts your look back.' : '';
+    }
+    function videosCard() {
+        const c = card('Videos you made', 'The last 30 videos made in the Studio, with the look each used. The video files are not kept.');
+        c.setAttribute('data-af-videosmade', '');
+        const said = el('<div class="af-hint" data-af="videosaid" aria-live="polite"></div>');
+        c.appendChild(said);
+        const list = el('<div class="af-gallery" data-af="videolist"></div>');
+        c.appendChild(list);
+        let retry = null;
+        const drawList = () => {
+            list.replaceChildren();
+            if (videoList) {
+                if (!said.textContent || /^(Reading|No videos|\d+ videos?\.|The list of videos)/.test(said.textContent))
+                    setText(said, !videoList.length ? 'No videos yet. Each video made in the Studio is listed here.' : videoList.length + (videoList.length === 1 ? ' video.' : ' videos.'));
+                for (const e of videoList.slice().sort((a, b) => b.at - a.at))
+                    list.appendChild(videoRow(e, said, drawList));
+            }
+            // A read that failed is said in place of the count, over the list
+            // as it was last read.
+            if (videoListWhy)
+                setText(said, videoListWhy + ' It is read again in 10 seconds.');
+            else if (!videoList)
+                setText(said, 'Reading the videos you made');
+        };
+        // A read that failed is tried again while the list is on screen.
+        const read = () => readVideos().then((why) => {
+            if (!c.isConnected)
+                return;
+            drawList();
+            if (!why)
+                return;
+            retry = setTimeout(() => {
+                timers.delete(retry);
+                if (c.isConnected)
+                    read();
+            }, 10000);
+            timers.add(retry);
+        });
+        videoDraw = () => {
+            if (c.isConnected)
+                drawList();
+        };
+        drawList();
+        void read();
+        return c;
+    }
+    function videoRow(e, said, redraw) {
+        const row = el('<div class="af-saved" data-af-video-row></div>');
+        row.setAttribute('data-af-id', e.id);
+        if (videoSeen.has(e.id))
+            row.style.animation = 'none';
+        videoSeen.add(e.id);
+        const head = el('<div class="af-saved-head"><b data-af-videofile></b><span class="af-saved-meta"></span></div>');
+        setText(head.firstElementChild, e.file);
+        const when = e.at ? new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+        setText(head.lastElementChild, when ? 'Made ' + when : '');
+        row.appendChild(head);
+        const say = (t) => setText(said, t);
+        const btns = el('<div class="af-row af-wrap"></div>');
+        const open = button('Open in the Studio', async () => {
+            say('Opening the look of ' + e.file);
+            const why = await openVideoId(e.id);
+            renderWorkspace();
+            const now = ws && ws.box.querySelector('[data-af="videosaid"]');
+            setText(now || said, why || 'The look of ' + e.file + ' is open. Undo puts your look back.');
+        });
+        open.setAttribute('data-af-videoopen', '');
+        const del = button('Delete', async () => {
+            if (!(await askSure('Delete this video from the list', e.file + ' is taken off Videos you made. The video file you saved stays where it is.', 'Delete', true)))
+                return;
+            const r = await projectAsk({ type: 'video_drop', id: e.id });
+            if (!r || !r.ok)
+                return say((r && r.error) || 'It could not be deleted: the backend did not answer.');
+            await leave(row);
+            videoList = r.list;
+            say('');
+            redraw();
+        }, 'af-danger');
+        del.setAttribute('data-af-videodel', '');
+        btns.appendChild(open);
+        btns.appendChild(del);
+        row.appendChild(btns);
         return row;
     }
     // ---------- The Studio's workspace ----------
@@ -26540,7 +26709,13 @@ export function setup(ctx, overrides) {
             stage.appendChild(projectGoneBox());
         renderStudio((id, title, build, toggle) => secs.set(id, { title, build, toggle }), stage, acts);
         secs.set('keys', { title: 'Keyboard shortcuts', build: (b) => drawKeyHelp(b) });
-        secs.set('projects', { title: 'Projects', build: (b) => b.appendChild(projectsCard()) });
+        secs.set('projects', {
+            title: 'Projects',
+            build: (b) => {
+                b.appendChild(projectsCard());
+                b.appendChild(videosCard());
+            },
+        });
         // Leaving Templates while one is being tried puts the look back.
         secs.set('templates', { title: 'Templates', build: (b) => drawTemplates(b), toggle: (open) => { if (!open)
                 stopTrying(); } });
@@ -27034,6 +27209,28 @@ export function setup(ctx, overrides) {
         }
         redoStack = [];
         keep();
+        paintUndo();
+    }
+    // One Undo step for a change made in one go, such as a video's look
+    // opened again. Nothing is deleted with it, so nothing before it is lost.
+    function undoAdd(before, after) {
+        const b = {};
+        const a = {};
+        for (const k of Object.keys(after)) {
+            const now = JSON.stringify(after[k] === undefined ? null : after[k]);
+            undoBase[k] = now;
+            if (JSON.stringify(before[k] === undefined ? null : before[k]) === now)
+                continue;
+            b[k] = JSON.parse(JSON.stringify(before[k] === undefined ? null : before[k]));
+            a[k] = JSON.parse(now);
+        }
+        if (Object.keys(a).length) {
+            // Time 0, so a change made just after it is a step of its own.
+            undoStack.push({ before: b, after: a, at: 0 });
+            if (undoStack.length > UNDO_MAX)
+                undoStack.shift();
+            redoStack = [];
+        }
         paintUndo();
     }
     function undoStep(back) {

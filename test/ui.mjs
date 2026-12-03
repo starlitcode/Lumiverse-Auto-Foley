@@ -231,6 +231,18 @@ function answer(msg) {
     case 'project_edit': { const list = window.__projIndex || []; const e = list.find((x) => x.id === msg.id); if (!e) return reply({ type: 'project_edited', ok: false, error: 'This project is no longer saved.' }); if (typeof msg.name === 'string') e.name = msg.name; if (typeof msg.folder === 'string') e.folder = msg.folder; return reply({ type: 'project_edited', ok: true, list: JSON.parse(JSON.stringify(list)) }); }
     case 'project_dup': { const list = window.__projIndex || []; const e = list.find((x) => x.id === msg.id); window.__projN = (window.__projN || 0) + 1; const id = 'pj' + window.__projN; list.push(Object.assign({}, e, { id, name: e.name + ' copy' })); window.__projects[id] = JSON.parse(JSON.stringify(window.__projects[e.id])); return reply({ type: 'project_duped', ok: true, id, list: JSON.parse(JSON.stringify(list)) }); }
     case 'project_drop': { window.__projIndex = (window.__projIndex || []).filter((x) => x.id !== msg.id); delete (window.__projects || {})[msg.id]; return reply({ type: 'project_dropped', ok: true, list: JSON.parse(JSON.stringify(window.__projIndex)) }); }
+    // Videos made, as the backend keeps them: the newest first, 30 at most.
+    // window.__videoListFail makes a read of the list fail, as a busy disk does.
+    case 'video_list': if (window.__videoListFail) { window.__videoListReads = (window.__videoListReads || 0) + 1; return reply({ type: 'failed', of: 'video_list', readFailed: true, error: 'The list of videos you made could not be read from your account. Nothing was changed.' }); } return reply({ type: 'videos', ok: true, list: JSON.parse(JSON.stringify(window.__videoIndex || [])) });
+    case 'video_get': { const v = (window.__videos || {})[msg.id]; return reply(v ? { type: 'video', ok: true, id: msg.id, video: JSON.parse(JSON.stringify(v)) } : { type: 'video', ok: false, error: 'The record of this video is no longer saved.' }); }
+    case 'video_put': {
+      window.__videoN = (window.__videoN || 0) + 1;
+      const id = 'vd' + window.__videoN;
+      (window.__videos = window.__videos || {})[id] = JSON.parse(JSON.stringify(Object.assign({ file: msg.file }, msg.video)));
+      window.__videoIndex = [{ id, at: Date.now(), file: msg.file, keptKey: msg.video.keptKey || '' }].concat(window.__videoIndex || []).slice(0, 30);
+      return reply({ type: 'video_saved', ok: true, id, list: JSON.parse(JSON.stringify(window.__videoIndex)) });
+    }
+    case 'video_drop': { window.__videoIndex = (window.__videoIndex || []).filter((x) => x.id !== msg.id); delete (window.__videos || {})[msg.id]; return reply({ type: 'video_dropped', ok: true, list: JSON.parse(JSON.stringify(window.__videoIndex)) }); }
     case 'kept_edit': { if (msg.scenes !== undefined) (window.__sceneEdits = window.__sceneEdits || []).push(msg.scenes); const e = (window.__keptList || []).find((x) => x.key === msg.key); if (!e) return reply({ type: 'kept_edited', ok: false }); if (typeof msg.name === 'string') e.name = msg.name; if (typeof msg.folder === 'string') e.folder = msg.folder; return reply({ type: 'kept_edited', ok: true, name: e.name || '', folder: e.folder || '' }); }
     case 'sound_kept': return reply({ type: 'sound', missing: true });
     // Each background's picture, by its id, as the backend keeps them.
@@ -7758,6 +7770,105 @@ if (section("projects")) {
     await wsSec(page, "Projects");
     const m = await page.evaluate(MEASURE, size.touch);
     check(!m.overflow.length && !m.small.length, say + ": Projects fit. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+    check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("videos you made")) {
+  console.log("Videos you made: each video made is listed under Projects, and Open in the Studio puts its look back as one Undo step");
+  for (const size of SIZES) {
+    const say = size.name;
+    const { context, page, errors } = await open(THEMES[0], size);
+    await page.evaluate(() => {
+      window.__keptList = [{ key: "k", messageId: "m1", chatId: "chat1", author: "Corvin Ashdale", keptAt: Date.now() - 60000, lines: 3, first: "She set the cup down." }];
+      window.__wav = [0.1, 0.6];
+      window.__clipMs = 150;
+    });
+    await pressMessage(page);
+    await page.waitForFunction(() => document.querySelector('#mount [data-af-slot="message"]').getAttribute("aria-busy") === null && (window.__synth || []).length > 0, null, { timeout: 15000 });
+    await page.waitForTimeout(1200);
+    await openWs(page);
+    await page.waitForTimeout(800);
+    await wsSec(page, "Projects");
+    check(/No videos yet/.test(await page.textContent('[data-af="videosaid"]')), say + ": with none, Videos you made says so");
+    // As in the example in docs/studio.md: Storybook page, then a video.
+    await wsSec(page, "Templates");
+    await page.click('[data-af-tpl="paper"]');
+    await page.waitForTimeout(400);
+    await page.click("[data-af-tpluse]");
+    await page.waitForTimeout(900);
+    await wsSec(page, "Projects");
+    // Make a video. Its record is kept on the account once it is saved.
+    const font0 = await page.evaluate(() => window.__settings.videoFont || "book");
+    const ink0 = await page.evaluate(() => window.__settings.videoInk);
+    await page.locator('[data-af-ws-acts] [data-af-studio="video"]').click();
+    await page.waitForFunction(() => Object.keys(window.__videos || {}).length > 0, null, { timeout: 60000 }).catch(() => {});
+    await page.waitForTimeout(500);
+    const rec = await page.evaluate(() => { const v = (window.__videos || {}).vd1; return v ? { file: v.file, font: v.look.videoFont, ink: v.look.videoInk, key: v.keptKey, keys: Object.keys(v.look).length, cast: "cast" in v.look } : null; });
+    check(!!rec && /\.(mp4|webm)$/.test(rec.file) && rec.font === font0 && rec.ink === ink0 && rec.ink === "#3b2a1a" && rec.key === "k" && rec.keys > 20 && !rec.cast, say + ": a video saved is kept with its file name, its saved performance and every Studio setting (" + JSON.stringify(rec) + ")");
+    // The list redraws in place, with the new row.
+    const row = await page.evaluate(() => { const r = document.querySelector("[data-af-video-row]"); return r ? { text: r.textContent, anim: getComputedStyle(r).animationName, open: !!r.querySelector("[data-af-videoopen]"), del: !!r.querySelector("[data-af-videodel]") } : null; });
+    check(!!row && row.text.indexOf(rec ? rec.file : "?") >= 0 && /Made /.test(row.text) && row.open && row.del, say + ": the row shows its file name, when it was made, Open in the Studio and Delete (" + JSON.stringify(row) + ")");
+    check(!!row && row.anim === "af-in", say + ": a new row fades and slides in (" + (row && row.anim) + ")");
+    // Change the look with a template.
+    await wsSec(page, "Templates");
+    await page.click('[data-af-tpl="neon"]');
+    await page.waitForTimeout(400);
+    await page.click("[data-af-tpluse]");
+    await page.waitForTimeout(900);
+    const changed = await page.evaluate(() => window.__settings.videoFont);
+    check(changed !== font0, say + ": the look changed (" + font0 + " to " + changed + ")");
+    // Open in the Studio puts the video's look back.
+    await wsSec(page, "Projects");
+    await page.locator('[data-af-video-row][data-af-id="vd1"] [data-af-videoopen]').click();
+    await page.waitForTimeout(1500);
+    const back = await page.evaluate(() => {
+      const v = window.__videos.vd1.look;
+      const diff = Object.keys(v).filter((k) => JSON.stringify(v[k]) !== JSON.stringify(window.__settings[k] === undefined ? null : window.__settings[k]));
+      return { diff, said: document.querySelector('[data-af="videosaid"]').textContent, undo: !document.querySelector('[data-af-ws="undo"]').disabled, sub: document.querySelector("[data-af-ws-sub]").textContent, anim: getComputedStyle(document.querySelector("[data-af-video-row]")).animationName };
+    });
+    check(!back.diff.length, say + ": Open in the Studio puts every setting of the video's look back (" + back.diff.slice(0, 4).join(", ") + ")");
+    check(/is open\. Undo puts your look back\./.test(back.said) && back.undo, say + ": it says so, and Undo is ready (" + back.said + ")");
+    check(back.sub === "The performance", say + ": its saved performance is open, and no project is (" + back.sub + ")");
+    check(back.anim === "none", say + ": a row already shown does not slide in again (" + back.anim + ")");
+    await page.click('[data-af-ws="undo"]');
+    await page.waitForTimeout(900);
+    const undone = await page.evaluate(() => window.__settings.videoFont);
+    check(undone === changed, say + ": one Undo puts the look from before back (" + undone + ")");
+    // The saved audio has gone: the look still opens, and it says so.
+    await page.evaluate(() => { window.__keptList = []; });
+    await wsSec(page, "Projects");
+    await page.locator('[data-af-video-row][data-af-id="vd1"] [data-af-videoopen]').click();
+    await page.waitForTimeout(1500);
+    const gone = await page.evaluate(() => ({ said: document.querySelector('[data-af="videosaid"]').textContent, font: window.__settings.videoFont }));
+    check(/The saved audio this video uses has been deleted\. Its look is open\./.test(gone.said) && gone.font === font0, say + ": with its saved audio gone, the look opens and it says so (" + JSON.stringify(gone) + ")");
+    // A list that cannot be read: said once, and read again.
+    await page.evaluate(() => { window.__videoListFail = true; window.__sent = []; });
+    await wsSec(page, "Saved audio");
+    await wsSec(page, "Projects");
+    await page.waitForTimeout(500);
+    const failed = await page.evaluate(() => ({ said: document.querySelector('[data-af="videosaid"]').textContent, told: (window.__sent || []).filter((m) => m.type === "notify" && /videos you made could not be read/.test(m.text)).length, puts: Object.keys(window.__videos).length }));
+    check(/could not be read from your account\. Nothing was changed\. It is read again in 10 seconds\./.test(failed.said) && failed.told === 1, say + ": a list that cannot be read says so, with one warning (" + JSON.stringify(failed) + ")");
+    // Still failing 10 seconds later: read again, with no second warning.
+    await page.waitForTimeout(10600);
+    const twice = await page.evaluate(() => ({ reads: window.__videoListReads || 0, told: (window.__sent || []).filter((m) => m.type === "notify" && /videos you made could not be read/.test(m.text)).length }));
+    check(twice.reads >= 2 && twice.told === 1, say + ": it is read again after 10 seconds, and warns only once (" + JSON.stringify(twice) + ")");
+    await page.evaluate(() => { window.__videoListFail = false; });
+    await page.waitForTimeout(10600);
+    const again = await page.evaluate(() => ({ said: document.querySelector('[data-af="videosaid"]').textContent, rows: document.querySelectorAll("[data-af-video-row]").length, told: (window.__sent || []).filter((m) => m.type === "notify" && /videos you made could not be read/.test(m.text)).length }));
+    check(again.said === "1 video." && again.rows === 1 && again.told === 1, say + ": it is read again, and the list comes back (" + JSON.stringify(again) + ")");
+    // Delete asks first.
+    await page.evaluate(() => { window.__confirmNo = true; window.__asked = 0; });
+    await page.locator('[data-af-video-row][data-af-id="vd1"] [data-af-videodel]').click();
+    await page.waitForTimeout(400);
+    check((await page.evaluate(() => window.__asked)) === 1 && (await page.evaluate(() => window.__videoIndex.length)) === 1, say + ": Delete asks first, and No keeps it");
+    const m = await page.evaluate(MEASURE, size.touch);
+    check(!m.overflow.length && !m.small.length, say + ": Videos you made fit. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+    await page.evaluate(() => { window.__confirmNo = false; });
+    await page.locator('[data-af-video-row][data-af-id="vd1"] [data-af-videodel]').click();
+    await page.waitForTimeout(700);
+    check((await page.evaluate(() => window.__videoIndex.length)) === 0 && !(await page.$("[data-af-video-row]")), say + ": Yes takes it off the list");
     check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
