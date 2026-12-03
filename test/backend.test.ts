@@ -357,6 +357,49 @@ describe("writing styles and text not meant to be heard", () => {
     expect([h.box.cleanSettings({}).backticks, h.box.cleanSettings({ backticks: "speech" }).backticks, h.box.cleanSettings({ backticks: "loud" }).backticks]).toEqual(["skip", "speech", "skip"]);
   });
 
+  test("Out-of-character notes are read as narration, in the voice they name, or skipped", () => {
+    const msg = 'Brisk lit the stove. "Kettle\'s on."\n\n<lumiaooc name="Fennick"><font color="#8fb8de">that stove line got me</font></lumiaooc>\n\nThe pot rattled.';
+    const ooc = (t: string, how: string) => h.box.splitSegments(t, { ooc: how }).map((g: any) => g.kind[0] + ":" + g.text + (g.ooc ? " @" + g.ooc : ""));
+    // As narration, the default, the words are read like any plain text.
+    expect(split(msg)).toEqual(["n:Brisk lit the stove.", "s:Kettle's on.", "n:that stove line got me", "n:The pot rattled."]);
+    expect(ooc(msg, "narration")).toEqual(["n:Brisk lit the stove.", "s:Kettle's on.", "n:that stove line got me", "n:The pot rattled."]);
+    // In its own voice, the note is speech by the name on the tag, and quote
+    // marks or asterisks inside it do not change who says it.
+    expect(ooc(msg, "voice")).toEqual(["n:Brisk lit the stove.", "s:Kettle's on.", "s:that stove line got me @Fennick", "n:The pot rattled."]);
+    expect(ooc('<lumia_ooc name=\'Fennick\'>*squints* "really?"</lumia_ooc>', "voice")).toEqual(["s:squints @Fennick", "s:really? @Fennick"]);
+    expect(ooc(msg, "skip")).toEqual(["n:Brisk lit the stove.", "s:Kettle's on.", "n:The pot rattled."]);
+    // The numbers run on in order, and each part is a paragraph of its own.
+    const segs = h.box.splitSegments(msg, { ooc: "voice" });
+    expect(segs.map((g: any) => g.i)).toEqual([0, 1, 2, 3]);
+    const paras = segs.map((g: any) => g.para);
+    expect(paras.every((v: number, k: number) => k === 0 || v >= paras[k - 1])).toBe(true);
+    expect(new Set(paras).size).toBe(3);
+    // The spellings Lumiverse's pattern reads, and a note with no name.
+    expect(ooc("<lumia_ooc>one more</lumia_ooc>", "voice")).toEqual(["s:one more @Lumia"]);
+    expect(ooc("<lumio_ooc>and one</lumio_ooc>", "voice")).toEqual(["s:and one @Lumia"]);
+    expect(ooc('<LUMIAOOC name="Fennick">loud</LUMIAOOC>', "voice")).toEqual(["s:loud @Fennick"]);
+    // A tag with no closer is not a note, the same as in Lumiverse.
+    expect(ooc('<lumiaooc name="Fennick">no closer<lumiaooc>', "voice")).toEqual(["n:no closer"]);
+    // A note inside thinking stays out, and so does one your own pattern hides.
+    expect(ooc('<think><lumiaooc name="Fennick">planning</lumiaooc></think>Done.', "voice")).toEqual(["n:Done."]);
+    expect(h.box.splitSegments(msg, { ooc: "voice", skips: [/<lumiaooc[\s\S]*?<\/lumiaooc>/g] }).some((g: any) => g.ooc)).toBe(false);
+    expect([h.box.cleanSettings({}).oocRead, h.box.cleanSettings({ oocRead: "voice" }).oocRead, h.box.cleanSettings({ oocRead: "loud" }).oocRead]).toEqual(["narration", "voice", "narration"]);
+  });
+
+  test("a note read in its own voice keeps its speaker, who joins the cast", async () => {
+    const d = host({ answers: [JSON.stringify({ lines: [{ i: 0, speaker: "Brisk", text: "Brisk lit the stove." }, { i: 1, speaker: "Brisk", text: "that stove line got me" }], new_speakers: [] })] });
+    await d.ask({ type: "save", settings: { oocRead: "voice", cast: [{ id: "a", name: "Brisk", kind: "character" }] } });
+    const out = await d.ask({ type: "direct", chatId: "c1", messageId: "m4", swipeId: 0, name: "Brisk", text: 'Brisk lit the stove.\n\n<lumiaooc name="Fennick">that stove line got me</lumiaooc>' });
+    const sent = JSON.parse(d.calls.generate[0].messages[1].content).lines;
+    expect(sent[1]).toMatchObject({ speaker: "Fennick", out_of_character: true });
+    const script = out.find((m: any) => m.type === "script").script;
+    // The Director named Brisk, and the note's own name wins.
+    expect(script.lines[1].speaker).toBe("Fennick");
+    expect(script.added).toContain("Fennick");
+    expect(out.some((m: any) => m.type === "state_changed" && m.settings.cast.some((c: any) => c.name === "Fennick"))).toBe(true);
+    expect(script.log.join(" ")).toContain("read in the voice of Fennick");
+  });
+
   test("a Markdown link keeps its words, and an address on its own is read as its site's name", () => {
     expect(split("Tova pinned [the ferry times](https://example.org/ferry) to the wall.")).toEqual(["n:Tova pinned the ferry times to the wall."]);
     expect(split("A map. ![harbor map](https://example.org/map.png) She studied it.")).toEqual(["n:A map. She studied it."]);

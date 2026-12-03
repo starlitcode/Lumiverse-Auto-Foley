@@ -14,8 +14,8 @@ _2026-12-03_
 
 - **Lines said together.** When the text says several people say a line at once, the Director lists the others who say it. The line is made in each of their voices and mixed into one clip, each voice a little to the left or right and a few hundredths of a second apart. It plays, is saved and goes into a video like any other line, and the Log says who said it. See [Lines said together](docs/director.md#lines-said-together).
 - **Several background sounds at once.** With **Background sound** on, the Director can name up to three sounds for a place, such as dryers and rain in a laundromat, each loud, medium or faint. They loop together under the voices, each at its own share of the **Background** volume. A sound the next scene keeps carries on. See [Several sounds at once](docs/background-sound.md#several-sounds-at-once).
-
 - **Pick where the prompt and each note go.** On the Director tab, **Where it goes** sends the prompt first or after the message. The note for each engine, when it is a message of its own, goes after the prompt, before it or after the message. The note sent when the Director is asked again goes last, before the message or first. See [The Director](docs/director.md#asking-again-with-a-note).
+- **Out-of-character notes in their own voice.** Lumiverse's OOC notes, such as `<lumiaooc name="Fennick">`, have a choice under **Reading messages**: **Read as narration** (the default, as before), **Read in the voice it names**, or **Skip**. In the voice it names, the note is that person speaking, and the name joins the cast so you can pick a voice for them. See [Out-of-character notes](docs/settings.md#out-of-character-notes).
 
 ### Fixed
 

@@ -31,6 +31,7 @@ Two messages, to the connection picked under **Which connection**:
   - `author`: who wrote the message
   - `lines`: the numbered lines, with a speaker filled in where the Decision model was sure
     - `written_by` on a line in backticks typed under a user name nobody in the cast has. The user name is not in the line's text.
+    - `out_of_character` on a line from an out-of-character note read in the voice it names. Its speaker is set. See [Out-of-character notes](settings.md#out-of-character-notes).
   - `rules`: your switches, such as the tag limit, the sound style, and whether intimate sounds are allowed. It also names the engine, with its note, and its tag list when it has one. See [Voice engines](engines.md).
 
 Nothing else from your chat is sent. The Director does not see earlier messages.
