@@ -5497,8 +5497,7 @@ export function setup(ctx, overrides) {
         else if (bk.kind === 'color' || bk.kind === 'design') {
             // A design starts from its own color, the same box as A color of your
             // own, and its shapes go over it.
-            b.fillStyle = fillOf(b, bk.fill || 'solid', [hexOr(bk.color, '#141218')].concat(bk.stops || []), bk.dir || 'down', 0, 0, W, H);
-            b.fillRect(0, 0, W, H);
+            backFloor(b, bk, W, H);
             if (bk.kind === 'design')
                 drawShapes(b, W, H, bk.shapes || [], st.font);
         }
@@ -5511,6 +5510,51 @@ export function setup(ctx, overrides) {
         if (!wall)
             dither(b, W, H);
         b.restore();
+    }
+    // The color or gradient a color background or a design starts from.
+    function backFloor(b, bk, W, H) {
+        b.fillStyle = fillOf(b, bk.fill || 'solid', [hexOr(bk.color, '#141218')].concat(bk.stops || []), bk.dir || 'down', 0, 0, W, H);
+        b.fillRect(0, 0, W, H);
+    }
+    // While a shape of a design is dragged, the shapes under it and the
+    // shapes over it, with the darker edges, are each drawn once, when the
+    // drag starts. Each frame then puts the dragged shape between the two,
+    // which is three drawings in place of every shape. Shapes are drawn
+    // over each other in the normal way, so the result is the same. The
+    // light grain is left out until the drop, when the whole background is
+    // drawn again. Gives back false when the shape is not in this design.
+    let backSplit = null;
+    function paintBackMoving(st, bk, id, into) {
+        const shapes = bk.kind === 'design' && Array.isArray(bk.shapes) ? bk.shapes : [];
+        const at = shapes.findIndex((x) => x.id === id);
+        if (at < 0)
+            return false;
+        const W = st.w;
+        const H = st.h;
+        const key = bk.id + '|' + id + '|' + W + 'x' + H + '|' + shapes.length;
+        if (!backSplit || backSplit.key !== key) {
+            const under = canvasOf(W, H);
+            const ug = under.getContext('2d');
+            backFloor(ug, bk, W, H);
+            drawShapes(ug, W, H, shapes.slice(0, at), st.font);
+            const over = canvasOf(W, H);
+            const og = over.getContext('2d');
+            drawShapes(og, W, H, shapes.slice(at + 1), st.font);
+            drawEdges(og, W, H);
+            backSplit = { key, under, over };
+        }
+        const canvas = into || st.layers.get(bk.id) || st.back;
+        const b = canvas.getContext('2d');
+        b.save();
+        b.setTransform(1, 0, 0, 1, 0, 0);
+        b.globalAlpha = 1;
+        b.globalCompositeOperation = 'copy';
+        b.drawImage(backSplit.under, 0, 0);
+        b.globalCompositeOperation = 'source-over';
+        drawShapes(b, W, H, [shapes[at]], st.font);
+        b.drawImage(backSplit.over, 0, 0);
+        b.restore();
+        return true;
     }
     // A tile of gray grain around the middle gray, laid over with Overlay,
     // which leaves middle gray as it is. It moves each pixel by a step or two
@@ -7890,12 +7934,33 @@ export function setup(ctx, overrides) {
         st[keep] = out;
         return out;
     }
+    // While a sticker is dragged on the preview, the moment shown does not
+    // change, so the background and the weather are drawn once into a layer
+    // of their own, and each frame draws that layer. A moving picture is the
+    // costliest part of a frame. Drawn over each other in the normal way, the
+    // result is the same.
+    let holdBackOn = false;
+    let heldBack = null;
     // Everything in a frame under the fades: the background, the stickers
     // and watermark behind the words, the title or the line, and the notes.
     function frameBody(g, t, parts, total, st, title, intro, fadeOut, noBack = false) {
+        if (!holdBackOn)
+            heldBack = null;
+        else if (!noBack && (!heldBack || heldBack.st !== st || heldBack.t !== t)) {
+            const c = canvasOf(st.w, st.h);
+            const cg = c.getContext('2d');
+            drawBackAt(cg, st, t - intro);
+            drawSky(cg, st, t - intro);
+            heldBack = { st, t, c };
+        }
+        // With noBack, videoFrame draws the background under this layer.
         if (!noBack) {
-            drawBackAt(g, st, t - intro);
-            drawSky(g, st, t - intro);
+            if (heldBack)
+                g.drawImage(heldBack.c, 0, 0);
+            else {
+                drawBackAt(g, st, t - intro);
+                drawSky(g, st, t - intro);
+            }
         }
         // Stickers behind the words, then a watermark in the middle, which is
         // drawn under the words, so it never covers them.
@@ -19948,11 +20013,10 @@ export function setup(ctx, overrides) {
             designFrame = 0;
             const st = studioView.st;
             const bk = backNow();
-            if (editKind !== 'stickers') {
-                if (st && st.layers.has(bk.id))
-                    paintBack(st, bk);
-                else if (st && bk.id === backDefault().id)
-                    paintBack(st, bk, st.back);
+            if (editKind !== 'stickers' && st) {
+                const into = st.layers.has(bk.id) ? undefined : bk.id === backDefault().id ? st.back : null;
+                if (into !== null && !(dragging && paintBackMoving(st, bk, dragging, into)))
+                    paintBack(st, bk, into);
             }
             paintPreview();
         });
@@ -20072,8 +20136,12 @@ export function setup(ctx, overrides) {
             redrawDesign();
         });
         add.setAttribute('data-af-shape-add', '');
-        const addRow = el('<div class="af-row"></div>');
+        const paste = button('Paste', () => shapeAct('paste'));
+        paste.setAttribute('data-af-shape-act', 'paste');
+        keyedTitle(paste, MOD + '+V');
+        const addRow = el('<div class="af-row af-wrap"></div>');
         addRow.appendChild(add);
+        addRow.appendChild(paste);
         box.appendChild(addRow);
         const said = el('<p class="af-note" role="status" data-af-shapes-said></p>');
         box.appendChild(said);
@@ -20081,13 +20149,44 @@ export function setup(ctx, overrides) {
         box.appendChild(list);
         const editor = el('<div class="af-col" data-af-shape-edit></div>');
         box.appendChild(editor);
-        designRefs = { list, editor, said, add };
+        designRefs = { list, editor, said, add, paste };
         drawDesign();
+    }
+    // A list and the boxes under it are drawn again after each change. A
+    // button that had the keyboard gets it back in the new drawing, or the
+    // workspace gets it, so the keys go on working after a press.
+    function holdFocus(boxes, redraw) {
+        const a = document.activeElement;
+        const inside = !!a && boxes.some((b) => b.contains(a));
+        let sel = '';
+        if (inside && a && a.tagName === 'BUTTON')
+            for (const n of ['data-af-shape', 'data-af-sticker', 'data-af-shape-act', 'data-af-sticker-act'])
+                if (a.hasAttribute(n))
+                    sel = '[' + n + '="' + a.getAttribute(n) + '"]';
+        redraw();
+        if (!inside || !a || a.isConnected)
+            return;
+        let b = null;
+        for (const box of boxes)
+            if (!b && sel)
+                b = box.querySelector(sel);
+        try {
+            if (b && !b.disabled)
+                b.focus({ preventScroll: true });
+            else
+                focusWs();
+        }
+        catch (_) { }
     }
     // The list of shapes, and the boxes for the one picked.
     function drawDesign() {
         if (editKind === 'stickers')
             return drawStickerEditor();
+        const r = designRefs;
+        if (r)
+            holdFocus([r.list, r.editor], drawDesignIn);
+    }
+    function drawDesignIn() {
         const r = designRefs;
         if (!r)
             return;
@@ -20095,6 +20194,7 @@ export function setup(ctx, overrides) {
         if (designSel && !list.some((x) => x.id === designSel))
             designSel = '';
         r.add.disabled = list.length >= SHAPES_MAX;
+        paintPaste();
         r.said.textContent = !list.length
             ? 'No shapes yet. The background is the color above.'
             : list.length >= SHAPES_MAX
@@ -20268,33 +20368,7 @@ export function setup(ctx, overrides) {
         else if (sh.lock)
             lockRow.appendChild(hint('Locked: it cannot be moved, sized, turned or deleted.'));
         r.editor.appendChild(lockRow);
-        const row = el('<div class="af-row af-wrap"></div>');
-        const keyed = (b, keys) => {
-            if (S.studioKeys === false)
-                return;
-            if (fromMouse())
-                b.title = b.textContent + ' (' + keys + ')';
-        };
-        const dup = button('Duplicate', () => shapeAct('dup'));
-        dup.disabled = shapesNow().length >= SHAPES_MAX;
-        dup.setAttribute('data-af-shape-act', 'dup');
-        keyed(dup, MOD + '+D');
-        const fwd = button('Bring forward', () => shapeAct('forward'));
-        fwd.setAttribute('data-af-shape-act', 'forward');
-        fwd.disabled = shapesNow().indexOf(sh) === shapesNow().length - 1;
-        keyed(fwd, MOD + '+]');
-        const bwd = button('Send back', () => shapeAct('back'));
-        bwd.setAttribute('data-af-shape-act', 'back');
-        bwd.disabled = shapesNow().indexOf(sh) === 0;
-        keyed(bwd, MOD + '+[');
-        const del = button('Delete', () => shapeAct('delete'));
-        del.setAttribute('data-af-shape-act', 'delete');
-        keyed(del, 'Delete');
-        row.appendChild(dup);
-        row.appendChild(fwd);
-        row.appendChild(bwd);
-        row.appendChild(del);
-        r.editor.appendChild(row);
+        itemActs(r.editor, 'data-af-shape-act', shapesNow(), sh, SHAPES_MAX);
         const centers = el('<div class="af-row af-wrap"></div>');
         const cx = button('Center across', () => {
             sh.x = 0.5;
@@ -20320,17 +20394,81 @@ export function setup(ctx, overrides) {
     // A locked shape, or every shape while Lock all is on, cannot be moved,
     // sized, turned, nudged or deleted. It can still be picked.
     const shapeLocked = (sh) => !!sh && (!!sh.lock || !!S.studioLockAll);
+    // A key's name in a button's hover text, with a mouse, while the keys
+    // are on.
+    function keyedTitle(b, keys) {
+        if (S.studioKeys === false || !keys)
+            return;
+        if (fromMouse())
+            b.title = b.textContent + ' (' + keys + ')';
+    }
+    // The buttons under a picked shape or sticker: copies, then its place
+    // among the others, front to back.
+    function itemActs(box, attr, list, it, max) {
+        const at = list.indexOf(it);
+        const row = (acts) => {
+            const r = el('<div class="af-row af-wrap"></div>');
+            for (const [label, what, keys, off] of acts) {
+                const b = button(label, () => shapeAct(what));
+                b.setAttribute(attr, what);
+                b.disabled = off;
+                keyedTitle(b, keys);
+                r.appendChild(b);
+            }
+            box.appendChild(r);
+        };
+        row([
+            ['Duplicate', 'dup', MOD + '+D', list.length >= max],
+            ['Copy', 'copy', MOD + '+C', false],
+            ['Cut', 'cut', MOD + '+X', false],
+            ['Delete', 'delete', 'Delete', false],
+        ]);
+        // Cmd, Shift and a bracket change the browser's tab on a Mac, so
+        // there the front and the back have no key.
+        row([
+            ['Bring forward', 'forward', MOD + '+]', at === list.length - 1],
+            ['Send back', 'back', MOD + '+[', at === 0],
+            ['Bring to front', 'front', IS_MAC ? '' : MOD + '+Shift+]', at === list.length - 1],
+            ['Send to back', 'bottom', IS_MAC ? '' : MOD + '+Shift+[', at === 0],
+        ]);
+    }
+    // A shape or sticker copied or cut, kept while Lumiverse stays open, so
+    // it can be pasted into another design or after the Studio is closed. A
+    // sticker keeps its picture, since a cut one's file is taken out of the
+    // account. n counts the pastes, and each lands a little further along.
+    let itemClip = null;
+    disposers.push(() => {
+        itemClip = null;
+    });
+    const clipFits = () => !!itemClip && itemClip.kind === (editKind === 'stickers' ? 'sticker' : 'shape');
+    // Paste, beside Add, is on while what was copied fits the list open.
+    function paintPaste() {
+        const sr = stickerRefs;
+        const dr = designRefs;
+        const kind = itemClip ? itemClip.kind : '';
+        if (sr)
+            sr.paste.disabled = kind !== 'sticker' || stickersNow().length >= STICKERS_MAX;
+        if (dr)
+            dr.paste.disabled = kind !== 'shape' || (backNow().shapes || []).length >= SHAPES_MAX;
+    }
     function shapeAct(what) {
+        if (what === 'paste')
+            return pasteItem();
         const sh = shapeNow();
         if (!sh)
             return false;
-        if (what === 'delete' && shapeLocked(sh)) {
-            keepSaid('This shape is locked. Unlock it to delete it.');
+        const sticker = editKind === 'stickers';
+        if ((what === 'delete' || what === 'cut') && shapeLocked(sh)) {
+            keepSaid('This ' + (sticker ? 'sticker' : 'shape') + ' is locked. Unlock it to ' + (what === 'cut' ? 'cut' : 'delete') + ' it.');
             return true;
         }
         const all = shapesNow();
         const at = all.indexOf(sh);
-        if (editKind === 'stickers' && (what === 'dup' || what === 'delete')) {
+        if (what === 'copy' || what === 'cut') {
+            void copyItem(sh, what === 'cut');
+            return true;
+        }
+        if (sticker && (what === 'dup' || what === 'delete')) {
             void stickerAct(sh, what);
             return true;
         }
@@ -20341,8 +20479,8 @@ export function setup(ctx, overrides) {
             all.splice(at + 1, 0, copy);
             designSel = copy.id;
         }
-        else if (what === 'forward' || what === 'back') {
-            const to = Math.max(0, Math.min(all.length - 1, at + (what === 'forward' ? 1 : -1)));
+        else if (what === 'forward' || what === 'back' || what === 'front' || what === 'bottom') {
+            const to = what === 'front' ? all.length - 1 : what === 'bottom' ? 0 : Math.max(0, Math.min(all.length - 1, at + (what === 'forward' ? 1 : -1)));
             if (to === at)
                 return false;
             all.splice(at, 1);
@@ -20368,6 +20506,98 @@ export function setup(ctx, overrides) {
         saveDesignSoon(true);
         drawDesign();
         redrawDesign();
+        return true;
+    }
+    // Copy keeps the shape or sticker. Cut keeps it and takes it out of the
+    // list, with no question, since Paste puts it back. A sticker's picture
+    // is read from the account first, and nothing is cut if it cannot be.
+    async function copyItem(it, cut) {
+        const sticker = editKind === 'stickers';
+        let picture = '';
+        if (sticker) {
+            try {
+                const got = await rpc({ type: 'sticker_get', id: it.id }, 15000);
+                picture = String((got && got.picture) || '');
+            }
+            catch (_) { }
+            if (!picture) {
+                if (stickerRefs) {
+                    stickerRefs.status.textContent = 'The sticker could not be ' + (cut ? 'cut' : 'copied') + ': its picture could not be read from your account.';
+                    stickerRefs.status.dataset.kind = 'bad';
+                }
+                return;
+            }
+        }
+        itemClip = { kind: sticker ? 'sticker' : 'shape', item: JSON.parse(JSON.stringify(it)), picture, n: 0 };
+        if (cut) {
+            const now = shapesNow();
+            const i = now.indexOf(it);
+            if (i >= 0)
+                now.splice(i, 1);
+            if (designSel === it.id)
+                designSel = '';
+            saveDesignSoon(true);
+            drawDesign();
+            redrawDesign();
+        }
+        paintPaste();
+    }
+    // Paste adds what was copied to the list open, in front of the rest and
+    // a little lower and to the right each time, and picks it. A shape goes
+    // into any design, and a sticker into the stickers.
+    function pasteItem() {
+        const c = itemClip;
+        if (!c || !designing || !clipFits())
+            return false;
+        const list = shapesNow();
+        if (list.length >= (c.kind === 'sticker' ? STICKERS_MAX : SHAPES_MAX))
+            return false;
+        c.n++;
+        const off = Math.min(10, c.n) * 0.03;
+        const copy = JSON.parse(JSON.stringify(c.item));
+        copy.x = Math.min(1.5, numOr(copy.x, 0.5) + off);
+        copy.y = Math.min(1.5, numOr(copy.y, 0.5) + off);
+        copy.lock = false;
+        if (c.kind === 'shape') {
+            copy.id = rid('sh').replace(/[^a-z0-9]/gi, '').slice(0, 24);
+            list.push(copy);
+            designSel = copy.id;
+            saveDesignSoon(true);
+            drawDesign();
+            redrawDesign();
+            paintPaste();
+            return true;
+        }
+        void (async () => {
+            const r = stickerRefs;
+            copy.id = newStickerId();
+            let res = null;
+            try {
+                res = await rpc({ type: 'sticker_put', id: copy.id, picture: c.picture }, 60000);
+            }
+            catch (_) { }
+            if (!res || !res.ok) {
+                if (r) {
+                    r.status.textContent = (res && res.error) || 'The sticker could not be pasted: its picture could not be saved to your account. Try again.';
+                    r.status.dataset.kind = 'bad';
+                }
+                return;
+            }
+            stickerPics.set(copy.id, await loadImage(c.picture));
+            stickerAsked.set(copy.id, Promise.resolve());
+            if (editKind !== 'stickers' || stickersNow().length >= STICKERS_MAX)
+                return;
+            stickersNow().push(copy);
+            designSel = copy.id;
+            if (r) {
+                r.status.textContent = '';
+                delete r.status.dataset.kind;
+            }
+            saveDesignSoon(true);
+            drawDesign();
+            redrawDesign();
+            paintPaste();
+        })();
         return true;
     }
     // ---- the stickers' editor ----
@@ -20552,8 +20782,12 @@ export function setup(ctx, overrides) {
         box.appendChild(el('<p class="af-note">A picture of your own on the video. Drag it on the preview. The dot at a corner changes the size. The dot above turns it.</p>'));
         const add = button('Add a sticker', () => void addSticker());
         add.setAttribute('data-af-sticker-add', '');
-        const addRow = el('<div class="af-row"></div>');
+        const paste = button('Paste', () => shapeAct('paste'));
+        paste.setAttribute('data-af-sticker-act', 'paste');
+        keyedTitle(paste, MOD + '+V');
+        const addRow = el('<div class="af-row af-wrap"></div>');
         addRow.appendChild(add);
+        addRow.appendChild(paste);
         box.appendChild(addRow);
         box.appendChild(hint('PNG, JPEG, WebP or GIF. See-through parts stay. A GIF shows its first frame.'));
         const status = el('<p class="af-status" role="status" data-af-sticker-status></p>');
@@ -20564,10 +20798,15 @@ export function setup(ctx, overrides) {
         box.appendChild(list);
         const editor = el('<div class="af-col" data-af-sticker-edit></div>');
         box.appendChild(editor);
-        stickerRefs = { list, editor, said, add, status };
+        stickerRefs = { list, editor, said, add, paste, status };
         drawStickerEditor();
     }
     function drawStickerEditor() {
+        const r = stickerRefs;
+        if (r)
+            holdFocus([r.list, r.editor], drawStickerIn);
+    }
+    function drawStickerIn() {
         const r = stickerRefs;
         if (!r)
             return;
@@ -20575,6 +20814,7 @@ export function setup(ctx, overrides) {
         if (designSel && !list.some((x) => x.id === designSel))
             designSel = '';
         r.add.disabled = list.length >= STICKERS_MAX;
+        paintPaste();
         r.said.textContent = !list.length
             ? 'No stickers yet.'
             : list.length >= STICKERS_MAX
@@ -20749,33 +20989,7 @@ export function setup(ctx, overrides) {
         else if (k.lock)
             lockRow.appendChild(hint('Locked: it cannot be moved, sized, turned or deleted.'));
         r.editor.appendChild(lockRow);
-        const row = el('<div class="af-row af-wrap"></div>');
-        const keyed = (b, keys) => {
-            if (S.studioKeys === false)
-                return;
-            if (fromMouse())
-                b.title = b.textContent + ' (' + keys + ')';
-        };
-        const dup = button('Duplicate', () => shapeAct('dup'));
-        dup.disabled = list.length >= STICKERS_MAX;
-        dup.setAttribute('data-af-sticker-act', 'dup');
-        keyed(dup, MOD + '+D');
-        const fwd = button('Bring forward', () => shapeAct('forward'));
-        fwd.setAttribute('data-af-sticker-act', 'forward');
-        fwd.disabled = list.indexOf(k) === list.length - 1;
-        keyed(fwd, MOD + '+]');
-        const bwd = button('Send back', () => shapeAct('back'));
-        bwd.setAttribute('data-af-sticker-act', 'back');
-        bwd.disabled = list.indexOf(k) === 0;
-        keyed(bwd, MOD + '+[');
-        const del = button('Delete', () => shapeAct('delete'));
-        del.setAttribute('data-af-sticker-act', 'delete');
-        keyed(del, 'Delete');
-        row.appendChild(dup);
-        row.appendChild(fwd);
-        row.appendChild(bwd);
-        row.appendChild(del);
-        r.editor.appendChild(row);
+        itemActs(r.editor, 'data-af-sticker-act', list, k, STICKERS_MAX);
         r.editor.appendChild(toggle('Snap while moving', 'On by default. A sticker snaps to the middle, the edges, the thirds and the other stickers, with a thin line. Hold Alt, or Option on a Mac, to move it freely.', 'studioSnap'));
     }
     // The preview takes presses for shapes only while a design is shown, and
@@ -20844,31 +21058,253 @@ export function setup(ctx, overrides) {
     // a dot to take it, in screen pixels. 18 each way is a 36-pixel target.
     const TURN_GAP = 34;
     const DOT_REACH = 18;
+    // The shape or sticker being moved, sized or turned on the preview, by
+    // its id, while the press lasts. Empty the rest of the time.
+    let dragging = '';
+    // Preview pixels to a screen pixel, read when the drag starts, so the
+    // handles are drawn with no layout read while it goes on.
+    let dragK = 1;
+    // The preview is drawn in full again, as when a drag ends. Called when
+    // the workspace is drawn again or closed during a drag, whose canvas is
+    // then gone with its last press.
+    function dragDone() {
+        dragging = '';
+        backSplit = null;
+        holdBackOn = false;
+        snapGuides = [];
+    }
+    // A turn in degrees, held from -180 to 180, with 180 kept as 180.
+    const levelTurn = (deg) => {
+        let d = deg % 360;
+        if (d > 180)
+            d -= 360;
+        if (d <= -180)
+            d += 360;
+        return d;
+    };
+    // How far an angle went from one reading to the next, the short way
+    // round, so a turn past 180 goes on to 181 and never jumps back.
+    const turnStep = (from, to) => levelTurn(to - from);
+    // The turn a drag or two fingers give: the turn at the start and how far
+    // the pointer has gone round since. It rests on 0, 45, 90, 135 and 180
+    // within 4 degrees while snapping is on.
+    function turnOf(start, turned, snap) {
+        let deg = levelTurn(start + turned);
+        if (snap) {
+            const near = Math.round(deg / 45) * 45;
+            if (Math.abs(deg - near) <= 4) {
+                deg = near === -180 ? 180 : near;
+                snapGuides.push({ turn: deg });
+            }
+        }
+        const r = Math.round(deg);
+        return r === -180 ? 180 : r;
+    }
+    // The middle of a shape or sticker, and a point turned into its own
+    // frame, in the preview's pixels.
+    function localOf(sh, x, y, st) {
+        const dx = x - sh.x * st.w;
+        const dy = y - sh.y * st.h;
+        const a = (-(Number(sh.rot) || 0) * Math.PI) / 180;
+        return { lx: dx * Math.cos(a) - dy * Math.sin(a), ly: dx * Math.sin(a) + dy * Math.cos(a) };
+    }
+    // The front one of a list under a point, with a margin of pad.
+    function itemAt(list, x, y, st, pad, skip) {
+        const u = Math.min(st.w, st.h) / 1080;
+        for (let i = list.length - 1; i >= 0; i--) {
+            const it = list[i];
+            if (it.cover || (skip && skip(it)))
+                continue;
+            const { lx, ly } = localOf(it, x, y, st);
+            if (Math.abs(lx) <= (it.w * u) / 2 + pad && Math.abs(ly) <= (it.h * u) / 2 + pad)
+                return it;
+        }
+        return null;
+    }
+    function shownItemAt(x, y, pad, skip) {
+        const v = studioView;
+        const st = v.st;
+        if (!st)
+            return null;
+        const intro = titleSecs(v.title);
+        const fadeOut = Math.min(5, Math.max(0, numOr(S.videoFadeOut, 1.5)));
+        if (skip !== 'stickers') {
+            const all = stickersNow();
+            for (const layer of ['top', 'back']) {
+                const k = itemAt(all, x, y, st, pad, (s) => {
+                    if ((s.layer === 'back' ? 'back' : 'top') !== layer)
+                        return true;
+                    const pic = stickerPics.get(s.id);
+                    if (!pic || !pic.width)
+                        return true;
+                    return markStrength({ strength: 100 - Math.min(95, Math.max(0, numOr(s.clear, 0))), when: s.when, from: s.from, secs: s.secs, backs: s.backs }, st, v.at, intro, v.total, fadeOut) <= 0;
+                });
+                if (k)
+                    return { kind: 'sticker', id: k.id, back: '' };
+            }
+        }
+        if (skip !== 'shapes' && st.scenes.length) {
+            const at = v.at - intro;
+            let i = 0;
+            while (i + 1 < st.scenes.length && at >= st.scenes[i + 1].t)
+                i++;
+            const bk = backList().find((b) => b.id === st.scenes[i].id);
+            if (bk && bk.kind === 'design' && Array.isArray(bk.shapes)) {
+                const sh = itemAt(bk.shapes, x, y, st, pad);
+                if (sh)
+                    return { kind: 'shape', id: sh.id, back: bk.id };
+            }
+        }
+        return null;
+    }
+    // Opens the part a shape or sticker pressed on the preview belongs to,
+    // with it picked, and brings its row into view in the settings.
+    function editFromPreview(it) {
+        stopPreview();
+        if (it.kind === 'shape') {
+            backEditId = it.back;
+            showSection('background');
+        }
+        else
+            showSection('stickers');
+        if (!(it.kind === 'shape' ? designRefs : stickerRefs))
+            return;
+        designSel = it.id;
+        drawDesign();
+        redrawDesign();
+        const d = wsDraw;
+        const row = d && d.panel.querySelector(it.kind === 'shape' ? '[data-af-shape="' + it.id + '"]' : '[data-af-sticker="' + it.id + '"]');
+        if (d && row) {
+            // Screen pixels to the panel's own, with UI Scale on.
+            const pr = d.panel.getBoundingClientRect();
+            const z = pr.height / Math.max(1, d.panel.offsetHeight) || 1;
+            const top = (row.getBoundingClientRect().top - pr.top) / z + d.panel.scrollTop;
+            d.panel.scrollTop = Math.max(0, top - 24);
+        }
+    }
     function hookDesign(canvas) {
+        // One finger or the mouse on a shape or sticker. The preview's place
+        // on screen is read once when the press starts, so a move reads no
+        // layout. turned is how far the pointer has gone round the middle
+        // since the press, and was its last angle.
         let drag = null;
-        const at = (e) => {
-            const rc = canvas.getBoundingClientRect();
+        // Two fingers on the picked one: their distance sizes it and their
+        // turn turns it, around its middle.
+        let pinch = null;
+        // Each finger on the preview, in screen pixels.
+        const fingers = new Map();
+        // A press that becomes a tap when it is let go where it started: it
+        // opens what it is on, or full screen when it is on nothing.
+        let press = null;
+        const at = (e, rc) => {
             const k = canvas.width / Math.max(1, rc.width);
             return { x: (e.clientX - rc.left) * k, y: (e.clientY - rc.top) * k, k };
         };
-        const local = (sh, x, y, st) => {
-            const dx = x - sh.x * st.w;
-            const dy = y - sh.y * st.h;
-            const a = (-sh.rot * Math.PI) / 180;
-            return { lx: dx * Math.cos(a) - dy * Math.sin(a), ly: dx * Math.sin(a) + dy * Math.cos(a) };
+        const startPinch = (sh) => {
+            const ids = Array.from(fingers.keys());
+            const p = fingers.get(ids[0]);
+            const q = fingers.get(ids[1]);
+            drag = null;
+            dragging = sh.id;
+            holdBackOn = editKind === 'stickers';
+            const rc = canvas.getBoundingClientRect();
+            dragK = canvas.width / Math.max(1, rc.width);
+            pinch = {
+                id: sh.id,
+                a: ids[0],
+                b: ids[1],
+                d0: Math.max(1, Math.hypot(q.x - p.x, q.y - p.y)),
+                was: (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI,
+                turned: 0,
+                w0: sh.w,
+                h0: sh.h,
+                rot0: Number(sh.rot) || 0,
+                rc,
+            };
+        };
+        const movePinch = (alt) => {
+            const g = pinch;
+            const st = studioView.st;
+            const sh = g && shapesNow().find((x) => x.id === g.id);
+            if (!g || !st || !sh)
+                return;
+            const p = fingers.get(g.a);
+            const q = fingers.get(g.b);
+            if (!p || !q)
+                return;
+            const ang = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
+            g.turned += turnStep(g.was, ang);
+            g.was = ang;
+            const snap = S.studioSnap !== false && !alt;
+            const u = Math.min(st.w, st.h) / 1080;
+            const k = canvas.width / Math.max(1, g.rc.width);
+            snapGuides = [];
+            // Sized in proportion, so the shape keeps its look.
+            const lowH = editKind === 'stickers' ? 4 : 2;
+            let f = Math.hypot(q.x - p.x, q.y - p.y) / g.d0;
+            f = Math.min(Math.min(4000 / g.w0, 4000 / g.h0), Math.max(Math.max(4 / g.w0, lowH / g.h0), f));
+            // A width that matches another one's, within 12 screen pixels.
+            if (snap) {
+                for (const o of shapesNow()) {
+                    if (o.id === sh.id)
+                        continue;
+                    if (Math.abs(g.w0 * f - o.w) * u <= 12 * k) {
+                        f = o.w / g.w0;
+                        snapGuides.push({ size: 'w' });
+                        break;
+                    }
+                }
+            }
+            sh.w = Math.round(Math.min(4000, Math.max(4, g.w0 * f)));
+            sh.h = Math.round(Math.min(4000, Math.max(lowH, g.h0 * f)));
+            sh.rot = turnOf(g.rot0, g.turned, snap);
+            redrawDesign();
         };
         canvas.addEventListener('pointerdown', (e) => {
             const st = studioView.st;
-            if (!designing || !st || (theater && theater.canvas === canvas))
+            if (!st || (theater && theater.canvas === canvas))
                 return;
-            const p = at(e);
+            if (e.pointerType === 'touch')
+                fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            // A second finger: the picked one is sized and turned by both.
+            if (fingers.size >= 2) {
+                press = null;
+                if (pinch || fingers.size > 2 || !designing)
+                    return;
+                const sh = shapeNow();
+                if (!sh || sh.cover || shapeLocked(sh)) {
+                    drag = null;
+                    return;
+                }
+                e.preventDefault();
+                startPinch(sh);
+                for (const id of [pinch.a, pinch.b]) {
+                    try {
+                        canvas.setPointerCapture(id);
+                    }
+                    catch (_) { }
+                }
+                redrawDesign();
+                return;
+            }
+            if (e.button > 0)
+                return;
+            const rc = canvas.getBoundingClientRect();
+            const p = at(e, rc);
+            // While no part that edits shapes or stickers is open, a press is
+            // read when it is let go.
+            if (!designing) {
+                designHit = false;
+                press = { pid: e.pointerId, x: e.clientX, y: e.clientY, hit: shownItemAt(p.x, p.y, 8 * p.k), drop: false };
+                return;
+            }
             const u = Math.min(st.w, st.h) / 1080;
             const reach = DOT_REACH * p.k;
             const sel = shapeNow();
             let mode = null;
             let hit = null;
-            if (sel) {
-                const { lx, ly } = local(sel, p.x, p.y, st);
+            if (sel && !sel.cover) {
+                const { lx, ly } = localOf(sel, p.x, p.y, st);
                 const w = sel.w * u;
                 const h = sel.h * u;
                 if (Math.hypot(lx - w / 2, ly - h / 2) <= reach)
@@ -20879,31 +21315,20 @@ export function setup(ctx, overrides) {
                     hit = sel;
             }
             if (!hit) {
-                const all = shapesNow();
-                // The front one first, since it is the one on top.
-                for (let i = all.length - 1; i >= 0; i--) {
-                    const sh = all[i];
-                    if (sh.cover)
-                        continue;
-                    const { lx, ly } = local(sh, p.x, p.y, st);
-                    const pad = 8 * p.k;
-                    if (Math.abs(lx) <= (sh.w * u) / 2 + pad && Math.abs(ly) <= (sh.h * u) / 2 + pad) {
-                        hit = sh;
-                        mode = 'move';
-                        break;
-                    }
-                }
+                hit = itemAt(shapesNow(), p.x, p.y, st, 8 * p.k);
+                if (hit)
+                    mode = 'move';
             }
             stopPreview();
             designHit = !!(hit && mode);
             if (!hit || !mode) {
-                if (designSel) {
-                    designSel = '';
-                    drawDesign();
-                    redrawDesign();
-                }
+                // On nothing of the part open: a tap there lets go of the one
+                // picked, opens a shape or sticker of the other kind, or opens
+                // full screen.
+                press = { pid: e.pointerId, x: e.clientX, y: e.clientY, hit: shownItemAt(p.x, p.y, 8 * p.k, editKind), drop: !!designSel };
                 return;
             }
+            press = null;
             e.preventDefault();
             if (designSel !== hit.id) {
                 designSel = hit.id;
@@ -20914,7 +21339,11 @@ export function setup(ctx, overrides) {
                 redrawDesign();
                 return;
             }
-            drag = { mode, id: hit.id, px: p.x, py: p.y, x0: hit.x, y0: hit.y };
+            const ang = (Math.atan2(p.y - hit.y * st.h, p.x - hit.x * st.w) * 180) / Math.PI;
+            drag = { mode, id: hit.id, pid: e.pointerId, px: p.x, py: p.y, x0: hit.x, y0: hit.y, rc, rot0: Number(hit.rot) || 0, was: ang, turned: 0 };
+            dragging = hit.id;
+            dragK = p.k;
+            holdBackOn = editKind === 'stickers';
             try {
                 canvas.setPointerCapture(e.pointerId);
             }
@@ -20922,11 +21351,21 @@ export function setup(ctx, overrides) {
             redrawDesign();
         });
         canvas.addEventListener('pointermove', (e) => {
+            if (fingers.has(e.pointerId))
+                fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (pinch) {
+                if (e.pointerId === pinch.a || e.pointerId === pinch.b)
+                    movePinch(e.altKey);
+                return;
+            }
+            // A press that wanders is a drag or a scroll, not a tap.
+            if (press && press.pid === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10)
+                press = null;
             const st = studioView.st;
             const sh = drag && shapesNow().find((x) => x.id === drag.id);
-            if (!drag || !st || !sh)
+            if (!drag || !st || !sh || e.pointerId !== drag.pid)
                 return;
-            const p = at(e);
+            const p = at(e, drag.rc);
             const u = Math.min(st.w, st.h) / 1080;
             // Snapping is on with Snap while moving, and off for a drag with Alt
             // (Option) held. It reaches 6 screen pixels, so it helps without
@@ -20977,7 +21416,7 @@ export function setup(ctx, overrides) {
                 sh.y = Math.round(Math.min(1.5, Math.max(-0.5, y / st.h)) * 10000) / 10000;
             }
             else if (drag.mode === 'size') {
-                const { lx, ly } = local(sh, p.x, p.y, st);
+                const { lx, ly } = localOf(sh, p.x, p.y, st);
                 let w = (2 * Math.abs(lx)) / u;
                 let h = (2 * Math.abs(ly)) / u;
                 if (snap) {
@@ -20999,29 +21438,62 @@ export function setup(ctx, overrides) {
                 sh.h = Math.round(Math.min(4000, Math.max(2, h)));
             }
             else {
-                let deg = (Math.atan2(p.y - sh.y * st.h, p.x - sh.x * st.w) * 180) / Math.PI + 90;
-                if (deg > 180)
-                    deg -= 360;
-                // Turning rests on 0, 45, 90, 135 and 180 degrees within 4.
-                if (snap) {
-                    const near = Math.round(deg / 45) * 45;
-                    if (Math.abs(deg - near) <= 4) {
-                        deg = near === -180 ? 180 : near;
-                        snapGuides.push({ turn: deg });
-                    }
+                // Turned by how far the pointer goes round the middle, from the
+                // turn it had, so the press itself never moves it. Each reading
+                // the browser merged into this move is counted, so a fast turn
+                // is followed the right way round.
+                const cx = sh.x * st.w;
+                const cy = sh.y * st.h;
+                const merged = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+                for (const m of merged.length ? merged : [e]) {
+                    const q = at(m, drag.rc);
+                    // Right on the middle, the angle means nothing.
+                    if (Math.hypot(q.x - cx, q.y - cy) < 2 * q.k)
+                        continue;
+                    const ang = (Math.atan2(q.y - cy, q.x - cx) * 180) / Math.PI;
+                    drag.turned += turnStep(drag.was, ang);
+                    drag.was = ang;
                 }
-                sh.rot = Math.round(deg);
+                sh.rot = turnOf(drag.rot0, drag.turned, snap);
             }
             redrawDesign();
         });
-        const end = () => {
-            if (!drag)
+        const end = (e) => {
+            fingers.delete(e.pointerId);
+            const pr = press && press.pid === e.pointerId ? press : null;
+            if (pr)
+                press = null;
+            if (pinch && (e.pointerId === pinch.a || e.pointerId === pinch.b)) {
+                pinch = null;
+                dragDone();
+                saveDesignSoon(true);
+                drawDesign();
+                redrawDesign();
                 return;
-            drag = null;
-            snapGuides = [];
-            saveDesignSoon(true);
-            drawDesign();
-            redrawDesign();
+            }
+            if (drag && e.pointerId === drag.pid) {
+                drag = null;
+                dragDone();
+                saveDesignSoon(true);
+                drawDesign();
+                redrawDesign();
+                return;
+            }
+            if (!pr || e.type !== 'pointerup' || fingers.size)
+                return;
+            // A tap: on a shape or sticker, its part opens with it picked. On
+            // nothing, it lets go of the one picked, or with none picked opens
+            // full screen. In focus mode it only lets go of the one picked, and
+            // on a phone the tap shows or hides the controls.
+            if (pr.hit && !wsFocus)
+                editFromPreview(pr.hit);
+            else if (pr.drop) {
+                designSel = '';
+                drawDesign();
+                redrawDesign();
+            }
+            else if (!wsFocus)
+                openTheater();
         };
         canvas.addEventListener('pointerup', end);
         canvas.addEventListener('pointercancel', end);
@@ -21048,8 +21520,7 @@ export function setup(ctx, overrides) {
         // The picked shape's outline and dots, on the preview only. Never in
         // full screen, and never in a saved video, which draws its own frames.
         if (g && designing && !previewRun && !(theater && theater.canvas === r.canvas)) {
-            const rc = r.canvas.getBoundingClientRect();
-            drawHandles(g, v.st, r.canvas.width / Math.max(1, rc.width));
+            drawHandles(g, v.st, dragging ? dragK : r.canvas.width / Math.max(1, r.canvas.getBoundingClientRect().width));
         }
         // A tab drawn again while full screen is open makes a new canvas, so
         // the one in the full-screen layer is drawn too.
@@ -26528,6 +26999,7 @@ export function setup(ctx, overrides) {
         stickerRefs = null;
         editKind = 'shapes';
         previewBack = '';
+        dragDone();
         try {
             if (w.how === 'app')
                 w.handle.destroy();
@@ -26702,6 +27174,7 @@ export function setup(ctx, overrides) {
         stickerRefs = null;
         editKind = 'shapes';
         previewBack = '';
+        dragDone();
         morePop = null;
         w.box.replaceChildren();
         const top = el('<div class="af-ws-top">' +
@@ -27304,10 +27777,13 @@ export function setup(ctx, overrides) {
         ['F', 'The preview full screen'],
         [MOD + ' and Z', 'Undo'],
         [MOD + ', Shift and Z, or ' + MOD + ' and Y', 'Redo'],
-        ['Delete or Backspace', 'Delete the shape picked, after asking'],
-        [MOD + ' and D', 'Make a copy of the shape picked'],
-        [MOD + ' and ] or [', 'Bring the shape picked forward, or send it back'],
-        ['Arrow keys, with the preview pressed', 'Move the shape picked 1 pixel, or 10 with Shift'],
+        ['Delete or Backspace', 'Delete the shape or sticker picked, after asking'],
+        [MOD + ' and D', 'Make a copy of the shape or sticker picked'],
+        [MOD + ' and C, or ' + MOD + ' and X', 'Copy or cut the shape or sticker picked'],
+        [MOD + ' and V', 'Paste it'],
+        [MOD + ' and ] or [', 'Bring the shape or sticker picked forward, or send it back'],
+        ...(IS_MAC ? [] : [[MOD + ', Shift and ] or [', 'Bring it to the front, or send it to the back']]),
+        ['Arrow keys, with the preview pressed', 'Move the shape or sticker picked 1 pixel, or 10 with Shift'],
         ['I and O', 'A range starts or ends where the bar is'],
         ['Delete, with parts picked', 'Cut the parts picked out, asking first for more than one'],
         [MOD + ' and S', 'Say that everything is saved'],
@@ -27843,10 +28319,27 @@ export function setup(ctx, overrides) {
                     paintStudio();
                     return true;
                 }
-                if (!shapeNow() || !designing)
+                if (!designing)
                     return false;
+                if (lower === 'v' && !e.shiftKey)
+                    return shapeAct('paste');
+                if (!shapeNow())
+                    return false;
+                // Text picked on the page is copied as normal.
+                if ((lower === 'c' || lower === 'x') && !e.shiftKey) {
+                    const pick = window.getSelection ? window.getSelection() : null;
+                    if (pick && !pick.isCollapsed && String(pick).trim())
+                        return false;
+                    return shapeAct(lower === 'c' ? 'copy' : 'cut');
+                }
                 if (lower === 'd' && !e.shiftKey)
                     return shapeAct('dup');
+                // With Shift, the bracket keys give a brace on most keyboards, so
+                // the key's place is read. On a Mac these keys change the tab.
+                if (e.shiftKey && !IS_MAC && (e.code === 'BracketRight' || key === '}'))
+                    return shapeAct('front');
+                if (e.shiftKey && !IS_MAC && (e.code === 'BracketLeft' || key === '{'))
+                    return shapeAct('bottom');
                 if (key === ']' && !e.shiftKey)
                     return shapeAct('forward');
                 if (key === '[' && !e.shiftKey)
