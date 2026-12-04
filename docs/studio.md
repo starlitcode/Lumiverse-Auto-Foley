@@ -7,6 +7,7 @@
 - It holds the last message you played, or one opened from **Saved audio** with **Open in the Studio**.
 - **Saved audio**, one of its parts, is a gallery of everything saved, with names, folders, find and sort. See [Saved audio](#saved-audio).
 - **Saved looks** keeps a video's look under a name, to use again.
+- **Compare side by side** shows two to four templates, saved looks, backgrounds or fonts on the frame the preview shows, so you can compare them before you pick one. See [Compare side by side](#compare-side-by-side).
 - You choose which parts go in, where it starts and ends, a pause between parts, and how loud they are.
 - **Audio** saves one WAV file, or a ZIP with a WAV for each part.
 - **Video** makes a video that looks like a story being read. You pick its shape, font, colors, background, transition between lines, title and ending, and add notes for whoever watches.
@@ -369,7 +370,7 @@ With no performance in the Studio, the preview shows an example clip, about 25 s
 **Templates**, a part of the Studio, has built-in looks. Each one sets the whole look: the fonts, colors and fills, shadows, the background or a design of shapes, how the words show, the transition, the pictures and the sizes. Your line under the title, watermarks, pictures, fonts you added, the title's words, notes and the video's shape stay as they are.
 
 1. Press a template. The preview shows it at once.
-2. Press another to compare, or **Go back to my look**.
+2. Press another to compare, or **Go back to my look**. To see up to four at once, use [Compare side by side](#compare-side-by-side).
 3. Press **Use this template** to keep it. If your look now is not saved under **Saved looks**, it asks first, and saves your look as "My look before" the template's name. **Undo** puts your look back in one step.
 
 Leaving **Templates** or closing the Studio while you try one puts your look back. A template you try is not saved, to your account or to the open project, until you press **Use this template**.
@@ -521,7 +522,7 @@ If a later update changes the templates, **Templates** says so, to someone who u
 ### Shape and words
 
 - **Shape**: **Wide, 16 by 9** by default, 1920 by 1080. **Tall** is 1080 by 1920, for phone videos such as Reels and Shorts. **Square** is 1080 by 1080.
-- **Font**: **Book** by default. Also **Clean**, **Typewriter**, **Rounded** and **Your theme's font**. A font your device does not have is drawn in one that is close. Your own fonts are listed under **Your fonts**. See [Your own fonts](#your-own-fonts).
+- **Font**: **Book** by default. Also **Clean**, **Typewriter**, **Rounded** and **Your theme's font**. A font your device does not have is drawn in one that is close. Your own fonts are listed under **Your fonts**. See [Your own fonts](#your-own-fonts). **Compare side by side**, under it, shows up to four fonts at once. See [Compare side by side](#compare-side-by-side).
 - **Size of the words, in percent**: 100 by default, from 60 to 160.
 - **Color of the words**: a warm white by default.
 - **Fill of the words**: **One color** by default. See [Gradients](#gradients).
@@ -692,6 +693,7 @@ A note is a few words for whoever watches, in a dark box at the top or the botto
 - Notes, the title you typed, **Show names** and **Show pictures** are not part of a look, so using one never changes them.
 - A look with **A picture of your own** uses the picture that background has now. A look keeps the background's settings, not its picture.
 - Up to 20 looks, saved to your account.
+- With two or more looks, **Compare side by side** shows them at once. See [Compare side by side](#compare-side-by-side).
 
 #### Sharing a look
 
@@ -731,6 +733,50 @@ To put it back, tick the same part under what to take from a file, and press **I
 | Projects | No | Yes |
 | Videos you made | No | No |
 | Saved audio, kept scripts, keys | No | No |
+
+## Compare side by side
+
+### In short
+
+- **Compare side by side** shows two to four choices of one kind at once, each drawn on the frame the preview shows.
+- It is under **Templates**, **Saved looks**, the list of backgrounds in **Background**, and **Font** in **Shape and words**.
+- Press a picture to use that choice. Until you do, nothing changes and nothing is saved.
+- **Undo** takes a choice back in one step.
+
+### Steps
+
+1. Open the part of the Studio with the choice, such as **Shape and words**.
+2. Press **Compare side by side**. Four pictures show, or as many as there are choices. The one in use is first, with a colored edge, and says **In use**.
+3. Under **How many side by side**, pick **2**, **3** or **4**.
+4. Each picture has a dropdown under it. Pick what that picture shows. A choice that another picture already shows changes places with it.
+5. Press the picture you like best. That choice is used, the same as picking it in its own list.
+6. Press **Stop comparing** to close the pictures.
+
+### What it sends
+
+Nothing. The pictures are drawn in your browser, from the same things the preview uses. A choice is saved to your account only when you press its picture, the same as when you pick it in its own list.
+
+### An example
+
+Tamsin's video uses **Book**, the built-in font.
+
+1. She opens **Shape and words** and presses **Compare side by side**.
+2. Four pictures show the same moment of her video: **Book**, which says **In use**, then **Clean**, **Typewriter** and **Rounded**, which each say **Use it**.
+3. She wants to see her theme's font too. Under the fourth picture, she picks **Your theme's font** in its dropdown. That picture is drawn again in her theme's font.
+4. Nothing is saved yet. Her video still uses **Book**.
+5. She presses the picture of **Typewriter**. Her video now uses **Typewriter**, and the **Font** dropdown says so. The pictures stay open, and **Typewriter** now says **In use**.
+6. She changes her mind and presses **Undo**. Her video uses **Book** again.
+
+### Details
+
+- **Templates**: pressing a picture tries the template on the preview, and the picture says **Trying**. **Use this template** and **Go back to my look** show under the pictures, the same as under the list. Leaving **Templates** or closing the Studio puts your look back, and a template you try is not saved. See [Templates](#templates).
+- **Saved looks**: shows with two or more saved looks. Pressing a picture is the same as its **Use** button. A look in another shape of video shows in its own shape, with dark bars around it.
+- **Background**: shows with two or more backgrounds. Each picture shows one background behind the whole frame. Pressing one uses it for every scene nothing else is for, and picks it under **Background to change**.
+- **Font**: the built-in fonts, and your own fonts under **Your fonts**.
+- The pictures follow the preview. After you move its bar or change a setting, they are drawn again a moment later. They are not drawn again while the preview plays.
+- On a phone and on a laptop, the pictures sit two by two. Where they have 560 pixels of width or more, such as in a window about 620 pixels wide, they sit in one row.
+- Which choices show, and whether it is open, are kept until you close or reload the page. They are not saved, since they do not change the video.
+- A picture fades in when it is drawn, and a picture added with **How many side by side** fades in and moves 4 pixels. With Reduce motion on, in the panel or on your device, nothing moves.
 
 ## Your own fonts
 
@@ -858,6 +904,8 @@ It reaches a few pixels, so it helps without holding the shape. **Snap while mov
 7. To split a scene, pick a line under **Start a new scene at** and press **Start a scene there**. To merge one, press **Join it to the scene before**.
 
 **Background to change** picks which background the boxes change. While **Background** is open, the preview shows that background behind the whole video. Close it to see each scene's own.
+
+With two or more backgrounds, **Compare side by side**, under the list, shows them at once. See [Compare side by side](#compare-side-by-side).
 
 ### What it sends
 

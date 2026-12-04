@@ -7591,6 +7591,258 @@ if (section("templates")) {
   }
 }
 
+if (section("compare side by side")) {
+  console.log("Compare side by side: two to four choices drawn on the preview's frame, used with a tap, one Undo step, nothing saved before");
+  // Two backgrounds and two saved looks of their own, so each kind has
+  // something to compare.
+  const SEED = `
+    const bk = (id, name, color, use) => ({ id, name, kind: "color", color, fill: "solid", stops: [], dir: "down", dim: 40, blur: 0, shapes: [], use, moods: [], places: [] });
+    window.__settings.videoBacks = [bk("main", "Ember", "#5a1d1d", "match"), bk("sea", "Harbor", "#1d4e89", "hand")];
+    window.__settings.videoBackPick = "main";
+    window.__settings.videoLooks = [
+      { id: "lk1", name: "Pale paper", look: { videoFont: "type", videoInk: "#3b2a1a", videoBox: true, videoBoxColor: "#f3ead8", videoBoxClear: 0 } },
+      { id: "lk2", name: "Night glass", look: { videoFont: "clean", videoInk: "#9ad7ff", videoBox: false } },
+    ];
+  `;
+  const KINDS = [
+    { id: "fonts", sec: "Shape and words" },
+    { id: "templates", sec: "Templates" },
+    { id: "looks", sec: "Saved looks" },
+    { id: "backs", sec: "Background" },
+  ];
+  // Opens one kind's Compare side by side and waits for every picture.
+  const openCmp = async (page, k) => {
+    await wsSec(page, k.sec);
+    // The list of templates draws its own pictures first.
+    if (k.id === "templates") await page.waitForFunction(() => [...document.querySelectorAll("[data-af-tpl] img")].every((i) => i.getAttribute("src")), null, { timeout: 60000 }).catch(() => {});
+    await page.click('[data-af-compare-open="' + k.id + '"]');
+    await page.waitForFunction((id) => {
+      const imgs = [...document.querySelectorAll('[data-af-compare="' + id + '"] .af-cmp-pic img')];
+      return imgs.length >= 2 && imgs.every((i) => i.hasAttribute("data-ready") && i.complete && i.naturalWidth);
+    }, k.id, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(400);
+  };
+  // How many pixels of each pair of pictures differ clearly, read from
+  // the pictures as drawn.
+  const differ = (page, id) => page.evaluate((id) => {
+    const imgs = [...document.querySelectorAll('[data-af-compare="' + id + '"] .af-cmp-pic img')];
+    const data = imgs.map((im) => {
+      const c = document.createElement("canvas");
+      c.width = im.naturalWidth || 1;
+      c.height = im.naturalHeight || 1;
+      const g = c.getContext("2d");
+      g.drawImage(im, 0, 0);
+      return g.getImageData(0, 0, c.width, c.height).data;
+    });
+    const out = [];
+    for (let i = 0; i < data.length; i++)
+      for (let j = i + 1; j < data.length; j++) {
+        let n = 0;
+        const a = data[i], b = data[j];
+        if (a.length !== b.length) { out.push(1e9); continue; }
+        for (let p = 0; p < a.length; p += 4) if (Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2]) > 40) n++;
+        out.push(n);
+      }
+    return out;
+  }, id);
+  const tiles = (page, id) => page.evaluate((id) => [...document.querySelectorAll('[data-af-compare="' + id + '"] [data-af-cmptile]')].map((t) => ({ id: t.getAttribute("data-af-cmptile"), on: t.getAttribute("aria-current") === "true", said: t.querySelector(".af-cmp-said").textContent })), id);
+  const saves = (page) => page.evaluate(() => window.__saves || 0);
+  const pick = (page, id, slot, value) => page.selectOption('[data-af-compare="' + id + '"] [data-af-cmppick="' + slot + '"]', value);
+  const tap = async (page, id, choice, touch) => {
+    const sel = '[data-af-compare="' + id + '"] [data-af-cmptile="' + choice + '"]';
+    const there = await page.evaluate((sel) => {
+      const t = document.querySelector(sel);
+      if (t) t.scrollIntoView({ block: "center" });
+      return !!t;
+    }, sel);
+    if (!there) return check(false, "the picture of " + choice + " is there to press, in " + id);
+    await page.waitForTimeout(150);
+    const t = page.locator(sel);
+    if (touch) await t.tap({ timeout: 8000 }); else await t.click({ timeout: 8000 });
+    await page.waitForTimeout(900);
+  };
+  const undo = async (page) => {
+    // With nothing to undo the button is off, and the check after it says so.
+    if (await page.locator('[data-af-ws="undo"]').isDisabled()) return;
+    await page.click('[data-af-ws="undo"]');
+    await page.waitForTimeout(900);
+  };
+
+  for (const size of SIZES) {
+    const where = size.name;
+    const { context, page, errors } = await open(THEMES[0], size, 1, SEED);
+    await openWs(page);
+    await page.waitForTimeout(400);
+
+    // Fonts: four pictures, the one in use marked, nothing saved until a tap.
+    const s0 = await saves(page);
+    await openCmp(page, KINDS[0]);
+    let t = await tiles(page, "fonts");
+    check(t.map((x) => x.id).join(",") === "book,clean,type,round" && t[0].on && t[0].said === "In use" && t.slice(1).every((x) => !x.on && x.said === "Use it"), where + ": Compare side by side shows four fonts, the one in use first and marked (" + JSON.stringify(t) + ")");
+    const fd = await differ(page, "fonts");
+    // Book, Clean and Typewriter: serif, sans and mono, in any browser.
+    check(fd[0] > 30 && fd[1] > 30 && fd[3] > 30, where + ": the pictures of Book, Clean and Typewriter are drawn differently (" + fd.join(", ") + " pixels differ)");
+    await pick(page, "fonts", 3, "theme");
+    await page.waitForTimeout(600);
+    t = await tiles(page, "fonts");
+    check(t[3].id === "theme", where + ": a picture's dropdown changes which font it shows");
+    check((await saves(page)) === s0 && (await page.evaluate(() => window.__settings.videoFont)) === "book", where + ": opening it and picking what to compare saves nothing");
+    await tap(page, "fonts", "type", size.touch);
+    check((await page.evaluate(() => window.__settings.videoFont)) === "type" && (await page.evaluate(() => document.querySelector('[data-af-fontpick="videoFont"]').value)) === "type", where + ": a tap on Typewriter uses it, and the Font dropdown says so");
+    t = await tiles(page, "fonts");
+    check(t.length === 4 && (t.find((x) => x.id === "type") || {}).on && !(t.find((x) => x.id === "book") || {}).on, where + ": the part is drawn again, still open, with Typewriter marked");
+    await undo(page);
+    check((await page.evaluate(() => window.__settings.videoFont)) === "book", where + ": one Undo puts Book back");
+
+    // Motion: a picture added fades in and slides, with no zoom.
+    await page.click('[data-af-compare="fonts"] [data-af-cmpcount] [data-v="3"]');
+    await page.waitForTimeout(500);
+    await page.click('[data-af-compare="fonts"] [data-af-cmpcount] [data-v="4"]');
+    const move = await page.evaluate(() => {
+      const s = [...document.querySelectorAll('[data-af-compare="fonts"] .af-cmp-slot')].pop();
+      const a = s.getAnimations()[0];
+      const frames = a && a.effect ? a.effect.getKeyframes() : [];
+      return { n: document.querySelectorAll('[data-af-compare="fonts"] .af-cmp-slot').length, frames: frames.map((f) => [f.opacity, f.transform]) };
+    });
+    check(move.n === 4 && move.frames.length === 2 && String(move.frames[0][0]) === "0" && /translateY\(4px\)/.test(move.frames[0][1]) && !/scale/.test(JSON.stringify(move.frames)), where + ": a picture added fades in and slides 4 px, with no zoom (" + JSON.stringify(move) + ")");
+    await page.waitForTimeout(800);
+
+    // Templates: a tap tries it, and leaving Templates puts the look back.
+    const s1 = await saves(page);
+    await openCmp(page, KINDS[1]);
+    const td = await differ(page, "templates");
+    check(td.length === 6 && td.every((n) => n > 200), where + ": each template's picture is drawn differently (" + td.join(", ") + ")");
+    await pick(page, "templates", 1, "neon");
+    await page.waitForTimeout(700);
+    await tap(page, "templates", "neon", size.touch);
+    t = await tiles(page, "templates");
+    check((t.find((x) => x.id === "neon") || {}).on && (t.find((x) => x.id === "neon") || {}).said === "Trying", where + ": a tap on a template tries it, and its picture says Trying");
+    check(await page.evaluate(() => !document.querySelector("[data-af-cmpacts]").hidden), where + ": Use this template shows under the pictures");
+    check((await page.evaluate(() => window.__settings.videoFont)) === "book", where + ": a template being tried is not saved");
+    await wsSec(page, "Shape and words");
+    check((await page.evaluate(() => document.querySelector('[data-af-fontpick="videoFont"]').value)) === "book", where + ": leaving Templates puts the look back");
+    // Tried again, then used from under the pictures: one Undo step.
+    await wsSec(page, "Templates");
+    await page.waitForTimeout(600);
+    await tap(page, "templates", "neon", size.touch);
+    await page.click("[data-af-cmpback]", { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    t = await tiles(page, "templates");
+    check(t.every((x) => x.said !== "Trying") && (await page.evaluate(() => document.querySelector("[data-af-cmpacts]").hidden)), where + ": Go back to my look under the pictures stops trying it");
+    await tap(page, "templates", "neon", size.touch);
+    await page.click("[data-af-cmpuse]", { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(900);
+    check((await page.evaluate(() => window.__settings.videoFont)) === "clean" && (await saves(page)) > s1, where + ": Use this template under the pictures uses it");
+    await undo(page);
+    check((await page.evaluate(() => window.__settings.videoFont)) === "book", where + ": and one Undo puts the look back");
+
+    // Saved looks.
+    await openCmp(page, KINDS[2]);
+    t = await tiles(page, "looks");
+    check(t.length === 2 && t.every((x) => !x.on), where + ": two saved looks are compared, neither in use");
+    const ld = await differ(page, "looks");
+    check(ld[0] > 200, where + ": the two looks are drawn differently (" + ld[0] + ")");
+    await tap(page, "looks", "lk1", size.touch);
+    check(await page.evaluate(() => window.__settings.videoFont === "type" && window.__settings.videoBox === true), where + ": a tap uses the saved look");
+    check(((await tiles(page, "looks")).find((x) => x.id === "lk1") || {}).on, where + ": and marks it In use");
+    await undo(page);
+    check(await page.evaluate(() => window.__settings.videoFont === "book" && window.__settings.videoBox !== true), where + ": one Undo puts the look before it back");
+
+    // Backgrounds from the list.
+    await openCmp(page, KINDS[3]);
+    t = await tiles(page, "backs");
+    check(t.length === 2 && t[0].id === "main" && t[0].on, where + ": the backgrounds are compared, the one for every other scene marked");
+    const bd = await differ(page, "backs");
+    check(bd[0] > 1000, where + ": the two backgrounds are drawn differently (" + bd[0] + ")");
+    await tap(page, "backs", "sea", size.touch);
+    check((await page.evaluate(() => window.__settings.videoBackPick)) === "sea" && (await page.evaluate(() => document.querySelector("[data-af-backpick]").value)) === "sea", where + ": a tap uses it for every scene nothing else is for, and picks it under Background to change");
+    await undo(page);
+    check((await page.evaluate(() => window.__settings.videoBackPick)) === "main", where + ": one Undo puts the one before back");
+    // Stop comparing closes it.
+    const s2 = await saves(page);
+    check((await page.textContent('[data-af-compare-open="backs"]')).trim() === "Stop comparing", where + ": while it is open, its button says Stop comparing");
+    await page.click('[data-af-compare-open="backs"]');
+    await page.waitForTimeout(600);
+    check(await page.evaluate(() => document.querySelector('[data-af-compare="backs"] > .af-sub').hidden), where + ": Stop comparing closes it");
+    check((await saves(page)) === s2, where + ": closing it saves nothing");
+
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+
+  // It fits a phone and a laptop at each UI Scale step, with every kind open.
+  for (const size of SIZES) {
+    for (const z of [1, 1.25, 0.85]) {
+      const where = size.name + " at " + z;
+      const { context, page, errors } = await open(THEMES[0], size, z, SEED + scale(z) + ";");
+      await openWs(page);
+      await page.waitForTimeout(400);
+      const bad = [];
+      for (const k of KINDS) {
+        await openCmp(page, k);
+        // Tap targets are measured at full size and larger. At 85% every
+        // button in the Studio is smaller, by the reader's own choice.
+        const m = await page.evaluate(MEASURE, size.touch && z >= 1);
+        for (const x of m.overflow.concat(m.small)) bad.push(k.id + ": " + x);
+        // Two columns in the tools panel, and no picture wider than it.
+        const g = await page.evaluate((id) => {
+          const panel = document.querySelector("[data-af-ws-panel]").getBoundingClientRect();
+          const ts = [...document.querySelectorAll('[data-af-compare="' + id + '"] .af-cmp-slot')].map((s) => s.getBoundingClientRect());
+          return { cols: new Set(ts.map((r) => Math.round(r.left))).size, inside: ts.every((r) => r.left >= panel.left - 1 && r.right <= panel.right + 1), n: ts.length };
+        }, k.id);
+        if (!g.inside || (g.n >= 2 && g.cols < 2)) bad.push(k.id + ": " + JSON.stringify(g));
+        const scrolls = await page.evaluate((id) => {
+          const box = document.querySelector('[data-af-compare="' + id + '"] .af-cmp-grid');
+          box.scrollTop = 1e6;
+          return box.scrollTop;
+        }, k.id);
+        if (scrolls !== 0) bad.push(k.id + ": the pictures scroll");
+      }
+      check(!bad.length, where + ": every Compare side by side fits, in two columns, with tap targets 32 px or more at full size and larger. " + bad.slice(0, 3).join("; "));
+      check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+
+  // Where the pictures have room, such as a narrow window with the tools
+  // under the preview, they sit in one row.
+  {
+    const size = { name: "narrow window", width: 620, height: 900, touch: false };
+    const { context, page, errors } = await open(THEMES[0], size, 1, SEED);
+    await openWs(page);
+    await page.waitForTimeout(400);
+    await openCmp(page, KINDS[0]);
+    const row = await page.evaluate(() => {
+      const ts = [...document.querySelectorAll('[data-af-compare="fonts"] .af-cmp-slot')].map((s) => s.getBoundingClientRect());
+      return { n: ts.length, tops: new Set(ts.map((r) => Math.round(r.top))).size };
+    });
+    check(row.n === 4 && row.tops === 1, "in a narrow window, the four pictures sit in one row (" + JSON.stringify(row) + ")");
+    const m = await page.evaluate(MEASURE, false);
+    check(!m.overflow.length, "in a narrow window, nothing runs off the side. " + m.overflow.slice(0, 2).join("; "));
+    check(!errors.length, "in a narrow window: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+
+  // Reduce motion: the part opens at once, and a picture added does not move.
+  {
+    const size = SIZES[1];
+    const { context, page, errors } = await open(THEMES[0], size, 1, SEED + "window.__settings.reduceMotion = true;");
+    await openWs(page);
+    await page.waitForTimeout(400);
+    await wsSec(page, "Shape and words");
+    await page.click('[data-af-compare-open="fonts"]');
+    const open1 = await page.evaluate(() => { const b = document.querySelector('[data-af-compare="fonts"] > .af-sub'); return !b.hidden && !b.style.transition && !b.style.height; });
+    check(open1, "with Reduce motion, Compare side by side opens at once");
+    await page.click('[data-af-compare="fonts"] [data-af-cmpcount] [data-v="3"]');
+    await page.waitForTimeout(100);
+    await page.click('[data-af-compare="fonts"] [data-af-cmpcount] [data-v="4"]');
+    const still = await page.evaluate(() => [...document.querySelectorAll('[data-af-compare="fonts"] .af-cmp-slot')].every((s) => !s.getAnimations().length));
+    check(still, "with Reduce motion, a picture added does not move");
+    check(!errors.length, "with Reduce motion: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("timeline cuts")) {
   console.log("Parts are cut out and put back on the timeline, and the start and end are trimmed with handles");
   const fs = await import("node:fs");
