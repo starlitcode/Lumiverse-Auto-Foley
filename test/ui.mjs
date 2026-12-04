@@ -1480,8 +1480,10 @@ if (section("hold")) {
   }
   {
     const { context, page } = await open(THEMES[0], SIZES[0], 1);
-    await page.evaluate(() => (window.__settings.reduceMotion = true));
+    // After the teardown, which sends any save still waiting, so that save
+    // cannot write over this one.
     await page.evaluate(() => window.__teardown());
+    await page.evaluate(() => (window.__settings.reduceMotion = true));
     await page.evaluate(() => {
       document.getElementById("drawer").innerHTML = "";
       window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio });
@@ -7098,7 +7100,9 @@ if (section("workspace motion")) {
       document.querySelector(press).click();
       const t0 = performance.now();
       let gone = 0;
-      while (performance.now() - t0 < 650) {
+      // 900 ms: on the phone size, with the processor slowed, the Studio
+      // can take 400 ms to build before its fade starts.
+      while (performance.now() - t0 < 900) {
         await new Promise((r) => requestAnimationFrame(r));
         const box = document.querySelector("[data-af-ws]");
         const tabs = document.querySelector(".af-tabs").getBoundingClientRect();
@@ -14083,10 +14087,12 @@ if (section("studio first tour")) {
 if (section("reduce")) {
   console.log("Reduce motion");
   const { context, page } = await open(THEMES[0], SIZES[1]);
+  // After the teardown, which sends any save still waiting, so that save
+  // cannot write over this one.
+  await page.evaluate(() => window.__teardown());
   await page.evaluate(() => {
     window.__settings.reduceMotion = true;
   });
-  await page.evaluate(() => window.__teardown());
   await page.evaluate(() => {
     document.getElementById("drawer").innerHTML = "";
     window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio });
