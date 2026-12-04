@@ -6904,7 +6904,7 @@ if (section("workspace")) {
     const MOD = await page.evaluate(() => (/mac|iphone|ipad/i.test(navigator.platform) ? "Meta" : "Control"));
     await openWs(page);
     const at = () => page.evaluate(() => Number(document.querySelector("[data-af-scrub] input").value));
-    const playing = () => page.evaluate(() => /Stop the preview/.test(document.querySelector('[data-af-studio="play"]').textContent || ""));
+    const playing = () => page.evaluate(() => /Pause the preview/.test(document.querySelector('[data-af-studio="play"]').textContent || ""));
     await page.evaluate(() => document.querySelector("[data-af-ws]").focus());
     await page.keyboard.press("Space");
     await page.waitForTimeout(300);
@@ -12648,7 +12648,7 @@ if (section("studio basics")) {
     await page.waitForTimeout(500);
     const playing = await page.evaluate(() => document.querySelector('[data-af-studio="play"]').textContent);
     const moved = await page.evaluate(() => Number(document.querySelector("[data-af-scrub] input").value));
-    check(/Stop the preview/.test(playing) && moved > 0, where + ": Play the preview plays it, and the bar moves (" + moved + ")");
+    check(/Pause the preview/.test(playing) && moved > 0, where + ": Play the preview plays it, and the bar moves (" + moved + ")");
     await page.click('[data-af-studio="play"]');
     await page.waitForTimeout(200);
     check(/Play the preview/.test(await page.evaluate(() => document.querySelector('[data-af-studio="play"]').textContent)), where + ": pressed again, it stops");

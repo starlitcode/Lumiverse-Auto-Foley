@@ -24,6 +24,7 @@ _2026-12-03_
 
 ### Changed
 
+- **The right symbols on the play buttons.** While the preview plays, **Play the preview** shows the pause symbol and says **Pause the preview**, since the next press goes on from the same place. Full screen shows the same. **Play** and **Stop** in Saved audio show the play and stop symbols.
 - **Anything you add opens smoothly.** A new person, group, mood, sound, folder, project, look, note, watermark, color stop, shape or sticker fades in, and the space for it opens over a few frames, the same as a delete closes. Pasted shapes and stickers too. Reduce motion shows them at once.
 - **No black around the opening and the ending.** Before, an opening or ending animation, such as **Through a star**, showed black around it on a dark background, and the end always faded to black. Now a darker shade of the background shows around it, so the star's shape still shows. **Behind the opening** and **Behind the ending**, under **Title and ending**, can pick **The background**, which stays while only the words, pictures and stickers come in and go, or **Black**. **Fade to black at the end, in seconds** is now **The ending, in seconds**. See [Title and ending](docs/studio.md#title-and-ending).
 - **Clearer examples in empty boxes.** **Extra thinking tag names** shows `plan, aside`, the same as in Auto Retry and Auto Refine. **Also called** shows an example of names with commas. The search boxes on the Cast tab and in Saved audio start with Search. The two boxes for a typed voice no longer repeat their label inside the box.
