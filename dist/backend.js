@@ -267,6 +267,7 @@ function narrator() {
         note: 'Calm and clear. Reads what happens between the lines of dialogue.',
         sayAs: '',
         sample: '',
+        sampleNote: '',
         gender: 'unknown',
         muted: false,
     };
@@ -684,6 +685,7 @@ function cleanMember(m) {
         note: str(m.note, NOTE_MAX),
         sayAs: str(m.sayAs, 1000),
         sample: str(m.sample, SAMPLE_MAX),
+        sampleNote: str(m.sampleNote, SAMPLE_MAX),
         gender: pick(m.gender, ['female', 'male', 'nonbinary', 'unknown'], 'unknown'),
         muted: bool(m.muted, false),
     };

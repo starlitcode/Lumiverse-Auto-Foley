@@ -2622,6 +2622,9 @@ function builtInSample(eng) {
         return 'This is how I sound. [sigh] And this is how I sound after a long day.';
     return 'This is how I sound when I read a line for you.';
 }
+// The note on how the sample line is said, on an engine that takes one,
+// when a person has none of their own. The box shows it in gray.
+const SAMPLE_NOTE = 'slows down on the last three words';
 const DEFAULTS = {
     enabled: true,
     ttsConnection: '',
@@ -3955,6 +3958,8 @@ export function setup(ctx, overrides) {
     }
     // A spoken line, with how many characters were sent for it when it was
     // made new, for the voice cost. A line played from saved audio sends none.
+    // sent and how are the text and the speech style the voice service is
+    // sent, or was sent when the audio was saved.
     async function makeVoiceClip(line, signal, onWait, lines) {
         const req = await voiceRequest(line, false, lines);
         if (!req.body)
@@ -3962,6 +3967,10 @@ export function setup(ctx, overrides) {
         const got = await madeVoiceClip(line, signal, onWait, req);
         if (got && got.blob && !got.saved)
             got.chars = Array.from(String(req.body.text || '')).length;
+        if (got && got.blob) {
+            got.sent = String(req.body.text || '');
+            got.how = String((req.body.parameters && req.body.parameters.speech_style) || '');
+        }
         if (got && got.blob && line.kind === 'speech' && Array.isArray(line.together) && line.together.length)
             return await saidTogether(line, got, signal, onWait, lines);
         return got;
@@ -16467,6 +16476,18 @@ export function setup(ctx, overrides) {
             renderTab();
     }
     let preview = null;
+    // Samples being made on the Cast tab, by person id. A card drawn again
+    // while one is made reads it here, so its Hear a sample stays gray and its
+    // Stop can call it off.
+    const sampleRuns = new Map();
+    // The repaint of each person's test buttons, from the card drawn last.
+    const samplePaints = new Map();
+    disposers.push(() => {
+        for (const ac of sampleRuns.values())
+            ac.abort();
+        sampleRuns.clear();
+        samplePaints.clear();
+    });
     function previewBlob(blob, volume) {
         if (!AudioCtor)
             return;
@@ -18783,8 +18804,17 @@ export function setup(ctx, overrides) {
             // now. On the first draw the box is not made yet, and it is filled in
             // where it is made.
             const sampleTa = inner.querySelector('[data-af-sample] textarea');
+            const sampleEng = engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
             if (sampleTa)
-                sampleTa.placeholder = builtInSample(engineFor(cn, pickOf(m, cn).model || (cn && cn.model)));
+                sampleTa.placeholder = builtInSample(sampleEng);
+            // The note box shows only on an engine that takes a note.
+            const noteRow = inner.querySelector('[data-af-samplenote]');
+            if (noteRow && noteRow.hidden !== !sampleEng.style) {
+                noteRow.hidden = !sampleEng.style;
+                const built = inner.querySelector('[data-af-samplebuiltin]');
+                if (built)
+                    built.disabled = !String(m.sample || '').trim() && !(sampleEng.style && String(m.sampleNote || '').trim());
+            }
             if (ttsConnections.length > 1 || m.connection) {
                 // Auto Foley's own connection is named in the first choice and never
                 // listed a second time. Picked by name, it shows as the first choice.
@@ -19110,45 +19140,181 @@ export function setup(ctx, overrides) {
             mutedRow.appendChild(row);
         }
         inner.appendChild(mutedRow);
+        // ---- Test their voice ----
+        // The sample line, the note sent beside it on an engine that takes one,
+        // and the buttons that play it, in one block apart from Remove.
+        const test = el('<div class="af-col af-quick" data-af-test><h4 class="af-quickh">Test their voice</h4></div>');
+        const sampleEngine = () => {
+            const cn = connOf(m);
+            return engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
+        };
         const sampleBox = area('Sample line', String(m.sample || ''), (v) => {
             m.sample = v.slice(0, SAMPLE_MAX);
             save();
+            paintTest();
         }, {
             max: SAMPLE_MAX,
-            placeholder: (() => {
-                const cn = connOf(m);
-                return builtInSample(engineFor(cn, pickOf(m, cn).model || (cn && cn.model)));
-            })(),
+            placeholder: builtInSample(sampleEngine()),
             help: 'What Hear a sample says in their voice. Empty, it says the built-in line shown in gray, which changes with their engine. Tags in square brackets are fitted to their engine, the same as in a message.',
         });
         sampleBox.setAttribute('data-af-sample', '');
-        inner.appendChild(sampleBox);
-        const actions = el('<div class="af-row"></div>');
-        const status = el('<p class="af-status"></p>');
-        actions.appendChild(button('Hear a sample', async () => {
+        test.appendChild(sampleBox);
+        const sampleNoteBox = area('How the sample line is said', String(m.sampleNote || ''), (v) => {
+            m.sampleNote = v.slice(0, SAMPLE_MAX);
+            save();
+            paintTest();
+        }, {
+            max: SAMPLE_MAX,
+            placeholder: SAMPLE_NOTE,
+            help: 'Gemini 3.8 only. Sent beside the sample line, after their Gemini style, the same way the Director sends a note with each line of a message. Empty, it sends the note shown in gray.',
+        });
+        sampleNoteBox.setAttribute('data-af-samplenote', '');
+        sampleNoteBox.hidden = !sampleEngine().style;
+        test.appendChild(sampleNoteBox);
+        const testRow = el('<div class="af-row"></div>');
+        const status = el('<p class="af-status" data-af-samplesaid></p>');
+        // Whether the sample playing now is this person's.
+        const playingMine = () => !!preview && preview._afSampleOf === m.id && !preview.paused && !preview.ended;
+        const noteShown = () => !sampleNoteBox.hidden;
+        // The line under the buttons on the card shown now, which is a new one
+        // if the tab was drawn again while the sample was made.
+        const liveStatus = () => {
+            if (status.isConnected)
+                return status;
+            const id = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(m.id) : m.id;
+            return page.querySelector('.af-person[data-person="' + id + '"] [data-af-samplesaid]') || status;
+        };
+        function paintTest() {
+            const asking = sampleRuns.has(m.id);
+            hearB.disabled = asking;
+            stopB.disabled = !asking && !playingMine();
+            builtB.disabled = !String(m.sample || '').trim() && !(noteShown() && String(m.sampleNote || '').trim());
+        }
+        async function hearSample() {
+            // One request at a time, so a second press cannot pay for the same
+            // sample twice.
+            if (sampleRuns.has(m.id))
+                return;
             const cn = connOf(m);
-            busyLine(status, 'Asking ' + serviceName(cn) + '…');
-            status.dataset.kind = '';
-            const eng = engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
-            // Their own line, when they have one, is sent as it is, with no note
-            // on how it is said.
+            const eng = sampleEngine();
+            // Their own line and note, or the built-in ones shown in gray in the
+            // boxes.
             const own = String(m.sample || '').trim();
             const sample = {
                 i: 0, kind: m.kind === 'narrator' ? 'narration' : 'speech', speaker: m.name,
                 text: own || builtInSample(eng),
                 plain: '', tags: [], big: false, before: '', after: '', note: '',
-                style: !own && eng.style ? 'slows down on the last three words' : '',
+                style: eng.style ? String(m.sampleNote || '').trim() || SAMPLE_NOTE : '',
             };
-            const got = await makeVoiceClip(sample, new AbortController().signal);
+            const ac = new AbortController();
+            sampleRuns.set(m.id, ac);
+            status.dataset.kind = '';
+            // A count of seconds while it waits, and the wait for a busy voice
+            // service, the same words as the Stage tab.
+            const since = Date.now();
+            let wait = null;
+            const waitWords = () => wait && wait.until > Date.now()
+                ? 'The voice service is busy. Trying again in ' + Math.max(0, Math.ceil((wait.until - Date.now()) / 1000)) + ' s (wait ' + wait.n + ' of ' + S.rateWaits + ')'
+                : 'Getting the sample from ' + serviceName(cn) + ', ' + secsSince(since) + ' s';
+            busyLine(status, waitWords());
+            const tick = setInterval(() => {
+                if (sampleRuns.get(m.id) === ac)
+                    busyLine(liveStatus(), waitWords());
+            }, 1000);
+            timers.add(tick);
+            paintTest();
+            let got;
+            try {
+                got = await makeVoiceClip(sample, ac.signal, (ms, n) => {
+                    wait = { until: Date.now() + ms, n };
+                    busyLine(liveStatus(), waitWords());
+                });
+            }
+            catch (e) {
+                got = { why: 'The sample could not be made: ' + String((e && e.message) || 'something went wrong in the panel.') };
+            }
+            finally {
+                clearInterval(tick);
+                timers.delete(tick);
+                if (sampleRuns.get(m.id) === ac)
+                    sampleRuns.delete(m.id);
+            }
+            const out = liveStatus();
+            // The buttons on the card shown now.
+            const repaintLive = () => (samplePaints.get(m.id) || paintTest)();
+            if (ac.signal.aborted) {
+                // A sample called off because the panel closed says nothing.
+                if (!out.isConnected)
+                    return;
+                sayLine(out, 'Stopped. Nothing was played.');
+                repaintLive();
+                return;
+            }
             if (got.blob) {
-                sayLine(status, '');
+                // What the voice service was sent, after tags are fitted and
+                // pronunciations put in, so nothing about the sample is hidden.
+                const vp = Number(S.voicePrice) || 0;
+                const n = got.chars || Array.from(String(got.sent || '')).length;
+                const first = got.saved
+                    ? 'Played from saved audio, with nothing spent.'
+                    : 'Sent ' + n.toLocaleString() + (n === 1 ? ' character' : ' characters') + (vp > 0 ? ', about ' + money((n / 1e6) * vp) : '') + '.';
+                sayLine(out, first + ' Text: “' + String(got.sent || '') + '”' + (got.how ? ' How it is said: “' + got.how + '”' : ''));
                 previewBlob(got.blob, S.voiceVolume);
+                const p = preview;
+                if (p) {
+                    p._afSampleOf = m.id;
+                    // Stop is ready only while it plays. Another player pausing it, or
+                    // its end, makes Stop gray again.
+                    p.onplay = repaintLive;
+                    p.onpause = repaintLive;
+                    p.onended = repaintLive;
+                }
             }
             else {
-                sayLine(status, got.why || 'The sample could not be made.');
-                status.dataset.kind = 'bad';
+                sayLine(out, got.why || 'The sample could not be made.');
+                out.dataset.kind = 'bad';
             }
-        }, '', ICON_SOUND));
+            repaintLive();
+        }
+        const hearB = button('Hear a sample', () => void hearSample(), 'af-primary', ICON_SOUND);
+        hearB.setAttribute('data-af-hear', '');
+        // Stop calls off a sample still being made, or stops one playing.
+        const stopB = button('Stop', () => {
+            const run = sampleRuns.get(m.id);
+            if (run)
+                run.abort();
+            else if (playingMine()) {
+                try {
+                    preview.pause();
+                }
+                catch (_) { }
+            }
+            paintTest();
+        }, '', ICON_STOP);
+        stopB.setAttribute('data-af-stopsample', '');
+        // Empties both boxes, so the built-in line and note in gray are used.
+        // The note is left alone while its box is hidden for this engine.
+        const builtB = button('Use the built-in text', () => {
+            const boxes = [sampleBox].concat(noteShown() ? [sampleNoteBox] : []);
+            for (const row of boxes) {
+                const ta = row.querySelector('textarea');
+                if (!ta || !ta.value)
+                    continue;
+                ta.value = '';
+                ta.dispatchEvent(new Event('input'));
+            }
+            paintTest();
+        });
+        builtB.setAttribute('data-af-samplebuiltin', '');
+        testRow.appendChild(hearB);
+        testRow.appendChild(stopB);
+        testRow.appendChild(builtB);
+        test.appendChild(testRow);
+        test.appendChild(status);
+        inner.appendChild(test);
+        samplePaints.set(m.id, paintTest);
+        paintTest();
+        const actions = el('<div class="af-row"></div>');
         if (m.kind !== 'narrator') {
             actions.appendChild(button('Remove', async () => {
                 let ok = true;
@@ -19174,8 +19340,8 @@ export function setup(ctx, overrides) {
                 renderTab();
             }, 'af-danger'));
         }
-        inner.appendChild(actions);
-        inner.appendChild(status);
+        if (actions.childElementCount)
+            inner.appendChild(actions);
     }
     // ---------- Director ----------
     let llmConnections = null;
@@ -32785,7 +32951,7 @@ export function setup(ctx, overrides) {
                 lines.push('  ' + role + ': added by ' + m.addedBy + (m.connection ? ', own connection ' + (connById(m.connection) ? engineFor(connById(m.connection)).id : 'gone') : '') +
                     ', voice ' + (pickOf(m, connOf(m)).voice ? 'picked' : 'the connection\'s') + ', model ' + (pickOf(m, connOf(m)).model || 'the connection\'s') +
                     ', stability ' + m.stability + ', similarity ' + m.similarity + ', style ' + m.style + ', speed ' + m.speed + (m.muted ? ', not voiced' : '') +
-                    (m.note ? ', has a note' : ''));
+                    (m.note ? ', has a note' : '') + (m.sample ? ', has a sample line' : '') + (m.sampleNote ? ', has a sample note' : ''));
             });
         }
         if (debugPicked.environment) {
