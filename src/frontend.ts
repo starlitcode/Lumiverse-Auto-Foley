@@ -2168,6 +2168,20 @@ html[data-af-still] .af-ws-sec.af-ws-in, .af-ws[data-af-still] .af-ws-sec.af-ws-
 .af-tpl b { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
 .af-tpl-suits { font-size: 11.5px; color: var(--af-muted); overflow-wrap: anywhere; }
 @media (hover: hover) { .af-tpl:hover { border-color: var(--af-line-hover); } }
+.af-cmp-box { container-type: inline-size; }
+.af-cmp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@container (min-width: 560px) { .af-cmp-grid { grid-template-columns: repeat(var(--af-cmp-n, 4), minmax(0, 1fr)); } }
+.af-cmp-slot { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.af-cmp-slot.af-cmp-in { animation: af-in .2s ease-out; }
+.af-cmp-tile { display: flex; flex-direction: column; gap: 5px; min-width: 0; min-height: 32px; padding: 6px; border: 1px solid var(--af-line); border-radius: var(--af-r-md); background: var(--af-fill-subtle); color: var(--af-text); font: inherit; text-align: left; cursor: pointer; }
+.af-cmp-tile[aria-current="true"] { border-color: var(--af-accent); box-shadow: 0 0 0 1px var(--af-accent); }
+@media (hover: hover) { .af-cmp-tile:not([aria-current="true"]):hover { border-color: var(--af-line-hover); } }
+.af-cmp-pic { display: block; border-radius: var(--af-r-sm); overflow: hidden; background: #0b0a0f; }
+.af-cmp-pic img { display: block; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .2s ease-out; }
+.af-cmp-pic img[data-ready] { opacity: 1; }
+.af-cmp-said { font-size: 12px; color: var(--af-muted); }
+.af-cmp-tile[aria-current="true"] .af-cmp-said { color: var(--af-text); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .af-cmp-slot.af-cmp-in { animation: none; } .af-cmp-pic img { transition: none; } }
 .af-quick { gap: 8px; padding-top: 10px; border-top: 1px solid var(--af-line); }
 .af-quickh { margin: 0; font-size: 13px; font-weight: 600; color: var(--af-text); }
 .af-ws-sec > .af-card > .af-cardh { display: none; }
@@ -20912,6 +20926,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       fillTo(t.scrub, v.length ? v.at / v.length : 0);
       setText(t.time, mmss(v.at) + ' of ' + mmss(v.length));
     }
+    compareWatch();
   }
 
   // Plays the example from where the bar is, with no sound, and from the
@@ -24992,11 +25007,50 @@ export function setup(ctx: Ctx, overrides?: any) {
     back.setAttribute('data-af-tplback', '');
     acts.appendChild(use);
     acts.appendChild(back);
+    // Compare side by side has its own Use this template and Go back to my
+    // look, under its pictures, since the ones under the list can be far
+    // below them.
+    const cmpActs = el('<div class="af-row af-wrap" data-af-cmpacts></div>');
+    const cmpUse = button('Use this template', () => void useTemplate(box), 'af-primary');
+    cmpUse.setAttribute('data-af-cmpuse', '');
+    const cmpBack = button('Go back to my look', () => {
+      stopTrying();
+      paint();
+    });
+    cmpBack.setAttribute('data-af-cmpback', '');
+    cmpActs.appendChild(cmpUse);
+    cmpActs.appendChild(cmpBack);
+    let painted = false;
+    const cmp = compareBox({
+      id: 'templates',
+      choices: () => TEMPLATES.map((t) => ({ id: t.id, label: t.name, group: (TEMPLATE_CATS.find((c) => c.id === t.cat) || { label: '' }).label || undefined })),
+      now: () => templateInUse(),
+      nowSaid: () => (trying ? 'Trying' : 'In use'),
+      useSaid: 'Try it',
+      hint: 'Each picture is the frame on the preview, in one template. Press one to try it on the preview.',
+      patch: (id) => {
+        const t = TEMPLATES.find((x) => x.id === id);
+        return t ? templateLook(t) : {};
+      },
+      only: (look) => String(look.videoBackPick || ''),
+      use: (id) => {
+        const t = TEMPLATES.find((x) => x.id === id);
+        if (!t) return;
+        tryTemplate(t);
+        paint();
+      },
+    }, cmpActs);
+    // Above the groups, which belong to the list under them.
+    box.insertBefore(cmp.el, chips);
     const paint = () => {
       const t = trying ? TEMPLATES.find((x) => x.id === trying!.id) : null;
       setText(said, t ? 'Trying ' + t.name + ' on the preview.' : 'Your own look is on the preview.');
       acts.hidden = !t;
+      if (painted) showUnder(cmpActs, !!t);
+      else cmpActs.hidden = !t;
+      painted = true;
       for (const b of Array.from(grid.querySelectorAll('[data-af-tpl]'))) b.setAttribute('aria-pressed', t && b.getAttribute('data-af-tpl') === t.id ? 'true' : 'false');
+      cmp.paint();
     };
     for (const t of TEMPLATES) {
       const tile = el('<button type="button" class="af-tpl" aria-pressed="false"><span class="af-tpl-pic"><img alt=""></span><b></b><span class="af-tpl-suits"></span></button>') as HTMLButtonElement;
@@ -25026,6 +25080,384 @@ export function setup(ctx: Ctx, overrides?: any) {
         await new Promise((r) => setTimeout(r, 0));
       }
     })();
+  }
+
+  // The template the look in use matches, or none. A template being tried
+  // is the one on the preview.
+  function templateInUse(): string {
+    if (trying) return trying.id;
+    for (const t of TEMPLATES) {
+      const look = templateLook(t);
+      if (TEMPLATE_KEYS.every((k) => JSON.stringify(S[k] === undefined ? DEFAULTS[k] : S[k]) === JSON.stringify(look[k])) && sameBack(t.back)) return t.id;
+    }
+    return '';
+  }
+
+  // ---- compare side by side ----
+  // Two to four choices of one kind, each drawn on the frame the preview
+  // shows, so they can be compared before one is used. Pressing a picture
+  // uses that choice the same way its own picker does. Nothing is kept
+  // before that: each picture is drawn with the choice put over a copy of
+  // the settings, as the templates' pictures are.
+  interface CmpKind {
+    id: string;
+    choices: () => { id: string; label: string; group?: string }[];
+    // The choice in use, or none, and what its picture says.
+    now: () => string;
+    nowSaid: () => string;
+    // What every other picture says.
+    useSaid: string;
+    hint: string;
+    // The settings a choice changes, worked out over the settings it is
+    // drawn on.
+    patch: (id: string) => Record<string, any>;
+    // One background shown behind the whole frame, or empty for each
+    // scene's own.
+    only: (look: Record<string, any>) => string;
+    use: (id: string) => void;
+    // Read before the list is complete, such as the fonts of your own.
+    ready?: () => Promise<any>;
+  }
+  // For each kind, whether it is open, how many show, and which. Kept for
+  // the visit only, since it changes nothing in the video.
+  const cmpState = new Map<string, { open: boolean; n: number; picks: string[] }>();
+  // Each picture drawn, by the choice and what it was drawn over, and the
+  // last picture of each choice, so a part drawn again shows it at once.
+  // The oldest go first past 48.
+  const cmpPics = new Map<string, string>();
+  const cmpLast = new Map<string, string>();
+  const cmpLive = new Set<() => void>();
+  let cmpTimer: any = null;
+  disposers.push(() => {
+    if (cmpTimer) clearTimeout(cmpTimer);
+    cmpTimer = null;
+    cmpLive.clear();
+  });
+  // Called each time the Studio's state is drawn. The pictures follow the
+  // preview a moment after it stops changing, such as after a scrub, and
+  // not while it plays.
+  function compareWatch() {
+    if (!cmpLive.size) return;
+    if (cmpTimer) clearTimeout(cmpTimer);
+    cmpTimer = setTimeout(() => {
+      cmpTimer = null;
+      if (previewRun || videoRun) return;
+      for (const f of Array.from(cmpLive)) f();
+    }, 300);
+  }
+  // What a picture is drawn over: the kept settings and the moment the
+  // preview shows.
+  function cmpBase(): string {
+    const src = keptS();
+    const v = studioView;
+    const keys = Object.keys(src).filter(studioKey).sort();
+    return JSON.stringify(keys.map((k) => [k, src[k]])) + '|' + v.at.toFixed(2) + '|' + (v.sh && v.mix && !v.example ? v.parts.length + ':' + v.total.toFixed(2) : 'example') + '|' + ownFonts.length;
+  }
+  // The frame the preview shows, with a change put over the settings, as a
+  // picture. What has to be read is read with the reader's own settings in
+  // place. The changed settings are in place only while something is worked
+  // out or drawn, with nothing to wait for, so nothing else can run in
+  // between and see or save them.
+  async function choiceFrame(patchOf: () => Record<string, any>, onlyOf: (look: Record<string, any>) => string): Promise<string> {
+    const v = studioView;
+    const put = () => {
+      const real = S;
+      const base = keptS();
+      S = Object.assign({}, base);
+      realS = real;
+      Object.assign(S, patchOf());
+      return real;
+    };
+    let parts: VideoPart[] = [];
+    let title = '';
+    let total = 0;
+    let sh: Show | null = null;
+    let fixed: { t: number; id: string }[] | null = null;
+    let only = '';
+    let fonts: string[] = [];
+    let walls: string[] = [];
+    let real = S;
+    try {
+      real = put();
+      only = onlyOf(S);
+      if (v.sh && v.mix && !v.example) {
+        sh = v.sh;
+        parts = videoParts(v.sh, v.mix);
+        title = videoTitle(v.sh);
+        total = v.total;
+      } else {
+        const ex = exampleClip();
+        parts = ex.parts;
+        title = ex.title;
+        total = ex.total;
+        fixed = ex.scenes;
+      }
+      fonts = stageFonts();
+      walls = stageScenes(parts, sh, only, fixed).backs.filter((b) => b.kind === 'picture').map((b) => b.id);
+    } catch (_) {
+      return '';
+    } finally {
+      S = real;
+      realS = null;
+    }
+    await fontsReady(fonts);
+    const held = await stageAssets(parts, sh, '', fixed);
+    // A background of the choice that is not in your list, such as a saved
+    // look's, has its picture read too.
+    for (const id of walls) {
+      await loadVideoBg(id).catch(() => {});
+      const src = videoBgs.get(id) || '';
+      const im = await cachedImage(src);
+      if (im) held.set(src, im);
+    }
+    let url = '';
+    try {
+      real = put();
+      const st = stageNow(parts, sh, only, fixed, 0.25, held);
+      const c = canvasOf(st.w, st.h);
+      videoFrame(c.getContext('2d') as CanvasRenderingContext2D, v.at, parts, total, st, title);
+      url = c.toDataURL('image/jpeg', 0.86);
+    } catch (_) {
+      url = '';
+    } finally {
+      S = real;
+      realS = null;
+    }
+    return url;
+  }
+  function compareBox(k: CmpKind, extra?: HTMLElement): { el: HTMLElement; paint: () => void } {
+    let made = cmpState.get(k.id);
+    if (!made) {
+      made = { open: false, n: 4, picks: [] };
+      cmpState.set(k.id, made);
+    }
+    const state = made;
+    const wrap = el('<div class="af-col"></div>');
+    wrap.setAttribute('data-af-compare', k.id);
+    const head = el('<div class="af-row"></div>');
+    const toggleBtn = button(state.open ? 'Stop comparing' : 'Compare side by side', () => setOpen(!state.open));
+    toggleBtn.setAttribute('data-af-compare-open', k.id);
+    toggleBtn.setAttribute('aria-expanded', state.open ? 'true' : 'false');
+    head.appendChild(toggleBtn);
+    wrap.appendChild(head);
+    const box = el('<div class="af-sub"><div class="af-under af-cmp-box"></div></div>');
+    const inner = box.firstElementChild as HTMLElement;
+    inner.appendChild(hint(k.hint));
+    const countBox = el('<div class="af-col"></div>');
+    inner.appendChild(countBox);
+    const grid = el('<div class="af-cmp-grid" data-af-cmpgrid></div>');
+    inner.appendChild(grid);
+    const said = el('<p class="af-status" role="status" data-af-cmpsaid></p>');
+    inner.appendChild(said);
+    if (extra) inner.appendChild(extra);
+    box.hidden = !state.open;
+    wrap.appendChild(box);
+    type Slot = { root: HTMLElement; tile: HTMLButtonElement; pic: HTMLElement; img: HTMLImageElement; caption: HTMLElement; sel: HTMLSelectElement; key: string; ask: number };
+    const slots: Slot[] = [];
+    let list: { id: string; label: string; group?: string }[] = [];
+    let listKey = '';
+    let countMax = 0;
+    const labelOf = (id: string) => (list.find((x) => x.id === id) || { label: id }).label;
+    // Which choices show: none twice, none gone from the list, and the
+    // one in use first when there is room.
+    const tidy = () => {
+      list = k.choices();
+      const ids = list.map((x) => x.id);
+      const n = Math.max(2, Math.min(4, state.n, ids.length));
+      const picks = state.picks.filter((id, i, all) => ids.indexOf(id) >= 0 && all.indexOf(id) === i);
+      const now = k.now();
+      for (const id of [now].concat(ids)) if (id && picks.length < n && picks.indexOf(id) < 0) picks.push(id);
+      state.picks = picks.slice(0, n);
+    };
+    const ratio = () => {
+      const { w, h } = videoSize();
+      return w + ' / ' + h;
+    };
+    const showPic = (s: Slot, url: string, fade: boolean) => {
+      if (!fade || calm()) {
+        s.img.src = url;
+        s.img.setAttribute('data-ready', '');
+        return;
+      }
+      s.img.onload = () => {
+        s.img.onload = null;
+        s.img.setAttribute('data-ready', '');
+      };
+      s.img.src = url;
+    };
+    const drawSlot = (s: Slot, i: number) => {
+      const id = state.picks[i];
+      if (!id) return;
+      const key = k.id + '|' + id + '|' + cmpBase();
+      if (s.key === key) return;
+      s.key = key;
+      s.pic.style.aspectRatio = ratio();
+      s.img.alt = 'The preview with ' + labelOf(id);
+      const had = cmpPics.get(key);
+      if (had) {
+        showPic(s, had, false);
+        return;
+      }
+      const ask = ++s.ask;
+      void choiceFrame(() => k.patch(id), k.only).then((url) => {
+        if (ask !== s.ask || !s.root.isConnected) return;
+        if (!url) {
+          setText(said, 'A picture could not be drawn. Try again in a moment.');
+          return;
+        }
+        cmpPics.set(key, url);
+        if (cmpPics.size > 48) cmpPics.delete(cmpPics.keys().next().value as string);
+        cmpLast.delete(k.id + '|' + id);
+        cmpLast.set(k.id + '|' + id, url);
+        if (cmpLast.size > 48) cmpLast.delete(cmpLast.keys().next().value as string);
+        showPic(s, url, !s.img.hasAttribute('data-ready'));
+      });
+    };
+    const fillOptions = (s: Slot, i: number) => {
+      s.sel.innerHTML = optionsHtml(list, state.picks[i]);
+      s.sel.value = state.picks[i];
+    };
+    const makeSlot = (i: number, fade: boolean): Slot => {
+      const root = el('<div class="af-cmp-slot"></div>');
+      const tile = el('<button type="button" class="af-cmp-tile"><span class="af-cmp-pic"><img alt=""></span><span class="af-cmp-said"></span></button>') as HTMLButtonElement;
+      const pic = tile.querySelector('.af-cmp-pic') as HTMLElement;
+      const img = tile.querySelector('img') as HTMLImageElement;
+      const caption = tile.querySelector('.af-cmp-said') as HTMLElement;
+      const selWrap = el('<div class="af-selwrap"><select class="af-field"></select></div>');
+      const sel = selWrap.firstElementChild as HTMLSelectElement;
+      sel.setAttribute('aria-label', 'Which one picture ' + (i + 1) + ' shows');
+      sel.setAttribute('data-af-cmppick', String(i));
+      root.appendChild(tile);
+      root.appendChild(selWrap);
+      const s: Slot = { root, tile, pic, img, caption, sel, key: '', ask: 0 };
+      pic.style.aspectRatio = ratio();
+      const last = cmpLast.get(k.id + '|' + state.picks[i]);
+      if (last) showPic(s, last, false);
+      tile.addEventListener('click', () => {
+        const at = slots.indexOf(s);
+        const id = state.picks[at];
+        if (!id) return;
+        setText(said, '');
+        k.use(id);
+        paint();
+      });
+      sel.addEventListener('change', () => {
+        const at = slots.indexOf(s);
+        const v = sel.value;
+        const other = state.picks.indexOf(v);
+        if (other >= 0 && other !== at) {
+          state.picks[other] = state.picks[at];
+          fillOptions(slots[other], other);
+          const was = cmpLast.get(k.id + '|' + state.picks[other]);
+          if (was) showPic(slots[other], was, false);
+          drawSlot(slots[other], other);
+        }
+        state.picks[at] = v;
+        const was = cmpLast.get(k.id + '|' + v);
+        if (was) showPic(s, was, false);
+        drawSlot(s, at);
+        paint();
+      });
+      fillOptions(s, i);
+      if (fade && !calm()) root.classList.add('af-cmp-in');
+      return s;
+    };
+    // How many show: 2, 3 or 4, as many as there are choices.
+    const drawCount = () => {
+      const max = Math.min(4, list.length);
+      if (max === countMax) return;
+      countMax = max;
+      countBox.replaceChildren();
+      if (max < 3) return;
+      const opts: { id: string; label: string }[] = [];
+      for (let n = 2; n <= max; n++) opts.push({ id: String(n), label: String(n) });
+      const seg = segmented('How many side by side', opts, String(state.picks.length), (v) => setCount(Number(v)));
+      seg.setAttribute('data-af-cmpcount', '');
+      countBox.appendChild(seg);
+    };
+    const sync = (fade: boolean) => {
+      while (slots.length > state.picks.length) {
+        const s = slots.pop() as Slot;
+        s.ask++;
+        if (fade) void leave(s.root).then(() => s.root.remove());
+        else s.root.remove();
+      }
+      while (slots.length < state.picks.length) {
+        const s = makeSlot(slots.length, fade);
+        slots.push(s);
+        grid.appendChild(s.root);
+      }
+      // Where there is room for all of them, they sit in one row.
+      grid.style.setProperty('--af-cmp-n', String(state.picks.length));
+      slots.forEach((s, i) => {
+        if (s.sel.value !== state.picks[i]) fillOptions(s, i);
+        drawSlot(s, i);
+      });
+    };
+    const setCount = (n: number) => {
+      state.n = n;
+      tidy();
+      sync(true);
+      paint();
+    };
+    // The picture in use is marked, and says so.
+    function paint() {
+      const now = k.now();
+      slots.forEach((s, i) => {
+        const id = state.picks[i];
+        const on = !!id && id === now;
+        if (on) s.tile.setAttribute('aria-current', 'true');
+        else s.tile.removeAttribute('aria-current');
+        setText(s.caption, on ? k.nowSaid() : k.useSaid);
+        s.tile.setAttribute('aria-label', labelOf(id) + ': ' + (on ? k.nowSaid() : k.useSaid));
+        s.tile.setAttribute('data-af-cmptile', id || '');
+      });
+    }
+    function refresh() {
+      if (!wrap.isConnected) {
+        cmpLive.delete(refresh);
+        return;
+      }
+      fill();
+    }
+    function fill() {
+      if (!state.open) return;
+      tidy();
+      const key = JSON.stringify(list);
+      if (key !== listKey) {
+        listKey = key;
+        slots.forEach((s, i) => fillOptions(s, i));
+      }
+      drawCount();
+      sync(false);
+      paint();
+    }
+    function setOpen(open: boolean) {
+      state.open = open;
+      toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      setText(toggleBtn.querySelector('span') as HTMLElement, open ? 'Stop comparing' : 'Compare side by side');
+      if (open) {
+        refresh();
+        showUnder(box, true);
+        if (k.ready)
+          void k.ready().then(
+            () => refresh(),
+            () => {},
+          );
+      } else showUnder(box, false);
+    }
+    cmpLive.add(refresh);
+    // Open from before, such as after a tap drew the part again: drawn at
+    // once, before it is on the page.
+    if (state.open) {
+      fill();
+      if (k.ready)
+        void k.ready().then(
+          () => refresh(),
+          () => {},
+        );
+    }
+    return { el: wrap, paint };
   }
 
   // Shared looks. A shared file never holds the line under the title or
@@ -25101,6 +25533,27 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (!(await saveFile(new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }), file))) setText(said, 'The browser would not save the file. Some private windows block downloads.');
     else log('A look was shared as a file: ' + l.name + (body.files ? ', with its pictures and fonts.' : '.'), '', 'setting');
   }
+  // The settings a saved look changes: its own, and its background, put
+  // into your list.
+  function lookPatch(l: { look: Record<string, any> }): Record<string, any> {
+    const patch: any = {};
+    for (const k of LOOK_KEYS) if (k in l.look) patch[k] = JSON.parse(JSON.stringify(l.look[k]));
+    const back = backOfLook(l.look);
+    if (back) Object.assign(patch, withBack(back));
+    return patch;
+  }
+  function lookIsNow(l: { look: Record<string, any> }): boolean {
+    return LOOK_KEYS.every((k) => !(k in l.look) || JSON.stringify(S[k]) === JSON.stringify(l.look[k])) && sameBack(backOfLook(l.look));
+  }
+  // A saved look used: one Undo step.
+  function useLook(l: { look: Record<string, any> }, said: HTMLElement) {
+    if (lookIsNow(l)) {
+      setText(said, 'This look is already the one in use. Nothing changed.');
+      return;
+    }
+    set(lookPatch(l));
+    renderWorkspace();
+  }
   function drawLooks(box: HTMLElement) {
     box.replaceChildren();
     const looks: { id: string; name: string; look: Record<string, any> }[] = Array.isArray(S.videoLooks) ? S.videoLooks : [];
@@ -25119,19 +25572,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         }
         set({ videoLooks: looks.map((x) => (x.id === l.id ? { ...x, name: v } : x)) });
       });
-      const use = button('Use', () => {
-        const back = backOfLook(l.look);
-        const same = LOOK_KEYS.every((k) => !(k in l.look) || JSON.stringify(S[k]) === JSON.stringify(l.look[k])) && sameBack(back);
-        if (same) {
-          setText(said, 'This look is already the one in use. Nothing changed.');
-          return;
-        }
-        const patch: any = {};
-        for (const k of LOOK_KEYS) if (k in l.look) patch[k] = JSON.parse(JSON.stringify(l.look[k]));
-        if (back) Object.assign(patch, withBack(back));
-        set(patch);
-        renderWorkspace();
-      }, 'af-primary');
+      const use = button('Use', () => useLook(l, said), 'af-primary');
       use.setAttribute('data-af-lookuse', '');
       const del = button('Delete', async () => {
         if (!(await askSure('Delete the look', 'The saved look ' + l.name + ' is deleted. The look in use now stays as it is.', 'Delete', true))) return;
@@ -25148,6 +25589,31 @@ export function setup(ctx: Ctx, overrides?: any) {
       box.appendChild(row);
     }
     if (!looks.length) box.appendChild(el('<p class="af-note">No looks are saved yet.</p>'));
+    if (looks.length >= 2) {
+      const find = (id: string) => (Array.isArray(S.videoLooks) ? S.videoLooks : []).find((x: any) => x.id === id);
+      box.appendChild(
+        compareBox({
+          id: 'looks',
+          choices: () => (Array.isArray(S.videoLooks) ? S.videoLooks : []).map((x: any) => ({ id: String(x.id), label: String(x.name) })),
+          now: () => {
+            const l = (Array.isArray(S.videoLooks) ? S.videoLooks : []).find((x: any) => lookIsNow(x));
+            return l ? String(l.id) : '';
+          },
+          nowSaid: () => 'In use',
+          useSaid: 'Use it',
+          hint: 'Each picture is the frame on the preview, in one saved look. Press one to use it.',
+          patch: (id) => {
+            const l = find(id);
+            return l ? lookPatch(l) : {};
+          },
+          only: () => '',
+          use: (id) => {
+            const l = find(id);
+            if (l) useLook(l, said);
+          },
+        }).el,
+      );
+    }
     // Sharing: a look in a file, with or without your pictures and fonts.
     const inc = personSwitch('Include my pictures and fonts', 'Off by default. On, the file also holds the look\u2019s background picture, stickers and fonts, so the person you share it with gets them too.', lookShareFiles, (on) => {
       lookShareFiles = on;
@@ -27953,6 +28419,23 @@ export function setup(ctx: Ctx, overrides?: any) {
           look();
         }, 'Wide by default, 1920 by 1080. Tall is 1080 by 1920, for phone videos such as Reels and Shorts.'));
         b.appendChild(fontPicker('videoFont', 'Font', 'Book by default. A font your device does not have is drawn in one that is close.', false, look));
+        b.appendChild(
+          compareBox({
+            id: 'fonts',
+            choices: () => VIDEO_FONTS.map((x) => ({ id: x.id, label: x.label } as { id: string; label: string; group?: string })).concat(ownFonts.map((f) => ({ id: 'own:' + f.id, label: f.name, group: 'Your fonts' }))),
+            now: () => String(S.videoFont || 'book'),
+            nowSaid: () => 'In use',
+            useSaid: 'Use it',
+            hint: 'Each picture is the frame on the preview, in one font. Press one to use it.',
+            patch: (id) => ({ videoFont: id }),
+            only: () => previewBack,
+            use: (id) => {
+              set({ videoFont: id });
+              refreshSection();
+            },
+            ready: () => loadOwnFonts(),
+          }).el,
+        );
         b.appendChild(numberRow('Size of the words, in percent', Number(S.videoSize) || 100, 60, 160, 5, (v) => {
           set({ videoSize: v });
           look();
@@ -28066,6 +28549,24 @@ export function setup(ctx: Ctx, overrides?: any) {
         outer.replaceChildren();
         const b = outer;
         b.appendChild(backManager(draw));
+        if (backList().length >= 2)
+          b.appendChild(
+            compareBox({
+              id: 'backs',
+              choices: () => backList().map((x) => ({ id: x.id, label: x.name })),
+              now: () => backDefault().id,
+              nowSaid: () => 'In use',
+              useSaid: 'Use it',
+              hint: 'Each picture is the frame on the preview, on one background. Press one to use it for every scene nothing else is for.',
+              patch: (id) => ({ videoBackPick: id }),
+              only: (look) => String(look.videoBackPick || ''),
+              use: (id) => {
+                backEditId = id;
+                set({ videoBackPick: id });
+                refreshSection();
+              },
+            }).el,
+          );
         b.appendChild(toggle('Use backgrounds for scenes', 'On by default. Each scene uses the background its Use it for matches. Off, every scene uses the one for every other scene. A template turns it off.', 'videoBackRules', () => look()));
         b.appendChild(toggle('Show rain and snow', 'Off by default. Faint rain or snow falls over a scene whose place names it. Reduce motion holds it still on screen.', 'videoWeather', () => look()));
         const bk = backNow();

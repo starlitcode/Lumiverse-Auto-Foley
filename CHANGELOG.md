@@ -21,6 +21,7 @@ _2026-12-03_
 - **Two fingers size and turn a shape or sticker.** On a phone, two fingers on the preview change the size and the turn of the one picked at the same time, around its middle. The turn snaps to 0, 45, 90, 135 and 180 degrees, as with the dot.
 - **Copy, Cut and Paste for shapes and stickers.** **Copy** and **Cut** are beside **Duplicate**, and **Paste** is beside **Add the shape** and **Add a sticker**. A shape can be pasted into another design. Each paste lands a little further right and lower. On a computer, Ctrl and C, X and V do the same, or Cmd on a Mac.
 - **Bring to front and Send to back.** They put a shape or sticker in front of or behind all the others. On a computer other than a Mac, Ctrl, Shift and ] or [ do the same.
+- **Compare side by side in the Studio.** Under **Templates**, **Saved looks**, the list of backgrounds and **Font**, **Compare side by side** shows two to four choices at once, each drawn on the frame the preview shows. Each picture has a dropdown to pick what it shows. Pressing a picture uses that choice, and one **Undo** takes it back. Nothing is saved until a picture is pressed, and a template is only tried until **Use this template**. See [Compare side by side](docs/studio.md#compare-side-by-side).
 
 ### Changed
 
