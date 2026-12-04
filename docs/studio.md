@@ -660,8 +660,8 @@ With the switch off, a place that uses one goes back to its default. **Reduce mo
 - **Title**, under it: empty uses the chat's name, while **Show names** is on. A title you type is always shown.
 - **The ending, in seconds**: 1.5 by default. 0 ends at once.
 - **Behind the opening** and **Behind the ending**: what shows around the video while it comes in and while it goes, with or without an animation picked for them.
-  - **The background**, the default. The background is there from the first frame to the last, and only what is on it comes in or goes: the words, the pictures and the stickers. Through a heart, for example, shows the words through the heart over the background.
-  - **A darker shade of the background**. The frame comes in from a darker shade of the first scene's background, and goes to a darker shade of the last one's. It is never black unless the background is.
+  - **A darker shade of the background**, the default. The frame comes in from a darker shade of the first scene's background, and goes to a darker shade of the last one's. The shape of an animation such as **Through a star** shows against it. It is never black unless the background is.
+  - **The background**. The background is there from the first frame to the last, and only what is on it comes in or goes: the words, the pictures and the stickers. With **Through a star**, only the parts of the words inside the star show, so the star's own edge is not seen.
   - **Black**.
 
 ### Sounds

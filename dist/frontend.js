@@ -2786,8 +2786,8 @@ const DEFAULTS = {
     videoTitleOn: true,
     videoTitleText: '',
     videoFadeOut: 1.5,
-    videoOpenFrom: 'back',
-    videoEndTo: 'back',
+    videoOpenFrom: 'shade',
+    videoEndTo: 'shade',
     videoCaptions: true,
     videoNotes: [],
     savedFolders: [],
@@ -7900,12 +7900,14 @@ export function setup(ctx, overrides) {
         drawMarks(g, st, t, intro, total, fadeOut, false);
         g.restore();
     }
-    // What shows around the opening or the ending. Anything else, from an
-    // older build, is the background.
-    const aroundChoice = (v) => (v === 'shade' || v === 'black' ? v : 'back');
+    // What shows around the opening or the ending. Anything else is a
+    // darker shade of the background, the default, so the shape of an
+    // animation such as Through a star shows as it opens.
+    const aroundChoice = (v) => (v === 'back' || v === 'black' ? v : 'shade');
     // A darker shade of the first scene's background, for the opening, or of
     // the last one's, for the ending, read once from its drawing. A light
-    // background is darkened a little, a dark one more, and neither to black.
+    // background is darkened a little, a dark one to under half, so the edge
+    // of an animation's shape shows on it, and neither to black.
     function shadeOf(st, first) {
         const keep = first ? 'shadeFirst' : 'shadeLast';
         const kept = st[keep];
@@ -7932,7 +7934,7 @@ export function setup(ctx, overrides) {
             gr /= n;
             b /= n;
             const lum = (0.2126 * r + 0.7152 * gr + 0.0722 * b) / 255;
-            const k = lum >= 0.3 ? 0.9 : 0.6;
+            const k = lum >= 0.3 ? 0.85 : 0.45;
             const hx = (v) => Math.round(Math.max(0, Math.min(255, v * k))).toString(16).padStart(2, '0');
             out = '#' + hx(r) + hx(gr) + hx(b);
         }
@@ -29544,20 +29546,20 @@ export function setup(ctx, overrides) {
                 look();
             }, '1.5 by default. 0 ends at once.'));
             const behind = [
-                { id: 'back', label: 'The background' },
                 { id: 'shade', label: 'A darker shade of the background' },
+                { id: 'back', label: 'The background' },
                 { id: 'black', label: 'Black' },
             ];
             const openRow = select('Behind the opening', behind, aroundChoice(S.videoOpenFrom), (v) => {
                 set({ videoOpenFrom: v });
                 look();
-            }, 'The background by default. It stays, and only what is on it comes in.');
+            }, 'A darker shade of the background by default. The background picks it to stay, with only what is on it coming in.');
             openRow.setAttribute('data-af-row', 'videoOpenFrom');
             b.appendChild(openRow);
             const endRow = select('Behind the ending', behind, aroundChoice(S.videoEndTo), (v) => {
                 set({ videoEndTo: v });
                 look();
-            }, 'The background by default. It stays, and only what is on it goes.');
+            }, 'A darker shade of the background by default. The background picks it to stay, with only what is on it going.');
             endRow.setAttribute('data-af-row', 'videoEndTo');
             b.appendChild(endRow);
         }));
