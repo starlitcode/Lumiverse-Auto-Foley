@@ -79,6 +79,9 @@ The Log on the Stage tab says what happened, newest last. Anything that went wro
 - **Back one part** and **Next part** move one part back or on while the message plays.
 - **Stop** stops the message. While the Director writes the script, Stop cancels it, and Play waits until there is something to play. See [The buttons of every player](#the-buttons-of-every-player).
 - Tap the line to go to that point of the message. In the part playing, it goes to that point in the audio.
+- A reply Lumiverse is still writing has no words yet. If you press its button, its player says **Plays when it is done**, and the reply plays once it is finished.
+  - Press the button again, or **Stop**, to let it go. The player closes.
+  - A reply stopped before it is done is not played.
 - To download a message's saved audio, or make a video of it, use **Open in the Studio** in **Saved audio**.
 - It sits where Lumiverse puts its own audio player. It takes the side padding of the message text, and it is centered or to the right when your theme puts the text there.
 - It uses your theme's colors and the message's font, unless you pick colors of your own. See [Colors](settings.md#colors).
