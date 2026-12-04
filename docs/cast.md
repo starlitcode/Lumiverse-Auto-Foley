@@ -48,7 +48,7 @@ Someone the AI added has no voice picked. The first time they speak, Auto Foley 
 - **Pronunciations for them.** Pairs such as `Ysmere = Iz-meer`, one on each line, used only in their lines. They come before **Pronunciations** on the Settings tab. It holds up to 1000 characters. See [Pronunciations](settings.md#pronunciations).
 - **Acting notes.** A note for the Director, such as "restarts a sentence when interrupted, and goes silent for a moment before saying no". It holds up to 1000 characters. See [How much a box holds](#how-much-a-box-holds), and [Writing for each voice engine](writing.md) for what helps on each engine.
 - **Do not voice.** Their lines are skipped.
-- **Sample line.** What **Hear a sample** says in their voice, such as a line they would really say. Empty uses the built-in line. It holds up to 300 characters. See [Sample line](#sample-line).
+- **Sample line.** What **Hear a sample** says in their voice, such as a line they would really say. Empty, it says the built-in line, shown in gray in the box. It holds up to 300 characters. See [Sample line](#sample-line).
 - **Hear a sample** speaks the sample line with these settings. It costs a few credits.
 - **Remove** takes them out of the cast. The narrator cannot be removed, since it reads everything outside quotes. If it were taken out, it would be added back at once. To skip narration, set **Narration** in the Settings tab to **Skip**.
 - The narrator has no **Voice type**. A voice type is only used to pick a voice for someone new, and the narrator uses the connection's voice until you pick one.
@@ -183,10 +183,11 @@ The Director writes a scene that starts with the scene's mood `scary`:
 
 **Sample line** on a person's card is the line **Hear a sample** says in their voice. Use it to test a voice with words that suit the person.
 
-- Empty, the built-in line is used. It is written for each engine, so the voice acts a tag it can read.
+- Empty, the built-in line is used. The box shows it in gray.
+- The built-in line is written for each kind of engine, so the voice acts a tag it can read. When their connection or model changes, the gray line changes with it.
 - Tags in square brackets, such as `[fast]`, are fitted to their engine, the same as in a message. A tag the engine cannot read is taken out. See [Voice engines](engines.md).
 - **Pronunciations for them** and **Pronunciations** on the Settings tab are used, the same as in a message.
-- The line is sent as it is. On Gemini, no note on how it is said is sent with it. Their **Gemini style** in **More settings** is still sent.
+- On Gemini 3.8, each line in a message is sent with a short note on how to say it, written by the Director, such as "faster, and louder on the last word". The built-in line is sent with a note too: "slows down on the last three words". Your own line is sent with no note, so you hear the voice as it is. Their **Gemini style** in **More settings** is still sent.
 - The Director never reads it.
 
 ## How much a box holds
