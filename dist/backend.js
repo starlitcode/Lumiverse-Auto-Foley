@@ -842,7 +842,7 @@ const LOOK_KEYS = [
     'videoWordShadow', 'videoWordShadowInk', 'videoWordShadowDark', 'videoWordShadowSoft', 'videoWordShadowFar',
     'videoBox', 'videoBoxColor', 'videoBoxClear', 'videoBoxRound', 'videoBoxWidth', 'videoOwnColors', 'videoKindColors', 'videoBackRules', 'videoQuiet', 'videoQuietStrength',
     'videoNameShadow', 'videoNameShadowInk', 'videoNameShadowDark', 'videoNameShadowSoft', 'videoNameShadowFar', 'videoEdges', 'videoEdgeColor', 'videoMove', 'videoMoveSecs',
-    'videoTitleOn', 'videoFadeOut', 'videoCaptions', 'videoAnims',
+    'videoTitleOn', 'videoFadeOut', 'videoOpenFrom', 'videoEndTo', 'videoCaptions', 'videoAnims',
 ];
 // At most 20 looks, each cleaned the same way the settings are.
 function cleanLooks(v) {

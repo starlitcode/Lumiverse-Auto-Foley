@@ -7016,6 +7016,19 @@ export function setup(ctx: Ctx, overrides?: any) {
       bylineFont: fontStack(String(S.videoBylineFont || S.videoFont || 'book')),
     };
     for (const bk of backs) paintBack(st, bk, layers.get(bk.id));
+    // How each shape mask the look uses covers this frame, worked out now,
+    // so the first frame that uses one does not stop a recording to work
+    // it out.
+    try {
+      for (const pl of ANIM_PLACES) {
+        const u = animFor(pl.id);
+        if (!u) continue;
+        for (const tr of [u.def.inT, u.def.outT]) {
+          const m = tr && tr.mask;
+          if (m && m.type === 'shape') shapeCover(m.shape || 'heart', W, H, keyOr(m.cx, 0.5) * W, keyOr(m.cy, 0.5) * H);
+        }
+      }
+    } catch (_) {}
     if (S.videoPics !== false)
       for (const p of parts)
         if (p.picture && !st.pics.has(p.picture)) {
@@ -8546,7 +8559,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // nothing up to that.
   const coverCache = new Map<string, { full: number; cover: number[] }>();
   let shapeScratch: any = null;
-  const COVER_STEPS = 64;
+  const COVER_STEPS = 48;
   function shapeCover(kind: string, W: number, H: number, cx: number, cy: number): { full: number; cover: number[] } {
     const key = kind + '|' + Math.round(W) + '|' + Math.round(H) + '|' + Math.round(cx) + '|' + Math.round(cy);
     const had = coverCache.get(key);
@@ -8572,7 +8585,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         edge.push([t * W, 0.5], [t * W, H - 0.5], [0.5, t * H], [W - 0.5, t * H]);
       }
       const inside: number[][] = [];
-      for (let y = 0; y < 27; y++) for (let x = 0; x < 48; x++) inside.push([((x + 0.5) * W) / 48, ((y + 0.5) * H) / 27]);
+      for (let y = 0; y < 18; y++) for (let x = 0; x < 32; x++) inside.push([((x + 0.5) * W) / 32, ((y + 0.5) * H) / 18]);
       const covers = (f: number) => {
         pathAt(f);
         return edge.every(([x, y]) => g.isPointInPath(x, y));
@@ -21301,7 +21314,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     'videoWordShadow', 'videoWordShadowInk', 'videoWordShadowDark', 'videoWordShadowSoft', 'videoWordShadowFar',
     'videoBox', 'videoBoxColor', 'videoBoxClear', 'videoBoxRound', 'videoBoxWidth', 'videoOwnColors', 'videoKindColors', 'videoBackRules', 'videoQuiet', 'videoQuietStrength',
     'videoNameShadow', 'videoNameShadowInk', 'videoNameShadowDark', 'videoNameShadowSoft', 'videoNameShadowFar', 'videoEdges', 'videoEdgeColor', 'videoMove', 'videoMoveSecs',
-    'videoAnims', 'videoTitleOn', 'videoFadeOut', 'videoCaptions',
+    'videoAnims', 'videoTitleOn', 'videoFadeOut', 'videoOpenFrom', 'videoEndTo', 'videoCaptions',
   ];
   const LOOKS_MAX = 20;
   // A look holds one background: the one in use, with its design and
@@ -21720,9 +21733,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       const shown = !warn.hidden;
       if (shown && !flashUsed()) {
         void leave(warn).then(() => {
+          warn.removeAttribute('style');
+          // Picked again while it went: it stays.
           if (flashUsed()) return;
           warn.hidden = true;
-          warn.removeAttribute('style');
         });
       } else if (!shown && flashUsed()) {
         warn.hidden = false;
@@ -21964,7 +21978,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 35, videoEdgeColor: '', videoMove: 'rise', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -21991,7 +22005,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 0, videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.3,
-        videoTitleOn: true, videoFadeOut: 1, videoBylineInk: '#a9a49a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 1, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#a9a49a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18,
         videoBylineShadowFar: 0,
         studioMusic: false,
@@ -22018,7 +22032,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'iris', secs: 0.8, delay: 0 }, title: { id: 'focus', secs: 0.5, delay: 0 } },
         videoEdges: 30, videoEdgeColor: '#6b4a24', videoMove: 'rise', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 2, videoBylineInk: '#9a4a1c', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 2, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#9a4a1c', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22052,7 +22066,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'iris', secs: 0.8, delay: 0 }, end: { id: 'iris', secs: 0.8, delay: 0 } },
         videoEdges: 60, videoEdgeColor: '#000000', videoMove: 'dissolve', videoMoveSecs: 0.7,
-        videoTitleOn: true, videoFadeOut: 2, videoBylineInk: '#f0c36a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 2, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#f0c36a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 90, videoBylineShadowSoft: 6,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22082,7 +22096,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'split', secs: 0.6, delay: 0 }, lines: { id: 'split', secs: 0.6, delay: 0 } },
         videoEdges: 30, videoEdgeColor: '#05010f', videoMove: 'zoom', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ff7ad9', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ff7ad9', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22120,7 +22134,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 }, lines: { id: 'rise', secs: 0.5, delay: 0 } },
         videoEdges: 0, videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#c25b7d', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c25b7d', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22150,7 +22164,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'focus', secs: 0.5, delay: 0 }, title: { id: 'focus', secs: 0.5, delay: 0 } },
         videoEdges: 85, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.9,
-        videoTitleOn: true, videoFadeOut: 3, videoBylineInk: '#c0504d', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 3, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c0504d', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 90, videoBylineShadowSoft: 20,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22177,7 +22191,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'drop', secs: 0.5, delay: 0 }, lines: { id: 'grow', secs: 0.5, delay: 0 } },
         videoEdges: 0, videoEdgeColor: '', videoMove: 'slide', videoMoveSecs: 0.4,
-        videoTitleOn: true, videoFadeOut: 1, videoBylineInk: '#c2185b', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 1, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c2185b', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22207,7 +22221,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'type', secs: 1.2, delay: 0 }, lines: { id: 'type', secs: 1.2, delay: 0 } },
         videoEdges: 0, videoEdgeColor: '', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#b03a2e', videoBylineFont: 'type', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#b03a2e', videoBylineFont: 'type', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22244,7 +22258,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 55, videoEdgeColor: '#0d0602', videoMove: 'rise', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 2, videoBylineInk: '#ff9f4a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 2, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ff9f4a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#1a0b02', videoBylineShadowDark: 70, videoBylineShadowSoft: 16,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22271,7 +22285,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'iris', secs: 0.8, delay: 0 }, lines: { id: 'focus', secs: 0.5, delay: 0 } },
         videoEdges: 25, videoEdgeColor: '#050a1f', videoMove: 'focus', videoMoveSecs: 0.7,
-        videoTitleOn: true, videoFadeOut: 2, videoBylineInk: '#f6d98b', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 2, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#f6d98b', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#0b1638', videoBylineShadowDark: 60, videoBylineShadowSoft: 16,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22319,7 +22333,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         
         videoAnims: { open: { id: 'wobble', secs: 0.7, delay: 0 }, title: { id: 'type', secs: 1.2, delay: 0 }, lines: { id: 'type', secs: 1.2, delay: 0 } },
         videoEdges: 20, videoEdgeColor: '#000000', videoMove: 'dissolve', videoMoveSecs: 0.3,
-        videoTitleOn: true, videoFadeOut: 1, videoBylineInk: '#b8ffcb', videoBylineFont: 'type', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#b8ffcb', videoBylineFont: 'type', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#00ff55', videoBylineShadowDark: 45,
         videoBylineShadowSoft: 10, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22377,7 +22391,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { lines: { id: 'words', secs: 1.0, delay: 0 } },
         videoEdges: 25, videoEdgeColor: '#05060c', videoMove: 'dissolve', videoMoveSecs: 0.25,
-        videoTitleOn: true, videoFadeOut: 1, videoBylineInk: '#c9bfff', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 1, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c9bfff', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22404,7 +22418,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { lines: { id: 'drop', secs: 0.5, delay: 0 } },
         videoEdges: 40, videoEdgeColor: '#1a2128', videoMove: 'fade', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 2, videoBylineInk: '#bcd3e3', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 2, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#bcd3e3', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#1c252d', videoBylineShadowDark: 60, videoBylineShadowSoft: 14,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22458,7 +22472,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'iris', secs: 0.8, delay: 0 }, end: { id: 'iris', secs: 0.8, delay: 0 } },
         videoEdges: 45, videoEdgeColor: '#3a2814', videoMove: 'black', videoMoveSecs: 0.8,
-        videoTitleOn: true, videoFadeOut: 2, videoBylineInk: '#5a3a18', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 2, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#5a3a18', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22499,7 +22513,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'dissolve', videoMoveSecs: 0.4,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#e0a030', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#e0a030', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22540,7 +22554,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'circle', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 5, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { lines: { id: 'slide-angle', secs: 0.6, delay: 0 } }, videoEdges: 0, videoEdgeColor: '', videoMove: 'slide', videoMoveSecs: 0.45,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffffff', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffffff', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#0b3954', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -22582,7 +22596,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { lines: { id: 'focus', secs: 0.5, delay: 0 } },
         videoEdges: 45, videoEdgeColor: '#0a0205', videoMove: 'dissolve', videoMoveSecs: 0.9,
-        videoTitleOn: true, videoFadeOut: 3, videoBylineInk: '#f4a6a0', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 3, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#f4a6a0', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#12030a', videoBylineShadowDark: 60, videoBylineShadowSoft: 16,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22621,7 +22635,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ff6b6b', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ff6b6b', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22648,7 +22662,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffa25c', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffa25c', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22675,7 +22689,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffd84a', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffd84a', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22702,7 +22716,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#5ee08a', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#5ee08a', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22729,7 +22743,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#6aa8ff', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#6aa8ff', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22756,7 +22770,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#9a97ff', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#9a97ff', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22783,7 +22797,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#c18bff', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c18bff', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22810,7 +22824,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ff8ccf', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ff8ccf', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22837,7 +22851,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 } },
         videoEdges: 0, videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#b05a3a', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#b05a3a', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22875,7 +22889,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 } },
         videoEdges: 0, videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#3d6a9e', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#3d6a9e', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22912,7 +22926,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 } },
         videoEdges: 0, videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#7a5aa8', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#7a5aa8', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22949,7 +22963,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { lines: { id: 'focus', secs: 0.5, delay: 0 } },
         videoEdges: 55, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.8,
-        videoTitleOn: true, videoFadeOut: 2.5, videoBylineInk: '#c8c4d4', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 2.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c8c4d4', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 70,
         videoBylineShadowSoft: 14, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -22990,7 +23004,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { lines: { id: 'rise', secs: 0.5, delay: 0 } },
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'slide', videoMoveSecs: 0.35,
-        videoTitleOn: true, videoFadeOut: 1, videoBylineInk: '#ff2d8a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+        videoTitleOn: true, videoFadeOut: 1, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ff2d8a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18,
         videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23028,7 +23042,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 }, lines: { id: 'rise', secs: 0.5, delay: 0 } },
         videoEdges: 0, videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#d0609a', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#d0609a', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23065,7 +23079,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
         videoNameShadowFar: 2, videoPicShape: 'rounded', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 4, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45, videoAnims: { lines: { id: 'rise', secs: 0.6, delay: 0 } },
-        videoEdges: 0, videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5,
+        videoEdges: 0, videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade',
         videoBylineInk: '#5b6b30', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
         videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23106,7 +23120,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoPicShape: 'circle', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 7, videoPicMove: true, videoTwo: true, videoMoodPics: true,
         videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'thru-heart', secs: 1.2, delay: 0 }, lines: { id: 'words-rise', secs: 1.2, delay: 0 } }, videoEdges: 0,
-        videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#a8406a',
+        videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#a8406a',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false,
         videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -23155,7 +23169,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'rounded', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 5, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'diamond', secs: 1.0, delay: 0 }, lines: { id: 'slide-r', secs: 0.4, delay: 0 } }, videoEdges: 0,
-        videoEdgeColor: '', videoMove: 'slide', videoMoveSecs: 0.35, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffffff',
+        videoEdgeColor: '', videoMove: 'slide', videoMoveSecs: 0.35, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffffff',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false,
         videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -23192,7 +23206,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoPicShape: 'circle', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true, videoMoodPics: true,
         videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'focus', secs: 0.8, delay: 0 }, lines: { id: 'blur-rise', secs: 0.6, delay: 0 } }, videoEdges: 40,
-        videoEdgeColor: '#000000', videoMove: 'focus', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#c9b6ff',
+        videoEdgeColor: '#000000', videoMove: 'focus', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c9b6ff',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false,
         videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -23235,7 +23249,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoPicShape: 'rounded', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true,
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'iris', secs: 0.8, delay: 0 }, lines: { id: 'type', secs: 1.2, delay: 0 } }, videoEdges: 45,
-        videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.8, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#c9a15a',
+        videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.8, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c9a15a',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false,
         videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -23298,7 +23312,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'circle', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'thru-star', secs: 1.2, delay: 0 }, lines: { id: 'letters-fall', secs: 1.2, delay: 0 } }, videoEdges: 40,
-        videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.7, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#b892ff',
+        videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.7, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#b892ff',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true,
         videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -23341,7 +23355,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ff8c00', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ff8c00', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23373,7 +23387,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ef7627', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ef7627', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23405,7 +23419,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#26ceaa', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#26ceaa', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23437,7 +23451,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#d60270', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#d60270', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23469,7 +23483,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#f5a9b8', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#f5a9b8', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23501,7 +23515,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#00a2e8', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#00a2e8', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23533,7 +23547,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffd800', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffd800', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23566,7 +23580,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#800080', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#800080', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23598,7 +23612,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffd800', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffd800', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23630,7 +23644,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#9c59d1', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#9c59d1', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23662,7 +23676,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#a7d379', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#a7d379', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23694,7 +23708,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#c011d7', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c011d7', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23726,7 +23740,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 25, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#b8f483', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#b8f483', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23758,7 +23772,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { lines: { id: 'drop', secs: 0.5, delay: 0 } },
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#e8c35a', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#e8c35a', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 55,
         videoBylineShadowSoft: 12, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23796,7 +23810,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'iris', secs: 0.8, delay: 0 } },
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.7,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ff8a1f', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ff8a1f', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 55,
         videoBylineShadowSoft: 12, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23834,7 +23848,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'dissolve', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#f0b04a', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#f0b04a', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 55,
         videoBylineShadowSoft: 12, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23871,7 +23885,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 0, videoEdgeColor: '#000000', videoMove: 'dissolve', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#c2185b', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c2185b', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23908,7 +23922,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 } },
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#f2c14e', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#f2c14e', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 55,
         videoBylineShadowSoft: 12, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23945,7 +23959,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#9cc3ff', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#9cc3ff', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 55,
         videoBylineShadowSoft: 12, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -23981,7 +23995,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'dissolve', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#f2c14e', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#f2c14e', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 55,
         videoBylineShadowSoft: 12, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24018,7 +24032,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffb627', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffb627', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 55,
         videoBylineShadowSoft: 12, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24056,7 +24070,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 0, videoEdgeColor: '#000000', videoMove: 'dissolve', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#2e7d32', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#2e7d32', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24091,7 +24105,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 0, videoEdgeColor: '#000000', videoMove: 'dissolve', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#c86fa0', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c86fa0', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24128,7 +24142,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: {},
         videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.6,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ff5a66', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ff5a66', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 55,
         videoBylineShadowSoft: 12, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24162,7 +24176,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'rounded', videoPicSize: 180, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 }, lines: { id: 'blur-rise', secs: 0.5, delay: 0 } }, videoEdges: 30,
-        videoEdgeColor: '#000000', videoMove: 'dissolve', videoMoveSecs: 0.4, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#7df9ff',
+        videoEdgeColor: '#000000', videoMove: 'dissolve', videoMoveSecs: 0.4, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#7df9ff',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false,
         videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24202,7 +24216,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'circle', videoPicSize: 180, videoPicRing: true, videoPicRingWidth: 8, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'thru-star', secs: 1.2, delay: 0 }, title: { id: 'grow', secs: 0.5, delay: 0 }, lines: { id: 'words-rise', secs: 1.2, delay: 0 } },
-        videoEdges: 0, videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.5, videoTitleOn: true, videoFadeOut: 1.5,
+        videoEdges: 0, videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.5, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade',
         videoBylineInk: '#b0345c', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
         videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24252,7 +24266,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'rounded', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 5, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { lines: { id: 'slide-b', secs: 0.5, delay: 0 } }, videoEdges: 0, videoEdgeColor: '', videoMove: 'wipe', videoMoveSecs: 0.5,
-        videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffffff', videoBylineFont: '', videoBylineFill: 'solid',
+        videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffffff', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24289,7 +24303,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'circle', videoPicSize: 190, videoPicRing: true, videoPicRingWidth: 2, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'thru-heart', secs: 1.2, delay: 0 }, lines: { id: 'focus', secs: 0.5, delay: 0 } }, videoEdges: 0,
-        videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.8, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#8a5e22',
+        videoEdgeColor: '', videoMove: 'dissolve', videoMoveSecs: 0.8, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#8a5e22',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false,
         videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24330,7 +24344,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'circle', videoPicSize: 200, videoPicRing: true, videoPicRingWidth: 6, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'slide-t', secs: 0.5, delay: 0 } }, videoEdges: 40, videoEdgeColor: '#000000', videoMove: 'fade',
-        videoMoveSecs: 0.5, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffd54a', videoBylineFont: '', videoBylineFill: 'solid',
+        videoMoveSecs: 0.5, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffd54a', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24368,7 +24382,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'circle', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'iris', secs: 0.8, delay: 0 }, title: { id: 'focus', secs: 0.5, delay: 0 }, lines: { id: 'rise', secs: 0.5, delay: 0 } },
-        videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.8, videoTitleOn: true, videoFadeOut: 1.5,
+        videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.8, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade',
         videoBylineInk: '#d4a72c', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
         videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24406,7 +24420,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'circle', videoPicSize: 180, videoPicRing: true, videoPicRingWidth: 4, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'wipe-l', secs: 0.7, delay: 0 }, lines: { id: 'rise', secs: 0.6, delay: 0 } }, videoEdges: 0, videoEdgeColor: '',
-        videoMove: 'dissolve', videoMoveSecs: 0.7, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#7a5c1e', videoBylineFont: '',
+        videoMove: 'dissolve', videoMoveSecs: 0.7, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#7a5c1e', videoBylineFont: '',
         videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '',
         videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24440,7 +24454,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoPicShape: 'rounded', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 5, videoPicMove: true, videoTwo: true,
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'box', secs: 0.9, delay: 0 }, lines: { id: 'drop', secs: 0.5, delay: 0 } }, videoEdges: 0, videoEdgeColor: '',
-        videoMove: 'fade', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#25407a', videoBylineFont: '',
+        videoMove: 'fade', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#25407a', videoBylineFont: '',
         videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '',
         videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24483,7 +24497,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'rounded', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'box', secs: 0.9, delay: 0 }, title: { id: 'wipe-l', secs: 0.7, delay: 0 }, lines: { id: 'wipe-l', secs: 0.7, delay: 0 } },
-        videoEdges: 20, videoEdgeColor: '#000000', videoMove: 'slide', videoMoveSecs: 0.4, videoTitleOn: true, videoFadeOut: 1.5,
+        videoEdges: 20, videoEdgeColor: '#000000', videoMove: 'slide', videoMoveSecs: 0.4, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade',
         videoBylineInk: '#d4af37', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
         videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24522,7 +24536,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'rounded', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 6, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'clock', secs: 0.9, delay: 0 }, lines: { id: 'type', secs: 1.2, delay: 0 } }, videoEdges: 40,
-        videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#e0a86b',
+        videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.5, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#e0a86b',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false,
         videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24559,7 +24573,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'rounded', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'wipe-l', secs: 0.7, delay: 0 }, title: { id: 'split', secs: 0.6, delay: 0 }, lines: { id: 'blur-rise', secs: 0.5, delay: 0 } },
-        videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'zoom', videoMoveSecs: 0.4, videoTitleOn: true, videoFadeOut: 1.5,
+        videoEdges: 30, videoEdgeColor: '#000000', videoMove: 'zoom', videoMoveSecs: 0.4, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade',
         videoBylineInk: '#f9f871', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
         videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24594,7 +24608,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'circle', videoPicSize: 150, videoPicRing: true, videoPicRingWidth: 2, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'thru-circle', secs: 0.8, delay: 0 }, lines: { id: 'blur-rise', secs: 0.6, delay: 0 } }, videoEdges: 0,
-        videoEdgeColor: '', videoMove: 'focus', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#9fc4ff',
+        videoEdgeColor: '', videoMove: 'focus', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#9fc4ff',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true,
         videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24642,7 +24656,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'rounded', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 5, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 }, lines: { id: 'rise', secs: 0.5, delay: 0 } }, videoEdges: 0, videoEdgeColor: '',
-        videoMove: 'rise', videoMoveSecs: 0.5, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffffff', videoBylineFont: '',
+        videoMove: 'rise', videoMoveSecs: 0.5, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffffff', videoBylineFont: '',
         videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '',
         videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24679,7 +24693,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'rounded', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 2, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'wipe-t', secs: 0.7, delay: 0 }, title: { id: 'type', secs: 1.2, delay: 0 }, lines: { id: 'type', secs: 1.2, delay: 0 } },
-        videoEdges: 50, videoEdgeColor: '#000814', videoMove: 'dissolve', videoMoveSecs: 0.3, videoTitleOn: true, videoFadeOut: 1.5,
+        videoEdges: 50, videoEdgeColor: '#000814', videoMove: 'dissolve', videoMoveSecs: 0.3, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade',
         videoBylineInk: '#38e8ff', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
         videoBylineShadow: true, videoBylineShadowInk: '#00b8ff', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24725,7 +24739,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoPicShape: 'circle', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 4, videoPicMove: true, videoTwo: true, videoMoodPics: true,
         videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'iris', secs: 0.8, delay: 0 }, title: { id: 'focus', secs: 0.6, delay: 0 }, lines: { id: 'blur-rise', secs: 0.6, delay: 0 } },
-        videoEdges: 50, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.7, videoTitleOn: true, videoFadeOut: 1.5,
+        videoEdges: 50, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.7, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade',
         videoBylineInk: '#ff8a4d', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
         videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24772,7 +24786,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 2, videoPicShape: 'circle', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'focus', secs: 0.8, delay: 0 }, lines: { id: 'focus', secs: 0.6, delay: 0 } }, videoEdges: 60,
-        videoEdgeColor: '#000000', videoMove: 'focus', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#b8ff3f',
+        videoEdgeColor: '#000000', videoMove: 'focus', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#b8ff3f',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true,
         videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24813,7 +24827,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoPicShape: 'circle', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true, videoMoodPics: true,
         videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'iris', secs: 0.8, delay: 0 }, title: { id: 'focus', secs: 0.6, delay: 0 }, lines: { id: 'blur-rise', secs: 0.6, delay: 0 } },
-        videoEdges: 45, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.8, videoTitleOn: true, videoFadeOut: 1.5,
+        videoEdges: 45, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.8, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade',
         videoBylineInk: '#ff6b7a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
         videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -24853,7 +24867,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoPicShape: 'circle', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true, videoMoodPics: true,
         videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'thru-circle', secs: 0.8, delay: 0 }, lines: { id: 'rise', secs: 0.6, delay: 0 } }, videoEdges: 50,
-        videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffb84d',
+        videoEdgeColor: '#000000', videoMove: 'fade', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffb84d',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true,
         videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24891,7 +24905,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoPicShape: 'circle', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true, videoMoodPics: true,
         videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'wipe-l', secs: 0.8, delay: 0 }, lines: { id: 'wipe-l', secs: 0.7, delay: 0 } }, videoEdges: 0, videoEdgeColor: '',
-        videoMove: 'wipe', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#8a0f22', videoBylineFont: '',
+        videoMove: 'wipe', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#8a0f22', videoBylineFont: '',
         videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '',
         videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24932,7 +24946,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameShadowFar: 4, videoPicShape: 'rounded', videoPicSize: 170, videoPicRing: true, videoPicRingWidth: 6, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { title: { id: 'grow', secs: 0.4, delay: 0 }, lines: { id: 'slide-angle', secs: 0.4, delay: 0 } }, videoEdges: 30,
-        videoEdgeColor: '#000000', videoMove: 'slide', videoMoveSecs: 0.3, videoTitleOn: true, videoFadeOut: 1.5, videoBylineInk: '#ffe14d',
+        videoEdgeColor: '#000000', videoMove: 'slide', videoMoveSecs: 0.3, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffe14d',
         videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: true,
         videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -24976,7 +24990,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoPicShape: 'circle', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true, videoMoodPics: true,
         videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'thru-circle', secs: 0.8, delay: 0 }, title: { id: 'blur-rise', secs: 0.6, delay: 0 }, lines: { id: 'blur-rise', secs: 0.6, delay: 0 } },
-        videoEdges: 40, videoEdgeColor: '#000000', videoMove: 'focus', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5,
+        videoEdges: 40, videoEdgeColor: '#000000', videoMove: 'focus', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade',
         videoBylineInk: '#b9a6ff', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
         videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -26195,7 +26209,9 @@ export function setup(ctx: Ctx, overrides?: any) {
   // changes. A project opens as a new start for Undo. A video's look is
   // one Undo step from the look before it. Says why the performance did
   // not open, or nothing when it did.
-  async function applyRecipe(pj: any, project: { id: string; name: string } | null): Promise<string> {
+  // noUndo starts Undo again from here, for a look whose pictures are
+  // deleted with it, which Undo could not bring back.
+  async function applyRecipe(pj: any, project: { id: string; name: string } | null, noUndo = false): Promise<string> {
     stopTrying();
     const before: Record<string, any> = {};
     const patch: Record<string, any> = {};
@@ -26234,7 +26250,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     } finally {
       projectApplying = false;
     }
-    if (project) undoStart();
+    if (project || noUndo) undoStart();
     else undoAdd(before, patch);
     return why;
   }
@@ -26565,12 +26581,37 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   // Opens a video's look and performance in the Studio. A project open now
   // is saved and closed first, so the video's look is not saved into it.
+  // How many pictures the look now on screen has that another look does
+  // not use: a picture background, a sticker, or a watermark with a
+  // picture. Their files are deleted once the other look is saved, so the
+  // look before cannot be brought back whole.
+  function picturesLeft(look: any): number {
+    let n = 0;
+    for (const k of ['videoBacks', 'videoStickers', 'videoMarks']) {
+      const keep = (Array.isArray(look && look[k]) ? look[k] : []).map((x: any) => x && x.id);
+      const now = Array.isArray(S[k]) ? S[k] : [];
+      n += now.filter((x: any) => x && keep.indexOf(x.id) < 0 && (k === 'videoBacks' ? x.kind === 'picture' : k === 'videoStickers' ? true : !!x.pic)).length;
+    }
+    return n;
+  }
   async function openVideoId(id: string): Promise<string> {
     const r = await projectAsk({ type: 'video_get', id });
     if (!r || !r.ok || !r.video) return r && r.error ? String(r.error) : 'The video could not be opened: the backend did not answer.';
+    const lost = picturesLeft(r.video.look || {});
+    if (lost && !openProject) {
+      const ok = await askSure(
+        'Open this video\u2019s look',
+        'Your look now has ' + (lost === 1 ? 'a picture' : lost + ' pictures') + ' in its backgrounds, stickers or watermarks that this video\u2019s look does not use. Opening it deletes ' + (lost === 1 ? 'that picture' : 'those pictures') + ', and Undo cannot bring ' + (lost === 1 ? 'it' : 'them') + ' back. To keep your look, press New project under Projects first.',
+        'Open it',
+        'warning',
+        'Keep my look',
+      );
+      if (!ok) return 'Your look is as it was.';
+    }
     if (openProject) closeProject();
-    const why = await applyRecipe(r.video, null);
-    return why ? why + ' Its look is open. Undo puts your look back.' : '';
+    const why = await applyRecipe(r.video, null, !!lost && !openProject);
+    const back = lost ? '' : ' Undo puts your look back.';
+    return why ? why + ' Its look is open.' + back : '';
   }
   function videosCard(): HTMLElement {
     const c = card('Videos you made', 'The last 30 videos made in the Studio, with the look each used. The video files are not kept.');
@@ -27586,10 +27627,21 @@ export function setup(ctx: Ctx, overrides?: any) {
       paintStudio();
       return false;
     }
-    (back ? redoStack : undoStack).push(step);
+    const target = back ? step.before : step.after;
+    // A step that takes away a picture background, a sticker or a
+    // watermark with a picture: its picture file is deleted once saved, so
+    // the step back the other way could not bring it back whole, and is not
+    // kept.
+    const gone = ['videoBacks', 'videoStickers', 'videoMarks'].some((k) => {
+      if (!(k in target)) return false;
+      const keep = (Array.isArray(target[k]) ? target[k] : []).map((x: any) => x && x.id);
+      return (Array.isArray(S[k]) ? S[k] : []).some((x: any) => x && keep.indexOf(x.id) < 0 && (k === 'videoBacks' ? x.kind === 'picture' : k === 'videoStickers' ? true : !!x.pic));
+    });
+    if (gone) (back ? redoStack : undoStack).length = 0;
+    else (back ? redoStack : undoStack).push(step);
     undoing = true;
     try {
-      set(JSON.parse(JSON.stringify(back ? step.before : step.after)));
+      set(JSON.parse(JSON.stringify(target)));
     } finally {
       undoing = false;
     }
@@ -30913,7 +30965,9 @@ export function setup(ctx: Ctx, overrides?: any) {
         );
         if (kept) told.moodList = JSON.parse(JSON.stringify(MOODS_BEFORE));
       }
-      if (S.builtInSeen !== mark && (!S.builtInSeen || !ownBuiltIns().length)) told.builtInSeen = mark;
+      // Someone whose old moods were just kept as their own is told the
+      // built-in ones changed, so they are not marked as told here.
+      if (S.builtInSeen !== mark && !told.moodList && (!S.builtInSeen || !ownBuiltIns().length)) told.builtInSeen = mark;
       if (Object.keys(told).length) set(told);
       keepLocal();
       renderTab();
