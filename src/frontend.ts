@@ -2246,6 +2246,13 @@ html[data-af-still] .af-ws-pop, .af-ws[data-af-still] .af-ws-pop, .af-ws[data-af
   .af-ws[data-af-focus] .af-ws-acts > [data-af-ws="focus"] { display: inline-flex; }
   .af-ws-top { gap: 6px; padding-left: 8px; padding-right: 8px; }
   .af-ws-acts { gap: 4px; }
+  /* While the tour is open, the preview's column is shorter, and the
+     settings can scroll past the card at the bottom, so the part the tour
+     talks about shows above the card. With Reduce motion the column keeps
+     its size, since a size change with no movement is a jump. */
+  .af-ws-stage { transition: max-height .24s ease-out; }
+  .af-ws[data-af-tourshort] .af-ws-stage { max-height: 36cqh; }
+  .af-ws[data-af-touring] .af-ws-panel { padding-bottom: 60cqh; }
 }
 /* Middle: the preview beside the settings. */
 @container afws (min-width: 640px) {
@@ -27470,38 +27477,102 @@ export function setup(ctx: Ctx, overrides?: any) {
     } catch (_) {}
   }
   // ---- the tour ----
-  // A short tour of the Studio, shown the first time it opens on an
-  // account. A small card points at one part at a time, with a ring around
-  // that part. The preview shows the example clip while it is open, and
-  // what it showed before comes back after. Closing it marks it read on the
-  // account, in studioTourSeen. Take the tour again starts it over.
-  // Each step names the parts it can point at, first choice first: the list
-  // of parts is on the left in a wide workspace, and a dropdown when narrow.
-  const TOUR_STEPS: { title: string; at: string[]; text: (at: HTMLElement | null) => string }[] = [
+  // A tour of the Studio, shown the first time it opens on an account. It
+  // goes through the tasks in the order a new person meets them. Each step
+  // opens its part of the Studio for real, brings the control it talks
+  // about into view, and puts a ring around it, with a small card beside
+  // it. The preview shows the example clip while it is open. When it ends,
+  // the part that was open and the performance come back. Closing it marks
+  // it read on the account, in studioTourSeen, and nothing else is saved.
+  // Take the tour again starts it over.
+  // Each step names the part it opens, if any, and the controls it can
+  // point at, first choice first: some are only on screen with a
+  // performance, or only on a laptop or a phone.
+  const TOUR_STEPS: { title: string; sec?: string; at: string[]; text: (at: HTMLElement | null) => string }[] = [
     {
-      title: 'The preview',
-      at: ['[data-af-videopreview]'],
-      text: () => 'This is how your video will look, shown here with a made-up example. Press Play the preview to watch it, or Full screen to see it bigger.',
+      title: 'Saved audio',
+      sec: 'saved',
+      at: ['[data-af-saved]'],
+      text: () => 'A video is made from a performance: a message Auto Foley played and kept. Pick one here and press Open in the Studio to use it.',
     },
     {
-      title: 'The parts of the Studio',
-      at: ['[data-af-ws-rail]', '.af-ws-picker'],
-      text: () => 'Each part holds one group of choices, such as the words or the speakers. Pick a part here to see its choices.',
+      title: 'Your performance or the example',
+      sec: 'show',
+      at: ['[data-af-examplepick]', '[data-af-videopreview]'],
+      text: (at) => (at && at.hasAttribute('data-af-examplepick')
+        ? 'Pick Your performance to see the one you opened, or Example to see a made-up scene. The tour shows the example.'
+        : 'With no performance open, the preview shows a made-up example with no sound. Open one from Saved audio to see your own.'),
+    },
+    {
+      title: 'Play and Where',
+      sec: 'show',
+      at: ['[data-af-studio="play"]'],
+      text: () => 'Press Play the preview to watch the video, and drag Where to go to any moment. A press on the preview, away from any shape or sticker, shows it full screen.',
     },
     {
       title: 'Templates',
-      at: ['[data-af-ws-sec="templates"]', '.af-ws-picker', '[data-af-ws-rail]'],
-      text: () => 'Pick Templates to give the video a whole look at once. You can try a template, and nothing is kept until you press Use this template.',
+      sec: 'templates',
+      at: ['[data-af-templates]'],
+      text: () => 'A template sets the whole look in one step. Press one to try it on the preview, then press Use this template to keep it.',
+    },
+    {
+      title: 'Shape and words',
+      sec: 'shape',
+      at: ['[data-af-section="shape"] > :not(.af-ws-h)'],
+      text: () => 'Pick Wide for a screen, or Tall for a phone video. The font, size and color of the words are under it.',
+    },
+    {
+      title: 'Speakers',
+      sec: 'speakers',
+      at: ['[data-af-section="speakers"] > :not(.af-ws-h)'],
+      text: () => 'Choose whether each speaker shows a name and a picture, and how they look.',
     },
     {
       title: 'Background',
-      at: ['[data-af-ws-sec="background"]', '.af-ws-picker', '[data-af-ws-rail]'],
-      text: () => 'Pick Background to set what is behind the words. It can be a color, a picture, or shapes you draw on the preview.',
+      sec: 'background',
+      at: ['[data-af-section="background"] > :not(.af-ws-h)'],
+      text: () => 'Pick a color or a picture to go behind the words, or draw shapes on the preview. A press on a shape on the preview opens it here.',
+    },
+    {
+      title: 'Title and ending',
+      sec: 'title',
+      at: ['[data-af-section="title"] > :not(.af-ws-h)'],
+      text: () => 'Type a title to show at the start of the video. What shows behind the opening and the ending is here too.',
+    },
+    {
+      title: 'Stickers',
+      sec: 'stickers',
+      at: ['[data-af-section="stickers"] > :not(.af-ws-h)'],
+      text: () => 'Add pictures of your own, then drag them on the preview to place them. A press on a sticker on the preview opens it here.',
     },
     {
       title: 'Make a video',
+      sec: 'projects',
       at: ['[data-af-studio="video"]'],
-      text: () => 'Make a video saves the video with the look the preview shows. Download audio saves only the sound.',
+      text: () => 'Make a video plays the video once and records it, with the look the preview shows. When it ends, the file is saved to your device.',
+    },
+    {
+      title: 'Videos you made',
+      sec: 'projects',
+      at: ['[data-af-card="Videos you made"]'],
+      text: () => 'Each video you make is listed here, with the look it used. Press Open in the Studio on one to use that look again.',
+    },
+    {
+      title: 'Download audio',
+      sec: 'audio',
+      at: ['[data-af-studio="dlall"]'],
+      text: () => 'Download audio saves only the sound, with no video. How it is saved is set here, under Audio.',
+    },
+    {
+      title: 'Projects',
+      sec: 'projects',
+      at: ['[data-af-projects]'],
+      text: () => 'New project keeps the look, the performance and the trim, to open again later. An open project saves each change by itself.',
+    },
+    {
+      title: 'Undo',
+      at: ['[data-af-ws="undo"]'],
+      text: () => 'Every change is saved as you make it. Undo takes back the last change, and Redo puts it back.',
     },
     {
       title: 'This tour',
@@ -27520,7 +27591,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (!w) return;
     for (const b of Array.from(w.box.querySelectorAll('[data-af-examplepick] .af-segbtn'))) b.setAttribute('aria-pressed', (b.getAttribute('data-v') === 'example') === studioExample ? 'true' : 'false');
   }
-  let tour: { step: number; pop: HTMLElement; ring: HTMLElement; count: HTMLElement; title: HTMLElement; text: HTMLElement; back: HTMLButtonElement; next: HTMLButtonElement; ask: number; drop: () => void } | null = null;
+  let tour: {
+    step: number; pop: HTMLElement; ring: HTMLElement; count: HTMLElement; title: HTMLElement; text: HTMLElement; back: HTMLButtonElement; next: HTMLButtonElement; ask: number; drop: () => void;
+    // Watches the sizes of the workspace, its columns and the control
+    // pointed at, so the card and the ring follow a change of layout.
+    ro: ResizeObserver | null;
+    // The part that was open before the tour, with where its settings and
+    // the preview's column were scrolled, and the part the tour opened last.
+    secWas: string; panelWas: number; stageWas: number; secNow: string;
+  } | null = null;
   // The tour opens by itself once, on an account that has answered and
   // has not closed it before.
   function firstTour() {
@@ -27556,8 +27635,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     row.appendChild(back);
     row.appendChild(next);
     row.appendChild(close);
-    // The card follows its part when a list scrolls or the window changes
-    // size.
+    // The card and the ring follow their part when a list scrolls or the
+    // layout changes.
     const follow = () => placeTour();
     w.box.addEventListener('scroll', follow, true);
     let ro: ResizeObserver | null = null;
@@ -27568,8 +27647,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       ro = null;
     }
     const box = w.box;
+    const panel = box.querySelector('[data-af-ws-panel]') as HTMLElement | null;
+    const stage = box.querySelector('[data-af-ws-stage]') as HTMLElement | null;
     tour = {
-      step: 0, pop, ring, back, next, ask: 0,
+      step: 0, pop, ring, back, next, ask: 0, ro,
       count: pop.querySelector('[data-af-tourstep]') as HTMLElement,
       title: pop.querySelector('[data-af-tourtitle]') as HTMLElement,
       text: pop.querySelector('[data-af-tourtext]') as HTMLElement,
@@ -27577,7 +27658,12 @@ export function setup(ctx: Ctx, overrides?: any) {
         box.removeEventListener('scroll', follow, true);
         if (ro) ro.disconnect();
       },
+      secWas: wsSection, panelWas: panel ? panel.scrollTop : 0, stageWas: stage ? stage.scrollTop : 0, secNow: '',
     };
+    // On a phone the preview's column gets shorter while the tour is open,
+    // so the settings it opens show above the card.
+    box.setAttribute('data-af-touring', '');
+    if (!calm()) box.setAttribute('data-af-tourshort', '');
     // The example is picked while the tour is open, unless it already was.
     tourHad = studioExample;
     if (!studioExample) {
@@ -27589,7 +27675,9 @@ export function setup(ctx: Ctx, overrides?: any) {
         studioBuild(false);
       }
     }
-    paintTour(true);
+    // The first card waits for the preview's column to finish getting
+    // shorter, so it is placed where its part ends up.
+    paintTour(true, calm() ? 0 : 260);
   }
   function tourGo(by: number) {
     const t = tour;
@@ -27599,21 +27687,63 @@ export function setup(ctx: Ctx, overrides?: any) {
     t.step = Math.max(0, to);
     paintTour(true);
   }
-  // The part a step points at: the first of its parts that is on screen.
+  // The control a step points at: the first of its controls that is on
+  // screen.
   function tourTarget(step: number): HTMLElement | null {
     const w = ws;
     if (!w) return null;
     for (const sel of TOUR_STEPS[step].at) {
       const t = w.box.querySelector(sel) as HTMLElement | null;
-      if (!t) continue;
+      if (!t || t.closest('[hidden]')) continue;
       const r = t.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) return t;
     }
     return null;
   }
-  // Fills the card for its step and shows it beside its part. A new step
-  // fades the card out, then in again at its new place.
-  function paintTour(fade: boolean) {
+  // Whether the workspace is laid out for a phone: the preview over the
+  // settings. The card then sits at the bottom.
+  const tourNarrow = (box: HTMLElement) => box.clientWidth < 640;
+  // Scrolls each list that holds the control, so the control's top shows,
+  // and as much of it as fits, above `bottom`, a place on screen.
+  function tourScroll(at: HTMLElement, bottom: number) {
+    const w = ws;
+    if (!w) return;
+    for (let p = at.parentElement; p && p !== w.box; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (!/(auto|scroll)/.test(cs.overflowY) || p.scrollHeight <= p.clientHeight + 1) continue;
+      const pr = p.getBoundingClientRect();
+      const k = p.offsetHeight ? pr.height / p.offsetHeight : 1;
+      const tr = at.getBoundingClientRect();
+      const top = pr.top + 8 * k;
+      const end = Math.min(pr.bottom, bottom) - 8 * k;
+      let d = 0;
+      if (tr.top < top) d = tr.top - top;
+      else if (tr.bottom > end) d = Math.min(tr.bottom - end, tr.top - top);
+      if (d) p.scrollTop += d / k;
+    }
+  }
+  // The part of a control that can be seen: inside every list that holds
+  // it, and inside the workspace. On screen, in zoomed pixels.
+  function seenRect(at: HTMLElement, box: HTMLElement): { l: number; t: number; r: number; b: number } | null {
+    const a = at.getBoundingClientRect();
+    const r = { l: a.left, t: a.top, r: a.right, b: a.bottom };
+    for (let p = at.parentElement; p; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (p === box || cs.overflowY !== 'visible' || cs.overflowX !== 'visible') {
+        const pr = p.getBoundingClientRect();
+        r.l = Math.max(r.l, pr.left);
+        r.t = Math.max(r.t, pr.top);
+        r.r = Math.min(r.r, pr.right);
+        r.b = Math.min(r.b, pr.bottom);
+      }
+      if (p === box) break;
+    }
+    return r.r > r.l && r.b > r.t ? r : null;
+  }
+  // Fills the card for its step, opens the step's part of the Studio,
+  // brings its control into view, and shows the card beside it. A new step
+  // fades the card out first, then in again at its new place.
+  function paintTour(fade: boolean, wait = 180) {
     const t = tour;
     const w = ws;
     if (!t || !w) return;
@@ -27624,17 +27754,41 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (t.pop.parentElement !== box) box.appendChild(t.pop);
       if (t.ring.parentElement !== box) box.appendChild(t.ring);
       const step = TOUR_STEPS[t.step];
-      const at = tourTarget(t.step);
-      if (at) {
-        try {
-          at.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        } catch (_) {}
-      }
+      if (step.sec && wsSection !== step.sec) showSection(step.sec);
+      if (step.sec) t.secNow = step.sec;
+      // A part just opened fades in and slides a few pixels. The card and
+      // the ring wait for it to settle, so the ring is drawn where its
+      // control ends up.
+      const sec = box.querySelector('[data-af-section]') as HTMLElement | null;
+      let moving: Animation[] = [];
+      try {
+        moving = sec && typeof sec.getAnimations === 'function' ? sec.getAnimations() : [];
+      } catch (_) {}
+      if (moving.length) Promise.all(moving.map((a) => a.finished.catch(() => null))).then(show, show);
+      else show();
+    };
+    const show = () => {
+      if (tour !== t || t.ask !== ask || !ws) return;
+      const box = ws.box;
+      const step = TOUR_STEPS[t.step];
+      let at = tourTarget(t.step);
       setText(t.count, 'Step ' + (t.step + 1) + ' of ' + TOUR_STEPS.length);
       setText(t.title, step.title);
       setText(t.text, step.text(at));
       t.back.disabled = t.step === 0;
       setText(t.next.querySelector('span:last-child') as HTMLElement, t.step === TOUR_STEPS.length - 1 ? 'Done' : 'Next');
+      if (t.ro) {
+        t.ro.disconnect();
+        for (const x of [box, box.querySelector('[data-af-ws-stage]'), box.querySelector('[data-af-ws-panel]'), at]) if (x) t.ro.observe(x as Element);
+      }
+      if (at) {
+        // On a phone the control shows above the card at the bottom.
+        const br = box.getBoundingClientRect();
+        const k = box.offsetHeight ? br.height / box.offsetHeight : 1;
+        const bottom = tourNarrow(box) ? br.top + (box.clientHeight - t.pop.offsetHeight - 18) * k : Infinity;
+        tourScroll(at, bottom);
+        at = tourTarget(t.step);
+      }
       placeTour();
       void t.pop.offsetWidth;
       t.pop.setAttribute('data-af-open', '');
@@ -27648,20 +27802,22 @@ export function setup(ctx: Ctx, overrides?: any) {
         }
       } catch (_) {}
     };
-    if (fade && !calm() && t.pop.hasAttribute('data-af-open')) {
+    const shown = t.pop.hasAttribute('data-af-open');
+    if (fade && !calm() && (shown || wait > 180)) {
       t.pop.removeAttribute('data-af-open');
       t.ring.removeAttribute('data-af-open');
       const tm = setTimeout(() => {
         timers.delete(tm);
         fill();
-      }, 180);
+      }, wait);
       timers.add(tm);
     } else fill();
   }
-  // Puts the card beside its part, inside the workspace, and never over
-  // the part. On a phone it sits at the bottom, or at the top when its
-  // part is at the bottom. Sizes read from the screen are in zoomed pixels
-  // under UI Scale, so they are turned into the workspace's own pixels.
+  // Puts the card beside its control, inside the workspace, and never over
+  // the part of the control that can be seen. On a phone the card sits at
+  // the bottom, and the ring stops above it. Sizes read from the screen are
+  // in zoomed pixels under UI Scale, so they are turned into the
+  // workspace's own pixels.
   function placeTour() {
     const t = tour;
     const w = ws;
@@ -27677,58 +27833,56 @@ export function setup(ctx: Ctx, overrides?: any) {
     const G = 12;
     const at = tourTarget(t.step);
     let r: { l: number; t: number; r: number; b: number } | null = null;
-    if (at) {
-      const tr = at.getBoundingClientRect();
-      r = {
-        l: Math.max(0, (tr.left - br.left) / k),
-        t: Math.max(0, (tr.top - br.top) / k),
-        r: Math.min(W, (tr.right - br.left) / k),
-        b: Math.min(H, (tr.bottom - br.top) / k),
-      };
-      if (r.r <= r.l || r.b <= r.t) r = null;
-    }
+    const seen = at ? seenRect(at, box) : null;
+    if (seen) r = { l: (seen.l - br.left) / k, t: (seen.t - br.top) / k, r: (seen.r - br.left) / k, b: (seen.b - br.top) / k };
     const clampX = (x: number) => Math.max(M, Math.min(W - pw - M, x));
     const clampY = (y: number) => Math.max(M, Math.min(H - ph - M, y));
-    const spots: { x: number; y: number }[] = [];
-    if (W < 640 || !r) {
-      spots.push({ x: clampX((W - pw) / 2), y: H - ph - M });
-      if (r) {
-        spots.push({ x: clampX((W - pw) / 2), y: r.b + G });
-        spots.push({ x: clampX((W - pw) / 2), y: r.t - G - ph });
-        spots.push({ x: clampX((W - pw) / 2), y: M });
+    let best: { x: number; y: number };
+    if (tourNarrow(box) || !r) {
+      const low = { x: clampX((W - pw) / 2), y: H - ph - M };
+      // A control that is all under the card's place has the card at the
+      // top instead.
+      if (r && r.t > low.y - 24) best = { x: low.x, y: M };
+      else {
+        best = low;
+        if (r) r.b = Math.min(r.b, low.y - 6);
       }
     } else {
+      const spots: { x: number; y: number }[] = [];
       // A button in the top bar gets the card under it, so the card does
       // not cover the buttons beside it. Anything else gets it at its side.
-      const below = { x: clampX((r.l + r.r) / 2 > W / 2 ? r.r - pw : r.l), y: r.b + G };
-      if (r.t < 80) spots.push(below);
+      if (r.t < 80) spots.push({ x: clampX((r.l + r.r) / 2 > W / 2 ? r.r - pw : r.l), y: r.b + G });
       spots.push({ x: r.r + G, y: clampY(r.t) });
       spots.push({ x: r.l - G - pw, y: clampY(r.t) });
       spots.push({ x: clampX(r.l), y: r.b + G });
       spots.push({ x: clampX(r.l), y: r.t - G - ph });
       spots.push({ x: W - pw - M, y: H - ph - M });
       spots.push({ x: M, y: H - ph - M });
-    }
-    const inside = (p: { x: number; y: number }) => p.x >= M - 0.5 && p.y >= M - 0.5 && p.x + pw <= W - M + 0.5 && p.y + ph <= H - M + 0.5;
-    const cover = (p: { x: number; y: number }) => (r ? Math.max(0, Math.min(p.x + pw, r.r) - Math.max(p.x, r.l)) * Math.max(0, Math.min(p.y + ph, r.b) - Math.max(p.y, r.t)) : 0);
-    let best = spots.find((p) => inside(p) && !cover(p));
-    if (!best) {
-      // Nowhere is clear: the spot that covers least of the part.
-      const held = spots.map((p) => ({ x: clampX(p.x), y: clampY(p.y) }));
-      best = held.reduce((a, b) => (cover(b) < cover(a) ? b : a), held[0]);
+      const rr = r;
+      const inside = (p: { x: number; y: number }) => p.x >= M - 0.5 && p.y >= M - 0.5 && p.x + pw <= W - M + 0.5 && p.y + ph <= H - M + 0.5;
+      const cover = (p: { x: number; y: number }) => Math.max(0, Math.min(p.x + pw, rr.r) - Math.max(p.x, rr.l)) * Math.max(0, Math.min(p.y + ph, rr.b) - Math.max(p.y, rr.t));
+      const free = spots.find((p) => inside(p) && !cover(p));
+      if (free) best = free;
+      else {
+        // Nowhere is clear: the spot that covers least of the control.
+        const held = spots.map((p) => ({ x: clampX(p.x), y: clampY(p.y) }));
+        best = held.reduce((a, b) => (cover(b) < cover(a) ? b : a), held[0]);
+      }
     }
     t.pop.style.left = Math.round(best.x) + 'px';
     t.pop.style.top = Math.round(best.y) + 'px';
-    if (r) {
+    if (r && r.b > r.t + 4) {
       t.ring.style.left = r.l - 3 + 'px';
       t.ring.style.top = r.t - 3 + 'px';
       t.ring.style.width = r.r - r.l + 6 + 'px';
       t.ring.style.height = r.b - r.t + 6 + 'px';
-    }
+      t.ring.hidden = false;
+    } else t.ring.hidden = true;
   }
-  // Closes the tour and marks it read. quiet is for the Studio closing:
-  // the card goes at once, and the performance comes back the next time
-  // the preview is drawn.
+  // Closes the tour and marks it read. The part of the Studio that was open
+  // before comes back, unless the reader picked another while it was open.
+  // quiet is for the Studio closing: the card goes at once, and the
+  // performance comes back the next time the preview is drawn.
   function endTour(quiet = false) {
     const t = tour;
     if (!t) return;
@@ -27759,11 +27913,28 @@ export function setup(ctx: Ctx, overrides?: any) {
       }, 180);
       timers.add(tm);
     }
-    if (quiet || !ws || ws.closing) return;
+    const w = ws;
+    if (quiet || !w || w.closing) {
+      if (!t.secNow || wsSection === t.secNow) wsSection = t.secWas;
+      if (w) {
+        w.box.removeAttribute('data-af-touring');
+        w.box.removeAttribute('data-af-tourshort');
+      }
+      return;
+    }
+    w.box.removeAttribute('data-af-touring');
+    w.box.removeAttribute('data-af-tourshort');
+    if (!t.secNow || wsSection === t.secNow) {
+      if (wsSection !== t.secWas) showSection(t.secWas);
+      const panel = w.box.querySelector('[data-af-ws-panel]') as HTMLElement | null;
+      const stage = w.box.querySelector('[data-af-ws-stage]') as HTMLElement | null;
+      if (panel) panel.scrollTop = t.panelWas;
+      if (stage) stage.scrollTop = t.stageWas;
+    }
     if (back) studioBuild(false);
     // The keyboard goes back to the workspace, so its keys still work.
     try {
-      if (t.pop.contains(document.activeElement)) ws.box.focus({ preventScroll: true });
+      if (t.pop.contains(document.activeElement)) w.box.focus({ preventScroll: true });
     } catch (_) {}
   }
   // A key pressed in the workspace. Only keys it acts on are stopped; every
