@@ -8655,7 +8655,7 @@ if (section("permission notices")) {
     const { context, page, errors } = await open(THEMES[0], size, 1, `window.__granted = ${JSON.stringify(ALL)}; window.__noApp = true; Object.assign(window.__settings, { directorOn: true, decisionsOn: true, soundsOn: true, makeSounds: true, widgetOn: true });`);
     await page.waitForTimeout(500);
     const text = () => page.evaluate(() => document.body.innerText);
-    const NAMES = { generation: /Generation permission is refused/, decisions: /Decision models permission is refused/, cors_proxy: /CORS proxy permission is refused/, ui_panels: /UI panels permission is refused/ };
+    const NAMES = { generation: /Generation permission is refused/, decisions: /Decision models permission is refused/, cors_proxy: /CORS proxy permission is refused/, ui_panels: /UI panels permission \(ui_panels\) is refused/ };
     for (const p of Object.keys(NAMES)) {
       await page.evaluate((l) => window.__permChange(l), ALL.filter((x) => x !== p));
       await page.waitForTimeout(300);
@@ -8945,9 +8945,9 @@ if (section("top bar")) {
     await page.tap('[data-af-ws="more"]');
     await page.waitForTimeout(400);
     const menu = await page.evaluate(() => ({ items: [...document.querySelectorAll("[data-af-moreitem]")].map((b) => b.getAttribute("data-af-moreitem")), expanded: (document.querySelector('[data-af-ws="more"]') || { getAttribute: () => "" }).getAttribute("aria-expanded") }));
-    check(menu.items.join(",") === "redo,lockall,focus" && menu.expanded === "true", size.name + ": More opens a menu with Redo, Lock all and Focus (" + menu.items.join(", ") + ")");
+    check(menu.items.join(",") === "redo,lockall,focus,tour" && menu.expanded === "true", size.name + ": More opens a menu with Redo, Lock all, Focus and Take the tour again (" + menu.items.join(", ") + ")");
     const items = await inkOf(page, "[data-af-moreitem]");
-    check(items.length === 3 && items.every((b) => b.ink >= 10 && b.h >= 32), size.name + ": every item in More has an icon and is 32 pixels tall or more");
+    check(items.length === 4 && items.every((b) => b.ink >= 10 && b.h >= 32), size.name + ": every item in More has an icon and is 32 pixels tall or more");
     if (menu.items.length) {
       await page.tap('[data-af-moreitem="lockall"]');
       await page.waitForTimeout(400);
@@ -9199,23 +9199,24 @@ if (section("animations")) {
     const f = await at(o.page, 1);
     check(Math.abs(f.corner[0] - g.corner[0] * 0.9) <= 4 && Math.abs(f.mid[0] - 128) < 30, "Opening with Iris: half way, the corners are the gray at 90% and the middle shows (" + JSON.stringify([f.corner, f.mid, g.corner]) + ")");
     await o.context.close();
-    // On a dark background, the corners are black.
+    // On a dark background, the corners are a darker shade of it, not
+    // black, so the shape of the opening shows.
     const k = await openWith(`window.__settings.videoTitleOn = false; window.__settings.videoBacks[0].color = "#202020";` + anims({ open: { id: "iris", secs: 2, delay: 0 } }));
     const fk = await at(k.page, 1);
-    check(fk.corner[0] < 6 && fk.mid[0] > 12 && fk.mid[0] < 50, "Opening with Iris on a dark background: half way, the corners are black and the middle shows (" + JSON.stringify([fk.corner, fk.mid]) + ")");
+    check(fk.corner[0] >= 8 && fk.corner[0] < fk.mid[0] - 6 && fk.mid[0] > 12 && fk.mid[0] < 50, "Opening with Iris on a dark background: half way, the corners are a darker shade, not black, and the middle shows (" + JSON.stringify([fk.corner, fk.mid]) + ")");
     await k.context.close();
   }
   {
     // Ending with Iris: half way through the fade time, the middle still
-    // shows at full and the corners are black. The default is half dark
-    // all over.
+    // shows at full and the corners are a darker shade of the background.
+    // The default is half way to that shade all over.
     const o = await openWith(`window.__settings.videoTitleOn = false; window.__settings.videoFadeOut = 2;` + anims({ end: { id: "iris", secs: 0.8, delay: 0 } }));
     const f = await at(o.page, -1.5);
-    check(f.corner[0] < 10 && Math.abs(f.mid[0] - 128) < 30, "Ending with Iris: a quarter of the way, the corners are black and the middle shows (" + JSON.stringify([f.corner, f.mid]) + ")");
+    check(f.corner[0] > 60 && f.corner[0] < f.mid[0] - 10 && Math.abs(f.mid[0] - 128) < 30, "Ending with Iris: a quarter of the way, the corners are a darker shade, not black, and the middle shows (" + JSON.stringify([f.corner, f.mid]) + ")");
     await o.context.close();
     const d = await openWith(`window.__settings.videoTitleOn = false; window.__settings.videoFadeOut = 2;`);
     const g = await at(d.page, -1);
-    check(g.mid[0] > 40 && g.mid[0] < 90, "the default ending is half dark all over by then (" + JSON.stringify(g.mid) + ")");
+    check(g.mid[0] > 100 && g.mid[0] < 126, "the default ending is half way to the darker shade all over by then (" + JSON.stringify(g.mid) + ")");
     await d.context.close();
   }
   {
@@ -11546,7 +11547,8 @@ if (section("transition sweep")) {
           writeFileSync(dir + "/" + move + "-" + (kind || ch.name.replace(/[^a-z]+/g, "-")) + ".png", Buffer.from(png, "base64"));
         }
       }
-      // The last line into the fade at the end: darker every frame, to black.
+      // The last line into the fade at the end: darker every frame, to the
+      // darker shade of the background.
       const end = await page.evaluate(async () => {
         const r = document.querySelector("[data-af-scrub] input");
           r.step = "any";
@@ -11565,7 +11567,7 @@ if (section("transition sweep")) {
         return out;
       });
       const brighter = end.slice(1).filter((v, n) => v > end[n] * 1.02 + 50).length;
-      check(brighter === 0 && end[end.length - 1] < end[0] * 0.1, say + ", the end: fades to black, darker every frame (" + brighter + " brighter frames)");
+      check(brighter === 0 && end[end.length - 1] < end[0] * 0.8, say + ", the end: fades to the darker shade, darker every frame (" + brighter + " brighter frames)");
       check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
       await context.close();
     }
@@ -14038,7 +14040,7 @@ if (section("the same controls on every player")) {
             return { one: ["back", "play", "next", "stop", "full"].every((k) => Math.abs(mid(k) - mid("back")) < 2), widths: ["back", "play", "next", "stop", "full"].map((k) => Math.round(r(k).width)), room: Math.round(box.width) };
           });
           check(row.one, say + ": Back one part, Play, Next part, Stop and Full screen fit on one row (" + JSON.stringify(row) + ")");
-          const words = await page.evaluate(() => [...document.querySelectorAll(".af-ws-trrow .af-trcap-w")].map((w) => ({ t: w.textContent, shown: w.getClientRects().length > 0 && getComputedStyle(w).visibility !== "hidden" })));
+          const words = await page.evaluate(() => [...document.querySelectorAll(".af-ws-trrow .af-trcap-w:not(.af-trcap-play)")].map((w) => ({ t: w.textContent, shown: w.getClientRects().length > 0 && getComputedStyle(w).visibility !== "hidden" })));
           check(words.map((w) => w.t).join() === "Back,Next,Stop,Full screen" && words.every((w) => w.shown), say + ": each symbol has its word under it (" + JSON.stringify(words) + ")");
         }
       }

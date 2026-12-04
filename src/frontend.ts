@@ -1654,7 +1654,22 @@ const PANEL_CSS = `
 .af-row.af-ws-trrow { align-items: flex-start; }
 /* Play the preview is as tall as the round buttons beside it, so their
    middles line up above the words. */
-.af-ws-trrow > .af-btn { height: 36px; min-height: 36px; }
+.af-ws-trrow .af-trcap > .af-btn { height: 36px; min-height: 36px; }
+/* Where the row is too narrow for Play the preview's words, such as a
+   phone with UI Scale above 100%, it is round like the others, with a
+   short word under it, so the row stays on one line. */
+.af-trwrap { container-type: inline-size; }
+.af-trcap-play { display: none; }
+@container (max-width: 360px) {
+  .af-ws-trrow [data-af-studio="play"] > span { display: none; }
+  .af-ws-trrow [data-af-studio="play"] { padding: 0; justify-content: center; border-radius: 999px; }
+  .af-trcap-play { display: block; }
+  /* 32 pixels, the smallest tap target, so the timeline under the row
+     stays in sight on a phone. */
+  .af-ws-trrow .af-trcap > .af-btn, .af-ws-trrow .af-trcap > .af-round { width: 32px; height: 32px; min-height: 32px; min-width: 32px; }
+  .af-ws-trrow .af-trcap { gap: 1px; }
+  .af-ws-trrow .af-trcap-w { font-size: 10.5px; line-height: 1.15; }
+}
 .af-trcap { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: none; }
 .af-trcap-w { font-size: 11px; line-height: 1.2; color: var(--af-muted); white-space: nowrap; }
 .af-count { text-align: right; font-variant-numeric: tabular-nums; }
@@ -7907,7 +7922,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       gr /= n;
       b /= n;
       const lum = (0.2126 * r + 0.7152 * gr + 0.0722 * b) / 255;
-      const k = lum >= 0.3 ? 0.85 : 0.45;
+      const k = lum >= 0.3 ? 0.9 : 0.45;
       const hx = (v: number) => Math.round(Math.max(0, Math.min(255, v * k))).toString(16).padStart(2, '0');
       out = '#' + hx(r) + hx(gr) + hx(b);
     } catch (_) {}
@@ -21156,6 +21171,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     const pText = r.play.querySelector('span:last-child') || r.play;
     if (pText.textContent !== pWords) {
       pText.textContent = pWords;
+      const short = r.play.parentElement && r.play.parentElement.querySelector('.af-trcap-play');
+      if (short) short.textContent = goOnNow ? 'Go on' : previewRun ? 'Pause' : 'Play';
       const ic = r.play.querySelector('svg');
       if (ic) ic.outerHTML = previewRun && !goOnNow ? ICON_PAUSE : ICON_PLAY;
     }
@@ -28980,13 +28997,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     const full = el('<button type="button" class="af-round" data-af-studio="full" aria-label="Full screen" title="Full screen">' + ICON_FULL + '</button>') as HTMLButtonElement;
     full.addEventListener('click', () => openTheater());
     vRow.appendChild(cap(tr[0], 'Back'));
-    vRow.appendChild(play);
+    const playCap = cap(play, 'Play');
+    (playCap.querySelector('.af-trcap-w') as HTMLElement).classList.add('af-trcap-play');
+    vRow.appendChild(playCap);
     vRow.appendChild(cap(tr[1], 'Next'));
     vRow.appendChild(cap(tr[2], 'Stop'));
     vRow.appendChild(cap(full, 'Full screen'));
     vRow.setAttribute('data-af-focuskeep', '');
+    const trWrap = el('<div class="af-trwrap"></div>');
+    trWrap.appendChild(vRow);
     topActs.insertBefore(make, topActs.firstChild);
-    vc.appendChild(vRow);
+    vc.appendChild(trWrap);
     const flashNote = el('<p class="af-status" data-af-flashnote data-kind="bad">This video uses an effect that flashes.</p>');
     flashNote.hidden = !flashUsed();
     vc.appendChild(flashNote);
@@ -28996,7 +29017,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // the seconds a video has taken, go straight under Where. On a phone the
     // preview's part is only so tall, and below the timeline they would be
     // out of sight.
-    scrubRow.after(vRow, flashNote, said);
+    scrubRow.after(trWrap, flashNote, said);
     const look = () => studioBuild(false);
 
     vc.appendChild(
