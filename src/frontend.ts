@@ -18327,7 +18327,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     }, {
       max: SAMPLE_MAX,
       placeholder: builtInSample(sampleEngine()),
-      help: 'What Hear a sample says in their voice. Empty, it says the built-in line shown in gray, which changes with their engine. Tags in square brackets are fitted to their engine, the same as in a message.',
+      help: 'What Hear a sample says in their voice. Empty, it says the built-in line shown in gray, which changes with their engine. Tags in square brackets are fitted to their engine, the same as in a message. Use square brackets on Gemini 3.8 too: angle brackets you type are taken out, and the word inside is read aloud.',
     });
     sampleBox.setAttribute('data-af-sample', '');
     test.appendChild(sampleBox);
