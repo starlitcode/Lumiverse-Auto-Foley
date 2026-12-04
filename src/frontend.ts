@@ -1648,6 +1648,7 @@ const PANEL_CSS = `
 /* The Studio's status line, under Play the preview, keeps room for two
    lines, so a status that comes and goes does not move the timeline under it. */
 .af-ws-stage [data-af-studio="said"] { min-height: calc(2 * 1.45em); }
+@media (max-width: 520px) { .af-ws-trrow [data-af-studio="full"] > span { display: none; } }
 .af-count { text-align: right; font-variant-numeric: tabular-nums; }
 .af-count[data-near] { color: var(--af-text); font-weight: 600; }
 .af-note a { color: var(--af-accent-text); }
@@ -1723,7 +1724,11 @@ const PANEL_CSS = `
 .af-fullview .af-th-stage { flex: 1 1 auto; min-height: 0; display: grid; place-items: center; padding: 8px; }
 .af-fullview .af-videopreview { border: 0; border-radius: 0; max-width: 100%; max-height: 100%; }
 .af-fullview .af-th-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); background: rgba(12,11,16,.92); }
+.af-fullview .af-th-seek { flex: 1 1 auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .af-fullview .af-th-bar input[type="range"] { flex: 1 1 auto; min-width: 0; }
+/* On a narrow screen the bar and the time take a line of their own above
+   the buttons, so every button keeps its size. */
+@media (max-width: 560px) { .af-fullview .af-th-bar { flex-wrap: wrap; row-gap: 4px; } .af-fullview .af-th-seek { order: -1; flex-basis: 100%; } .af-fullview [data-th="close"] { margin-left: auto; } }
 /* On the dark bar, the part of the track not yet played is a light gray
    that shows on black in every theme. These outrank the sliders' own rule. */
 .af.af-fullview .af-th-bar input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--af-accent) 0 var(--af-fill-to, 0%), rgba(255,255,255,.32) var(--af-fill-to, 0%) 100%); }
@@ -1859,6 +1864,7 @@ textarea.af-tall { min-height: 260px; }
 .af-saved-head b { font-weight: 600; overflow-wrap: anywhere; }
 .af-saved-meta { color: var(--af-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .af-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 8px; }
+.af-saved-tr { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .af-saved-file { font-family: var(--lumiverse-font-mono, ui-monospace, monospace); font-size: 11.5px; color: var(--af-muted); overflow-wrap: anywhere; }
 .af-saved-group { margin: 4px 0 0; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--af-muted); }
 .af-saved-folder > .af-sub > .af-under { gap: 10px; }
@@ -10778,6 +10784,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   // is left out, and the row says so.
   let savedAudio: any = null;
   let savedPlaying = '';
+  // Paused keeps the audio and its place, and Go on carries on from there.
+  let savedPaused = false;
+  // Where each line starts in the joined audio, in seconds, for Back one
+  // part and Next part.
+  let savedStarts: number[] = [];
   function stopSavedPlay() {
     if (savedAudio) {
       try {
@@ -10787,13 +10798,68 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     savedAudio = null;
     savedPlaying = '';
+    savedPaused = false;
+    savedStarts = [];
     // A script still getting ready is let go too, so it never starts later
     // over something else.
     savedRun++;
     savedJoining = '';
+    paintSavedPlay();
+  }
+  // The buttons of every saved tile on screen, in step with what plays:
+  // Play, then Pause while it plays and Go on while it is paused. Back one
+  // part, Next part and Stop work on the tile playing. While the saved
+  // lines are read, Play waits and Stop lets it go.
+  function paintSavedPlay() {
+    let rows: any = [];
     try {
-      document.querySelectorAll('[data-af-saved-row] [data-af-saved-play]').forEach((b) => (b.textContent = 'Play'));
+      rows = document.querySelectorAll('[data-af-saved-row]');
+    } catch (_) {
+      return;
+    }
+    for (let i = 0; i < rows.length; i++) paintSavedRow(rows[i] as HTMLElement);
+  }
+  function paintSavedRow(row: HTMLElement) {
+    const key = row.getAttribute('data-af-key') || '';
+    const mine = !!savedAudio && savedPlaying === key;
+    const getting = savedJoining === key;
+    const playing = mine && !savedPaused;
+    const words = playing ? 'Pause' : mine ? 'Go on' : getting ? 'Getting ready' : 'Play';
+    const b = row.querySelector('[data-af-saved-play]') as HTMLButtonElement | null;
+    if (b) {
+      if (b.getAttribute('data-af-said') !== words) {
+        b.setAttribute('data-af-said', words);
+        b.innerHTML = (playing ? ICON_PAUSE : ICON_PLAY) + '<span>' + esc(words) + '</span>';
+      }
+      if (b.disabled !== getting) b.disabled = getting;
+    }
+    const set = (k: string, off: boolean) => {
+      const x = row.querySelector('[data-af-saved-tr="' + k + '"]') as HTMLButtonElement | null;
+      if (x && x.disabled !== off) x.disabled = off;
+    };
+    set('back', !mine);
+    set('next', !mine);
+    set('stop', !mine && !getting);
+  }
+  // Back one part goes to the start of the line playing, or to the line
+  // before when it is less than a second and a half in, the same as Back
+  // one part in a message. Next part goes to the next line, and past the
+  // last line it stops.
+  function savedMove(dir: number) {
+    const a = savedAudio;
+    if (!a || !savedStarts.length) return;
+    const t = Number(a.currentTime) || 0;
+    let k = 0;
+    for (let i = 0; i < savedStarts.length; i++) if (savedStarts[i] <= t + 0.01) k = i;
+    let to: number;
+    if (dir > 0) {
+      if (k + 1 >= savedStarts.length) return stopSavedPlay();
+      to = savedStarts[k + 1];
+    } else to = t - savedStarts[k] > 1.5 ? savedStarts[k] : savedStarts[Math.max(0, k - 1)];
+    try {
+      a.currentTime = to;
     } catch (_) {}
+    paintSavedPlay();
   }
   // Each press of Play is one run. A run that was let go, by Stop, another
   // Play or anything else starting, is not played when its audio is ready.
@@ -10882,7 +10948,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     return 'The audio for this is gone. A voice changed since also makes a line new.';
   }
 
-  async function joinedSaved(key: string): Promise<{ wav?: Blob; why?: string; missing: number; sigs: string[] }> {
+  async function joinedSaved(key: string): Promise<{ wav?: Blob; why?: string; missing: number; sigs: string[]; starts?: number[] }> {
     let sc: Script | null = null;
     try {
       const r = await rpc({ type: 'kept_script', key }, 15000);
@@ -10893,7 +10959,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (!got.blobs.length) return { why: savedMissWhy(got.why || '', got.unanswered), missing: got.lines, sigs: got.sigs };
     const j = await joinedAudio({ played: got.blobs.map((blob, k) => ({ blob, k })) } as any);
     if (!j) return { why: 'This browser cannot join the audio into one file.', missing: 0, sigs: got.sigs };
-    return { wav: wavBlob(j.channels, j.rate), missing: got.lines - got.blobs.length + j.skipped, sigs: got.sigs };
+    return { wav: wavBlob(j.channels, j.rate), missing: got.lines - got.blobs.length + j.skipped, sigs: got.sigs, starts: j.starts };
   }
 
   // The last list read, so the Stage tab draws it at once when it is drawn
@@ -11406,21 +11472,33 @@ export function setup(ctx: Ctx, overrides?: any) {
       setText(n, t);
       n.hidden = !t;
     };
-    // The symbol goes with the words: play, then stop while it plays. While
-    // it gets ready, Stop also lets it go, so it shows stop too.
-    const playIcon = (t: string) => (t === 'Play' ? ICON_PLAY : ICON_STOP);
-    const label = (t: string) => {
-      const b = live().querySelector('[data-af-saved-play]') as HTMLElement | null;
-      if (b) b.innerHTML = playIcon(t) + '<span>' + esc(t) + '</span>';
-    };
     const btns = el('<div class="af-row"></div>');
-    // Play, Getting ready while the saved lines are read, then Stop. A press
-    // while it gets ready lets it go, so one press never plays it twice.
-    const playWords = savedPlaying === e.key ? 'Stop' : savedJoining === e.key ? 'Getting ready' : 'Play';
-    const play = button(playWords, async () => {
-      if (savedPlaying === e.key || savedJoining === e.key) {
-        stopSavedPlay();
-        say('');
+    // Play, Getting ready while the saved lines are read, then Pause, and
+    // Go on while it is paused. Play waits while it gets ready, so one press
+    // never plays it twice.
+    const play = button('Play', async () => {
+      if (savedJoining === e.key) return;
+      if (savedAudio && savedPlaying === e.key) {
+        const a = savedAudio;
+        if (!savedPaused) {
+          try {
+            a.pause();
+          } catch (_) {}
+          savedPaused = true;
+          return paintSavedPlay();
+        }
+        // Anything else started while it was paused stops first.
+        hush('saved');
+        savedPaused = false;
+        paintSavedPlay();
+        try {
+          await a.play();
+        } catch (_) {
+          if (savedAudio !== a) return;
+          savedPaused = true;
+          paintSavedPlay();
+          say('The browser would not play it. Tap Go on again.');
+        }
         return;
       }
       // Anything else saved that plays or gets ready stops first.
@@ -11428,7 +11506,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       hush('saved');
       const run = ++savedRun;
       savedJoining = e.key;
-      label('Getting ready');
+      paintSavedPlay();
       const began = Date.now();
       say('Reading the saved audio, 0 s');
       const counting = setInterval(() => {
@@ -11443,7 +11521,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (run !== savedRun) return;
       savedJoining = '';
       if (!j.wav) {
-        label('Play');
+        paintSavedPlay();
         return say(j.why || '');
       }
       say(j.missing ? j.missing + (j.missing === 1 ? ' line has' : ' lines have') + ' no saved audio, so ' + (j.missing === 1 ? 'it is' : 'they are') + ' left out.' : '');
@@ -11455,7 +11533,9 @@ export function setup(ctx: Ctx, overrides?: any) {
         a.volume = Math.max(0, Math.min(1, Number(S.voiceVolume) || 0));
         savedAudio = a;
         savedPlaying = e.key;
-        label('Stop');
+        savedPaused = false;
+        savedStarts = (j.starts || []).slice();
+        paintSavedPlay();
         a.onended = () => {
           if (savedAudio === a) stopSavedPlay();
         };
@@ -11466,7 +11546,31 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
     });
     play.setAttribute('data-af-saved-play', '');
-    play.innerHTML = playIcon(playWords) + '<span>' + esc(playWords) + '</span>';
+    // Back one part, Next part and Stop, the same symbols and order as every
+    // other player. Stop goes back to the start: Play then plays it from its
+    // first line.
+    const tr = (k: string, said: string, icon: string, fn: () => void) => {
+      const b = el('<button type="button" class="af-round" data-af-saved-tr="' + k + '" aria-label="' + said + '" title="' + said + '">' + icon + '</button>') as HTMLButtonElement;
+      b.disabled = true;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const trBack = tr('back', 'Back one part', ICON_BACK, () => {
+      if (savedPlaying === e.key) savedMove(-1);
+    });
+    const trNext = tr('next', 'Next part', ICON_SKIP, () => {
+      if (savedPlaying === e.key) savedMove(1);
+    });
+    const trStop = tr('stop', 'Stop', ICON_STOP, () => {
+      if (savedPlaying !== e.key && savedJoining !== e.key) return;
+      stopSavedPlay();
+      say('');
+    });
+    const trBox = el('<span class="af-saved-tr"></span>');
+    trBox.appendChild(trBack);
+    trBox.appendChild(play);
+    trBox.appendChild(trNext);
+    trBox.appendChild(trStop);
     // The whole performance, built from saved audio, in the Studio,
     // where it can be downloaded or made into a video.
     // One opening at a time. A press while it opens is ignored, and the
@@ -11575,12 +11679,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     const delRow = el('<div class="af-row"></div>');
     delRow.appendChild(del);
     moreIn.appendChild(delRow);
-    btns.appendChild(play);
+    btns.appendChild(trBox);
     btns.appendChild(down);
     btns.appendChild(moreBtn);
     row.appendChild(btns);
     row.appendChild(moreBox);
     row.appendChild(note);
+    paintSavedRow(row);
     return row;
   }
 
@@ -11613,6 +11718,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       '<button type="button" class="af-mp-ic" data-af-mp="back" aria-label="Back one part" title="Back one part">' + ICON_BACK + '</button>' +
       '<button type="button" class="af-mp-play" data-af-mp="play">' + ICON_PLAY + '</button>' +
       '<button type="button" class="af-mp-ic" data-af-mp="next" aria-label="Next part" title="Next part">' + ICON_SKIP + '</button>' +
+      '<button type="button" class="af-mp-ic" data-af-mp="stop" aria-label="Stop" title="Stop">' + ICON_STOP + '</button>' +
       '<span class="af-mp-run">' +
       '<button type="button" class="af-mp-seek" data-af-mp="seek" aria-label="Go to a point in the message" title="Go to a point in the message"><span class="af-mp-bar" aria-hidden="true"><i></i></span></button>' +
       '<span class="af-mp-text" data-af-mp="text"></span>' +
@@ -11626,6 +11732,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     (box.querySelector('[data-af-mp="next"]') as HTMLElement).addEventListener('click', (e) => {
       e.stopPropagation();
       if (mineNow()) skip();
+    });
+    // Stop ends the message, the same as Stop on the Stage tab, and lets go
+    // of a script still being written for it. Play then starts again from
+    // the first part.
+    (box.querySelector('[data-af-mp="stop"]') as HTMLElement).addEventListener('click', (e) => {
+      e.stopPropagation();
+      const now = box.getAttribute('data-af-message') || id;
+      if (busyMessage === now) {
+        stopDirecting();
+        stop('Stopped');
+      } else if (mineNow()) stop('Stopped');
     });
     // A tap on the line goes to that point of the message: the part there,
     // and the point in it when it is the part playing.
@@ -11651,10 +11768,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       e.stopPropagation();
       const now = box.getAttribute('data-af-message') || id;
       if (show && show.messageId === now) togglePause();
-      else if (busyMessage === now) {
-        stopDirecting();
-        stop('Stopped');
-      } else perform(now);
+      else if (busyMessage !== now) perform(now);
     });
     return box;
   }
@@ -11745,16 +11859,22 @@ export function setup(ctx: Ctx, overrides?: any) {
       const playing = mine && !paused;
       const btn = box.querySelector('[data-af-mp="play"]') as HTMLButtonElement;
       // Back, Next and the line move through the message while it is the one
-      // playing.
-      for (const k of ['back', 'next', 'seek']) {
+      // playing. Stop also lets go of a script still being written for it.
+      for (const k of ['back', 'next', 'seek', 'stop']) {
         const b = box.querySelector('[data-af-mp="' + k + '"]') as HTMLButtonElement | null;
-        if (b && b.disabled !== !mine) b.disabled = !mine;
+        const off = k === 'stop' ? !mine && !busy : !mine;
+        if (b && b.disabled !== off) b.disabled = off;
       }
-      const icon = playing ? 'pause' : busy ? 'stop' : 'play';
+      // Play shows pause while it plays. While the script is written there
+      // is nothing to play yet, so it waits, and Stop lets it go.
+      const icon = playing ? 'pause' : 'play';
+      if (btn.disabled !== busy) btn.disabled = busy;
+      const said = playing ? 'Pause' : mine ? 'Go on' : busy ? 'Getting the script' : 'Play with Auto Foley';
       if (btn.getAttribute('data-af-icon') !== icon) {
         btn.setAttribute('data-af-icon', icon);
-        btn.innerHTML = icon === 'pause' ? ICON_PAUSE : icon === 'stop' ? ICON_STOP : ICON_PLAY;
-        const said = icon === 'pause' ? 'Pause' : icon === 'stop' ? 'Stop' : mine ? 'Go on' : 'Play with Auto Foley';
+        btn.innerHTML = icon === 'pause' ? ICON_PAUSE : ICON_PLAY;
+      }
+      if (btn.title !== said) {
         btn.title = said;
         btn.setAttribute('aria-label', said);
       }
@@ -13730,7 +13850,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // A grid, so every button keeps its column and the pill is never
     // narrower than what is in it, whatever a theme does to buttons. Only the
     // words shrink, and only when there is no room left.
-    '.af-mp-box{display:inline-grid;grid-template-columns:auto auto auto minmax(0,max-content);align-items:center;column-gap:6px;box-sizing:border-box;max-width:100%;min-width:0;margin:6px 0;padding:3px 12px 3px 3px;border-radius:999px;' +
+    '.af-mp-box{display:inline-grid;grid-template-columns:auto auto auto auto minmax(0,max-content);align-items:center;column-gap:6px;box-sizing:border-box;max-width:100%;min-width:0;margin:6px 0;padding:3px 12px 3px 3px;border-radius:999px;' +
     // Solid, the same as Auto Foley's other floating parts, so the words never
     // sit on a picture or pattern behind the message. Under the raised color
     // is the card color, or the page's own color on a theme with no card
@@ -13754,9 +13874,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     '.af-mp-play svg{width:14px;height:14px}' +
     '.af-mp-ic{flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:none;border-radius:50%;cursor:pointer;background:transparent;color:var(--af-mp-ink,var(--lumiverse-text,rgba(255,255,255,.92)))}' +
     '.af-mp-ic svg{width:14px;height:14px}' +
-    '.af-mp-ic:disabled{opacity:.35;cursor:default}' +
+    '.af-mp-ic:disabled,.af-mp-play:disabled{opacity:.35;cursor:default}' +
     '@media (hover:hover){.af-mp-ic:not(:disabled):hover{background:var(--lumiverse-primary-020,rgba(147,112,219,.2))}}' +
-    '@media (hover:hover){.af-mp-play:hover{background:var(--lumiverse-primary-050,rgba(147,112,219,.5))}}' +
+    '@media (hover:hover){.af-mp-play:not(:disabled):hover{background:var(--lumiverse-primary-050,rgba(147,112,219,.5))}}' +
     '@media (pointer:coarse){.af-mp-play,.af-mp-ic{width:32px;height:32px}}' +
     // The line is thin, in a button 28 pixels tall, 32 on a touch screen, so
     // it is easy to tap.
@@ -18540,7 +18660,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Keeping a performance: which parts go in, the audio, a video with every
   // choice of how it looks, and words to hide. A preview draws the video
   // with the choices made, and can be played.
-  let studioRefs: { example?: HTMLElement; canvas: HTMLCanvasElement; scrub: HTMLInputElement; scrubOut: HTMLElement; play: HTMLButtonElement; make: HTMLButtonElement; dlall: HTMLButtonElement; dlpart: HTMLButtonElement; said: HTMLElement; scrubRow: HTMLElement; trimRow: HTMLElement; tClear: HTMLButtonElement; line?: HTMLElement; cutRow?: HTMLElement } | null = null;
+  let studioRefs: { example?: HTMLElement; canvas: HTMLCanvasElement; scrub: HTMLInputElement; scrubOut: HTMLElement; play: HTMLButtonElement; tr: HTMLButtonElement[]; make: HTMLButtonElement; dlall: HTMLButtonElement; dlpart: HTMLButtonElement; said: HTMLElement; scrubRow: HTMLElement; trimRow: HTMLElement; tClear: HTMLButtonElement; line?: HTMLElement; cutRow?: HTMLElement } | null = null;
   // What the preview draws: the last performance, or a made-up line when
   // there is none.
   // example is true while the preview shows the example clip, which has no
@@ -18708,10 +18828,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   // ---- Full screen ----
   // The preview fills the page, for watching it with nothing else in view.
   // The same canvas moves into a layer over the whole page, with its own
-  // play button, bar and close button, and moves back on close. The layer
+  // Back one part, Play, Next part and Stop buttons, bar and close button,
+  // and moves back on close. The layer
   // fades in and out. The browser's own full screen is not asked for: a
   // phone switches to it in one step, which shows as a cut to black.
-  let theater: { root: HTMLElement; slot: HTMLElement; canvas: HTMLCanvasElement; play: HTMLButtonElement; scrub: HTMLInputElement; time: HTMLElement; leave: () => void } | null = null;
+  let theater: { root: HTMLElement; slot: HTMLElement; canvas: HTMLCanvasElement; play: HTMLButtonElement; tr: HTMLButtonElement[]; scrub: HTMLInputElement; time: HTMLElement; leave: () => void } | null = null;
 
   function fitTheater() {
     const t = theater;
@@ -18740,14 +18861,19 @@ export function setup(ctx: Ctx, overrides?: any) {
         '<div class="af-th-stage"></div>' +
         '<div class="af-th-bar">' +
           '<button type="button" class="af-th-btn" data-th="play" aria-label="Play the preview" title="Play the preview">' + ICON_PLAY + '</button>' +
-          '<input type="range" min="0" max="1" step="0.05" value="0" aria-label="Where in the video" data-th="scrub">' +
-          '<span class="af-th-time" data-th="time"></span>' +
+          '<span class="af-th-seek"><input type="range" min="0" max="1" step="0.05" value="0" aria-label="Where in the video" data-th="scrub">' +
+          '<span class="af-th-time" data-th="time"></span></span>' +
           '<button type="button" class="af-th-btn" data-th="close" aria-label="Close full screen" title="Close full screen">' + ICON_CLOSE + '</button>' +
         '</div>' +
       '</div>',
     );
     (root.querySelector('.af-th-stage') as HTMLElement).appendChild(canvas);
     const play = root.querySelector('[data-th="play"]') as HTMLButtonElement;
+    // Back one part, Next part and Stop, either side of Play, the same as
+    // in the Studio.
+    const tr = trButtons('af-th-btn', 'data-th');
+    play.before(tr[0]);
+    play.after(tr[1], tr[2]);
     const scrub = root.querySelector('[data-th="scrub"]') as HTMLInputElement;
     const time = root.querySelector('[data-th="time"]') as HTMLElement;
     play.addEventListener('click', () => (videoRun && videoRun.paused ? videoRun.goOn() : previewRun ? stopPreview() : playPreview()));
@@ -18800,7 +18926,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       root.focus({ preventScroll: true });
     } catch (_) {}
     theater = {
-      root, slot, canvas, play, scrub, time,
+      root, slot, canvas, play, tr, scrub, time,
       leave: () => {
         root.removeEventListener('keydown', onKey);
         window.removeEventListener('resize', onResize);
@@ -20891,6 +21017,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // While a video waits to go on, this button carries it on.
     const shown = !!v.sh || !!v.example;
     r.play.disabled = goOnNow ? false : !shown || !!videoRun || videoPreparing;
+    paintTr(r.tr, !shown || !!videoRun || videoPreparing);
     // While it plays, the button pauses it, and the next press goes on from
     // the same place, so it shows the pause symbol.
     const pWords = goOnNow ? 'Go on with the video' : previewRun ? 'Pause the preview' : 'Play the preview';
@@ -20928,6 +21055,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         t.play.innerHTML = previewRun && !goOnNow2 ? ICON_PAUSE : ICON_PLAY;
       }
       t.play.disabled = goOnNow2 ? false : !(v.sh || v.example) || !!videoRun || videoPreparing;
+      paintTr(t.tr, !(v.sh || v.example) || !!videoRun || videoPreparing);
       t.scrub.max = String(Math.max(0.1, v.length));
       if (document.activeElement !== t.scrub) t.scrub.value = String(v.at);
       fillTo(t.scrub, v.length ? v.at / v.length : 0);
@@ -26937,7 +27065,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Each button's key, in its hover text, on a computer with a mouse.
     if (fromMouse() && S.studioKeys !== false) {
       const say = (b: HTMLElement | null, k: string) => {
-        if (b) b.title = (b.textContent || '').trim() + ' (' + k + ')';
+        if (b) b.title = ((b.textContent || '').trim() || b.getAttribute('aria-label') || '') + ' (' + k + ')';
       };
       say(undoBtn, MOD + '+Z');
       say(redoBtn, MOD + '+Shift+Z');
@@ -26946,6 +27074,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (refs) {
         say(refs.play, 'Space');
         say(w.box.querySelector('[data-af-studio="full"]'), 'F');
+        say(w.box.querySelector('[data-af-studio="back"]'), 'Shift+Left');
+        say(w.box.querySelector('[data-af-studio="next"]'), 'Shift+Right');
       }
     }
     panel.appendChild(pickRow);
@@ -27194,17 +27324,60 @@ export function setup(ctx: Ctx, overrides?: any) {
     paintPreview();
     paintStudio();
   }
-  // The part before or after the one at the bar, by its start.
+  // The part before or after the one at the bar, by its start: Back one
+  // part, Next part, and Shift with Left or Right. A part is one line or
+  // sound caption of the video. Back goes to the start of the part at the
+  // bar, or to the part before when the bar is less than a second and a
+  // half into it, the same as Back one part in a message. A preview playing
+  // goes on playing from there.
   function wsPart(dir: number) {
     const v = studioView;
+    if (!v.sh && !v.example) return;
     const intro = titleSecs(v.title);
     const starts = v.parts.map((p) => intro + p.start);
+    let to: number;
     if (dir > 0) {
       const next = starts.find((x) => x > v.at + 0.01);
-      wsSeek(next === undefined ? v.length : next);
+      to = next === undefined ? v.length : next;
     } else {
-      const before = starts.filter((x) => x < v.at - 0.25);
-      wsSeek(before.length ? before[before.length - 1] : 0);
+      const upTo = starts.filter((x) => x <= v.at + 0.01);
+      const here = upTo.length ? upTo[upTo.length - 1] : 0;
+      to = v.at - here > 1.5 ? here : upTo.length > 1 ? upTo[upTo.length - 2] : 0;
+    }
+    const was = !!previewRun;
+    wsSeek(to);
+    if (was && to < v.length - 0.05) playPreview();
+  }
+  // Stop: the preview stops and goes back to 0:00.
+  function wsStop() {
+    const v = studioView;
+    if (!v.sh && !v.example) return;
+    stopPreview();
+    v.at = 0;
+    paintPreview();
+    paintStudio();
+  }
+  // Back one part, Next part and Stop for the preview, in the Studio and in
+  // full screen, with the same symbols as every other player.
+  function trButtons(cls: string, attr: string): HTMLButtonElement[] {
+    return ([
+      ['back', 'Back one part', ICON_BACK, () => wsPart(-1)],
+      ['next', 'Next part', ICON_SKIP, () => wsPart(1)],
+      ['stop', 'Stop', ICON_STOP, () => wsStop()],
+    ] as [string, string, string, () => void][]).map(([k, said, icon, fn]) => {
+      const b = el('<button type="button" class="' + cls + '" ' + attr + '="' + k + '" aria-label="' + said + '" title="' + said + '">' + icon + '</button>') as HTMLButtonElement;
+      b.addEventListener('click', fn);
+      return b;
+    });
+  }
+  // Whether each of them can be pressed now. Stop has nothing to do at
+  // 0:00 with nothing playing.
+  function paintTr(btns: HTMLButtonElement[], off: boolean) {
+    const v = studioView;
+    for (const b of btns) {
+      const k = b.getAttribute('data-af-studio') || b.getAttribute('data-th') || '';
+      const no = off || (k === 'stop' && !previewRun && v.at <= 0);
+      if (b.disabled !== no) b.disabled = no;
     }
   }
 
@@ -27337,7 +27510,7 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   // ---- keyboard shortcuts ----
   const KEY_LIST: [string, string][] = [
-    ['Space', 'Play or stop the preview'],
+    ['Space', 'Play or pause the preview'],
     ['Left and Right', 'Back or forward one second'],
     ['Shift with Left and Right', 'The part before or after'],
     ['Home and End', 'The start or the end'],
@@ -28558,15 +28731,24 @@ export function setup(ctx: Ctx, overrides?: any) {
     trimRow.appendChild(tEnd);
     trimRow.appendChild(tClear);
     vc.appendChild(trimRow);
-    const vRow = el('<div class="af-row"></div>');
+    const vRow = el('<div class="af-row af-ws-trrow"></div>');
     const play = button('Play the preview', () => (videoRun && videoRun.paused ? videoRun.goOn() : previewRun ? stopPreview() : playPreview()), '', ICON_PLAY);
     play.setAttribute('data-af-studio', 'play');
+    // Back one part, Next part and Stop, as symbols only, so the row fits on
+    // a phone. Their names are in the hover text and for screen readers.
+    const tr = trButtons('af-round', 'data-af-studio');
     const make = button('Make a video', () => (videoRun ? videoRun.cancel() : makeVideo()), 'af-primary', ICON_VIDEO);
     make.setAttribute('data-af-studio', 'video');
     make.title = 'Makes the video with the look the preview shows, and the cuts you made on the timeline';
     const full = button('Full screen', () => openTheater(), '', ICON_FULL);
     full.setAttribute('data-af-studio', 'full');
+    // On a phone only its symbol shows, so the whole row fits on one line.
+    full.setAttribute('aria-label', 'Full screen');
+    full.title = 'Full screen';
+    vRow.appendChild(tr[0]);
     vRow.appendChild(play);
+    vRow.appendChild(tr[1]);
+    vRow.appendChild(tr[2]);
     vRow.appendChild(full);
     vRow.setAttribute('data-af-focuskeep', '');
     topActs.insertBefore(make, topActs.firstChild);
@@ -29060,6 +29242,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       scrub,
       scrubOut,
       play,
+      tr,
       make,
       dlall,
       dlpart,
@@ -29309,7 +29492,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       // A still copy of the player, so a color can be seen as it is picked.
       const sample = el(
         '<div class="af-mp af-mpsample" data-open aria-hidden="true"><div class="af-mp-in"><div class="af-mp-box">' +
-          '<span class="af-mp-ic">' + ICON_BACK + '</span><span class="af-mp-play">' + ICON_PAUSE + '</span><span class="af-mp-ic">' + ICON_SKIP + '</span>' +
+          '<span class="af-mp-ic">' + ICON_BACK + '</span><span class="af-mp-play">' + ICON_PAUSE + '</span><span class="af-mp-ic">' + ICON_SKIP + '</span><span class="af-mp-ic">' + ICON_STOP + '</span>' +
           '<span class="af-mp-run"><span class="af-mp-seek"><span class="af-mp-bar"><i style="width:40%"></i></span></span><span class="af-mp-text">Part 2 of 5</span></span>' +
           '</div></div></div>',
       );

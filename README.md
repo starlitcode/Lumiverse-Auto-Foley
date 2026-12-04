@@ -38,7 +38,7 @@ Auto Foley is a replacement for Lumiverse's own TTS, with more options. By using
 
 You also need a TTS connection in Lumiverse, under **Connections**, in the TTS section. Auto Foley speaks through it, so its key stays in Lumiverse.
 
-Once a message has been performed, a small player sits under its text, with Back, Play and Next. A button on every message and a floating player over the chat can be turned on in the Settings tab. See [Getting started](docs/getting-started.md) and [The Settings tab](docs/settings.md).
+Once a message has been performed, a small player sits under its text, with Back, Play, Next and Stop. A button on every message and a floating player over the chat can be turned on in the Settings tab. See [Getting started](docs/getting-started.md) and [The Settings tab](docs/settings.md).
 
 ## You are in control
 
