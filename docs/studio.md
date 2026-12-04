@@ -67,7 +67,7 @@ The file is saved as an MP4 or a WebM, named with the chat's name and the day.
 - Under the preview, the parts of the performance are shown as blocks along the video. A press on one goes to it.
 - Every change is saved as you make it, so closing the Studio loses nothing.
 - On a phone, the top bar keeps **Make a video**, **Download audio**, **Undo** and **Close**. **More**, the three dots, holds **Redo**, **Lock all**, **Focus** and **Take the tour again**. On a laptop, they are all in the bar, and the tour's button is **Tour**.
-- The first time the Studio opens on your account, a short tour shows its main parts. See [The tour in the Studio](studio-tour.md#the-tour-in-the-studio).
+- The first time the Studio opens on your account, a tour goes through the main tasks. See [The tour in the Studio](studio-tour.md#the-tour-in-the-studio).
 
 ### Steps
 

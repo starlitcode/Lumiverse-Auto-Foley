@@ -8,12 +8,12 @@
 - **Background**, **Stickers**, **Animations** and the other parts change one thing at a time.
 - **Make a video** saves the video the preview shows. **Download audio** saves the sound.
 - Every change is saved as you make it.
-- The first time the Studio opens, a short tour in the Studio shows its main parts. **Take the tour again** shows it again.
+- The first time the Studio opens, a tour in the Studio goes through the main tasks, one part at a time. **Take the tour again** shows it again.
 
 ## Steps
 
 1. Play a message in a chat, so there is a performance to use. With none yet, the Studio shows an example with no sound.
-2. Open the drawer's **Studio** tab and press **Open the Studio**. The first time, a short tour shows the main parts. Press **Next** to go through it, or **Close**.
+2. Open the drawer's **Studio** tab and press **Open the Studio**. The first time, a tour goes through the main tasks. Press **Next** to go through it, or **Close**.
 3. Pick **Templates** in the list of parts. On a phone, the list is the **Part of the Studio** dropdown under the preview.
 4. Press a template to try it on the preview. Press **Use this template** to keep it.
 5. Press **Play the preview** to watch it.
@@ -38,17 +38,29 @@ Tamsin Reed has a performance of a quiet scene at a harbor, and wants a short vi
 
 ## The tour in the Studio
 
-The first time the Studio opens on your account, a short tour shows its main parts. A small card points at one part at a time, with a ring around that part. The card sits beside the part, and on a phone at the bottom of the screen.
+The first time the Studio opens on your account, a tour goes through the main tasks, in the order you meet them. Each step opens its part of the Studio and brings the control it talks about into view, with a ring around it. A small card beside it says what the control does. On a phone, the card sits at the bottom, and the control shows above it.
 
-1. **The preview**, with **Play the preview** and **Full screen**.
-2. **The parts of the Studio**: the list on the left on a laptop, or **Part of the Studio** on a phone.
-3. **Templates**.
-4. **Background**.
-5. **Make a video** and **Download audio**.
-6. Where to take the tour again.
+1. **Saved audio**: the performance a video is made from.
+2. **Your performance** or **Example**: what the preview shows.
+3. **Play the preview** and **Where**, and a press on the preview, which shows it full screen.
+4. **Templates**.
+5. **Shape and words**.
+6. **Speakers**.
+7. **Background**. A press on a shape on the preview opens it here, and a press on a sticker opens it under **Stickers**.
+8. **Title and ending**.
+9. **Stickers**.
+10. **Make a video**: it plays the video once and records it, then saves the file.
+11. **Videos you made**, under **Projects**.
+12. **Download audio**, with the **Audio** part open.
+13. **Projects**.
+14. **Undo** and **Redo**.
+15. Where to take the tour again.
 
 - **Next** and **Back** move between the steps. **Close**, **Done** on the last step, or Escape closes it.
 - During the tour, the preview shows the example. After it, the preview shows what it showed before, at the same place.
+- After it, the part of the Studio that was open before comes back. If you pick a part yourself during the tour, that part stays open.
+- The tour opens parts of the Studio, but it changes no setting, and Undo has nothing to take back.
+- On a phone, the preview is shorter while the tour is open, so the settings have room above the card. With Reduce motion, the preview keeps its size.
 - Once it is closed, it does not open by itself again. This is kept on your account, so it holds on every device.
 - **Take the tour again** starts it from step 1. It is on the drawer's **Studio** tab, in the top bar as **Tour** on a laptop, and in **More** on a phone.
 - **Start again** on the settings shows the tour again the next time the Studio opens.
