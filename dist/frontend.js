@@ -2729,6 +2729,7 @@ const DEFAULTS = {
     studioLoud: true,
     studioKeys: true,
     studioSnap: true,
+    studioKeepShape: true,
     studioLockAll: false,
     studioLockLine: false,
     audioSplit: 'one',
@@ -20433,10 +20434,12 @@ export function setup(ctx, overrides) {
             catch (_) { }
         }
     });
+    // The width and the height each kind is added with, in pixels of a
+    // 1080-pixel frame. Back to its own shape puts these back.
+    const SHAPE_SIZE = { rect: [520, 300], round: [520, 300], ellipse: [360, 360], tri: [420, 360], line: [640, 14], text: [760, 120], heart: [340, 320], star: [360, 360], poly: [360, 360], diamond: [300, 380], arrow: [480, 220], bubble: [520, 340], ring: [360, 360], moon: [300, 300], cloud: [520, 300], sparkle: [260, 260], cat: [300, 300], dog: [320, 300], bunny: [280, 340], paw: [240, 240], bone: [300, 120], fish: [300, 180], carrot: [160, 320], bat: [420, 220], rose: [260, 260], checker: [900, 80], broken: [320, 300], stripes: [900, 120], snowflake: [260, 260], ornament: [220, 260], holly: [300, 200], pumpkin: [300, 260], ghost: [240, 300], leaf: [220, 280], firework: [320, 320], lantern: [220, 300], diya: [300, 200], menorah: [420, 300], shamrock: [240, 280], egg: [200, 260], flower: [260, 260], balloon: [200, 300], cake: [300, 280], gift: [260, 260], confetti: [360, 360], note: [240, 260], disco: [260, 260], mic: [160, 320], mask: [320, 180], mushroom: [240, 240], butterfly: [300, 240], bow: [320, 200], book: [300, 240], candle: [120, 300], palm: [300, 420], umbrella: [340, 300], shell: [220, 200], waves: [1200, 200], column: [160, 700], laurel: [300, 300], castle: [520, 360], fan: [420, 220], planet: [360, 280], skyline: [1400, 360], gear: [260, 260], flame: [200, 300], horns: [360, 240], eyes: [300, 120], claws: [300, 360], katana: [600, 120], torii: [420, 360], wolf: [280, 320] };
     function newShape(kind) {
         const n = shapesNow().length;
-        const size = { rect: [520, 300], round: [520, 300], ellipse: [360, 360], tri: [420, 360], line: [640, 14], text: [760, 120], heart: [340, 320], star: [360, 360], poly: [360, 360], diamond: [300, 380], arrow: [480, 220], bubble: [520, 340], ring: [360, 360], moon: [300, 300], cloud: [520, 300], sparkle: [260, 260], cat: [300, 300], dog: [320, 300], bunny: [280, 340], paw: [240, 240], bone: [300, 120], fish: [300, 180], carrot: [160, 320], bat: [420, 220], rose: [260, 260], checker: [900, 80], broken: [320, 300], stripes: [900, 120], snowflake: [260, 260], ornament: [220, 260], holly: [300, 200], pumpkin: [300, 260], ghost: [240, 300], leaf: [220, 280], firework: [320, 320], lantern: [220, 300], diya: [300, 200], menorah: [420, 300], shamrock: [240, 280], egg: [200, 260], flower: [260, 260], balloon: [200, 300], cake: [300, 280], gift: [260, 260], confetti: [360, 360], note: [240, 260], disco: [260, 260], mic: [160, 320], mask: [320, 180], mushroom: [240, 240], butterfly: [300, 240], bow: [320, 200], book: [300, 240], candle: [120, 300], palm: [300, 420], umbrella: [340, 300], shell: [220, 200], waves: [1200, 200], column: [160, 700], laurel: [300, 300], castle: [520, 360], fan: [420, 220], planet: [360, 280], skyline: [1400, 360], gear: [260, 260], flame: [200, 300], horns: [360, 240], eyes: [300, 120], claws: [300, 360], katana: [600, 120], torii: [420, 360], wolf: [280, 320] };
-        const [w, h] = size[kind] || [400, 240];
+        const [w, h] = SHAPE_SIZE[kind] || [400, 240];
         return {
             id: rid('sh').replace(/[^a-z0-9]/gi, '').slice(0, 24),
             kind,
@@ -20761,16 +20764,25 @@ export function setup(ctx, overrides) {
             redrawDesign();
         });
         cy.setAttribute('data-af-shape-act', 'centery');
+        cx.disabled = cy.disabled = shapeLocked(sh);
         centers.appendChild(cx);
         centers.appendChild(cy);
+        centers.appendChild(resetButton('data-af-shape-act', shapeLocked(sh)));
         r.editor.appendChild(centers);
+        r.editor.appendChild(hint('Back to its own shape puts back the width and height it was added with, and no turn. Flips stay.'));
         r.editor.appendChild(toggle('Snap while moving', 'On by default. A shape snaps to the middle, the edges, the thirds and other shapes, with a thin line. Hold Alt, or Option on a Mac, to move it freely.', 'studioSnap'));
+        r.editor.appendChild(keepShapeRow());
     }
     // What the buttons under a picked shape do, and the keys that do the
     // same. Each gives back whether it acted.
     // A locked shape, or every shape while Lock all is on, cannot be moved,
     // sized, turned, nudged or deleted. It can still be picked.
     const shapeLocked = (sh) => !!sh && (!!sh.lock || !!S.studioLockAll);
+    // Said on the line under the preview when a locked shape or sticker is
+    // moved, sized, turned or put back, once for each try.
+    function lockedSay(what) {
+        keepSaid(S.studioLockAll ? 'Lock all is on. Turn it off to move shapes and stickers.' : 'This ' + (editKind === 'stickers' ? 'sticker' : 'shape') + ' is locked. Unlock it to ' + what + '.');
+    }
     // A key's name in a button's hover text, with a mouse, while the keys
     // are on.
     function keyedTitle(b, keys) {
@@ -20843,6 +20855,15 @@ export function setup(ctx, overrides) {
                 arrive(now.editor);
         };
     }
+    // Back to its own shape, beside the Center buttons.
+    function resetButton(attr, locked) {
+        const b = button('Back to its own shape', () => shapeAct('reset'));
+        b.setAttribute(attr, 'reset');
+        b.disabled = locked;
+        return b;
+    }
+    // Keep the shape while sizing, under Snap while moving.
+    const keepShapeRow = () => toggle('Keep the shape while sizing', 'On by default. The corner dot changes the width and the height together. Off, or with Shift held, it stretches.', 'studioKeepShape');
     function shapeAct(what) {
         if (what === 'paste')
             return pasteItem();
@@ -20852,6 +20873,35 @@ export function setup(ctx, overrides) {
         const sticker = editKind === 'stickers';
         if ((what === 'delete' || what === 'cut') && shapeLocked(sh)) {
             keepSaid('This ' + (sticker ? 'sticker' : 'shape') + ' is locked. Unlock it to ' + (what === 'cut' ? 'cut' : 'delete') + ' it.');
+            return true;
+        }
+        if (what === 'reset') {
+            if (shapeLocked(sh)) {
+                lockedSay('change it');
+                return true;
+            }
+            // A change still waiting to be saved is saved first, and the next
+            // change starts an Undo step of its own, so Undo takes back only
+            // this.
+            if (designSave)
+                saveDesignSoon(true);
+            const last = undoStack[undoStack.length - 1];
+            if (last)
+                last.at = 0;
+            if (sticker) {
+                const pic = stickerPics.get(sh.id);
+                if (pic && pic.width && pic.height)
+                    sh.h = Math.round(Math.min(4000, Math.max(4, (sh.w * pic.height) / pic.width)));
+            }
+            else {
+                const [w, h] = SHAPE_SIZE[sh.kind] || [400, 240];
+                sh.w = w;
+                sh.h = h;
+            }
+            sh.rot = 0;
+            saveDesignSoon(true);
+            drawDesign();
+            redrawDesign();
             return true;
         }
         const all = shapesNow();
@@ -21331,7 +21381,9 @@ export function setup(ctx, overrides) {
             cx.disabled = cy.disabled = locked;
             centers.appendChild(cx);
             centers.appendChild(cy);
+            centers.appendChild(resetButton('data-af-sticker-act', locked));
             r.editor.appendChild(centers);
+            r.editor.appendChild(hint('Back to its own shape puts back the picture’s own shape at this width, and no turn. Flips stay.'));
         }
         // When it shows: the same choices as a watermark.
         const whenOpts = [
@@ -21397,6 +21449,8 @@ export function setup(ctx, overrides) {
         r.editor.appendChild(lockRow);
         itemActs(r.editor, 'data-af-sticker-act', list, k, STICKERS_MAX);
         r.editor.appendChild(toggle('Snap while moving', 'On by default. A sticker snaps to the middle, the edges, the thirds and the other stickers, with a thin line. Hold Alt, or Option on a Mac, to move it freely.', 'studioSnap'));
+        if (!k.cover)
+            r.editor.appendChild(keepShapeRow());
     }
     // The preview takes presses for shapes only while a design is shown, and
     // only then stops a finger on it from scrolling the page.
@@ -21446,6 +21500,27 @@ export function setup(ctx, overrides) {
         g.strokeStyle = 'rgba(255,255,255,0.9)';
         g.strokeRect(-w / 2, -h / 2, w, h);
         g.setLineDash([]);
+        // Locked: a padlock on its top right corner in place of the dots,
+        // upright whatever the turn.
+        if (shapeLocked(sh)) {
+            g.translate(w / 2, -h / 2);
+            g.rotate((-sh.rot * Math.PI) / 180);
+            g.fillStyle = '#ffffff';
+            g.strokeStyle = 'rgba(0,0,0,0.6)';
+            g.beginPath();
+            g.arc(0, 0, 13 * k, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            g.fillStyle = '#2b2533';
+            g.fillRect(-6 * k, -2 * k, 12 * k, 9 * k);
+            g.strokeStyle = '#2b2533';
+            g.lineWidth = 2 * k;
+            g.beginPath();
+            g.arc(0, -2 * k, 4 * k, Math.PI, 0);
+            g.stroke();
+            g.restore();
+            return;
+        }
         g.beginPath();
         g.moveTo(0, -h / 2);
         g.lineTo(0, -h / 2 - TURN_GAP * k);
@@ -21602,6 +21677,8 @@ export function setup(ctx, overrides) {
         // A press that becomes a tap when it is let go where it started: it
         // opens what it is on, or full screen when it is on nothing.
         let press = null;
+        // A press on a locked shape or sticker, until it moves or ends.
+        let lockTry = null;
         const at = (e, rc) => {
             const k = canvas.width / Math.max(1, rc.width);
             return { x: (e.clientX - rc.left) * k, y: (e.clientY - rc.top) * k, k };
@@ -21678,8 +21755,12 @@ export function setup(ctx, overrides) {
                 if (pinch || fingers.size > 2 || !designing)
                     return;
                 const sh = shapeNow();
-                if (!sh || sh.cover || shapeLocked(sh)) {
-                    drag = null;
+                drag = null;
+                lockTry = null;
+                if (!sh || sh.cover)
+                    return;
+                if (shapeLocked(sh)) {
+                    lockedSay('change its size or turn it');
                     return;
                 }
                 e.preventDefault();
@@ -21709,7 +21790,8 @@ export function setup(ctx, overrides) {
             const sel = shapeNow();
             let mode = null;
             let hit = null;
-            if (sel && !sel.cover) {
+            // A locked one has no dots, and a press there is on its body.
+            if (sel && !sel.cover && !shapeLocked(sel)) {
                 const { lx, ly } = localOf(sel, p.x, p.y, st);
                 const w = sel.w * u;
                 const h = sel.h * u;
@@ -21741,12 +21823,14 @@ export function setup(ctx, overrides) {
                 drawDesign();
             }
             // A locked shape is picked, so it can be unlocked, and never moved.
+            // Once the press moves, the line under the preview says why.
             if (shapeLocked(hit)) {
+                lockTry = { pid: e.pointerId, x: e.clientX, y: e.clientY };
                 redrawDesign();
                 return;
             }
             const ang = (Math.atan2(p.y - hit.y * st.h, p.x - hit.x * st.w) * 180) / Math.PI;
-            drag = { mode, id: hit.id, pid: e.pointerId, px: p.x, py: p.y, x0: hit.x, y0: hit.y, rc, rot0: Number(hit.rot) || 0, was: ang, turned: 0 };
+            drag = { mode, id: hit.id, pid: e.pointerId, px: p.x, py: p.y, x0: hit.x, y0: hit.y, w0: Math.max(1, hit.w), h0: Math.max(1, hit.h), rc, rot0: Number(hit.rot) || 0, was: ang, turned: 0 };
             dragging = hit.id;
             dragK = p.k;
             holdBackOn = editKind === 'stickers';
@@ -21763,6 +21847,10 @@ export function setup(ctx, overrides) {
                 if (e.pointerId === pinch.a || e.pointerId === pinch.b)
                     movePinch(e.altKey);
                 return;
+            }
+            if (lockTry && lockTry.pid === e.pointerId && Math.hypot(e.clientX - lockTry.x, e.clientY - lockTry.y) > 4) {
+                lockTry = null;
+                lockedSay('move it');
             }
             // A press that wanders is a drag or a scroll, not a tap.
             if (press && press.pid === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10)
@@ -21821,7 +21909,37 @@ export function setup(ctx, overrides) {
                 sh.x = Math.round(Math.min(1.5, Math.max(-0.5, x / st.w)) * 10000) / 10000;
                 sh.y = Math.round(Math.min(1.5, Math.max(-0.5, y / st.h)) * 10000) / 10000;
             }
+            else if (drag.mode === 'size' && S.studioKeepShape !== false && !e.shiftKey) {
+                // Width and height change together, from the middle, by how far
+                // the pointer is along the line from the middle to the corner.
+                const { lx, ly } = localOf(sh, p.x, p.y, st);
+                const cw = (drag.w0 * u) / 2;
+                const ch = (drag.h0 * u) / 2;
+                let f = Math.abs(lx * cw + ly * ch) / Math.max(1e-6, cw * cw + ch * ch);
+                f = Math.min(Math.min(4000 / drag.w0, 4000 / drag.h0), Math.max(Math.max(4 / drag.w0, 2 / drag.h0), f));
+                // The width, or else the height, of another one, and the other
+                // side follows.
+                if (snap) {
+                    for (const o of shapesNow()) {
+                        if (o.id === sh.id)
+                            continue;
+                        if (Math.abs(drag.w0 * f - o.w) * u <= reach * 2) {
+                            f = o.w / drag.w0;
+                            snapGuides.push({ size: 'w' });
+                            break;
+                        }
+                        if (Math.abs(drag.h0 * f - o.h) * u <= reach * 2) {
+                            f = o.h / drag.h0;
+                            snapGuides.push({ size: 'h' });
+                            break;
+                        }
+                    }
+                }
+                sh.w = Math.round(Math.min(4000, Math.max(4, drag.w0 * f)));
+                sh.h = Math.round(Math.min(4000, Math.max(2, drag.h0 * f)));
+            }
             else if (drag.mode === 'size') {
+                // Stretched: Keep the shape while sizing is off, or Shift is held.
                 const { lx, ly } = localOf(sh, p.x, p.y, st);
                 let w = (2 * Math.abs(lx)) / u;
                 let h = (2 * Math.abs(ly)) / u;
@@ -21866,6 +21984,8 @@ export function setup(ctx, overrides) {
         });
         const end = (e) => {
             fingers.delete(e.pointerId);
+            if (lockTry && lockTry.pid === e.pointerId)
+                lockTry = null;
             const pr = press && press.pid === e.pointerId ? press : null;
             if (pr)
                 press = null;
@@ -28616,7 +28736,7 @@ export function setup(ctx, overrides) {
     let undoing = false;
     // The tour's mark starts with studio too, but it belongs to the account,
     // not to a look, a project or Undo.
-    const studioKey = (k) => /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap' && k !== 'studioTourSeen';
+    const studioKey = (k) => /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap' && k !== 'studioKeepShape' && k !== 'studioTourSeen';
     // What each Studio setting was after the last change, as text. Shapes
     // and watermarks are changed in place before they are saved, so the
     // value before a change is read from here, not from the settings.
@@ -29579,8 +29699,10 @@ export function setup(ctx, overrides) {
         const st = studioView.st;
         if (!sh || !st)
             return false;
-        if (shapeLocked(sh))
+        if (shapeLocked(sh)) {
+            lockedSay('move it');
             return true;
+        }
         const u = Math.min(st.w, st.h) / 1080;
         sh.x = Math.max(-0.5, Math.min(1.5, sh.x + (dx * u) / st.w));
         sh.y = Math.max(-0.5, Math.min(1.5, sh.y + (dy * u) / st.h));

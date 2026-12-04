@@ -22,6 +22,9 @@ _2026-12-03_
 - **Copy, Cut and Paste for shapes and stickers.** **Copy** and **Cut** are beside **Duplicate**, and **Paste** is beside **Add the shape** and **Add a sticker**. A shape can be pasted into another design. Each paste lands a little further right and lower. On a computer, Ctrl and C, X and V do the same, or Cmd on a Mac.
 - **Bring to front and Send to back.** They put a shape or sticker in front of or behind all the others. On a computer other than a Mac, Ctrl, Shift and ] or [ do the same.
 - **Compare side by side in the Studio.** Under **Templates**, **Saved looks**, the list of backgrounds and **Font**, **Compare side by side** shows two to four choices at once, each drawn on the frame the preview shows. Each picture has a dropdown to pick what it shows. Pressing a picture uses that choice, and one **Undo** takes it back. Nothing is saved until a picture is pressed, and a template is only tried until **Use this template**. See [Compare side by side](docs/studio.md#compare-side-by-side).
+- **The corner dot keeps the shape.** Dragging the dot at a shape's or sticker's corner changes its width and height together. Hold Shift to stretch it, or on a phone turn off **Keep the shape while sizing**, under **Snap while moving**. See [Editing on the preview](docs/studio.md#editing-on-the-preview).
+- **Back to its own shape.** Beside **Center across**, it gives a shape the size it is added with, and a sticker its picture's own shape at its width, with no turn. Flips stay. One **Undo** takes it back.
+- **A locked shape or sticker says so.** On the preview, a locked one shows a padlock in place of the dots. When you try to drag, size, turn or nudge it, the line under the preview says it is locked, or that **Lock all** is on. A shape or sticker is still moved only while its own part is open, and anywhere else a press opens that part.
 
 ### Changed
 
@@ -47,6 +50,7 @@ _2026-12-03_
 
 ### Fixed
 
+- **Center across and Center up and down moved a locked shape.** They are now off for a locked shape, as they already were for a locked sticker.
 - **Show effects that flash moves when it is turned off.** The switch and the rows under it were drawn again at once, so the switch did not slide and the warning that the video uses one went in one step. Now the switch slides like the others, and the warning fades and its space closes.
 - **The keys work after a press on a shape or sticker in the list.** The list is drawn again after the press, and the keyboard was lost with it, so Ctrl and D, Delete and the other keys did nothing until the preview was pressed.
 - **A picture background moves in the preview after a change.** After some changes in the Studio, the slow move on a picture stopped until the Studio was opened again.

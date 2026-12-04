@@ -10453,7 +10453,7 @@ if (section("snapping")) {
 }
 
 if (section("editing on the preview")) {
-  console.log("Editing on the preview: turning, two fingers, smooth drags, copy and paste, front and back, and presses that open what was pressed");
+  console.log("Editing on the preview: turning, two fingers, smooth drags, sizing that keeps the shape, moving only in its own part, locks, copy and paste, front and back, and presses that open what was pressed");
   // A busy design: 40 shapes of many kinds, some with gradients, outlines
   // and words, over a gradient.
   const KINDS = ["rect", "round", "ellipse", "tri", "text", "heart", "star", "poly", "cloud", "bubble", "ring", "moon", "cat", "rose", "flower", "gear", "skyline", "castle", "wolf", "firework"];
@@ -10687,6 +10687,189 @@ if (section("editing on the preview")) {
     check(b.rot === 90, say + ": a twist that ends near 90 degrees rests on 90 (" + b.rot + ")");
     check(await page.evaluate(() => getComputedStyle(document.querySelector("[data-af-videopreview]")).touchAction === "none"), say + ": the preview takes the fingers, so the page does not scroll or zoom");
     check(!errors.length, say + ": no page errors with two fingers. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+
+  // ---- sizing with the corner dot keeps the shape, Shift or the switch
+  // stretches it, and Back to its own shape puts it back, as one Undo step.
+  for (const size of SIZES) for (const zoom of [1, 1.25, 0.85]) {
+    const say = size.name + " at " + zoom;
+    const { context, page, errors } = await open(THEMES[0], size, zoom, scale(zoom) + ";" + ONE(`window.__settings.videoBacks[0].shapes[0].flipX = true; window.__settings.videoStickers = [{ id: "k1", x: 0.75, y: 0.7, w: 200, h: 100, rot: 15, clear: 0, blend: "normal", layer: "top", when: "all", from: 0, secs: 4, backs: [] }]; window.__stickers = { k1: "${STICK}" };`));
+    await openWs(page);
+    await wsSec(page, "Background");
+    await page.locator('[data-af-shape="s1"]').click();
+    await page.waitForTimeout(300);
+    const hit = (sel) => page.evaluate((sel) => { const b = document.querySelector(sel); if (b) b.click(); }, sel);
+    // Drags the corner dot of the picked one 40 screen pixels further out
+    // across, along its own width, with Alt held so nothing snaps.
+    const corner = (list, i, shift) => page.evaluate(async ([list, i, shift, touch]) => {
+      const c = document.querySelector("[data-af-videopreview]");
+      c.scrollIntoView({ block: "center" });
+      await new Promise((x) => setTimeout(x, 200));
+      const r = c.getBoundingClientRect();
+      const items = list === "stickers" ? window.__settings.videoStickers : window.__settings.videoBacks[0].shapes;
+      const s = items[i];
+      const k = r.width / c.width;
+      const u = Math.min(c.width, c.height) / 1080;
+      const th = (s.rot * Math.PI) / 180;
+      const at = (lx, ly) => ({ x: r.left + s.x * r.width + lx * Math.cos(th) - ly * Math.sin(th), y: r.top + s.y * r.height + lx * Math.sin(th) + ly * Math.cos(th) });
+      const cw = (s.w * u * k) / 2, ch = (s.h * u * k) / 2;
+      const ev = (type, p) => c.dispatchEvent(new PointerEvent(type, { clientX: p.x, clientY: p.y, pointerId: 13, bubbles: true, cancelable: true, isPrimary: true, pointerType: touch ? "touch" : "mouse", button: 0, altKey: true, shiftKey: shift }));
+      ev("pointerdown", at(cw, ch));
+      for (let n = 1; n <= 5; n++) ev("pointermove", at(cw + n * 8, ch));
+      ev("pointerup", at(cw + 40, ch));
+      await new Promise((x) => setTimeout(x, 500));
+      const n = (list === "stickers" ? window.__settings.videoStickers : window.__settings.videoBacks[0].shapes)[i];
+      return { w: n.w, h: n.h, x: n.x, y: n.y };
+    }, [list, i, shift, size.touch]);
+    const s0 = await page.evaluate(() => window.__settings.videoBacks[0].shapes[0]);
+    const kept = await corner("shapes", 0, false);
+    check(kept.w > s0.w + 10 && Math.abs(kept.w / kept.h - s0.w / s0.h) < 0.02 && kept.x === s0.x && kept.y === s0.y, say + ": the corner dot sizes the shape with its width and height together, around its middle (" + [s0.w, s0.h, "to", kept.w, kept.h].join(" ") + ")");
+    let free;
+    if (size.touch) {
+      await page.locator('[data-af-row="studioKeepShape-switch"] .af-box').click();
+      await page.waitForTimeout(300);
+      check(await page.evaluate(() => window.__settings.studioKeepShape === false), say + ": Keep the shape while sizing turns off and is saved");
+      free = await corner("shapes", 0, false);
+    } else free = await corner("shapes", 0, true);
+    check(free.w > kept.w + 10 && Math.abs(free.h - kept.h) <= 1, say + ": " + (size.touch ? "with Keep the shape while sizing off" : "with Shift held") + ", the corner dot stretches it (" + [kept.w, kept.h, "to", free.w, free.h].join(" ") + ")");
+    // Measured at UI Scale 100%, since a smaller scale makes every
+    // button smaller on purpose.
+    if (zoom === 1) {
+      const m = await page.evaluate(MEASURE, size.touch);
+      check(!m.overflow.length && !m.small.length, say + ": the shape's rows fit. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+    }
+    // Back to its own shape: the rectangle's own size, no turn, the flip
+    // kept, the middle where it was.
+    await hit('[data-af-shape-act="reset"]');
+    await page.waitForTimeout(500);
+    const back = await page.evaluate(() => window.__settings.videoBacks[0].shapes[0]);
+    check(back.w === 520 && back.h === 300 && back.rot === 0 && back.flipX === true && back.x === s0.x && back.y === s0.y, say + ": Back to its own shape gives the shape its own size and no turn, and keeps the flip (" + [back.w, back.h, back.rot, back.flipX].join(" ") + ")");
+    await hit('[data-af-ws="undo"]');
+    await page.waitForTimeout(500);
+    const undone = await page.evaluate(() => window.__settings.videoBacks[0].shapes[0]);
+    check(undone.w === free.w && undone.h === free.h && undone.rot === 30, say + ": one Undo puts back the size and the turn it had (" + [undone.w, undone.h, undone.rot].join(" ") + ")");
+    // Locked, it stays as it is.
+    await hit('[data-af-shape-act="lock"]');
+    await page.waitForTimeout(300);
+    await hit('[data-af-shape-act="reset"]');
+    await page.waitForTimeout(400);
+    const locked = await page.evaluate(() => window.__settings.videoBacks[0].shapes[0]);
+    check(locked.w === free.w && locked.rot === 30 && (await page.locator('[data-af-shape-act="reset"]').isDisabled()), say + ": a locked shape does not change, and the button is off");
+    // A sticker: its picture's own shape at its width.
+    await wsSec(page, "Stickers");
+    await page.locator('[data-af-sticker="k1"]').click();
+    await page.waitForTimeout(300);
+    await hit('[data-af-sticker-act="reset"]');
+    await page.waitForTimeout(500);
+    const k1 = await page.evaluate(() => window.__settings.videoStickers[0]);
+    check(k1.w === 200 && k1.h === 133 && k1.rot === 0, say + ": Back to its own shape gives a sticker its picture's shape at its width, and no turn (" + [k1.w, k1.h, k1.rot].join(" ") + ")");
+    check(!errors.length, say + ": no page errors while sizing. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+
+  // ---- an item moves only in its own part, and a lock always wins, with
+  // the line under the preview saying so.
+  for (const size of SIZES) for (const zoom of [1, 1.25, 0.85]) {
+    const say = size.name + " at " + zoom;
+    const { context, page, errors } = await open(THEMES[0], size, zoom, scale(zoom) + ";" + ONE(`window.__settings.videoStickers = [{ id: "k1", x: 0.75, y: 0.7, w: 300, h: 200, rot: 0, clear: 0, blend: "normal", layer: "top", when: "all", from: 0, secs: 4, backs: [] }]; window.__stickers = { k1: "${STICK}" };`));
+    await openWs(page);
+    await page.waitForTimeout(800);
+    const hit = (sel) => page.evaluate((sel) => { const b = document.querySelector(sel); if (b) b.click(); }, sel);
+    // Drags from the middle of a shape or sticker by 60 screen pixels.
+    const dragItem = (list, id) => page.evaluate(async ([list, id, touch]) => {
+      const c = document.querySelector("[data-af-videopreview]");
+      c.scrollIntoView({ block: "center" });
+      await new Promise((x) => setTimeout(x, 200));
+      const r = c.getBoundingClientRect();
+      const items = list === "stickers" ? window.__settings.videoStickers : window.__settings.videoBacks[0].shapes;
+      const s = items.find((x) => x.id === id);
+      const was = s.x;
+      const sx = r.left + s.x * r.width, sy = r.top + s.y * r.height;
+      const ev = (type, x) => c.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: sy, pointerId: 21, bubbles: true, cancelable: true, isPrimary: true, pointerType: touch ? "touch" : "mouse", button: 0, altKey: true }));
+      ev("pointerdown", sx);
+      for (let n = 1; n <= 6; n++) ev("pointermove", sx + n * 10);
+      ev("pointerup", sx + 60);
+      await new Promise((x) => setTimeout(x, 400));
+      return { moved: Math.abs(s.x - was) > 0.005, said: (document.querySelector('[data-af-studio="said"]') || {}).textContent || "" };
+    }, [list, id, size.touch]);
+    // Outside its own part, a drag moves nothing.
+    await wsSec(page, "Shape and words");
+    await page.waitForTimeout(300);
+    const a = await dragItem("stickers", "k1");
+    const b = await dragItem("shapes", "s2");
+    check(!a.moved && !b.moved, say + ": with another part open, a drag on a sticker or a shape moves neither (" + [a.moved, b.moved].join(", ") + ")");
+    await wsSec(page, "Stickers");
+    await page.waitForTimeout(300);
+    const c2 = await dragItem("shapes", "s2");
+    const d = await dragItem("stickers", "k1");
+    check(!c2.moved && d.moved, say + ": with Stickers open, a shape stays put and a sticker moves (" + [c2.moved, d.moved].join(", ") + ")");
+    // Locked: picked, never moved, and the line says so once it is tried.
+    const dot = () => page.evaluate(async () => {
+      await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x)));
+      const c = document.querySelector("[data-af-videopreview]");
+      const r = c.getBoundingClientRect();
+      const s = window.__settings.videoStickers[0];
+      const k = c.width / r.width;
+      const u = Math.min(c.width, c.height) / 1080;
+      const g = c.getContext("2d");
+      const px = (x, y) => { const d = g.getImageData(Math.round(x), Math.round(y), 1, 1).data; return d[0] > 235 && d[1] > 235 && d[2] > 235; };
+      const cx = s.x * c.width, cy = s.y * c.height;
+      return { turnDot: px(cx, cy - (s.h * u) / 2 - 34 * k), lockMark: px(cx + (s.w * u) / 2, cy - (s.h * u) / 2 + 9 * k) };
+    });
+    const before = await dot();
+    await hit('[data-af-sticker-act="lock"]');
+    await page.waitForTimeout(400);
+    const after = await dot();
+    check(before.turnDot && !before.lockMark && !after.turnDot && after.lockMark, say + ": a locked sticker shows a lock on its outline in place of the dots (" + JSON.stringify([before, after]) + ")");
+    const e1 = await dragItem("stickers", "k1");
+    check(!e1.moved && e1.said === "This sticker is locked. Unlock it to move it.", say + ": a drag on a locked sticker moves nothing and the line says why (" + e1.said + ")");
+    if (!size.touch) {
+      const x0 = await page.evaluate(() => {
+        document.querySelector('[data-af-studio="said"]').textContent = "";
+        return window.__settings.videoStickers[0].x;
+      });
+      await page.locator("[data-af-videopreview]").focus();
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(300);
+      const n = await page.evaluate(() => ({ x: window.__settings.videoStickers[0].x, said: document.querySelector('[data-af-studio="said"]').textContent }));
+      check(n.x === x0 && n.said === "This sticker is locked. Unlock it to move it.", say + ": an arrow key on a locked sticker moves nothing and the line says why (" + n.said + ")");
+    } else {
+      // Two fingers on a locked sticker change nothing, and the line says why.
+      await page.evaluate(() => (document.querySelector('[data-af-studio="said"]').textContent = ""));
+      const cdp = await context.newCDPSession(page);
+      const w0 = await page.evaluate(async () => {
+        const c = document.querySelector("[data-af-videopreview]");
+        const r = c.getBoundingClientRect();
+        const s = window.__settings.videoStickers[0];
+        return { cx: r.left + s.x * r.width, cy: r.top + s.y * r.height, w: s.w };
+      });
+      if (process.env.UI_DBG) await page.evaluate(() => { const c = document.querySelector("[data-af-videopreview]"); for (const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) c.addEventListener(t, (e) => console.log(t + " " + e.pointerId + " " + Math.round(e.clientX) + " " + document.querySelector('[data-af-studio="said"]').textContent), true); });
+      const pt = (id, dx) => ({ x: w0.cx + dx, y: w0.cy, id, radiusX: 2, radiusY: 2, force: 1 });
+      // Both fingers to the left of its middle, since it sits near the
+      // right edge, and the left one moves further left.
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [pt(1, -50)] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [pt(1, -50), pt(2, 0)] });
+      for (let n = 1; n <= 5; n++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [pt(1, -50 - n * 8), pt(2, 0)] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(400);
+      const t = await page.evaluate(() => ({ w: window.__settings.videoStickers[0].w, said: document.querySelector('[data-af-studio="said"]').textContent }));
+      check(t.w === w0.w && t.said === "This sticker is locked. Unlock it to change its size or turn it.", say + ": two fingers on a locked sticker change nothing, and the line says why (" + t.said + ")");
+    }
+    check(await page.locator('[data-af-sticker-act="reset"]').isDisabled(), say + ": Back to its own shape is off for a locked sticker");
+    // Lock all wins over an unlocked one too.
+    await hit('[data-af-sticker-act="lock"]');
+    await page.waitForTimeout(300);
+    await hit('[data-af-ws="lockall"]');
+    await page.waitForTimeout(400);
+    const f = await dragItem("stickers", "k1");
+    check(!f.moved && f.said === "Lock all is on. Turn it off to move shapes and stickers.", say + ": with Lock all on, a drag moves nothing and the line says so (" + f.said + ")");
+    await wsSec(page, "Background");
+    await page.locator('[data-af-shape="s2"]').click();
+    await page.waitForTimeout(300);
+    const g2 = await dragItem("shapes", "s2");
+    check(!g2.moved && f.said === g2.said && (await page.locator('[data-af-shape-act="centerx"]').isDisabled()), say + ": with Lock all on, a shape is not moved either, and Center across is off");
+    check(!errors.length, say + ": no page errors with locks. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
 
