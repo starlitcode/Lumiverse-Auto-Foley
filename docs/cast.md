@@ -48,8 +48,7 @@ Someone the AI added has no voice picked. The first time they speak, Auto Foley 
 - **Pronunciations for them.** Pairs such as `Ysmere = Iz-meer`, one on each line, used only in their lines. They come before **Pronunciations** on the Settings tab. It holds up to 1000 characters. See [Pronunciations](settings.md#pronunciations).
 - **Acting notes.** A note for the Director, such as "restarts a sentence when interrupted, and goes silent for a moment before saying no". It holds up to 1000 characters. See [How much a box holds](#how-much-a-box-holds), and [Writing for each voice engine](writing.md) for what helps on each engine.
 - **Do not voice.** Their lines are skipped.
-- **Sample line.** What **Hear a sample** says in their voice, such as a line they would really say. Empty, it says the built-in line, shown in gray in the box. It holds up to 300 characters. See [Sample line](#sample-line).
-- **Hear a sample** speaks the sample line with these settings. It costs a few credits.
+- **Test their voice.** A block with **Sample line**, **How the sample line is said** on Gemini 3.8, and **Hear a sample**, **Stop** and **Use the built-in text**. **Hear a sample** speaks the sample line with these settings. It costs a few credits. See [Test their voice](#test-their-voice).
 - **Remove** takes them out of the cast. The narrator cannot be removed, since it reads everything outside quotes. If it were taken out, it would be added back at once. To skip narration, set **Narration** in the Settings tab to **Skip**.
 - The narrator has no **Voice type**. A voice type is only used to pick a voice for someone new, and the narrator uses the connection's voice until you pick one.
 
@@ -179,16 +178,61 @@ The Director writes a scene that starts with the scene's mood `scary`:
 | `Keep close to the wall.` | Fear, from the scene's mood | `tamsin-shaken` |
 | `[laughs] It is only the wind.` | Amusement, which has no voice picked | Lark |
 
-## Sample line
+## Test their voice
 
-**Sample line** on a person's card is the line **Hear a sample** says in their voice. Use it to test a voice with words that suit the person.
+**Test their voice** is a block near the end of each person's card. It plays a line in their voice, with their settings, and shows what was sent.
 
-- Empty, the built-in line is used. The box shows it in gray.
+### In short
+
+- **Sample line** is what **Hear a sample** says. Empty, it says the built-in line, shown in gray in the box.
+- **How the sample line is said** shows only on Gemini 3.8. It is a note sent beside the line. Empty, it sends the note shown in gray.
+- **Hear a sample** asks the voice service and plays the answer.
+- **Stop** calls off a sample still being made, or stops one playing.
+- **Use the built-in text** empties both boxes, so the gray text is used again.
+- The line under the buttons says what was sent, word for word, and how many characters.
+
+### Steps
+
+1. Open the person on the **Cast** tab, and pick their voice.
+2. Type a line they would say in **Sample line**, or leave it empty.
+3. On Gemini 3.8, type how it is said in **How the sample line is said**, or leave it empty.
+4. Press **Hear a sample**. The line under the buttons counts the seconds while it waits.
+5. Listen. The line under the buttons now says what was sent.
+6. Change the voice or a setting, and press **Hear a sample** again to compare.
+
+### What it sends
+
+- The sample line, with tags in square brackets fitted to their engine, the same as in a message. A tag the engine cannot read is taken out. See [Voice engines](engines.md).
+- **Pronunciations for them** and **Pronunciations** on the Settings tab are put in, the same as in a message.
+- Their voice, model and **More settings**.
+- On Gemini 3.8, a note on how the line is said. In a message, the Director writes this note for each line. For the sample, it is the note in **How the sample line is said**, or the gray one. Their **Gemini style** comes first, then "This line:" and the note. See [What it sends](writing.md#what-it-sends) in Writing for each voice engine.
+
+The Director never reads the sample line or its note.
+
+### An example
+
+Odile speaks through Gemini 3.8. Her **Gemini style** is "says numbers slowly and everything else fast".
+
+1. In **Sample line**, type `Third bell already? [short pause] Then the ferry left without us.`
+2. In **How the sample line is said**, type `flat until the last word, which goes up`.
+3. Press **Hear a sample**.
+
+Gemini is sent the text `Third bell already? <short pause> Then the ferry left without us.` Gemini writes its tags in angle brackets, so `[short pause]` becomes `<short pause>`.
+
+It is sent this note: `says numbers slowly and everything else fast. This line: flat until the last word, which goes up`
+
+The line under the buttons says:
+
+> Sent 65 characters. Text: “Third bell already? <short pause> Then the ferry left without us.” How it is said: “says numbers slowly and everything else fast. This line: flat until the last word, which goes up”
+
+### What to know
+
 - The built-in line is written for each kind of engine, so the voice acts a tag it can read. When their connection or model changes, the gray line changes with it.
-- Tags in square brackets, such as `[fast]`, are fitted to their engine, the same as in a message. A tag the engine cannot read is taken out. See [Voice engines](engines.md).
-- **Pronunciations for them** and **Pronunciations** on the Settings tab are used, the same as in a message.
-- On Gemini 3.8, each line in a message is sent with a short note on how to say it, written by the Director, such as "faster, and louder on the last word". The built-in line is sent with a note too: "slows down on the last three words". Your own line is sent with no note, so you hear the voice as it is. Their **Gemini style** in **More settings** is still sent.
-- The Director never reads it.
+- **Hear a sample** is gray while a sample is being made, so one press cannot pay for the same sample twice.
+- Unless **Keep saved audio** on the Settings tab is set to **Do not keep it**, the same line with the same settings plays the saved audio again. The line under the buttons then says nothing was spent.
+- With a price in **Voice price, per million characters** on the Settings tab, the line under the buttons also says about how much the sample cost.
+- **Stop** on a sample still being made may still cost credits, if the voice service already started on it.
+- Both boxes hold up to 300 characters.
 
 ## How much a box holds
 
@@ -197,6 +241,7 @@ These boxes on a card have a limit:
 - **Pronunciations for them**: 1000 characters.
 - **Acting notes**: 1000 characters.
 - **Sample line**: 300 characters.
+- **How the sample line is said**: 300 characters.
 - **Fish Audio direction**, in **More settings**: 300 characters.
 - **Gemini style**, in **More settings**: 300 characters.
 
