@@ -48,7 +48,7 @@ Someone the AI added has no voice picked. The first time they speak, Auto Foley 
 - **Pronunciations for them.** Pairs such as `Ysmere = Iz-meer`, one on each line, used only in their lines. They come before **Pronunciations** on the Settings tab. It holds up to 1000 characters. See [Pronunciations](settings.md#pronunciations).
 - **Acting notes.** A note for the Director, such as "restarts a sentence when interrupted, and goes silent for a moment before saying no". It holds up to 1000 characters. See [How much a box holds](#how-much-a-box-holds), and [Writing for each voice engine](writing.md) for what helps on each engine.
 - **Do not voice.** Their lines are skipped.
-- **Test their voice.** A block with **Sample line**, **How the sample line is said** on Gemini 3.8, and **Hear a sample**, **Stop** and **Use the built-in text**. **Hear a sample** speaks the sample line with these settings. It costs a few credits. See [Test their voice](#test-their-voice).
+- **Test their voice.** A block with **Sample line**, **How the sample line is said** on Gemini 3.8, and **Hear a sample**, **Stop**, **Download** and **Use the built-in text**. **Hear a sample** speaks the sample line with these settings. It costs a few credits. See [Test their voice](#test-their-voice).
 - **Remove** takes them out of the cast. The narrator cannot be removed, since it reads everything outside quotes. If it were taken out, it would be added back at once. To skip narration, set **Narration** in the Settings tab to **Skip**.
 - The narrator has no **Voice type**. A voice type is only used to pick a voice for someone new, and the narrator uses the connection's voice until you pick one.
 
@@ -188,6 +188,7 @@ The Director writes a scene that starts with the scene's mood `scary`:
 - **How the sample line is said** shows only on Gemini 3.8. It is a note sent beside the line. Empty, it sends the note shown in gray.
 - **Hear a sample** asks the voice service and plays the answer.
 - **Stop** calls off a sample still being made, or stops one playing.
+- **Download** saves the sample last heard as a file, such as for a bug report. It asks the voice service nothing.
 - **Use the built-in text** empties both boxes, so the gray text is used again.
 - The line under the buttons says what was sent, word for word, and how many characters.
 
@@ -199,6 +200,7 @@ The Director writes a scene that starts with the scene's mood `scary`:
 4. Press **Hear a sample**. The line under the buttons counts the seconds while it waits.
 5. Listen. The line under the buttons now says what was sent.
 6. Change the voice or a setting, and press **Hear a sample** again to compare.
+7. To keep or share what you heard, press **Download**.
 
 ### What it sends
 
@@ -232,6 +234,8 @@ The line under the buttons says:
 - Unless **Keep saved audio** on the Settings tab is set to **Do not keep it**, the same line with the same settings plays the saved audio again. The line under the buttons then says nothing was spent.
 - With a price in **Voice price, per million characters** on the Settings tab, the line under the buttons also says about how much the sample cost.
 - **Stop** on a sample still being made may still cost credits, if the voice service already started on it.
+- **Download** saves the audio as the voice service sent it, so its type depends on the engine, such as MP3 or WAV. The file ending matches the audio. The file is named `auto-foley sample`, then their name and the day, such as `auto-foley sample Odile 2026-12-04.mp3`. With **Show names** off in the Studio, their name is left out.
+- Only the open page keeps the sample for **Download**. After a reload, press **Hear a sample** again. If the sample was kept in saved audio, that costs nothing.
 - Both boxes hold up to 300 characters.
 
 ## How much a box holds

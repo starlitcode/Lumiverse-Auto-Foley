@@ -16,6 +16,7 @@ _2026-12-04_
   - **Sample line**, the line **Hear a sample** says in their voice, so you can test a voice with words that suit the person. Empty, it says the built-in line, which the box shows in gray and which changes with their engine. Tags in square brackets are fitted to their engine, the same as in a message.
   - **How the sample line is said**, on Gemini 3.8 only. The built-in sample is sent with the note "slows down on the last three words". The box shows it in gray, and what you type replaces it.
   - **Stop**, which calls off a sample still being made or stops one playing.
+  - **Download**, which saves the sample last heard as a file, as the voice service sent it, such as for a bug report. With **Show names** off, the file name leaves their name out.
   - **Use the built-in text**, which empties both boxes.
 
   Each box holds up to 300 characters. See [Test their voice](docs/cast.md#test-their-voice).
