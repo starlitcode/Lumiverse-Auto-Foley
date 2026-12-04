@@ -2731,7 +2731,8 @@ if (section("already")) {
       ta.value = ta.value + " More.";
       ta.dispatchEvent(new Event("input", { bubbles: true }));
       await new Promise((r) => setTimeout(r, 50));
-      return { said, asked: window.__asked, gone: !f.querySelector("[data-af-already]") };
+      const left = f.querySelector("[data-af-already]");
+      return { said, asked: window.__asked, gone: !left || left.hidden || left.hasAttribute("data-af-leaving") };
     });
     check(!!note && note.asked === 0 && note.said === "This is already the built-in note. Nothing changed." && note.gone, where + ": an engine note says the same, and the line goes once the note is changed (" + JSON.stringify(note) + ")");
     await toTab(page, "settings");
@@ -9501,6 +9502,91 @@ if (section("the line under the preview")) {
     const after = await said();
     check(again === "Nothing to undo." && after === "", size.name + ": a press on Next part takes the line away at once (" + JSON.stringify([again, after]) + ")");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("result lines go away")) {
+  console.log("A line that says how a press went goes once it stops being true: a short word after a few seconds, any other line at the next press or edit in its part of the panel, and its space closes over several frames");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    const where = size.name;
+    const press = async (loc) => {
+      await loc.scrollIntoViewIfNeeded();
+      if (size.touch) await loc.tap();
+      else await loc.click();
+    };
+    // The Director's prompt: Back to the built-in prompt with the built-in
+    // prompt in use says so for a few seconds, then says what is in use.
+    await toTab(page, "director");
+    await page.waitForTimeout(400);
+    const back = page.locator(".af-btn", { hasText: "Back to the built-in prompt" });
+    const state = () => back.evaluate((b) => (b.parentElement.querySelector(".af-note") || {}).textContent || "");
+    await press(back);
+    await page.waitForTimeout(300);
+    const already = await state();
+    await page.waitForTimeout(4400);
+    const later = await state();
+    check(/already the built-in prompt/.test(already) && later === "You are using the built-in prompt.", where + ": the line beside Back to the built-in prompt goes back to what is in use after a few seconds (" + JSON.stringify([already, later]) + ")");
+    // Debug info: Built. stays while nothing is done, and goes when the box
+    // is edited. Its space closes over several frames.
+    await toTab(page, "settings");
+    await page.waitForTimeout(300);
+    const build = page.locator('.af-btn:has-text("Build preview")');
+    const status = () => build.evaluate((b) => {
+      const n = b.closest(".af-card").querySelector(".af-status");
+      return { text: (n.textContent || "").trim(), h: n.getBoundingClientRect().height };
+    });
+    await press(build);
+    await page.waitForTimeout(300);
+    const built = await status();
+    await page.waitForTimeout(4400);
+    const builtLater = await status();
+    check(/^Built\./.test(built.text) && /^Built\./.test(builtLater.text), where + ": Built. under Debug info stays while nothing is done (" + JSON.stringify([built, builtLater]) + ")");
+    const area = page.locator('textarea[aria-label="Debug info"]');
+    const frames = build.evaluate(async (b) => {
+      const n = b.closest(".af-card").querySelector(".af-status");
+      const out = [];
+      const t0 = performance.now();
+      while (performance.now() - t0 < 500) {
+        out.push({ h: Math.round(n.getBoundingClientRect().height * 10) / 10, o: Math.round(Number(getComputedStyle(n).opacity) * 100) / 100, t: n.textContent ? 1 : 0 });
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return out;
+    });
+    await press(area);
+    await page.keyboard.type(" ");
+    const seen = await frames;
+    const after = await status();
+    const faded = seen.filter((f) => f.t && f.o > 0 && f.o < 1).length;
+    check(after.text === "" && faded >= 3, where + ": and goes when the box is edited, fading over several frames (" + JSON.stringify({ after, faded }) + ")");
+    check(Math.abs(after.h - built.h) < 1 || seen.filter((f, i) => i && f.h !== seen[i - 1].h).length >= 3, where + ": its space does not jump (" + JSON.stringify(seen.map((f) => f.h)) + ")");
+    // Copy is a short word that goes by itself.
+    await press(page.locator('.af-card:has(textarea.af-debugarea) .af-btn:has-text("Copy")'));
+    await page.waitForTimeout(300);
+    const copied = await status();
+    await page.waitForTimeout(4400);
+    const copiedLater = await status();
+    check(/^(Copied|Could not copy)/.test(copied.text) && (/^Could not/.test(copied.text) || copiedLater.text === ""), where + ": Copied. goes by itself after a few seconds (" + JSON.stringify([copied, copiedLater]) + ")");
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // With Reduce motion a line goes at once.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0]);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await toTab(page, "settings");
+    await page.waitForTimeout(300);
+    const build = page.locator('.af-btn:has-text("Build preview")');
+    await build.scrollIntoViewIfNeeded();
+    await build.tap();
+    await page.waitForTimeout(300);
+    await page.locator('textarea[aria-label="Debug info"]').tap();
+    await page.keyboard.type(" ");
+    await page.waitForTimeout(30);
+    const left = await build.evaluate((b) => b.closest(".af-card").querySelector(".af-status").textContent);
+    check(left === "", "phone, Reduce motion: the line goes at once (" + JSON.stringify(left) + ")");
+    check(!errors.length, "phone, Reduce motion: no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
 }

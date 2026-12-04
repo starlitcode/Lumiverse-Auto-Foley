@@ -4492,10 +4492,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   let videoRun: { cancel: () => void; paused: boolean; goOn: () => void } | null = null;
 
   // The line under the Studio's preview. brief is for a short word that
-  // something was done, such as Undone., which goes after a few seconds.
+  // something was done, such as Undone., which goes after BRIEF_SAID_MS.
   // Every other line goes at the next press or key in the Studio, by
   // staleSaid, unless a video is being made or got ready, whose line counts
-  // the seconds.
+  // the seconds. It is kept here, since the Studio is drawn again, and the
+  // drawer's Quick shortcuts show it too.
   function keepSaid(text: string, brief = false) {
     keepLine = text;
     keepAt = Date.now();
@@ -4513,17 +4514,217 @@ export function setup(ctx: Ctx, overrides?: any) {
       keepTimer = t;
       timers.add(t);
     }
-    if (studioRefs && ws) setText(studioRefs.said, text);
+    if (studioRefs && ws) paintSaid(studioRefs.said, text);
     paintQuick();
   }
   let keepLine = '';
   let keepAt = 0;
   let keepTimer: any = null;
+  // How long a short line that something was done, such as Saved., stays
+  // before it goes by itself. The same in Auto Retry and Auto Refine.
   const BRIEF_SAID_MS = 4000;
+  // A line this new stays through a press, so the press that set it does
+  // not take it away.
+  const SAID_HOLD_MS = 300;
   function staleSaid() {
-    if (!keepLine || Date.now() - keepAt < 300 || videoRun || videoPreparing) return;
+    if (!keepLine || Date.now() - keepAt < SAID_HOLD_MS || videoRun || videoPreparing) return;
     keepSaid('');
   }
+
+  // Any other line that says how a press went, such as Saved. or an error,
+  // and goes once it is no longer true. A brief line, a short word that
+  // something was done, goes by itself after BRIEF_SAID_MS. Any line goes at
+  // the next press, edit or key in its area, the part of the panel it
+  // answers for: the box it sits in, unless how names one. A line less than
+  // SAID_HOLD_MS old stays, so the press that set it does not take it away.
+  // how.rest puts back what the line says when nothing has happened, such as
+  // how many projects there are. how.forget clears what the tab keeps of a
+  // line it draws again, and the line then leaves and is taken out.
+  // how.hides is a line hidden while it is empty, which leaves and opens as
+  // a row does, and is kept to say the next thing. how.since is when a line drawn again was first said.
+  // busyLine is for a line that counts progress, which stays while the work
+  // runs. Auto Retry and Auto Refine do the same.
+  type SaidHow = { area?: Element | null; rest?: () => void; forget?: () => void; hides?: boolean; since?: number };
+  const saidLines = new Set<HTMLElement>();
+  function saidStop(line: any) {
+    if (line._afSaidTimer) {
+      clearTimeout(line._afSaidTimer);
+      timers.delete(line._afSaidTimer);
+      line._afSaidTimer = null;
+    }
+  }
+  function sayLine(line: HTMLElement | null | undefined, text: string, brief = false, how?: SaidHow) {
+    if (!line) return;
+    const l = line as any;
+    saidStop(l);
+    if (how) l._afSaidHow = how;
+    l._afSaidAt = (how && how.since) || Date.now();
+    if (!text) {
+      saidLines.delete(line);
+      saidClear(line);
+      return;
+    }
+    saidLines.add(line);
+    if (brief) {
+      const t = setTimeout(() => {
+        timers.delete(t);
+        if (l._afSaidTimer !== t) return;
+        l._afSaidTimer = null;
+        saidGone(line);
+      }, Math.max(0, BRIEF_SAID_MS - (Date.now() - l._afSaidAt)));
+      l._afSaidTimer = t;
+      timers.add(t);
+    }
+    paintSaid(line, text);
+  }
+  function busyLine(line: HTMLElement | null | undefined, text: string, how?: SaidHow) {
+    if (!line) return;
+    saidStop(line);
+    saidLines.delete(line);
+    if (how) (line as any)._afSaidHow = how;
+    if (text) paintSaid(line, text);
+    else saidClear(line);
+  }
+  // A line whose time is up, or whose area was pressed.
+  function saidGone(line: HTMLElement) {
+    saidStop(line);
+    saidLines.delete(line);
+    const how: SaidHow = (line as any)._afSaidHow || {};
+    if (how.forget) how.forget();
+    if (how.rest) {
+      const from = line.offsetHeight;
+      how.rest();
+      saidSwap(line, from, false);
+      return;
+    }
+    saidClear(line);
+  }
+  // The words of a line taken away: they fade, or the line leaves.
+  function saidClear(line: HTMLElement) {
+    const l = line as any;
+    const how: SaidHow = l._afSaidHow || {};
+    if (!how.hides && !how.forget) return paintSaid(line, '');
+    if (line.hidden || !line.isConnected) return;
+    const gen = (l._afSaidGen = (l._afSaidGen || 0) + 1);
+    void leave(line).then(() => {
+      if (l._afSaidGen !== gen) return;
+      if (!how.hides) return line.remove();
+      // What leave set is taken off, so the line can show again.
+      line.removeAttribute('style');
+      line.removeAttribute('data-af-leaving');
+      line.hidden = true;
+      line.textContent = '';
+      delete line.dataset.kind;
+    });
+  }
+  // The words of a line. Words that go fade and slide 4 pixels up while the
+  // line closes to the height it keeps when empty, so nothing under it jumps.
+  // With Reduce motion they go at once.
+  function paintSaid(line: HTMLElement | null | undefined, text: string) {
+    if (!line) return;
+    const l = line as any;
+    // Already going: a line drawn again on every frame leaves it to end.
+    if (!text && l._afSaidFade) return;
+    if (l._afSaidFade) {
+      const f = l._afSaidFade;
+      l._afSaidFade = null;
+      try {
+        f.cancel();
+      } catch (_) {}
+    }
+    if (text) {
+      l._afSaidGen = (l._afSaidGen || 0) + 1;
+      if (line.hasAttribute('data-af-leaving')) {
+        line.removeAttribute('style');
+        line.removeAttribute('data-af-leaving');
+      }
+      const opens = line.hidden && !!(l._afSaidHow && l._afSaidHow.hides);
+      setText(line, text);
+      if (opens) {
+        line.hidden = false;
+        arrive(line);
+      }
+      return;
+    }
+    if (!line.textContent) {
+      delete line.dataset.kind;
+      return;
+    }
+    if (calm() || !line.isConnected || line.hidden || typeof line.animate !== 'function') {
+      line.textContent = '';
+      delete line.dataset.kind;
+      return;
+    }
+    const from = line.offsetHeight;
+    const words = line.textContent;
+    const kind = line.dataset.kind;
+    line.textContent = '';
+    delete line.dataset.kind;
+    const to = line.offsetHeight;
+    line.textContent = words;
+    if (kind !== undefined) line.dataset.kind = kind;
+    saidSwap(line, from, true, to);
+  }
+  // Moves a line from the height it had to the one it has now, or to `to`
+  // when its words are going, so its space opens or closes over a few frames.
+  function saidSwap(line: HTMLElement, from: number, going: boolean, to?: number) {
+    const l = line as any;
+    const end = going ? Number(to) || 0 : line.offsetHeight;
+    if (calm() || typeof line.animate !== 'function') {
+      if (going) {
+        line.textContent = '';
+        delete line.dataset.kind;
+      }
+      return;
+    }
+    const a = line.animate(
+      [
+        { height: from + 'px', opacity: going ? 1 : 0.35, transform: 'none', overflow: 'hidden', boxSizing: 'border-box' },
+        { height: end + 'px', opacity: going ? 0 : 1, transform: going ? 'translateY(-4px)' : 'none', overflow: 'hidden', boxSizing: 'border-box' },
+      ],
+      { duration: 220, easing: 'ease-out' },
+    );
+    if (!going) return;
+    l._afSaidFade = a;
+    a.onfinish = () => {
+      if (l._afSaidFade !== a) return;
+      l._afSaidFade = null;
+      line.textContent = '';
+      delete line.dataset.kind;
+    };
+  }
+  const staleLines = (e: Event) => {
+    const t = e.target as Node | null;
+    if (!t || !(t as any).nodeType) return;
+    // An edit is never the press that set a line, so only a press or a key
+    // waits out SAID_HOLD_MS.
+    const held = e.type === 'pointerdown' || e.type === 'keydown';
+    if (e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].indexOf((e as KeyboardEvent).key) >= 0) return;
+    // The drawer's Quick shortcuts show the Studio's line.
+    if (quickRefs && quickRefs.box.contains(t)) staleSaid();
+    for (const line of Array.from(saidLines)) {
+      if (!line.isConnected) {
+        saidStop(line);
+        saidLines.delete(line);
+        continue;
+      }
+      const l = line as any;
+      if (held && Date.now() - (l._afSaidAt || 0) < SAID_HOLD_MS) continue;
+      const area = (l._afSaidHow && l._afSaidHow.area) || line.parentElement;
+      if (area && area.contains(t)) saidGone(line);
+    }
+  };
+  const SAID_EVENTS = ['pointerdown', 'keydown', 'input', 'change'];
+  if (typeof document !== 'undefined') for (const type of SAID_EVENTS) document.addEventListener(type, staleLines, true);
+  disposers.push(() => {
+    for (const type of SAID_EVENTS) {
+      try {
+        document.removeEventListener(type, staleLines, true);
+      } catch (_) {}
+    }
+    for (const line of saidLines) saidStop(line);
+    saidLines.clear();
+  });
 
   // Lumiverse can offer a file from an extension as a download of its own,
   // from a Lumiverse address. The Lumiverse app on a phone takes that kind
@@ -9469,7 +9670,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           },
           () => {},
         );
-        keepSaid(ok ? 'The video is saved.' : 'The browser would not save the video. Some private windows block downloads.');
+        keepSaid(ok ? 'The video is saved.' : 'The browser would not save the video. Some private windows block downloads.', ok);
         paintStage();
         paintStudio();
       };
@@ -11504,6 +11705,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const note = el('<div class="af-hint" aria-live="polite"></div>');
     note.textContent = savedNotes[e.key] || '';
     note.hidden = !note.textContent;
+    // A line kept from before the row was drawn again still goes at the
+    // next press in the row.
+    if (note.textContent && !/^Reading /.test(note.textContent)) sayLine(note, note.textContent, false, { hides: true, forget: () => delete savedNotes[e.key] });
     // The row on screen now. Stopping a message draws the tab again, so the
     // row a press started in can be replaced by a new one for the same
     // script while its audio gets ready.
@@ -11515,12 +11719,15 @@ export function setup(ctx: Ctx, overrides?: any) {
         return row;
       }
     };
+    // A line under the row. Reading counts as work under way. Anything else
+    // goes at the next press in the row, and the row stops keeping it.
     const say = (t: string) => {
       if (t) savedNotes[e.key] = t;
       else delete savedNotes[e.key];
       const n = (live().querySelector(':scope > .af-hint') as HTMLElement) || note;
-      setText(n, t);
-      n.hidden = !t;
+      const how: SaidHow = { hides: true, forget: () => delete savedNotes[e.key] };
+      if (/^Reading /.test(t)) busyLine(n, t, how);
+      else sayLine(n, t, false, how);
     };
     const btns = el('<div class="af-row"></div>');
     // Play, Getting ready while the saved lines are read, then Pause, and
@@ -13283,7 +13490,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const back = button(backLabel, () => {
       if (bind) bind.put('', true);
       else set({ [key]: '' });
-      bad.textContent = '';
+      sayLine(bad, '');
       paint();
       paintColors();
       if (onChange) onChange();
@@ -13363,7 +13570,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     function take(hex: string, save: boolean, fromSliders?: boolean) {
       if (bind) bind.put(hex.toLowerCase(), save);
       else S[key] = hex.toLowerCase();
-      bad.textContent = '';
+      sayLine(bad, '');
       paint(fromSliders);
       paintColors();
       if (save && !bind) set({});
@@ -13380,7 +13587,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       const hex = colorCode(code.value);
       if (hex) take(hex, true);
       else {
-        bad.textContent = 'Type a color code such as #ff0040.';
+        sayLine(bad, 'Type a color code such as #ff0040.');
         code.value = now();
       }
     });
@@ -16176,7 +16383,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     row.appendChild(
       button('Save', async () => {
         const nm = d.name.trim().slice(0, 60);
-        if (!nm) return alreadyLine(name, 'Type a name for the group first.');
+        if (!nm) return alreadyLine(name, 'Type a name for the group first.', false);
         // A new group's editor goes the way it came, and the group arrives
         // in the list.
         if (isNew) await leave(c);
@@ -16359,7 +16566,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     row.appendChild(lvAll);
     top.appendChild(row);
     if (lvPicSaid) {
-      top.appendChild(el('<p class="af-note" data-af-lvpicsaid role="status">' + esc(lvPicSaid) + '</p>'));
+      // Said for a few seconds when every picture came, and otherwise until
+      // the next press here.
+      const line = el('<p class="af-note" data-af-lvpicsaid role="status"></p>');
+      top.appendChild(line);
+      sayLine(line, lvPicSaid, !/ of \d+\. /.test(lvPicSaid), { area: top });
       lvPicSaid = '';
     }
     if (castSelecting) {
@@ -16876,7 +17087,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         files = await ctx.uploads.pickFile({ accept: ['image/*', '.png', '.jpg', '.jpeg', '.webp'], multiple: false, maxSizeBytes: 8 * 1024 * 1024 });
       } catch (e: any) {
-        said.textContent = 'The file picker could not open: ' + String((e && e.message) || e);
+        sayLine(said, 'The file picker could not open: ' + String((e && e.message) || e));
         said.dataset.kind = 'bad';
         return;
       }
@@ -16893,11 +17104,11 @@ export function setup(ctx: Ctx, overrides?: any) {
         });
       } catch (_) {
         URL.revokeObjectURL(url);
-        said.textContent = 'That file is not a picture Auto Foley can read. Use PNG, JPEG or WebP.';
+        sayLine(said, 'That file is not a picture Auto Foley can read. Use PNG, JPEG or WebP.');
         said.dataset.kind = 'bad';
         return;
       }
-      said.textContent = '';
+      sayLine(said, '');
       const old = row.querySelector('[data-af-crop]');
       if (old) old.remove();
       const crop = cropPicture(url, img.naturalWidth, img.naturalHeight, (pic) => {
@@ -16920,22 +17131,22 @@ export function setup(ctx: Ctx, overrides?: any) {
     }, 'af-danger');
     const fromLumiverse = button('Use their Lumiverse picture', async () => {
       fromLumiverse.disabled = true;
-      said.textContent = 'Looking in Lumiverse';
+      busyLine(said, 'Looking in Lumiverse');
       said.dataset.kind = '';
       const pic = await lumiversePicture(m);
       fromLumiverse.disabled = false;
       if (!pic) {
-        said.textContent = 'No character or persona in Lumiverse has this name, or it has no picture.';
+        sayLine(said, 'No character or persona in Lumiverse has this name, or it has no picture.');
         said.dataset.kind = 'bad';
         return;
       }
       // Pressed again with nothing new in Lumiverse: the same picture.
       if (pic === m.picture) {
-        said.textContent = m.name + ' already has their Lumiverse picture, so nothing changed.';
+        sayLine(said, m.name + ' already has their Lumiverse picture, so nothing changed.', true);
         said.dataset.kind = '';
         return;
       }
-      said.textContent = '';
+      sayLine(said, '');
       m.picture = pic;
       save();
       softSwap(face, paint);
@@ -17061,7 +17272,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             set({ moodList: all.slice(), cast: S.cast });
             for (const f of moodFolds) f();
             draw();
-            if (!done) setText(body.querySelector('[data-af-moodsaid]') as HTMLElement, 'The mood was deleted. ' + MOOD_DROP_FAILED);
+            if (!done) sayLine(body.querySelector('[data-af-moodsaid]') as HTMLElement, 'The mood was deleted. ' + MOOD_DROP_FAILED);
           });
           del.setAttribute('data-af-mood-act', 'delete');
           // One mood is always left, since an empty list is the built-in one.
@@ -17090,7 +17301,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         add.disabled = list.length >= MOODS_MAX;
         const back = button('Back to built-in', async () => {
           if (!Array.isArray(S.moodList) || !S.moodList.length) {
-            said.textContent = 'The moods are already the built-in ones. Nothing changed.';
+            sayLine(said, 'The moods are already the built-in ones. Nothing changed.', true);
             return;
           }
           const gone = S.moodList.map((x: Mood) => x.id).filter((id: string) => !BUILT_IN_MOODS.some((b) => b.id === id));
@@ -17102,7 +17313,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           set({ moodList: [], cast: S.cast });
           for (const f of moodFolds) f();
           draw();
-          if (!done) setText(body.querySelector('[data-af-moodsaid]') as HTMLElement, 'The built-in moods are back. ' + MOOD_DROP_FAILED);
+          if (!done) sayLine(body.querySelector('[data-af-moodsaid]') as HTMLElement, 'The built-in moods are back. ' + MOOD_DROP_FAILED);
         });
         back.setAttribute('data-af-mood-back', '');
         tools.appendChild(add);
@@ -17129,10 +17340,10 @@ export function setup(ctx: Ctx, overrides?: any) {
           return S.sceneMoodList;
         };
         const said = el('<p class="af-status" role="status" data-af-scenemoodsaid></p>');
-        const say = (t: string, bad?: boolean) => {
-          said.textContent = t;
+        const say = (t: string, bad?: boolean, brief?: boolean) => {
           if (bad) said.dataset.kind = 'bad';
-          else delete said.dataset.kind;
+          else if (t) delete said.dataset.kind;
+          sayLine(said, t, brief);
         };
         const keep = () => {
           set({ sceneMoodList: own().slice() });
@@ -17250,7 +17461,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         add.disabled = list.length >= SCENE_MOODS_MAX;
         const back = button('Back to built-in', async () => {
           if (!Array.isArray(S.sceneMoodList) || !S.sceneMoodList.length) {
-            say('The scene moods are already the built-in ones. Nothing changed.');
+            say('The scene moods are already the built-in ones. Nothing changed.', false, true);
             return;
           }
           const gone = S.sceneMoodList.map((x: SceneMood) => x.id).filter((id: string) => !builtInSceneMoods.some((b) => b.id === id));
@@ -17334,11 +17545,11 @@ export function setup(ctx: Ctx, overrides?: any) {
             r = await rpc({ type: 'mood_pic_put', member: String(m.id), feeling: f, picture: pic }, 30000);
           } catch (_) {}
           if (!r || !r.ok) {
-            said.textContent = (r && r.error) || 'The picture could not be saved: the backend did not answer.';
+            sayLine(said, (r && r.error) || 'The picture could not be saved: the backend did not answer.');
             said.dataset.kind = 'bad';
             return;
           }
-          said.textContent = '';
+          sayLine(said, '');
           moodPics.set(String(m.id) + ':' + f, Promise.resolve(pic));
           const list = (m.moodPics || []).filter((x) => x !== f);
           if (pic) list.push(f);
@@ -17351,7 +17562,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           try {
             files = await ctx.uploads.pickFile({ accept: ['image/*', '.png', '.jpg', '.jpeg', '.webp'], multiple: false, maxSizeBytes: 8 * 1024 * 1024 });
           } catch (e: any) {
-            said.textContent = 'The file picker could not open: ' + String((e && e.message) || e);
+            sayLine(said, 'The file picker could not open: ' + String((e && e.message) || e));
             said.dataset.kind = 'bad';
             return;
           }
@@ -17361,7 +17572,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           const img = await loadImage(url);
           if (!img || !img.naturalWidth) {
             URL.revokeObjectURL(url);
-            said.textContent = 'That file is not a picture Auto Foley can read. Use PNG, JPEG or WebP.';
+            sayLine(said, 'That file is not a picture Auto Foley can read. Use PNG, JPEG or WebP.');
             said.dataset.kind = 'bad';
             return;
           }
@@ -17929,7 +18140,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     actions.appendChild(
       button('Hear a sample', async () => {
         const cn = connOf(m);
-        status.textContent = 'Asking ' + serviceName(cn) + '…';
+        busyLine(status, 'Asking ' + serviceName(cn) + '…');
         status.dataset.kind = '';
         const eng = engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
         const sample: Line = {
@@ -17940,10 +18151,10 @@ export function setup(ctx: Ctx, overrides?: any) {
         };
         const got = await makeVoiceClip(sample, new AbortController().signal);
         if (got.blob) {
-          status.textContent = '';
+          sayLine(status, '');
           previewBlob(got.blob, S.voiceVolume);
         } else {
-          status.textContent = got.why || 'The sample could not be made.';
+          sayLine(status, got.why || 'The sample could not be made.');
           status.dataset.kind = 'bad';
         }
       }, '', ICON_SOUND),
@@ -18335,8 +18546,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     const stateText = el('<span class="af-note af-grow"></span>');
     const back = button('Back to the built-in prompt', async () => {
       if (sameText(ta.value, builtInPrompt)) {
-        stateText.textContent = 'This is already the built-in prompt. Nothing changed.';
         stateText.setAttribute('role', 'status');
+        sayLine(stateText, 'This is already the built-in prompt. Nothing changed.', true, { area: pr, rest: paintPromptState });
         return;
       }
       if (!(await askSure('Back to the built-in prompt', 'Your own version of the Director’s prompt is replaced by the built-in one. There is no undo.', 'Use the built-in prompt', 'danger'))) return;
@@ -18362,7 +18573,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const shareSaid = el('<p class="af-note" role="status" data-af-promptsharesaid></p>');
     const share = button('Share the prompt and notes', async () => {
       const body = { app: 'Auto Foley', kind: 'director', version: VERSION, prompt: S.prompt || '', promptRole: S.promptRole || 'system', askNotes: S.askNotes || {}, askNoteRole: S.askNoteRole || 'user', engineNotes: S.engineNotes || {}, engineNoteRole: S.engineNoteRole || 'rules', promptPlace: S.promptPlace || 'first', engineNotePlace: S.engineNotePlace || 'after_prompt', askNotePlace: S.askNotePlace || 'last', decisionQuestions: S.decisionQuestions || {}, skipPatterns: S.skipPatterns || '' };
-      if (!(await saveFile(new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }), 'auto-foley-director.json'))) setText(shareSaid, 'The browser would not save the file. Some private windows block downloads.');
+      if (!(await saveFile(new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }), 'auto-foley-director.json'))) sayLine(shareSaid, 'The browser would not save the file. Some private windows block downloads.');
     });
     share.setAttribute('data-af-promptshare', '');
     const take = button('Add from a file', async () => {
@@ -18370,7 +18581,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         files = await ctx.uploads.pickFile({ accept: ['application/json', '.json'], multiple: false, maxSizeBytes: 2 * 1024 * 1024 });
       } catch (e: any) {
-        setText(shareSaid, 'The file picker could not open: ' + String((e && e.message) || e));
+        sayLine(shareSaid, 'The file picker could not open: ' + String((e && e.message) || e));
         return;
       }
       const f = files && files[0];
@@ -18380,7 +18591,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         body = JSON.parse(new TextDecoder().decode(f.bytes));
       } catch (_) {}
       if (!body || body.app !== 'Auto Foley' || body.kind !== 'director') {
-        setText(shareSaid, 'That file is not a shared Director prompt. Nothing was changed.');
+        sayLine(shareSaid, 'That file is not a shared Director prompt. Nothing was changed.');
         return;
       }
       if (!(await askSure('Use the shared prompt', 'The Director\u2019s prompt, notes, questions and patterns are replaced by the ones in the file. Share yours first if you want a way back.', 'Use them', 'danger'))) return;
@@ -18431,10 +18642,22 @@ export function setup(ctx: Ctx, overrides?: any) {
     k.appendChild(kf);
     const kst = el('<p class="af-status"></p>');
     const said = fs ? fsKeyText : keyText;
+    // What a test or a save said goes at the next press or edit in the card,
+    // and the line then says whether a key is saved.
+    const keyHow: SaidHow = {
+      area: k,
+      rest: () => {
+        if (fs) fsKeyText = '';
+        else keyText = '';
+        kst.textContent = has() ? 'A key is saved.' : 'No key is saved.';
+        kst.dataset.kind = '';
+      },
+    };
     kst.textContent = said || (has() ? 'A key is saved.' : 'No key is saved.');
+    if (said) sayLine(kst, said, false, keyHow);
     const krow = el('<div class="af-row"></div>');
     const doKey = async (msg: any, busyWords: string) => {
-      kst.textContent = busyWords;
+      busyLine(kst, busyWords);
       kst.dataset.kind = '';
       try {
         const r = await rpc(Object.assign({ which }, msg), 40000);
@@ -18445,8 +18668,8 @@ export function setup(ctx: Ctx, overrides?: any) {
           hasKey = !!(r && r.hasKey);
           keyText = (r && r.text) || '';
         }
-        kst.textContent = (r && r.text) || '';
         kst.dataset.kind = r && r.ok === false ? 'bad' : r && r.ok ? 'good' : '';
+        sayLine(kst, (r && r.text) || '', false, keyHow);
         kin.placeholder = has() ? 'A key is saved' : 'Paste your ' + service + ' key';
         forget.disabled = !has();
         testB.disabled = !has();
@@ -18454,8 +18677,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         // it can take a few seconds and the reader may have moved on.
         if (msg.type !== 'key_forget' && r && typeof r.ok === 'boolean') notify(r.ok ? 'success' : 'warning', r.ok ? 'Your ' + service + ' key works.' : 'The ' + service + ' key did not work: ' + ((r && r.text) || ''));
       } catch (e: any) {
-        kst.textContent = String((e && e.message) || 'The backend did not answer.');
         kst.dataset.kind = 'bad';
+        sayLine(kst, String((e && e.message) || 'The backend did not answer.'), false, keyHow);
         if (msg.type !== 'key_forget') notify('warning', 'The ' + service + ' key could not be tested: the backend did not answer.');
       }
     };
@@ -18464,8 +18687,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         const v = kin.value;
         kin.value = '';
         if (!v.trim()) {
-          kst.textContent = 'Paste a key first.';
           kst.dataset.kind = 'bad';
+          sayLine(kst, 'Paste a key first.', false, keyHow);
           return;
         }
         doKey({ type: 'key_save', key: v }, 'Saving and testing the key…');
@@ -18550,20 +18773,20 @@ export function setup(ctx: Ctx, overrides?: any) {
         try {
           files = await ctx.uploads.pickFile({ accept: ['audio/*', '.mp3', '.wav', '.ogg', '.m4a'], multiple: true, maxSizeBytes: 3 * 1024 * 1024 });
         } catch (e: any) {
-          ust.textContent = 'The file picker could not open: ' + String((e && e.message) || e);
+          sayLine(ust, 'The file picker could not open: ' + String((e && e.message) || e));
           ust.dataset.kind = 'bad';
           return;
         }
         for (const f of files || []) {
-          ust.textContent = 'Saving ' + f.name + '…';
+          busyLine(ust, 'Saving ' + f.name + '…');
           ust.dataset.kind = '';
           const mime = /^audio\//.test(f.mimeType || '') ? f.mimeType : /\.mp3$/i.test(f.name) ? 'audio/mpeg' : /\.wav$/i.test(f.name) ? 'audio/wav' : /\.ogg$/i.test(f.name) ? 'audio/ogg' : /\.m4a$/i.test(f.name) ? 'audio/mp4' : '';
           try {
             const r = await rpc({ type: 'sound_upload', name: f.name, mime, base64: bytesToBase64(f.bytes) }, 30000);
-            ust.textContent = r && r.ok ? 'Saved ' + f.name + '.' : (r && r.error) || 'The sound could not be saved.';
+            sayLine(ust, r && r.ok ? 'Saved ' + f.name + '.' : (r && r.error) || 'The sound could not be saved.', !!(r && r.ok));
             ust.dataset.kind = r && r.ok ? 'good' : 'bad';
           } catch (e: any) {
-            ust.textContent = String((e && e.message) || 'The backend did not answer.');
+            sayLine(ust, String((e && e.message) || 'The backend did not answer.'));
             ust.dataset.kind = 'bad';
           }
         }
@@ -18587,20 +18810,20 @@ export function setup(ctx: Ctx, overrides?: any) {
       button('Add the link', async () => {
         const url = linkIn.value.trim();
         if (!/^https?:\/\//i.test(url)) {
-          ust.textContent = 'That does not look like a link. It has to start with http:// or https://.';
+          sayLine(ust, 'That does not look like a link. It has to start with http:// or https://.');
           ust.dataset.kind = 'bad';
           return;
         }
         try {
           const r = await rpc({ type: 'sound_link', url, name: nameIn.value.trim() }, 15000);
-          ust.textContent = r && r.ok ? 'Added the link.' : (r && r.error) || 'The link could not be added.';
+          sayLine(ust, r && r.ok ? 'Added the link.' : (r && r.error) || 'The link could not be added.', !!(r && r.ok));
           ust.dataset.kind = r && r.ok ? 'good' : 'bad';
           if (r && r.ok) {
             linkIn.value = '';
             nameIn.value = '';
           }
         } catch (e: any) {
-          ust.textContent = String((e && e.message) || 'The backend did not answer.');
+          sayLine(ust, String((e && e.message) || 'The backend did not answer.'));
           ust.dataset.kind = 'bad';
         }
       }),
@@ -19087,7 +19310,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           if (r && r.ok) {
             videoBgs.set(nb.id, pic);
             videoBgAsked.set(nb.id, Promise.resolve());
-          } else said.textContent = 'The copy was made, but its picture could not be saved. Choose it again.';
+          } else sayLine(said, 'The copy was made, but its picture could not be saved. Choose it again.');
         }
       }
       backEditId = nb.id;
@@ -19384,7 +19607,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         setSaid('That font is larger than 3 MB, which is too large to keep. Use a smaller file, such as a WOFF2.', true);
         return;
       }
-      setSaid('Saving the font', false);
+      setSaid('Saving the font', false, 'busy');
       let bin = '';
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)) as any);
       let r: any = null;
@@ -19406,7 +19629,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       if (id) write('own:' + id);
       for (const f2 of fontPickers) f2();
-      setSaid('Added ' + ((r.font && r.font.name) || 'the font') + '. The words above are drawn in it.', false);
+      setSaid('Added ' + ((r.font && r.font.name) || 'the font') + '. The words above are drawn in it.', false, 'brief');
       onChange();
       // The words in the new font come in: their space opens when they were
       // not shown, and they fade in where they are when they were.
@@ -19452,9 +19675,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     sample.textContent = 'Wren packed the lantern and left at dawn.';
     wrap.appendChild(sample);
     wrap.appendChild(said);
-    function setSaid(text: string, bad: boolean) {
-      said.textContent = text;
-      said.dataset.kind = bad ? 'bad' : '';
+    // how is brief for a short word that something was done, and busy for
+    // a line that stays while the work runs.
+    function setSaid(text: string, bad: boolean, how?: 'brief' | 'busy') {
+      if (text || bad) said.dataset.kind = bad ? 'bad' : '';
+      if (how === 'busy') busyLine(said, text);
+      else sayLine(said, text, how === 'brief');
     }
     function paintTools() {
       const own = /^own:(.+)$/.exec(String(read() || ''));
@@ -20133,8 +20359,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       } catch (_) {}
       if (!picture) {
         if (stickerRefs) {
-          stickerRefs.status.textContent = 'The sticker could not be ' + (cut ? 'cut' : 'copied') + ': its picture could not be read from your account.';
           stickerRefs.status.dataset.kind = 'bad';
+          sayLine(stickerRefs.status, 'The sticker could not be ' + (cut ? 'cut' : 'copied') + ': its picture could not be read from your account.');
         }
         return;
       }
@@ -20186,8 +20412,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       } catch (_) {}
       if (!res || !res.ok) {
         if (r) {
-          r.status.textContent = (res && res.error) || 'The sticker could not be pasted: its picture could not be saved to your account. Try again.';
           r.status.dataset.kind = 'bad';
+          sayLine(r.status, (res && res.error) || 'The sticker could not be pasted: its picture could not be saved to your account. Try again.');
         }
         return;
       }
@@ -20196,10 +20422,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (editKind !== 'stickers' || stickersNow().length >= STICKERS_MAX) return;
       stickersNow().push(copy);
       designSel = copy.id;
-      if (r) {
-        r.status.textContent = '';
-        delete r.status.dataset.kind;
-      }
+      if (r) sayLine(r.status, '');
       const came = pickArrive();
       saveDesignSoon(true);
       drawDesign();
@@ -20244,9 +20467,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     const r = stickerRefs;
     if (!r || stickersNow().length >= STICKERS_MAX) return;
     const say = (t: string, bad?: boolean) => {
-      r.status.textContent = t;
       if (bad) r.status.dataset.kind = 'bad';
-      else delete r.status.dataset.kind;
+      else if (t) delete r.status.dataset.kind;
+      if (/^Saving /.test(t)) busyLine(r.status, t);
+      else sayLine(r.status, t, /^Added\./.test(t));
     };
     let files: any[] = [];
     try {
@@ -20316,9 +20540,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const r = stickerRefs;
     const say = (t: string, bad?: boolean) => {
       if (!r) return;
-      r.status.textContent = t;
       if (bad) r.status.dataset.kind = 'bad';
-      else delete r.status.dataset.kind;
+      else if (t) delete r.status.dataset.kind;
+      sayLine(r.status, t);
     };
     if (what === 'delete') {
       if (shapeLocked(k as any)) {
@@ -21205,7 +21429,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (shown) paintLine();
       else r.line.hidden = true;
     }
-    setText(r.said, keepLine);
+    paintSaid(r.said, keepLine);
     if (theater) {
       const t = theater;
       const goOnNow2 = !!(videoRun && videoRun.paused);
@@ -21567,11 +21791,11 @@ export function setup(ctx: Ctx, overrides?: any) {
           r = await rpc({ type: 'mark_pic_put', id: m.id, picture }, 60000);
         } catch (_) {}
         if (!r || !r.ok) {
-          picSaid.textContent = (r && r.error) || 'The picture could not be saved: the backend did not answer.';
+          sayLine(picSaid, (r && r.error) || 'The picture could not be saved: the backend did not answer.');
           picSaid.dataset.kind = 'bad';
           return;
         }
-        picSaid.textContent = '';
+        sayLine(picSaid, '');
         m.pic = !!picture;
         markPicAsked.delete(m.id);
         markPics.delete(m.id);
@@ -21582,7 +21806,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         try {
           files = await ctx.uploads.pickFile({ accept: ['image/png', 'image/jpeg', 'image/webp', '.png', '.jpg', '.jpeg', '.webp'], multiple: false, maxSizeBytes: 20 * 1024 * 1024 });
         } catch (e: any) {
-          picSaid.textContent = 'The file picker could not open: ' + String((e && e.message) || e);
+          sayLine(picSaid, 'The file picker could not open: ' + String((e && e.message) || e));
           picSaid.dataset.kind = 'bad';
           return;
         }
@@ -21592,7 +21816,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         const im = await loadImage(url);
         URL.revokeObjectURL(url);
         if (!im || !im.width) {
-          picSaid.textContent = 'That file is not a picture Auto Foley can read. Use PNG, JPEG or WebP.';
+          sayLine(picSaid, 'That file is not a picture Auto Foley can read. Use PNG, JPEG or WebP.');
           picSaid.dataset.kind = 'bad';
           return;
         }
@@ -25185,7 +25409,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       quietSet({ videoLooks: looks.concat([{ id: rid('lk'), name: ('My look before ' + t.name).slice(0, 60), look }]) });
     }
     set(Object.assign(templateLook(t), { templatesSeen: TEMPLATES_MARK }));
-    keepSaid('Using ' + t.name + '. Undo puts your look back.');
+    keepSaid('Using ' + t.name + '. Undo puts your look back.', true);
     refreshSection();
     void box;
   }
@@ -25599,7 +25823,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       void choiceFrame(() => k.patch(id), k.only).then((url) => {
         if (ask !== s.ask || !s.root.isConnected) return;
         if (!url) {
-          setText(said, 'A picture could not be drawn. Try again in a moment.');
+          sayLine(said, 'A picture could not be drawn. Try again in a moment.');
           return;
         }
         cmpPics.set(key, url);
@@ -25634,7 +25858,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         const at = slots.indexOf(s);
         const id = state.picks[at];
         if (!id) return;
-        setText(said, '');
+        sayLine(said, '');
         k.use(id);
         paint();
       });
@@ -25813,7 +26037,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         r = await rpc({ type: 'backup_files' }, 120000);
       } catch (_) {}
       if (!r || !r.ok) {
-        setText(said, (r && r.error) || 'The pictures and fonts could not be read: the backend did not answer. Nothing was saved.');
+        sayLine(said, (r && r.error) || 'The pictures and fonts could not be read: the backend did not answer. Nothing was saved.');
         return;
       }
       // Only what this look uses.
@@ -25827,7 +26051,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       };
     }
     const file = 'auto-foley-look-' + (l.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase().replace(/^-|-$/g, '') || 'look') + '.json';
-    if (!(await saveFile(new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }), file))) setText(said, 'The browser would not save the file. Some private windows block downloads.');
+    if (!(await saveFile(new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }), file))) sayLine(said, 'The browser would not save the file. Some private windows block downloads.');
     else log('A look was shared as a file: ' + l.name + (body.files ? ', with its pictures and fonts.' : '.'), '', 'setting');
   }
   // The settings a saved look changes: its own, and its background, put
@@ -25845,7 +26069,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // A saved look used: one Undo step.
   function useLook(l: { look: Record<string, any> }, said: HTMLElement) {
     if (lookIsNow(l)) {
-      setText(said, 'This look is already the one in use. Nothing changed.');
+      sayLine(said, 'This look is already the one in use. Nothing changed.', true);
       return;
     }
     set(lookPatch(l));
@@ -25923,7 +26147,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         files = await ctx.uploads.pickFile({ accept: ['application/json', '.json'], multiple: false, maxSizeBytes: 40 * 1024 * 1024 });
       } catch (e: any) {
-        setText(said, 'The file picker could not open: ' + String((e && e.message) || e));
+        sayLine(said, 'The file picker could not open: ' + String((e && e.message) || e));
         return;
       }
       const f = files && files[0];
@@ -25933,12 +26157,12 @@ export function setup(ctx: Ctx, overrides?: any) {
         body = JSON.parse(new TextDecoder().decode(f.bytes));
       } catch (_) {}
       if (!body || body.app !== 'Auto Foley' || body.kind !== 'look' || !body.look || typeof body.look !== 'object') {
-        setText(said, 'That file is not a shared Auto Foley look. Nothing was added.');
+        sayLine(said, 'That file is not a shared Auto Foley look. Nothing was added.');
         return;
       }
       const now: { id: string; name: string; look: Record<string, any> }[] = Array.isArray(S.videoLooks) ? S.videoLooks : [];
       if (now.length >= LOOKS_MAX) {
-        setText(said, 'Twenty looks is the most that can be saved. Delete one first.');
+        sayLine(said, 'Twenty looks is the most that can be saved. Delete one first.');
         return;
       }
       let n = String(body.name || 'A shared look').trim().slice(0, 60) || 'A shared look';
@@ -25969,7 +26193,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       log('A shared look was added: ' + n + '.', '', 'setting');
       drawLooks(box);
       arrive(box.querySelector('[data-af-look="' + lookId + '"]'));
-      setText(box.querySelector('[data-af-lookssaid]') as HTMLElement, 'Added the look ' + n + '.' + more);
+      sayLine(box.querySelector('[data-af-lookssaid]') as HTMLElement, 'Added the look ' + n + '.' + more, !more);
     });
     addFile.setAttribute('data-af-lookadd', '');
     const fileRow = el('<div class="af-row af-wrap"></div>');
@@ -25982,11 +26206,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     const save = button('Save this look', () => {
       const n = newName.value.trim();
       if (!n) {
-        setText(said, 'Type a name for the look first.');
+        sayLine(said, 'Type a name for the look first.');
         return;
       }
       if (looks.length >= LOOKS_MAX) {
-        setText(said, 'Twenty looks is the most that can be saved. Delete one first.');
+        sayLine(said, 'Twenty looks is the most that can be saved. Delete one first.');
         return;
       }
       const lookId = rid('lk');
@@ -26333,9 +26557,9 @@ export function setup(ctx: Ctx, overrides?: any) {
         const go = button('Use it', async () => {
           const e = list.find((x) => String(x.key) === pick);
           if (!e) return;
-          setText(said, 'Reading the saved audio');
+          busyLine(said, 'Reading the saved audio');
           const why = await linkProject(e);
-          setText(said, why);
+          sayLine(said, why);
           if (!why) renderWorkspace();
         });
         go.setAttribute('data-af-projectuse', '');
@@ -26372,12 +26596,20 @@ export function setup(ctx: Ctx, overrides?: any) {
     const c = card('Projects', 'A project saves how a video is made: its saved performance, trim, scenes and every Studio setting. Changes save on their own while it is open.');
     c.setAttribute('data-af-projects', '');
     const said = el('<div class="af-hint" data-af="projectsaid" aria-live="polite"></div>');
+    // How many projects there are, which the line says when nothing else.
+    const counted = () => {
+      if (!projectList) return setText(said, projectListWhy || 'Reading your projects');
+      const all = projectList.length;
+      setText(said, !all ? 'No projects yet. New project saves what the Studio shows now.' : all + (all === 1 ? ' project.' : ' projects.'));
+    };
+    (said as any)._afSaidHow = { area: c, rest: counted };
     const tools = el('<div class="af-row af-wrap"></div>');
     const make = button('New project', async () => {
-      setText(said, 'Making the project');
+      busyLine(said, 'Making the project');
       const came = arriveNew('[data-af-project-row]', 'data-af-id');
       const why = await newProject();
-      setText(said, why);
+      if (why) sayLine(said, why);
+      else saidGone(said);
       if (!why) {
         renderWorkspace();
         came();
@@ -26385,7 +26617,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     });
     make.setAttribute('data-af-projectnew', '');
     const folder = button('New folder', () => {
-      if (projectFolders().length >= 30) return setText(said, 'There are 30 folders, which is the most there can be.');
+      if (projectFolders().length >= 30) return sayLine(said, 'There are 30 folders, which is the most there can be.');
       const id = rid('fd');
       set({ projectFolders: projectFolders().concat([{ id, name: 'Folder ' + (projectFolders().length + 1), open: true }]) });
       drawList();
@@ -26427,12 +26659,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     const drawList = () => {
       list.replaceChildren();
       if (!projectList) {
-        setText(said, projectListWhy || 'Reading your projects');
+        counted();
         return;
       }
       const all = projectList.slice().sort((a, b) => b.at - a.at);
-      if (!said.textContent || /^(Reading|No projects|\d+ projects?\.)/.test(said.textContent))
-        setText(said, !all.length ? 'No projects yet. New project saves what the Studio shows now.' : all.length + (all.length === 1 ? ' project.' : ' projects.'));
+      if (!saidLines.has(said) && (!said.textContent || /^(Reading|No projects|\d+ projects?\.)/.test(said.textContent))) counted();
       const folders = projectFolders();
       const known = new Set(folders.map((f) => f.id));
       for (const f of folders) list.appendChild(folderSection(f, all.filter((e) => e.folder === f.id), drawList, tilesInto, PROJECT_FOLDERS));
@@ -26468,7 +26699,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const when = e.at ? new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
     setText(head.lastElementChild as HTMLElement, [openProject && openProject.id === e.id ? 'Open now' : '', when ? 'Saved ' + when : ''].filter(Boolean).join(' · '));
     row.appendChild(head);
-    const say = (t: string) => setText(said, t);
+    // Opening counts as work under way. A line with nothing to say gives
+    // the line back to the count.
+    const say = (t: string) => (/^Opening /.test(t) ? busyLine(said, t) : t ? sayLine(said, t) : saidGone(said));
     const btns = el('<div class="af-row"></div>');
     const isOpen = !!openProject && openProject.id === e.id;
     const open = button(isOpen ? 'Open now' : 'Open', async () => {
@@ -26654,6 +26887,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     const c = card('Videos you made', 'The last 30 videos made in the Studio, with the look each used. The video files are not kept.');
     c.setAttribute('data-af-videosmade', '');
     const said = el('<div class="af-hint" data-af="videosaid" aria-live="polite"></div>');
+    // How many videos there are, which the line says when nothing else.
+    const counted = () => {
+      if (videoListWhy) return setText(said, videoListWhy + ' It is read again in 10 seconds.');
+      if (!videoList) return setText(said, 'Reading the videos you made');
+      setText(said, !videoList.length ? 'No videos yet. Each video made in the Studio is listed here.' : videoList.length + (videoList.length === 1 ? ' video.' : ' videos.'));
+    };
+    (said as any)._afSaidHow = { area: c, rest: counted };
     c.appendChild(said);
     const list = el('<div class="af-gallery" data-af="videolist"></div>');
     c.appendChild(list);
@@ -26661,7 +26901,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const drawList = () => {
       list.replaceChildren();
       if (videoList) {
-        if (!said.textContent || /^(Reading|No videos|\d+ videos?\.|The list of videos)/.test(said.textContent))
+        if (!saidLines.has(said) && (!said.textContent || /^(Reading|No videos|\d+ videos?\.|The list of videos)/.test(said.textContent)))
           setText(said, !videoList.length ? 'No videos yet. Each video made in the Studio is listed here.' : videoList.length + (videoList.length === 1 ? ' video.' : ' videos.'));
         for (const e of videoList.slice().sort((a, b) => b.at - a.at)) list.appendChild(videoRow(e, said, drawList));
       }
@@ -26699,14 +26939,16 @@ export function setup(ctx: Ctx, overrides?: any) {
     const when = e.at ? new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
     setText(head.lastElementChild as HTMLElement, when ? 'Made ' + when : '');
     row.appendChild(head);
-    const say = (t: string) => setText(said, t);
+    // Opening counts as work under way. A line with nothing to say gives
+    // the line back to the count.
+    const say = (t: string) => (/^Opening /.test(t) ? busyLine(said, t) : t ? sayLine(said, t) : saidGone(said));
     const btns = el('<div class="af-row af-wrap"></div>');
     const open = button('Open in the Studio', async () => {
       say('Opening the look of ' + e.file);
       const why = await openVideoId(e.id);
       renderWorkspace();
       const now = ws && ws.box.querySelector('[data-af="videosaid"]');
-      setText((now as HTMLElement) || said, why || 'The look of ' + e.file + ' is open. Undo puts your look back.');
+      sayLine((now as HTMLElement) || said, why || 'The look of ' + e.file + ' is open. Undo puts your look back.', !why);
     });
     open.setAttribute('data-af-videoopen', '');
     const del = button('Delete', async () => {
@@ -28555,7 +28797,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const vWords = videoRun ? 'Stop the video' : 'Make a video';
     const vText = q.video.querySelector('span:last-child') || q.video;
     if (vText.textContent !== vWords) vText.textContent = vWords;
-    setText(q.said, keepLine);
+    paintSaid(q.said, keepLine);
   }
   // Loads the newest saved performance when nothing is loaded, then runs.
   async function quickRun(run: () => Promise<void> | void) {
@@ -28730,8 +28972,7 @@ export function setup(ctx: Ctx, overrides?: any) {
                 studioBuild(false);
                 fill();
                 const why = await keepSceneHand(sh);
-                const now = body.querySelector('[data-af-scenesaid]');
-                if (now) now.textContent = why;
+                sayLine(body.querySelector('[data-af-scenesaid]') as HTMLElement | null, why);
               };
               const name = (id: string) => (backList().find((b) => b.id === id) || backDefault()).name;
               body.appendChild(hint(scenes.length > 1 ? 'Each scene has the background it is for. Pick another for one scene below.' : 'One scene. The Director starts a new one where the place or the time changes, or start one yourself below.'));
@@ -29210,20 +29451,21 @@ export function setup(ctx: Ctx, overrides?: any) {
         const picRow = el('<div class="af-row"></div>');
         const keep = async (picture: string) => {
           const id = backNow().id;
-          status.textContent = picture ? 'Saving the picture' : '';
           status.dataset.kind = '';
+          if (picture) busyLine(status, 'Saving the picture');
+          else sayLine(status, '');
           let r: any = null;
           try {
             r = await rpc({ type: 'video_bg_put', id, picture }, 60000);
           } catch (_) {}
           if (!r || r.ok === false) {
-            status.textContent = (r && r.error) || 'The picture could not be saved: the backend did not answer.';
+            sayLine(status, (r && r.error) || 'The picture could not be saved: the backend did not answer.');
             status.dataset.kind = 'bad';
             return;
           }
           videoBgs.set(id, r.picture || '');
           videoBgAsked.set(id, Promise.resolve());
-          status.textContent = r.picture ? '' : 'No picture is chosen, so the background is dark.';
+          sayLine(status, r.picture ? '' : 'No picture is chosen, so the background is dark.');
           drop.disabled = !r.picture;
           look();
         };
@@ -29232,7 +29474,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           try {
             files = await ctx.uploads.pickFile({ accept: ['image/*', '.png', '.jpg', '.jpeg', '.webp'], multiple: false, maxSizeBytes: 20 * 1024 * 1024 });
           } catch (e: any) {
-            status.textContent = 'The file picker could not open: ' + String((e && e.message) || e);
+            sayLine(status, 'The file picker could not open: ' + String((e && e.message) || e));
             status.dataset.kind = 'bad';
             return;
           }
@@ -29242,7 +29484,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           const im = await loadImage(url);
           URL.revokeObjectURL(url);
           if (!im || !im.width) {
-            status.textContent = 'That file is not a picture Auto Foley can read. Use PNG, JPEG or WebP.';
+            sayLine(status, 'That file is not a picture Auto Foley can read. Use PNG, JPEG or WebP.');
             status.dataset.kind = 'bad';
             return;
           }
@@ -29433,7 +29675,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (!t) return;
       const look = templateLook(t);
       if (TEMPLATE_KEYS.every((k) => JSON.stringify(S[k] === undefined ? DEFAULTS[k] : S[k]) === JSON.stringify(look[k])) && sameBack(t.back)) {
-        keepSaid('The look is already the built-in one. Nothing changed.');
+        keepSaid('The look is already the built-in one. Nothing changed.', true);
         paintStudio();
         return;
       }
@@ -29471,7 +29713,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         }
       }
       if (!add.length) {
-        keepSaid('Every name in the cast is already in the list.');
+        keepSaid('Every name in the cast is already in the list.', true);
         paintStudio();
         return;
       }
@@ -29701,7 +29943,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         const row = el('<div class="af-row"></div>');
         const go = async () => {
           const url = box.value.trim();
-          st.textContent = 'Reading the server…';
+          busyLine(st, 'Reading the server…');
           st.dataset.kind = '';
           let r: any = null;
           try {
@@ -29717,9 +29959,11 @@ export function setup(ctx: Ctx, overrides?: any) {
             withChatterbox();
           }
           say();
+          // A server that did not answer is said until the next press or
+          // edit here, and the line then says what is saved.
           if (r && !r.model && url) {
-            st.textContent = r.why || 'The server could not be read.';
             st.dataset.kind = 'bad';
+            sayLine(st, r.why || 'The server could not be read.', false, { area: body, rest: say });
           }
         };
         row.appendChild(button('Save and test', go, 'af-primary'));
@@ -30046,6 +30290,9 @@ export function setup(ctx: Ctx, overrides?: any) {
   const settingKeys = () => Object.keys(DEFAULTS).filter((k) => NOT_SETTINGS.indexOf(k) < 0);
   let transferSaid = '';
   let transferKind = '';
+  // When each was said, so a line drawn again goes on time.
+  let transferAt = 0;
+  let resetAt = 0;
   let resetSaid = '';
   // True when the last reset changed nothing, so its line is not shown as done.
   let resetNothing = false;
@@ -30079,6 +30326,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         const parts: string[] = S.exportParts || [];
         if (!parts.length) {
           transferSaid = 'Nothing is chosen, so there would be nothing in the file.';
+          transferAt = Date.now();
           transferKind = 'bad';
           renderTab();
           return;
@@ -30115,6 +30363,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           } catch (_) {}
           if (!r || !r.ok) {
             transferSaid = (r && r.error) || 'Your pictures, fonts and projects could not be read: the backend did not answer. Nothing was saved.';
+            transferAt = Date.now();
             transferKind = 'bad';
             renderTab();
             return;
@@ -30130,6 +30379,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         } catch (_) {}
         const size = bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
         transferSaid = ok ? 'Exported ' + parts.length + (parts.length === 1 ? ' part' : ' parts') + ', in a file of ' + size + '.' : 'The browser would not save the file. Some private windows block downloads.';
+        transferAt = Date.now();
         transferKind = ok ? 'good' : 'bad';
         renderTab();
       }),
@@ -30145,10 +30395,12 @@ export function setup(ctx: Ctx, overrides?: any) {
       const reader = new FileReader();
       reader.onload = () => {
         transferSaid = applyImport(String(reader.result || ''));
+        transferAt = Date.now();
         renderTab();
       };
       reader.onerror = () => {
         transferSaid = 'That file could not be read.';
+        transferAt = Date.now();
         transferKind = 'bad';
         renderTab();
       };
@@ -30160,6 +30412,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           picker.click();
         } catch (_) {
           transferSaid = 'The browser would not open a file picker.';
+          transferAt = Date.now();
           transferKind = 'bad';
           renderTab();
         }
@@ -30168,10 +30421,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     row.appendChild(picker);
     c.appendChild(row);
     if (transferSaid) {
+      // An export that worked is said for a few seconds. Anything else goes
+      // at the next press or edit in this card.
       const st = el('<p class="af-status"></p>');
-      st.textContent = transferSaid;
       st.dataset.kind = transferKind;
       c.appendChild(st);
+      sayLine(st, transferSaid, transferKind === 'good' && /^Exported /.test(transferSaid), { area: c, since: transferAt, forget: () => (transferSaid = '') });
     }
     c.appendChild(fold('What goes in the file', (b) => {
       b.appendChild(hint('The sound library and the key are never in a file.'));
@@ -30198,10 +30453,14 @@ export function setup(ctx: Ctx, overrides?: any) {
     c.appendChild(rrow);
     if (resetSaid) {
       const st = el('<p class="af-status"></p>');
-      st.textContent = resetSaid;
       st.dataset.kind = resetArmed ? 'bad' : resetNothing ? '' : 'good';
       st.setAttribute('role', 'status');
       c.appendChild(st);
+      // Press it again waits on its own timer. Put back and Nothing changed
+      // are said for a few seconds, and anything else goes at the next press
+      // or edit in this card.
+      if (resetArmed) st.textContent = resetSaid;
+      else sayLine(st, resetSaid, resetNothing || /^Put back: [^]*\.$/.test(resetSaid) && resetSaid.indexOf(' Already at') < 0, { area: c, since: resetAt, forget: () => (resetSaid = '') });
     }
     c.appendChild(fold('What to put back', (b) => {
       b.appendChild(hint('Only what is switched on here is reset. Everything else is left exactly as it is, so you can put your settings back to their defaults and keep your cast and their voices.'));
@@ -30293,6 +30552,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (!r || !r.ok) parts.push((r && r.error) || 'The pictures, fonts and projects could not be put back: the backend did not answer.');
     if (!done.length && !skip.length && r && r.ok) parts.push('The file holds no pictures, fonts or projects.');
     transferSaid = parts.filter(Boolean).join(' ');
+    transferAt = Date.now();
     transferKind = r && r.ok && !unread.length ? 'good' : 'bad';
     log(transferSaid, r && r.ok && !unread.length ? '' : 'bad', 'setting');
     if (r && r.ok) {
@@ -30594,20 +30854,16 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
 
   // Says, under a button, that pressing it changed nothing because the text
-  // is already the built-in one. The line goes when the text is changed.
-  function alreadyLine(field: HTMLElement, words: string) {
+  // is already the built-in one. The line goes after a few seconds, or when
+  // the text is changed or anything in the field is pressed. A line that is
+  // not brief, such as a name that is missing, stays until then.
+  function alreadyLine(field: HTMLElement, words: string, brief = true) {
     let line = field.querySelector('[data-af-already]') as HTMLElement | null;
     if (!line) {
-      line = el('<p class="af-note" role="status" data-af-already></p>');
+      line = el('<p class="af-note" role="status" data-af-already hidden></p>');
       field.appendChild(line);
-      const box = field.querySelector('textarea, input') as HTMLElement | null;
-      const drop = () => {
-        if (line && line.isConnected) line.remove();
-        if (box) box.removeEventListener('input', drop);
-      };
-      if (box) box.addEventListener('input', drop);
     }
-    line.textContent = words;
+    sayLine(line, words, brief, { area: field, hides: true });
   }
   const sameText = (a: string, b: string) => String(a || '').trim() === String(b || '').trim();
 
@@ -30650,6 +30906,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       resetArmed = false;
       resetNothing = true;
       resetSaid = (already.length === 1 ? 'That part is' : 'Those parts are') + ' already at ' + (already.length === 1 ? 'its' : 'their') + ' defaults. Nothing changed.';
+      resetAt = Date.now();
       renderTab();
       return;
     }
@@ -30672,6 +30929,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (!resetArmed) {
         resetArmed = true;
         resetSaid = 'Press it again to confirm. There is no undo.';
+        resetAt = Date.now();
         renderTab();
         const t = setTimeout(() => {
           timers.delete(t);
@@ -30705,9 +30963,11 @@ export function setup(ctx: Ctx, overrides?: any) {
         ownFontsAsked = null;
       }
       resetSaid = r && r.ok ? 'Put back: ' + names + '.' + sameNote : (r && r.error) || 'The reset did not finish.';
+      resetAt = Date.now();
       log(resetSaid, r && r.ok ? '' : 'bad', 'setting');
     } catch (e: any) {
       resetSaid = 'The reset did not finish: the backend did not answer.';
+      resetAt = Date.now();
       log(resetSaid, 'bad');
     }
     syncSlots();
@@ -30883,7 +31143,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     row.appendChild(
       button('Build preview', async () => {
         area.value = await buildDebugInfo();
-        status.textContent = 'Built. Edit anything you want to remove, then Copy.';
+        sayLine(status, 'Built. Edit anything you want to remove, then Copy.');
       }),
     );
     row.appendChild(
@@ -30907,7 +31167,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             ta.remove();
           } catch (_) {}
         }
-        status.textContent = ok ? 'Copied. You can paste it into a bug report.' : 'Could not copy here. Select the text and copy it by hand.';
+        sayLine(status, ok ? 'Copied. You can paste it into a bug report.' : 'Could not copy here. Select the text and copy it by hand.', ok);
       }, 'af-primary'),
     );
     row.appendChild(expandButton('Debug info', area));

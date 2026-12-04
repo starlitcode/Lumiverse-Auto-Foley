@@ -52,6 +52,7 @@ _2026-12-03_
 ### Fixed
 
 - **The line under the Studio's preview goes away.** A line such as **Undone.** stayed until something else was said. Now a short one goes after a few seconds, and any line goes at your next press or key in the Studio. A video being made still counts its seconds there.
+- **Lines that say how a press went go away in the drawer and the Studio.** A line such as **Saved**, **Added the look**, **Copied.** or **This is already the built-in prompt. Nothing changed.**, the answer to a key test, or an error stayed under its button until something else was said there. Now a short line that something was done goes after a few seconds, and any other line goes at your next press or edit in that part of the panel. A line that counts work still under way stays while it runs. Its space closes smoothly.
 - **Redo does not bring back a sticker without its picture.** Undoing a new sticker deleted its picture, and Redo then brought the sticker back empty. Now a step that takes away an item with a picture cannot be redone, the same as a delete.
 - **Center across and Center up and down moved a locked shape.** They are now off for a locked shape, as they already were for a locked sticker.
 - **Show effects that flash moves when it is turned off.** The switch and the rows under it were drawn again at once, so the switch did not slide and the warning that the video uses one went in one step. Now the switch slides like the others, and the warning fades and its space closes.
