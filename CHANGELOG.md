@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.17.0
+
+_2026-12-04_
+
+### Added
+
+- **Sample line.** A box on each person's card on the Cast tab, above **Hear a sample**. **Hear a sample** says this line in their voice, so you can test a voice with words that suit the person. Empty, the built-in line is used. Tags in square brackets are fitted to their engine, the same as in a message. It holds up to 300 characters. See [Sample line](docs/cast.md#sample-line).
+
+---
+
 ## 1.16.0
 
 _2026-12-04_

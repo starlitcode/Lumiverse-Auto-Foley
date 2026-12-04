@@ -48,7 +48,8 @@ Someone the AI added has no voice picked. The first time they speak, Auto Foley 
 - **Pronunciations for them.** Pairs such as `Ysmere = Iz-meer`, one on each line, used only in their lines. They come before **Pronunciations** on the Settings tab. It holds up to 1000 characters. See [Pronunciations](settings.md#pronunciations).
 - **Acting notes.** A note for the Director, such as "restarts a sentence when interrupted, and goes silent for a moment before saying no". It holds up to 1000 characters. See [How much a box holds](#how-much-a-box-holds), and [Writing for each voice engine](writing.md) for what helps on each engine.
 - **Do not voice.** Their lines are skipped.
-- **Hear a sample** speaks a test line with these settings. It costs a few credits.
+- **Sample line.** What **Hear a sample** says in their voice, such as a line they would really say. Empty uses the built-in line. It holds up to 300 characters. See [Sample line](#sample-line).
+- **Hear a sample** speaks the sample line with these settings. It costs a few credits.
 - **Remove** takes them out of the cast. The narrator cannot be removed, since it reads everything outside quotes. If it were taken out, it would be added back at once. To skip narration, set **Narration** in the Settings tab to **Skip**.
 - The narrator has no **Voice type**. A voice type is only used to pick a voice for someone new, and the narrator uses the connection's voice until you pick one.
 
@@ -178,11 +179,23 @@ The Director writes a scene that starts with the scene's mood `scary`:
 | `Keep close to the wall.` | Fear, from the scene's mood | `tamsin-shaken` |
 | `[laughs] It is only the wind.` | Amusement, which has no voice picked | Lark |
 
+## Sample line
+
+**Sample line** on a person's card is the line **Hear a sample** says in their voice. Use it to test a voice with words that suit the person.
+
+- Empty, the built-in line is used. It is written for each engine, so the voice acts a tag it can read.
+- Tags in square brackets, such as `[fast]`, are fitted to their engine, the same as in a message. A tag the engine cannot read is taken out. See [Voice engines](engines.md).
+- **Pronunciations for them** and **Pronunciations** on the Settings tab are used, the same as in a message.
+- The line is sent as it is. On Gemini, no note on how it is said is sent with it. Their **Gemini style** in **More settings** is still sent.
+- The Director never reads it.
+
 ## How much a box holds
 
-Three boxes on a card have a limit:
+These boxes on a card have a limit:
 
+- **Pronunciations for them**: 1000 characters.
 - **Acting notes**: 1000 characters.
+- **Sample line**: 300 characters.
 - **Fish Audio direction**, in **More settings**: 300 characters.
 - **Gemini style**, in **More settings**: 300 characters.
 

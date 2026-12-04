@@ -3395,6 +3395,15 @@ describe("pronunciations", () => {
   });
 });
 
+describe("a person's sample line", () => {
+  test("is empty by default, kept as typed, and kept to 300 characters", () => {
+    const h = host();
+    expect(h.box.cleanMember({ id: "c2", name: "Pell" }).sample).toBe("");
+    expect(h.box.cleanMember({ id: "c3", name: "Pell", sample: "Odd socks again. [flat] Fine." }).sample).toBe("Odd socks again. [flat] Fine.");
+    expect(h.box.cleanMember({ id: "c4", name: "Pell", sample: "z".repeat(900) }).sample.length).toBe(300);
+  });
+});
+
 describe("a voice for each mood", () => {
   test("is kept by connection and mood, and a mood with no voice is left out", () => {
     const h = host();

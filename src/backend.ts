@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.16.0';
+const VERSION = '1.17.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -73,6 +73,9 @@ interface CastMember {
   // How words are said in their lines, one pair on each line. Only the
   // panel reads it, just before a line is spoken. The Director never gets it.
   sayAs: string;
+  // What Hear a sample says in their voice. Empty uses the built-in line.
+  // Only the panel reads it. The Director never gets it.
+  sample: string;
   // female, male or unknown. Used to pick a voice for someone the AI added.
   gender: string;
   muted: boolean;
@@ -815,6 +818,7 @@ function narrator(): CastMember {
     params: {},
     note: 'Calm and clear. Reads what happens between the lines of dialogue.',
     sayAs: '',
+    sample: '',
     gender: 'unknown',
     muted: false,
   };
@@ -1155,6 +1159,9 @@ function cleanMoodVoices(v: any): Record<string, Record<string, { voice: string;
 // The most Acting notes can hold. The panel's box has the same limit and
 // counts it, so nothing is cut after it is typed.
 const NOTE_MAX = 1000;
+// The most a person's Sample line can hold. The panel's box has the same
+// limit and counts it.
+const SAMPLE_MAX = 300;
 
 const PARAM_SPEC: Record<string, { type: 'num' | 'text' | 'bool'; lo?: number; hi?: number; max?: number }> = {
   boost: { type: 'bool' },
@@ -1230,6 +1237,7 @@ function cleanMember(m: any): CastMember | null {
     params: cleanParams(m.params),
     note: str(m.note, NOTE_MAX),
     sayAs: str(m.sayAs, 1000),
+    sample: str(m.sample, SAMPLE_MAX),
     gender: pick(m.gender, ['female', 'male', 'nonbinary', 'unknown'] as const, 'unknown'),
     muted: bool(m.muted, false),
   };
