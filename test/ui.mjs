@@ -9089,10 +9089,28 @@ if (section("effects that flash")) {
     check(opts.length >= 8 && opts.every((t) => t.startsWith("⚠ ")), size.name + ": with it on, the effects that flash are offered, each with a warning sign (" + opts.length + ")");
     await page.selectOption('[data-af-animplace="open"]', "strobe");
     await page.waitForTimeout(500);
-    const ui = await page.evaluate(() => ({ strength: !!document.querySelector('[data-af-animstrength="open"]'), speed: !!document.querySelector('[data-af-animspeed="open"]'), warn: !!document.querySelector("[data-af-flashwarn]"), stage: !document.querySelector("[data-af-flashnote]").hidden }));
+    const ui = await page.evaluate(() => ({ strength: !!document.querySelector('[data-af-animstrength="open"]'), speed: !!document.querySelector('[data-af-animspeed="open"]'), warn: !!document.querySelector("[data-af-flashwarn]:not([hidden])"), stage: !document.querySelector("[data-af-flashnote]").hidden }));
     check(ui.strength && ui.speed && ui.warn && ui.stage, size.name + ": Strobe has a strength and a speed, and the panel and the preview say the video uses an effect that flashes (" + JSON.stringify(ui) + ")");
     const m = await page.evaluate(MEASURE, size.touch);
     check(!m.overflow.length && !m.small.length, size.name + ": it fits. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+    // Turning it off moves like any switch: the switch is not drawn again,
+    // and the warning fades and its space closes over several frames.
+    const off = await page.evaluate(async () => {
+      const sw = document.querySelector("[data-af-flashswitch]");
+      const warn = document.querySelector("[data-af-flashwarn]");
+      sw.click();
+      const ops = [];
+      const hs = [];
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        ops.push(Math.round(parseFloat(getComputedStyle(warn).opacity) * 100) / 100);
+        hs.push(Math.round(warn.getBoundingClientRect().height));
+      }
+      await new Promise((r) => setTimeout(r, 300));
+      return { same: document.querySelector("[data-af-flashswitch]") === sw, off: !sw.checked, mid: ops.filter((o) => o > 0.05 && o < 0.95).length, hMid: hs.filter((h, i) => h > 0 && h < hs[0]).length, gone: warn.hidden || !warn.isConnected };
+    });
+    check(off.same && off.off, size.name + ": turning it off keeps the switch in place, so it slides like the others (" + JSON.stringify(off) + ")");
+    check(off.mid >= 3 && off.hMid >= 3 && off.gone, size.name + ": the warning fades and its space closes over several frames (" + JSON.stringify(off) + ")");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }

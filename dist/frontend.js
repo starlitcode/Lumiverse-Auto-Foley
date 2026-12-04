@@ -22409,6 +22409,10 @@ export function setup(ctx, overrides) {
     }
     function paintAnimPlaces(box, changed) {
         box.replaceChildren();
+        // The rows under the switch. A turn of the switch draws these again,
+        // and leaves the switch in place, so it moves the way every switch
+        // does.
+        const rest = el('<div class="af-col"></div>');
         // Effects that flash: off by default, and asked about before they show.
         const flashRow = personSwitch('Show effects that flash', 'Off by default. Adds effects such as Strobe and Lightning, each marked with a warning sign.', !!S.videoFlashOn, async (on) => {
             const input = flashRow.querySelector('input');
@@ -22419,20 +22423,52 @@ export function setup(ctx, overrides) {
                     return;
                 }
             }
+            const had = !!S.videoFlashOn;
             set({ videoFlashOn: on });
-            paintAnimPlaces(box, changed);
+            paintWarn();
+            if (had !== on)
+                fillRest();
             paintFlashNote();
             changed();
         });
         flashRow.setAttribute('data-af-row', 'videoFlashOn');
         flashRow.querySelector('input').setAttribute('data-af-flashswitch', '');
         box.appendChild(flashRow);
-        if (flashUsed()) {
-            const note = el('<p class="af-status" data-af-flashwarn></p>');
-            note.dataset.kind = 'bad';
-            note.textContent = 'This video uses an effect that flashes.';
-            box.appendChild(note);
-        }
+        const warn = el('<p class="af-status" data-af-flashwarn></p>');
+        warn.dataset.kind = 'bad';
+        warn.textContent = 'This video uses an effect that flashes.';
+        warn.hidden = !flashUsed();
+        box.appendChild(warn);
+        box.appendChild(rest);
+        // The warning that the video uses one fades and slides out, or in, and
+        // its space closes or opens.
+        const paintWarn = () => {
+            const shown = !warn.hidden;
+            if (shown && !flashUsed()) {
+                void leave(warn).then(() => {
+                    if (flashUsed())
+                        return;
+                    warn.hidden = true;
+                    warn.removeAttribute('style');
+                });
+            }
+            else if (!shown && flashUsed()) {
+                warn.hidden = false;
+                arrive(warn);
+            }
+        };
+        const fillRest = () => {
+            rest.replaceChildren();
+            fillAnimRows(rest, changed, () => {
+                paintWarn();
+                fillRest();
+            });
+        };
+        fillRest();
+    }
+    // The rows for each place, under the switch. again draws them again, with
+    // the warning above them, once a place's choice has changed.
+    function fillAnimRows(box, changed, again) {
         box.appendChild(hint('How each part of the video comes in and goes out. Each one is Default until you pick another.'));
         const now = () => Object.assign({}, S.videoAnims || {});
         for (const kind of ['frame', 'text']) {
@@ -22506,7 +22542,7 @@ export function setup(ctx, overrides) {
                     timing();
                     showUnder(under, !!def);
                     changed();
-                    paintAnimPlaces(box, changed);
+                    again();
                     paintFlashNote();
                 }, pl.help);
                 row.querySelector('select').setAttribute('data-af-animplace', pl.id);
