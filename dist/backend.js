@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.16.0';
+const VERSION = '1.17.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -266,6 +266,7 @@ function narrator() {
         params: {},
         note: 'Calm and clear. Reads what happens between the lines of dialogue.',
         sayAs: '',
+        sample: '',
         gender: 'unknown',
         muted: false,
     };
@@ -600,6 +601,9 @@ function cleanMoodVoices(v) {
 // The most Acting notes can hold. The panel's box has the same limit and
 // counts it, so nothing is cut after it is typed.
 const NOTE_MAX = 1000;
+// The most a person's Sample line can hold. The panel's box has the same
+// limit and counts it.
+const SAMPLE_MAX = 300;
 const PARAM_SPEC = {
     boost: { type: 'bool' },
     lang: { type: 'text', max: 12 },
@@ -679,6 +683,7 @@ function cleanMember(m) {
         params: cleanParams(m.params),
         note: str(m.note, NOTE_MAX),
         sayAs: str(m.sayAs, 1000),
+        sample: str(m.sample, SAMPLE_MAX),
         gender: pick(m.gender, ['female', 'male', 'nonbinary', 'unknown'], 'unknown'),
         muted: bool(m.muted, false),
     };

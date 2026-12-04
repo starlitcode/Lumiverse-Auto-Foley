@@ -2329,6 +2329,50 @@ if (section("note limit")) {
   }
 }
 
+if (section("sample line")) {
+  console.log("Hear a sample says the person's own Sample line, or the built-in line when it is empty");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    const where = size.name;
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    await page.locator(".af-person-head").first().click();
+    await page.waitForTimeout(600);
+    const box = page.locator(".af-person [data-af-sample] textarea").first();
+    check((await box.count()) === 1, where + ": a card has a Sample line box");
+    const hear = page.locator(".af-person button", { hasText: "Hear a sample" }).first();
+    // The box sits straight above the button that uses it.
+    const order = await page.evaluate(() => {
+      const s = document.querySelector(".af-person [data-af-sample]");
+      const b = Array.from(document.querySelectorAll(".af-person button")).find((x) => /Hear a sample/.test(x.textContent || ""));
+      return !!(s && b && s.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    check(order, where + ": the Sample line box comes before Hear a sample");
+    await page.evaluate(() => { window.__synth = []; });
+    await hear.click();
+    await page.waitForTimeout(800);
+    const builtIn = await page.evaluate(() => (window.__synth || []).map((b) => b.text));
+    check(builtIn.length === 1 && /This is how I sound/.test(builtIn[0]), where + ": with the box empty, the built-in line is sent (" + builtIn.join(" | ") + ")");
+    await box.click();
+    await page.keyboard.insertText("Kettle's on. [fast] Who moved the blue mug off the hook?");
+    await box.evaluate((t) => t.blur());
+    await page.waitForTimeout(900);
+    const saved = await page.evaluate(() => window.__settings.cast[0].sample);
+    check(saved === "Kettle's on. [fast] Who moved the blue mug off the hook?", where + ": the line is saved on the person (" + saved + ")");
+    await page.evaluate(() => { window.__synth = []; });
+    await hear.click();
+    await page.waitForTimeout(800);
+    const own = await page.evaluate(() => (window.__synth || []).map((b) => b.text));
+    check(own.length === 1 && /^Kettle's on\. \[fast\] Who moved the blue mug off the hook\?$/.test(own[0]), where + ": Hear a sample sends their own line (" + own.join(" | ") + ")");
+    const count = await page.locator(".af-person [data-af-sample] .af-count").textContent();
+    check(count === "56 of 300 characters", where + ": the count under the box says how much is used (" + count + ")");
+    const m = await page.evaluate(MEASURE, true);
+    check(!m.overflow.length, where + ": nothing runs off the side. " + m.overflow.slice(0, 2).join("; "));
+    check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
 if (section("kept")) {
   console.log("Kept audio plays again without being made again");
   const { context, page, errors } = await open(THEMES[0], SIZES[0]);

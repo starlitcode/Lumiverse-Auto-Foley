@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.16.0';
+const VERSION = '1.17.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -2609,6 +2609,9 @@ function movedFor(cfg, seen, list) {
 }
 // The most Acting notes can hold, the same as the backend's.
 const NOTE_MAX = 1000;
+// The most a person's Sample line can hold, the same as the backend's. A
+// sample is paid for, so the line is kept short.
+const SAMPLE_MAX = 300;
 const DEFAULTS = {
     enabled: true,
     ttsConnection: '',
@@ -19091,6 +19094,12 @@ export function setup(ctx, overrides) {
             mutedRow.appendChild(row);
         }
         inner.appendChild(mutedRow);
+        const sampleBox = area('Sample line', String(m.sample || ''), (v) => {
+            m.sample = v.slice(0, SAMPLE_MAX);
+            save();
+        }, { max: SAMPLE_MAX, placeholder: 'Nine jars. [stops, then faster] There were ten on that shelf this morning, and I counted twice.', help: 'What Hear a sample says in their voice. Empty uses the built-in line. Tags in square brackets are fitted to their engine, the same as in a message.' });
+        sampleBox.setAttribute('data-af-sample', '');
+        inner.appendChild(sampleBox);
         const actions = el('<div class="af-row"></div>');
         const status = el('<p class="af-status"></p>');
         actions.appendChild(button('Hear a sample', async () => {
@@ -19098,11 +19107,15 @@ export function setup(ctx, overrides) {
             busyLine(status, 'Asking ' + serviceName(cn) + '…');
             status.dataset.kind = '';
             const eng = engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
+            // Their own line, when they have one, is sent as it is, with no note
+            // on how it is said. The built-in line is written for each kind of
+            // engine, so each one hears tags it can act.
+            const own = String(m.sample || '').trim();
             const sample = {
                 i: 0, kind: m.kind === 'narrator' ? 'narration' : 'speech', speaker: m.name,
-                text: eng.tags === 'free' ? 'This is how I sound. [softly] And this is how I sound when I lower my voice.' : eng.tags === 'list' ? 'This is how I sound. [sigh] And this is how I sound after a long day.' : 'This is how I sound when I read a line for you.',
+                text: own || (eng.tags === 'free' ? 'This is how I sound. [softly] And this is how I sound when I lower my voice.' : eng.tags === 'list' ? 'This is how I sound. [sigh] And this is how I sound after a long day.' : 'This is how I sound when I read a line for you.'),
                 plain: '', tags: [], big: false, before: '', after: '', note: '',
-                style: eng.style ? 'slows down on the last three words' : '',
+                style: !own && eng.style ? 'slows down on the last three words' : '',
             };
             const got = await makeVoiceClip(sample, new AbortController().signal);
             if (got.blob) {

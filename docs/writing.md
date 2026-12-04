@@ -142,7 +142,8 @@ Gemini 3.8 can make a voice from a few words you write. Google calls it Voice De
 5. Type a short line in their normal manner and listen. Leave stage directions out of it, since everything in it is spoken.
 6. If the voice is close but not right, remix it with a short note of what to change, such as "a little older and slower". Remixing keeps the rest.
 7. Copy the voice's ID. In the Cast tab, type it under **Or type a voice name or ID** on their card.
-8. Leave **Gemini style** empty at first, since the voice already has their sound. Play a message and listen.
+8. Type the line you tested in AI Studio in **Sample line** on their card, and press **Hear a sample**. It should sound the same as in AI Studio. See [Sample line](cast.md#sample-line).
+9. Leave **Gemini style** empty at first, since the voice already has their sound. Play a message and listen.
 
 **What to leave out of the description**
 
