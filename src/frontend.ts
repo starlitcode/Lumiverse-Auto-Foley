@@ -10540,6 +10540,14 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   const preparing = new Map<string, Promise<any>>();
   let busyMessage = '';
+  // The replies Lumiverse is still writing, by message id, with the id of
+  // their generation, since the event for a stopped generation names only
+  // the generation. Lumiverse makes a new reply as an empty message when it
+  // starts, so a reply read before it is done has no text yet.
+  const writing = new Map<string, string>();
+  // Replies pressed to play while still being written. Each plays once it is
+  // done, and a second press lets it go.
+  const afterWriting = new Set<string>();
   // Whether the Director is writing the script for busyMessage. The backend
   // says so only when it asks the Director, so a script played from what was
   // kept says it is getting the script, never that the Director is writing.
@@ -10651,6 +10659,19 @@ export function setup(ctx: Ctx, overrides?: any) {
       stop('Stopped');
       return;
     }
+    if (writing.has(messageId)) {
+      if (afterWriting.has(messageId)) dropWait(messageId, 'Stopped');
+      else {
+        afterWriting.add(messageId);
+        phase = WAIT_WORDS;
+        fillPlayers();
+        paintPlayers();
+        paintButtons();
+        if (tab === 'stage') renderTab();
+      }
+      return;
+    }
+    afterWriting.delete(messageId);
     // Reached only by a press, such as the floating button or Extras, since
     // nothing starts on its own in a chat switched off.
     if (chatIsOff(activeChatId())) {
@@ -10700,9 +10721,31 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     for (const line of got.script.log || []) log(line, '', 'director');
     for (const line of got.script.decided || []) log(line, '', 'decision');
+    const had = playerIds.has(messageId);
     playerIds.add(messageId);
     if (savedRefresh) savedRefresh();
     startShow(got.script, got.meta, 0);
+    // A message with nothing to play keeps no player, unless it had one.
+    if (!had && (!show || show.messageId !== messageId)) {
+      playerIds.delete(messageId);
+      fillPlayers();
+      paintButtons();
+    }
+  }
+
+  const WAIT_WORDS = 'This reply is still being written. It plays when it is done.';
+  // Lets go of a reply waiting to be written, and closes its player.
+  function dropWait(messageId: string, words?: string) {
+    if (!afterWriting.delete(messageId)) return;
+    if (!S.autoplay) {
+      const k = waiting.indexOf(messageId);
+      if (k >= 0) waiting.splice(k, 1);
+    }
+    if (words && phase === WAIT_WORDS) phase = words;
+    fillPlayers();
+    paintPlayers();
+    paintButtons();
+    if (tab === 'stage') renderTab();
   }
 
   // A reply being prepared ahead, so turning Prepare replies ahead off can
@@ -10861,15 +10904,18 @@ export function setup(ctx: Ctx, overrides?: any) {
       const id = kind === 'bar' ? (show ? show.messageId : '') : b.getAttribute('data-af-message') || '';
       const playing = !!show && !!id && show.messageId === id;
       const busy = !!busyMessage && (kind === 'bar' || busyMessage === id);
+      const held = !playing && !busy && (kind === 'bar' ? afterWriting.size > 0 : afterWriting.has(id));
       const said = busy
         ? 'Auto Foley is directing this message. Press to stop.'
-        : playing && !paused
-          ? 'Stop Auto Foley'
-          : playing && paused
-            ? 'Play with Auto Foley'
-            : kind === 'bar'
-              ? 'Perform the latest reply with Auto Foley'
-              : 'Perform this message with Auto Foley';
+        : held
+          ? 'This reply is still being written. It plays when it is done. Press to let it go.'
+          : playing && !paused
+            ? 'Stop Auto Foley'
+            : playing && paused
+              ? 'Play with Auto Foley'
+              : kind === 'bar'
+                ? 'Perform the latest reply with Auto Foley'
+                : 'Perform this message with Auto Foley';
       if (b.title !== said) {
         b.title = said;
         b.setAttribute('aria-label', said);
@@ -10887,7 +10933,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           fresh.setAttribute('height', h || w || '16');
         }
       }
-      if (playing || busy) b.setAttribute('aria-busy', 'true');
+      if (playing || busy || held) b.setAttribute('aria-busy', 'true');
       else b.removeAttribute('aria-busy');
     }
   }
@@ -10910,6 +10956,10 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
 
   async function pressBar() {
+    if (afterWriting.size && !show && !busyMessage) {
+      for (const id of [...afterWriting]) dropWait(id, 'Stopped');
+      return;
+    }
     if (show || busyMessage) {
       if (busyMessage) stopDirecting();
       stop('Stopped');
@@ -11979,7 +12029,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   const playerDropping = new Set<string>();
   function playerWanted(id: string): boolean {
     if (!onHere() || !S.messagePlayer || !id || playerDropping.has(id)) return false;
-    return playerIds.has(id) || (!!show && show.messageId === id) || busyMessage === id;
+    return playerIds.has(id) || (!!show && show.messageId === id) || busyMessage === id || afterWriting.has(id);
   }
 
   function buildPlayer(id: string): HTMLElement {
@@ -12017,6 +12067,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         stopDirecting();
         stop('Stopped');
       } else if (mineNow()) stop('Stopped');
+      else dropWait(now, 'Stopped');
     });
     // A tap on the line goes to that point of the message: the part there,
     // and the point in it when it is the part playing.
@@ -12130,20 +12181,22 @@ export function setup(ctx: Ctx, overrides?: any) {
       const id = box.getAttribute('data-af-message') || '';
       const mine = !!show && show.messageId === id;
       const busy = busyMessage === id;
+      // Pressed while the reply is still being written: it waits.
+      const held = !mine && !busy && afterWriting.has(id);
       const playing = mine && !paused;
       const btn = box.querySelector('[data-af-mp="play"]') as HTMLButtonElement;
       // Back, Next and the line move through the message while it is the one
       // playing. Stop also lets go of a script still being written for it.
       for (const k of ['back', 'next', 'seek', 'stop']) {
         const b = box.querySelector('[data-af-mp="' + k + '"]') as HTMLButtonElement | null;
-        const off = k === 'stop' ? !mine && !busy : !mine;
+        const off = k === 'stop' ? !mine && !busy && !held : !mine;
         if (b && b.disabled !== off) b.disabled = off;
       }
       // Play shows pause while it plays. While the script is written there
       // is nothing to play yet, so it waits, and Stop lets it go.
       const icon = playing ? 'pause' : 'play';
-      if (btn.disabled !== busy) btn.disabled = busy;
-      const said = playing ? 'Pause' : mine ? 'Go on' : busy ? 'Getting the script' : 'Play with Auto Foley';
+      if (btn.disabled !== (busy || held)) btn.disabled = busy || held;
+      const said = playing ? 'Pause' : mine ? 'Go on' : busy ? 'Getting the script' : held ? 'Waiting for the reply to be done' : 'Play with Auto Foley';
       if (btn.getAttribute('data-af-icon') !== icon) {
         btn.setAttribute('data-af-icon', icon);
         btn.innerHTML = icon === 'pause' ? ICON_PAUSE : ICON_PLAY;
@@ -12161,10 +12214,12 @@ export function setup(ctx: Ctx, overrides?: any) {
           : 'Getting the script'
         : mine
           ? (paused ? 'Paused · ' : '') + 'Part ' + (at + 1) + ' of ' + total
-          : 'Auto Foley';
+          : held
+            ? 'Plays when it is done'
+            : 'Auto Foley';
       setText(box.querySelector('[data-af-mp="text"]') as HTMLElement, text);
       paintPlayerBar(box, mine);
-      if (mine || busy) box.setAttribute('data-af-live', '');
+      if (mine || busy || held) box.setAttribute('data-af-live', '');
       else box.removeAttribute('data-af-live');
     }
   }
@@ -12286,7 +12341,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
   // Runs go once Auto Retry has judged the reply, unless it is going to
   // replace it. A chat Auto Retry is not watching is not waited on.
-  function afterRetryVerdict(chatId: string, messageId: string, go: () => void) {
+  function afterRetryVerdict(chatId: string, messageId: string, go: () => void, left?: () => void) {
     const from = Date.now();
     const check = () => {
       if (!alive) return;
@@ -12302,6 +12357,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (chatId && retryComing(chatId)) {
         leftForRetry.set(chatId, messageId);
         log('This reply is about to be retried or continued, so it is not played. The reply that comes back is.', '', 'play');
+        if (left) left();
         return;
       }
       go();
@@ -12311,6 +12367,14 @@ export function setup(ctx: Ctx, overrides?: any) {
   // A reply that ended, from Lumiverse's end event or from a reroll Auto
   // Retry added itself, which raises no end event.
   function replyEnded(chatId: string, messageId: string) {
+    // A reply pressed while it was written plays now, as autoplay would.
+    // Left for a retry, its player closes.
+    if (afterWriting.has(messageId) && !S.autoplay) {
+      whenQuiet(messageId, () => afterRetryVerdict(chatId, messageId, () => {
+        if (afterWriting.has(messageId)) autoPlay(messageId);
+      }, () => dropWait(messageId)));
+      return;
+    }
     if (S.autoplay) {
       const wait = Math.max(0, Math.min(30, Number(S.autoplayDelay) || 0)) * 1000;
       // The status line is the playing reply's while one plays.
@@ -12339,6 +12403,10 @@ export function setup(ctx: Ctx, overrides?: any) {
   try {
     disposers.push(
       ctx.events.on('GENERATION_ENDED', (p: any) => {
+        const ended = String((p && p.messageId) || '');
+        if (ended) writing.delete(ended);
+        // Ended with an error, or in a chat not on screen: nothing plays.
+        if (ended && afterWriting.has(ended) && (!p || p.error || !onIn(p.chatId) || (p.chatId && activeChatId() && String(p.chatId) !== activeChatId()))) dropWait(ended, 'The reply did not finish, so it was not played.');
         if (!alive || !p || p.error || !onIn(p.chatId)) return;
         const messageId = String(p.messageId || '');
         if (!messageId) return;
@@ -12348,10 +12416,31 @@ export function setup(ctx: Ctx, overrides?: any) {
       }),
     );
   } catch (_) {}
+  // A generation stopped by the reader ends its wait. The event names only
+  // the generation, so the message is found by the id it started with.
+  try {
+    disposers.push(
+      ctx.events.on('GENERATION_STOPPED', (p: any) => {
+        const gen = String((p && p.generationId) || '');
+        if (!gen) return;
+        for (const [id, g] of writing) {
+          if (g !== gen) continue;
+          writing.delete(id);
+          dropWait(id, 'The reply was stopped before it was done, so it was not played.');
+        }
+      }),
+    );
+  } catch (_) {}
   // The retry's own reply starting means the hold is done with.
   try {
     disposers.push(
       ctx.events.on('GENERATION_STARTED', (p: any) => {
+        const target = String((p && p.targetMessageId) || '');
+        if (target) {
+          writing.set(target, String((p && p.generationId) || ''));
+          // A cap, for ends that never came, such as a page put away.
+          while (writing.size > 20) writing.delete(writing.keys().next().value as string);
+        }
         const chatId = String((p && p.chatId) || '');
         if (!chatId) return;
         retryHeld.delete(chatId);
@@ -12445,6 +12534,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         const id = String((p && (p.messageId || p.id)) || '');
         if (!id) return;
         directedText.delete(id);
+        writing.delete(id);
+        dropWait(id);
         if (show && show.messageId === id) stop('The message was deleted, so it stopped.');
         if (busyMessage === id) stopDirecting();
         playerIds.delete(id);

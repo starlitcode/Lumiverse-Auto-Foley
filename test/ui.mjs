@@ -8042,6 +8042,73 @@ if (section("projects")) {
   }
 }
 
+if (section("still being written")) {
+  console.log("A reply pressed while Lumiverse still writes it waits, plays once it is done, and a second press or Stop lets it go");
+  // The message gets a player mount after its text, as Lumiverse draws it.
+  const mount = () => {
+    const mount = document.createElement("span");
+    mount.setAttribute("data-spindle-mount", "message_body_after");
+    mount.setAttribute("data-spindle-scope", "message:m1:minimal:body-after");
+    mount.style.display = "contents";
+    document.querySelector('[data-message-id="m1"] p').after(mount);
+  };
+  for (const size of SIZES) {
+    const say = size.name;
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__settings.autoplay = false; window.__settings.prepareAhead = false; window.__settings.messagePlayer = true; });
+    await page.evaluate(mount);
+    await page.waitForTimeout(300);
+    const btn = page.locator('#mount [data-af-slot="message"]');
+    const press = async () => {
+      if (size.touch) await btn.tap();
+      else await btn.click();
+      await page.waitForTimeout(450);
+    };
+    const directs = () => page.evaluate(() => window.__sent.filter((m) => m.type === "direct").length);
+    const player = () => page.evaluate(() => {
+      const box = document.querySelector('[data-af-player][data-af-message="m1"]:not([data-af-closing])');
+      if (!box) return null;
+      return { text: box.querySelector('[data-af-mp="text"]').textContent, play: box.querySelector('[data-af-mp="play"]').disabled, stop: box.querySelector('[data-af-mp="stop"]').disabled };
+    });
+    const lit = () => btn.getAttribute("aria-busy");
+    await page.evaluate(() => window.__emit("GENERATION_STARTED", { chatId: "chat1", generationId: "g1", targetMessageId: "m1" }));
+    await press();
+    const waiting = await player();
+    check(!!waiting && waiting.text === "Plays when it is done" && waiting.play && !waiting.stop, say + ": pressed while it is written, its player says it plays when it is done (" + JSON.stringify(waiting) + ")");
+    check((await directs()) === 0 && (await lit()) === "true", say + ": nothing is read yet, and the button is lit");
+    await press();
+    check((await player()) === null && (await lit()) === null && (await directs()) === 0, say + ": a second press lets it go and closes the player");
+    await press();
+    await page.evaluate(() => document.querySelector('[data-af-player][data-af-message="m1"] [data-af-mp="stop"]').click());
+    await page.waitForTimeout(450);
+    check((await player()) === null && (await directs()) === 0, say + ": Stop on the player lets it go too");
+    await press();
+    await page.evaluate(() => window.__emit("GENERATION_STOPPED", { chatId: "chat1", generationId: "g1" }));
+    await page.waitForTimeout(450);
+    check((await player()) === null && (await directs()) === 0, say + ": a reply stopped before it is done is not played, and its player closes");
+    await page.evaluate(() => window.__emit("GENERATION_STARTED", { chatId: "chat1", generationId: "g2", targetMessageId: "m1" }));
+    await press();
+    await page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1", generationId: "g2" }));
+    await page.waitForTimeout(2200);
+    check((await page.evaluate(() => window.__sent.some((m) => m.type === "direct" && m.messageId === "m1"))), say + ": once it is done, it plays, with autoplay off");
+    check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // A message with nothing to read, such as one read before any of it was
+  // written, keeps no player.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, () => { window.__settings.autoplay = false; window.__settings.messagePlayer = true; });
+    await page.evaluate(mount);
+    await page.evaluate(() => { window.__script = Object.assign({}, SCRIPT, { lines: [] }); });
+    await page.waitForTimeout(300);
+    await page.locator('#mount [data-af-slot="message"]').tap();
+    await page.waitForTimeout(900);
+    check((await page.evaluate(() => window.__sent.some((m) => m.type === "direct"))), "a message with nothing to read is still asked about");
+    check((await page.evaluate(() => !document.querySelector('[data-af-player]:not([data-af-closing])'))), "a message with nothing to read keeps no player");
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("undo kept")) {
   console.log("Undo is kept after the Studio closes and after a reload, a picture taken away is kept until the Studio closes, and a waiting save goes out when the page is hidden");
   // The test page is blank, so it has no storage of its own. A copy in
