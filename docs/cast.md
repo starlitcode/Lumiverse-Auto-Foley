@@ -205,6 +205,7 @@ The Director writes a scene that starts with the scene's mood `scary`:
 ### What it sends
 
 - The sample line, with tags in square brackets fitted to their engine, the same as in a message. A tag the engine cannot read is taken out. See [Voice engines](engines.md).
+- Write tags in square brackets on every engine, Gemini 3.8 too. Auto Foley turns them into Gemini's angle brackets when it sends the line. Angle brackets you type yourself are taken out, and the word inside is read aloud: `<sigh>` is said as the word "sigh".
 - **Pronunciations for them** and **Pronunciations** on the Settings tab are put in, the same as in a message.
 - Their voice, model and **More settings**.
 - On Gemini 3.8, a note on how the line is said. In a message, the Director writes this note for each line. For the sample, it is the note in **How the sample line is said**, or the gray one. Their **Gemini style** comes first, then "This line:" and the note. See [What it sends](writing.md#what-it-sends) in Writing for each voice engine.

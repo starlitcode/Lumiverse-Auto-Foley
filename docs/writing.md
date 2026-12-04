@@ -232,7 +232,7 @@ Dace is a guard who hates his job.
 
 ### Gemini 3.8
 
-- How a line is said goes in its note, such as `trying not to laugh`. Tags are only for vocal sounds and pauses, such as `<sigh>` and `<short pause>`.
+- How a line is said goes in its note, such as `trying not to laugh`. Tags are only for vocal sounds and pauses, such as `<sigh>` and `<short pause>`. Write them in square brackets, such as `[sigh]`, the same as on every engine. Auto Foley sends them in Gemini's angle brackets.
 - **Gemini style** is sent with every line of theirs, before the line's own note, such as "pauses after the first word of every answer". Write it like a note to an actor, in a few plain words.
 - Leave age, gender and accent out of **Gemini style**. Google says the voice holds those, and that most lines need no style at all.
 - In **Acting notes**, describe the delivery in words the Director can put in notes: "flat and quiet, speeds up when angry".
