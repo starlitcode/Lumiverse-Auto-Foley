@@ -290,6 +290,7 @@ interface Settings {
   studioLoud: boolean;
   studioKeys: boolean;
   studioSnap: boolean;
+  studioKeepShape: boolean;
   studioLockAll: boolean;
   studioLockLine: boolean;
   audioSplit: 'one' | 'parts';
@@ -655,6 +656,7 @@ const DEFAULT_SETTINGS: Settings = {
   studioLoud: true,
   studioKeys: true,
   studioSnap: true,
+  studioKeepShape: true,
   studioLockAll: false,
   studioLockLine: false,
   audioSplit: 'one',
@@ -1539,6 +1541,7 @@ function cleanSettings(raw: any): Settings {
     studioLoud: bool(r.studioLoud, d.studioLoud),
     studioKeys: bool(r.studioKeys, d.studioKeys),
     studioSnap: bool(r.studioSnap, d.studioSnap),
+    studioKeepShape: bool(r.studioKeepShape, d.studioKeepShape),
     studioLockAll: bool(r.studioLockAll, d.studioLockAll),
     studioLockLine: bool(r.studioLockLine, d.studioLockLine),
     audioSplit: pick(r.audioSplit, ['one', 'parts'] as const, d.audioSplit),
@@ -5518,7 +5521,7 @@ function cleanProject(v: any): any {
   const clean: any = cleanSettings(look);
   const keep: any = {};
   // The tour's mark starts with studio too, but it belongs to the account.
-  for (const k of Object.keys(look)) if (k in clean && /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap' && k !== 'studioTourSeen') keep[k] = clean[k];
+  for (const k of Object.keys(look)) if (k in clean && /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap' && k !== 'studioKeepShape' && k !== 'studioTourSeen') keep[k] = clean[k];
   const trim = v && v.trim && typeof v.trim === 'object' ? { from: num(v.trim.from, 0, 36000, 0), to: num(v.trim.to, 0, 36000, 0) } : null;
   return { look: keep, keptKey: str(v && v.keptKey, 80), trim, hand: cleanSceneHand(v && v.hand) || null };
 }

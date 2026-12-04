@@ -1302,6 +1302,16 @@ describe("what an account has been told", () => {
   });
 });
 
+describe("Keep the shape while sizing", () => {
+  const h = host();
+  test("on by default, kept on the account when turned off, and not part of a project's look", async () => {
+    expect([h.box.cleanSettings({}).studioKeepShape, h.box.cleanSettings({ studioKeepShape: false }).studioKeepShape, h.box.cleanSettings({ studioKeepShape: "no" }).studioKeepShape]).toEqual([true, false, true]);
+    await h.ask({ type: "save", settings: { studioKeepShape: false } });
+    expect((await h.ask({ type: "load" })).find((m) => m.type === "state").settings.studioKeepShape).toBe(false);
+    expect("studioKeepShape" in h.box.cleanProject({ look: { studioKeepShape: false, videoShape: "tall" } }).look).toBe(false);
+  });
+});
+
 describe("more settings and Chatterbox, direct", () => {
   test("a person keeps only known settings, in range, and a server address is cleaned", () => {
     const h = host();

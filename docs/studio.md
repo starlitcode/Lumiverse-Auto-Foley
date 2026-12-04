@@ -818,7 +818,7 @@ Tamsin's video uses **Book**, the built-in font.
 4. Pick a kind under **Shape to add**, then press **Add the shape**. It is added in the middle and picked.
 5. Change it:
    - Drag the shape on the preview to move it.
-   - Drag the dot at its corner to change its size.
+   - Drag the dot at its corner to change its size. It keeps its shape. Hold Shift to stretch it.
    - Drag the dot above it to turn it.
    - On a phone, two fingers change its size and turn it at once. See [Editing on the preview](#editing-on-the-preview).
    - Or type in **Across, in percent**, **Down, in percent**, **Width**, **Height** and **Turn, in degrees**.
@@ -870,7 +870,7 @@ The moon is a circle in every shape of video, since sizes are in pixels of a 108
 
 ### Locks and focus
 
-- **Lock**, in a shape's settings, keeps it where it is: it cannot be dragged, sized, turned, moved with the arrow keys or deleted. A press on it in the preview still picks it, so it can be unlocked. The list of shapes says **locked** after its name.
+- **Lock**, in a shape's settings, keeps it where it is: it cannot be dragged, sized, turned, moved with the arrow keys, put back to its own shape, centered or deleted. A press on it in the preview still picks it, so it can be unlocked. It shows a padlock on the preview, and the line under the preview says it is locked when you try to move it. The list of shapes says **locked** after its name.
 - **Lock all**, at the top of the Studio, locks every shape and sticker at once. While it is on, it reads **Locked** and its padlock is closed. On a phone, it is in **More**.
 - **Lock the timeline**, beside **Cut it out**, takes the trim handles away and turns **Cut it out** and putting a part back off, so nothing is cut by accident.
 - Locks are saved with the shapes, in looks and in projects. **Undo** takes back a lock.
@@ -1148,6 +1148,10 @@ In the video, faint scratches run over every frame. The candle fades in at 12 se
 - Press the preview where there is no shape or sticker to see it full screen.
 - The dot above a shape or sticker turns it from the turn it has, by as far as you go round its middle.
 - On a phone, two fingers on the preview change the size and the turn of the one picked, at the same time.
+- The dot at a corner keeps the shape while it changes the size. Shift, or **Keep the shape while sizing** turned off, stretches it.
+- **Back to its own shape** puts back the shape it started with, and no turn.
+- A shape or sticker moves only while its own part is open. Anywhere else, a press opens that part.
+- A lock always wins. A locked one shows a padlock on the preview, and the line under the preview says so when you try to move it.
 - **Copy**, **Cut** and **Paste** copy a shape into the same design or another one, and a sticker among the stickers.
 - **Bring to front** and **Send to back** put it in front of or behind all the others.
 
@@ -1159,9 +1163,10 @@ In the video, faint scratches run over every frame. The candle fades in at 12 se
    - The settings scroll to its name in the list.
 2. Change it on the preview:
    - Drag it to move it.
-   - Drag the dot at its corner to change its size.
+   - Drag the dot at its corner to change its size. The width and the height change together. Hold Shift to stretch it, or on a phone turn off **Keep the shape while sizing**, under **Snap while moving**.
    - Drag the dot above it to turn it.
    - On a phone, put two fingers on the preview. Move them apart or together to change the size, and turn them to turn it. It stays centered where it is.
+   - Stretched too far, or turned by mistake? Press **Back to its own shape**, beside **Center across**. **Undo** takes it back.
 3. To copy it, press **Copy**. **Cut** copies it and takes it out. Then press **Paste**, beside **Add the shape** or **Add a sticker**.
 4. Press the preview where there is nothing to let go of the one picked. Press there again to see the preview full screen.
 
@@ -1178,7 +1183,9 @@ Odile Fenwick has a design with a lantern on it, and a sticker of a fox.
 3. She picks another design in **Background to change** and presses **Paste**. A lantern is added to that design too.
 4. On her phone, she puts two fingers on the preview, spreads them to half as far apart again, and turns them by 30 degrees. The lantern is half as large again, and turned 30 degrees, around its middle.
 5. She presses the fox. **Stickers** opens with the fox picked. **Bring to front** puts it in front of the other stickers.
-6. She presses the sky, where there is nothing. The fox is let go. She presses there again, and the preview fills the screen.
+6. She turns off **Keep the shape while sizing** and drags the fox's corner dot to the right. The fox gets wider, and no taller. She presses **Back to its own shape**. The fox has its picture's shape again, at its new width, and no turn.
+7. She presses **Lock** and tries to drag the fox. It stays where it is. The line under the preview says "This sticker is locked. Unlock it to move it."
+8. She presses the sky, where there is nothing. The fox is let go. She presses there again, and the preview fills the screen.
 
 ### Details
 
@@ -1187,6 +1194,11 @@ Odile Fenwick has a design with a lantern on it, and a sticker of a fox.
 - While **Background** is open, a press on a sticker opens **Stickers**. While **Stickers** is open, a press on a shape opens **Background**.
 - While the preview plays, a press on a shape or sticker stops it and opens it. A press on nothing opens full screen, and the preview goes on playing.
 - In focus mode, a press does not open a part or full screen. On a phone, a tap shows or hides the controls.
+- A shape or sticker is moved, sized or turned only while its own part is open: a sticker while **Stickers** is open, and a shape while **Background** is open on its background. Anywhere else, a press on it only opens that part, and the next press moves it. This is so nothing is moved by mistake.
+- A lock always wins, in every part. A locked shape or sticker, or every one while **Lock all** is on, is never moved, sized or turned: not by a drag, the dots, two fingers or the arrow keys, and not by **Back to its own shape** or **Center across**.
+- A locked one shows a padlock at the top right of its outline in place of the dots. When you try to move, size or turn it, the line under the preview says "This shape is locked. Unlock it to move it.", or with Lock all on, "Lock all is on. Turn it off to move shapes and stickers." It is said once for each try.
+- **Keep the shape while sizing** is on by default, and is kept on your account. With it on, the width or height snaps to another one's, and the other side follows. Hold Shift on a computer to stretch it that once.
+- **Back to its own shape** gives a shape the width and height it is added with, and a sticker its picture's own shape at the width it has. It sets the turn to 0. Its middle stays where it is, and **Flip across** and **Flip up and down** stay as they are. One **Undo** takes it back.
 - Turning goes past 180 degrees with no jump. **Turn, in degrees** goes from -180 to 180, so a turn of 190 shows as -170, which is the same turn.
 - With two fingers, the width and the height change together, so the shape keeps its look. The turn snaps the same as with the dot, and the width snaps to the width of another one. A locked shape or sticker does not change.
 - **Cut** does not ask first, since **Paste** puts it back. A locked one cannot be cut, but it can be copied.
