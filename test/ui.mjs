@@ -10995,6 +10995,8 @@ if (section("editing on the preview")) {
       check(t.w === w0.w && t.said === "This sticker is locked. Unlock it to change its size or turn it.", say + ": two fingers on a locked sticker change nothing, and the line says why (" + t.said + ")");
     }
     check(await page.locator('[data-af-sticker-act="reset"]').isDisabled(), say + ": Back to its own shape is off for a locked sticker");
+    const offK = await page.evaluate(() => ["flipX", "flipY", "cover"].map((a) => !!document.querySelector('[data-af-sticker-act="' + a + '"]')?.disabled));
+    check(offK.every(Boolean), say + ": Flip across, Flip up and down and Fill the frame are off for a locked sticker (" + offK.join(", ") + ")");
     // Lock all wins over an unlocked one too.
     await hit('[data-af-sticker-act="lock"]');
     await page.waitForTimeout(300);
@@ -11007,6 +11009,8 @@ if (section("editing on the preview")) {
     await page.waitForTimeout(300);
     const g2 = await dragItem("shapes", "s2");
     check(!g2.moved && f.said === g2.said && (await page.locator('[data-af-shape-act="centerx"]').isDisabled()), say + ": with Lock all on, a shape is not moved either, and Center across is off");
+    const offS = await page.evaluate(() => ["flipX", "flipY"].map((a) => !!document.querySelector('[data-af-shape-act="' + a + '"]')?.disabled));
+    check(offS.every(Boolean), say + ": with Lock all on, a shape's Flip across and Flip up and down are off (" + offS.join(", ") + ")");
     check(!errors.length, say + ": no page errors with locks. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }

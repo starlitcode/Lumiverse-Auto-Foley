@@ -20116,12 +20116,14 @@ export function setup(ctx: Ctx, overrides?: any) {
     const flips = el('<div class="af-row af-wrap"></div>');
     for (const [key, label] of [['flipX', 'Flip across'], ['flipY', 'Flip up and down']] as const) {
       const fb = button(label, () => {
+        if (shapeLocked(sh)) return;
         sh[key] = !sh[key];
         fb.setAttribute('aria-pressed', sh[key] ? 'true' : 'false');
         changed();
       });
       fb.setAttribute('aria-pressed', sh[key] ? 'true' : 'false');
       fb.setAttribute('data-af-shape-act', key);
+      fb.disabled = shapeLocked(sh);
       flips.appendChild(fb);
     }
     r.editor.appendChild(flips);
@@ -20153,7 +20155,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     lockBtn.setAttribute('data-af-shape-act', 'lock');
     lockRow.appendChild(lockBtn);
     if (S.studioLockAll) lockRow.appendChild(hint('Lock all is on, at the top, so every shape stays where it is.'));
-    else if (sh.lock) lockRow.appendChild(hint('Locked: it cannot be moved, sized, turned or deleted.'));
+    else if (sh.lock) lockRow.appendChild(hint('Locked: it cannot be moved, sized, turned, flipped or deleted.'));
     r.editor.appendChild(lockRow);
     itemActs(r.editor, 'data-af-shape-act', shapesNow(), sh, SHAPES_MAX);
     const centers = el('<div class="af-row af-wrap"></div>');
@@ -20685,20 +20687,24 @@ export function setup(ctx: Ctx, overrides?: any) {
     }, 'Over everything by default, under the watermarks. Behind the words puts it on the background.'));
     const flips = el('<div class="af-row af-wrap"></div>');
     const coverBtn = button('Fill the frame', () => {
+      if (shapeLocked(k as any)) return;
       k.cover = !k.cover;
       again();
     });
     coverBtn.setAttribute('aria-pressed', k.cover ? 'true' : 'false');
     coverBtn.setAttribute('data-af-sticker-act', 'cover');
+    coverBtn.disabled = shapeLocked(k as any);
     flips.appendChild(coverBtn);
     for (const [key, label] of [['flipX', 'Flip across'], ['flipY', 'Flip up and down']] as const) {
       const fb = button(label, () => {
+        if (shapeLocked(k as any)) return;
         k[key] = !k[key];
         fb.setAttribute('aria-pressed', k[key] ? 'true' : 'false');
         changed();
       });
       fb.setAttribute('aria-pressed', k[key] ? 'true' : 'false');
       fb.setAttribute('data-af-sticker-act', key);
+      fb.disabled = shapeLocked(k as any);
       flips.appendChild(fb);
     }
     r.editor.appendChild(flips);
@@ -20796,7 +20802,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     lockBtn.setAttribute('data-af-sticker-act', 'lock');
     lockRow.appendChild(lockBtn);
     if (S.studioLockAll) lockRow.appendChild(hint('Lock all is on, at the top, so every sticker stays where it is.'));
-    else if (k.lock) lockRow.appendChild(hint('Locked: it cannot be moved, sized, turned or deleted.'));
+    else if (k.lock) lockRow.appendChild(hint('Locked: it cannot be moved, sized, turned, flipped or deleted.'));
     r.editor.appendChild(lockRow);
     itemActs(r.editor, 'data-af-sticker-act', list, k, STICKERS_MAX);
     r.editor.appendChild(toggle('Snap while moving', 'On by default. A sticker snaps to the middle, the edges, the thirds and the other stickers, with a thin line. Hold Alt, or Option on a Mac, to move it freely.', 'studioSnap'));
