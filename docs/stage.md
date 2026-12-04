@@ -9,6 +9,24 @@ The Stage tab shows the message being performed. This page also covers the playe
 - **Mixer**: how loud the voices, the sounds and the music are, apart from each other. **Music** shows while [Scene music](music.md) is on, and **Background** while [Background sound](background-sound.md) is on. See [Even voice levels](#even-voice-levels).
 - **Log**: what happened, newest last. See [The Log](#the-log).
 
+## The buttons of every player
+
+Every player in Auto Foley has the same buttons, in the same order:
+
+- **Back one part** (⏮) goes to the start of the part playing. Within the first second and a half of a part, it goes to the part before.
+- **Play** (▶) plays. While it plays, the same button shows **Pause** (⏸). Pause keeps the place, and Play goes on from there.
+- **Next part** (⏭) goes to the next part.
+- **Stop** (■) stops and goes back to the start. Play then starts from the first part.
+
+A part is one line or one sound. The players are:
+
+- **Now playing** on the Stage tab, and [the floating player](#the-floating-player).
+- [The player under a message](#the-player-under-a-message).
+- **Saved audio** in the Studio. A part there is one spoken line. See [Saved audio](studio.md#saved-audio).
+- The preview in the Studio, and its full screen view. A part there is one line or sound caption of the video. See [Video](studio.md#video).
+
+Back one part, Next part and Stop show their symbols only. Their names are in the hover text on a computer, and are read by screen readers.
+
 ## Playing a message again
 
 Unless **Keep saved audio**, in the Settings tab, is set to **Do not keep it**:
@@ -58,7 +76,8 @@ The Log on the Stage tab says what happened, newest last. Anything that went wro
 - A message Auto Foley has performed gets a small player under its text.
 - It plays the saved script and saved audio, so playing it again spends nothing.
 - While it plays, it says which part is playing and how far through the message it is. **Pause** pauses it.
-- **Back** and **Next** move one part back or on while the message plays.
+- **Back one part** and **Next part** move one part back or on while the message plays.
+- **Stop** stops the message. While the Director writes the script, Stop cancels it, and Play waits until there is something to play. See [The buttons of every player](#the-buttons-of-every-player).
 - Tap the line to go to that point of the message. In the part playing, it goes to that point in the audio.
 - To download a message's saved audio, or make a video of it, use **Open in the Studio** in **Saved audio**.
 - It sits where Lumiverse puts its own audio player. It takes the side padding of the message text, and it is centered or to the right when your theme puts the text there.

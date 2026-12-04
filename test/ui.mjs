@@ -44,6 +44,13 @@ const TEMPLATE_LOOKS = (() => {
   for (const m of src.matchAll(/\n      id: '([a-z]+)',\n[^\n]*\n[^\n]*\n      look: (\{[\s\S]*?\n      \}),\n/g)) out.push({ id: m[1], look: new Function("return " + m[2])() });
   return out;
 })();
+// The player symbols, read from the source, so a check can compare what a
+// button draws with the symbol it should have.
+const ICONS = (() => {
+  const src = readFileSync(new URL("../src/frontend.ts", import.meta.url), "utf8");
+  const get = (n) => (src.match(new RegExp("\\nconst " + n + " = '([^']+)';")) || [])[1] || "";
+  return { back: get("ICON_BACK"), play: get("ICON_PLAY"), pause: get("ICON_PAUSE"), next: get("ICON_SKIP"), stop: get("ICON_STOP") };
+})();
 const SOURCE = readFileSync(bundle, "utf8").replace(/^export /gm, "") + "\nwindow.__setup = setup;\n";
 
 // Lumiverse's own page-wide rules, from its reset.css and global.css. Every
@@ -359,6 +366,9 @@ class FakeAudio {
   get currentTime() { const t = this.paused ? this.at : this.at + (Date.now() - this.t0) / 1000; const q = window.__coarseClock; return q ? Math.floor(t / q) * q : t; }
   play() { if (window.__badAudio) { setTimeout(() => this.onerror && this.onerror(), 5); return Promise.resolve(); } this.paused = false; this.t0 = Date.now(); window.__played = (window.__played || 0) + 1; clearTimeout(this.t); this.t = setTimeout(() => { this.paused = true; this.onended && this.onended(); }, (window.__clipMs || 40) - this.at * 1000); return Promise.resolve(); }
   pause() { if (!this.paused) this.at = this.currentTime; this.paused = true; clearTimeout(this.t); }
+  // A jump within the clip, as Back one part and Next part do in Saved
+  // audio. While it plays, the clip ends that much sooner or later.
+  set currentTime(t) { this.at = Math.max(0, Number(t) || 0); if (!this.paused) { this.t0 = Date.now(); clearTimeout(this.t); this.t = setTimeout(() => { this.paused = true; this.onended && this.onended(); }, Math.max(0, (window.__clipMs || 40) - this.at * 1000)); } }
 }
 FakeAudio.all = [];
 window.__Audio = FakeAudio;
@@ -2064,11 +2074,11 @@ if (section("saved audio")) {
     await page.evaluate(() => { window.__clipMs = 4000; });
     await row.locator("[data-af-saved-play]").click();
     await page.waitForTimeout(500);
-    check(((await row.locator("[data-af-saved-play]").textContent()) || "") === "Stop", size.name + ": Play plays it, and the button turns to Stop");
+    check(((await row.locator("[data-af-saved-play]").textContent()) || "") === "Pause", size.name + ": Play plays it, and the button turns to Pause");
     check((await page.evaluate(() => (window.__synth || []).length)) === made, size.name + ": playing and opening it in the Studio make nothing new");
     // With a slow account, Play says Getting ready while the lines are
-    // read, and a second press lets it go, so nothing plays twice.
-    await row.locator("[data-af-saved-play]").click();
+    // read and waits, and Stop lets it go, so nothing plays twice.
+    await row.locator('[data-af-saved-tr="stop"]').click();
     await page.waitForTimeout(200);
     await page.evaluate(() => { window.__clipGetMs = 1500; window.__clipGetMost = 0; window.__played = 0; });
     await row.locator("[data-af-saved-play]").click();
@@ -2078,15 +2088,15 @@ if (section("saved audio")) {
     await wsSec(page, "Saved audio");
     await page.waitForTimeout(100);
     check(((await row.locator("[data-af-saved-play]").textContent()) || "") === "Getting ready", size.name + ": and still says so when the Studio is drawn again (" + (await row.locator("[data-af-saved-play]").textContent()) + ")");
-    await row.locator("[data-af-saved-play]").click();
+    await row.locator('[data-af-saved-tr="stop"]').click();
     await page.waitForTimeout(1800);
-    check((await page.evaluate(() => window.__played || 0)) === 0 && ((await row.locator("[data-af-saved-play]").textContent()) || "") === "Play", size.name + ": a second press while it gets ready lets it go, and nothing plays (" + (await page.evaluate(() => window.__played || 0)) + ")");
-    await row.locator("[data-af-saved-play]").click();
-    await row.locator("[data-af-saved-play]").click();
-    await row.locator("[data-af-saved-play]").click();
+    check((await page.evaluate(() => window.__played || 0)) === 0 && ((await row.locator("[data-af-saved-play]").textContent()) || "") === "Play", size.name + ": Stop while it gets ready lets it go, and nothing plays (" + (await page.evaluate(() => window.__played || 0)) + ")");
+    // Pressed through the page, since Play waits while it gets ready and a
+    // press on a button that waits is held back until it can be pressed.
+    await page.evaluate(() => { const b = document.querySelector("[data-af-saved-row] [data-af-saved-play]"); b.click(); b.click(); b.click(); });
     await page.waitForTimeout(1800);
-    check((await page.evaluate(() => window.__played || 0)) === 1 && ((await row.locator("[data-af-saved-play]").textContent()) || "") === "Stop", size.name + ": three quick presses play it once (" + (await page.evaluate(() => window.__played || 0)) + " times)");
-    await row.locator("[data-af-saved-play]").click();
+    check((await page.evaluate(() => window.__played || 0)) === 1 && ((await row.locator("[data-af-saved-play]").textContent()) || "") === "Pause", size.name + ": three quick presses play it once (" + (await page.evaluate(() => window.__played || 0)) + " times)");
+    await row.locator('[data-af-saved-tr="stop"]').click();
     await page.waitForTimeout(200);
     await page.evaluate(() => { window.__clipGetMost = 0; });
     await row.locator("[data-af-saved-play]").click();
@@ -2106,8 +2116,8 @@ if (section("saved audio")) {
     await row.locator("[data-af-saved-play]").click();
     await page.waitForTimeout(700);
     check((await playLabel()) !== "Pause", size.name + ": starting the saved script stops the message (" + (await playLabel()) + ")");
-    check(((await row.locator("[data-af-saved-play]").textContent()) || "") === "Stop", size.name + ": and the saved script plays");
-    await row.locator("[data-af-saved-play]").click();
+    check(((await row.locator("[data-af-saved-play]").textContent()) || "") === "Pause", size.name + ": and the saved script plays");
+    await row.locator('[data-af-saved-tr="stop"]').click();
     await page.waitForTimeout(200);
     const m = await page.evaluate(MEASURE, size.touch);
     check(!m.overflow.length && !m.small.length, size.name + ": the list fits. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
@@ -5674,7 +5684,7 @@ if (section("full screen")) {
       const big = !!got.r && (got.r.w >= got.vw * 0.94 || got.r.h >= (got.vh - 80) * 0.94);
       check(got.open && got.inside && fits && big, size.name + ", " + shape + ": the preview fills the screen and fits on it (" + JSON.stringify(got.r) + " in " + got.vw + "x" + got.vh + ")");
       check(!!got.r && Math.abs(got.r.w / got.r.h - got.ratio) < 0.05, size.name + ", " + shape + ": in its own shape");
-      check(got.btns.length === 2 && got.btns.every((h) => h >= 32), size.name + ", " + shape + ": its buttons are big enough to tap (" + got.btns.join(", ") + ")");
+      check(got.btns.length === 5 && got.btns.every((h) => h >= 32), size.name + ", " + shape + ": its buttons are big enough to tap (" + got.btns.join(", ") + ")");
       await page.keyboard.press("Escape");
       await page.waitForTimeout(400);
       const back = await page.evaluate(() => ({ gone: !document.querySelector("[data-af-theater]"), home: !!document.querySelector('[data-af-ws-stage] canvas[data-af-videopreview]'), drawer: !!document.querySelector('.af-tab[data-tab="studio"]') }));
@@ -13627,6 +13637,288 @@ if (section("reduce")) {
   check(hidden, "with reduce motion on, a switch closes its rows at once");
   check(await page.evaluate(() => document.documentElement.hasAttribute("data-af-still")), "the page is marked still, so a description that opens outside the panel stays still too");
   await context.close();
+}
+
+if (section("the same controls on every player")) {
+  console.log("Every player has Back one part, Play or Pause, Next part and Stop, with the right symbols, and each one works");
+  // Which symbol each of the buttons draws, compared with the symbol it
+  // should have. Both are parsed by the browser, so they read the same.
+  const drawn = (page, sels) =>
+    page.evaluate(([sels, ICONS]) => {
+      const norm = (h) => { const d = document.createElement("div"); d.innerHTML = h; return d.firstElementChild ? d.firstElementChild.outerHTML : ""; };
+      const out = {};
+      for (const [k, sel] of Object.entries(sels)) {
+        const b = document.querySelector(sel);
+        const svg = b && b.querySelector("svg");
+        const icon = svg ? Object.keys(ICONS).find((n) => norm(ICONS[n]) === svg.outerHTML) || "other" : "none";
+        out[k] = { icon, label: b ? b.getAttribute("aria-label") || (b.textContent || "").trim() : "", title: b ? b.title : "", off: !!(b && b.disabled), h: b ? b.getBoundingClientRect().height : 0 };
+      }
+      return out;
+    }, [sels, ICONS]);
+  const press = (page, sel) => page.evaluate((sel) => document.querySelector(sel).click(), sel);
+  const symbolsRight = (where, got) => {
+    check(got.back.icon === "back" && got.next.icon === "next" && got.stop.icon === "stop" && (got.play.icon === "play" || got.play.icon === "pause"), where + ": the five controls draw ⏮, ▶ or ⏸, ⏭ and ■ (" + JSON.stringify(Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.icon]))) + ")");
+    check(got.back.label === "Back one part" && got.next.label === "Next part" && got.stop.label === "Stop" && ["back", "next", "stop"].every((k) => got[k].title.startsWith(got[k].label)), where + ": Back one part, Next part and Stop are named, with the same hover text (" + [got.back.label, got.next.label, got.stop.label].join(", ") + ")");
+  };
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    const where = size.name;
+    // A place under the message for its player, as Lumiverse leaves one.
+    await page.evaluate(() => {
+      const msg = document.querySelector('[data-message-id="m1"]');
+      const p = msg.querySelector("p");
+      const mount = document.createElement("span");
+      mount.setAttribute("data-spindle-mount", "message_body_after");
+      mount.setAttribute("data-spindle-scope", "message:m1:bubble:body-after");
+      mount.style.display = "contents";
+      p.after(mount);
+      // Each spoken line is two seconds of sound, so the Studio's parts
+      // are long enough to be more than a second and a half into one.
+      window.__wav = [0.05, 1.95];
+      window.__clipMs = 4000;
+    });
+
+    // The Studio's preview and full screen, on the example clip and on a
+    // real performance.
+    const studioChecks = async (what) => {
+      for (const view of ["preview", "full screen"]) {
+        const say = where + ", " + what + ", " + view;
+        const full = view === "full screen";
+        if (full) {
+          await page.click('[data-af-studio="full"]');
+          await page.waitForTimeout(450);
+        }
+        const sel = full
+          ? { back: '[data-af-theater] [data-th="back"]', play: '[data-af-theater] [data-th="play"]', next: '[data-af-theater] [data-th="next"]', stop: '[data-af-theater] [data-th="stop"]' }
+          : { back: '[data-af-studio="back"]', play: '[data-af-studio="play"]', next: '[data-af-studio="next"]', stop: '[data-af-studio="stop"]' };
+        const scrub = full ? '[data-af-theater] [data-th="scrub"]' : "[data-af-scrub] input";
+        const at = () => page.evaluate((s) => Number(document.querySelector(s).value), scrub);
+        const seek = (t) => page.evaluate(([s, t]) => { const r = document.querySelector(s); r.value = String(t); r.dispatchEvent(new Event("input", { bubbles: true })); }, [scrub, t]);
+        const playing = () => page.evaluate((s) => /Pause the preview/.test(document.querySelector(s).getAttribute("aria-label") || document.querySelector(s).textContent || ""), sel.play);
+        await seek(0);
+        await page.waitForTimeout(100);
+        const idle = await drawn(page, sel);
+        symbolsRight(say, idle);
+        check(idle.play.icon === "play" && idle.stop.off && !idle.back.off && !idle.next.off, say + ": stopped at 0:00, Play shows ▶ and Stop has nothing to do (" + idle.play.icon + ", stop off " + idle.stop.off + ")");
+        if (size.touch) check(Object.values(idle).every((x) => x.h >= 32), say + ": every control is at least 32 pixels high (" + Object.values(idle).map((x) => Math.round(x.h)).join(", ") + ")");
+        // Play shows pause while it plays, and the bar moves.
+        await press(page, sel.play);
+        await page.waitForTimeout(500);
+        const on = await drawn(page, sel);
+        const a1 = await at();
+        check(on.play.icon === "pause" && (await playing()) && a1 > 0 && !on.stop.off, say + ": Play plays, shows ⏸ while it plays, and the bar moves (" + on.play.icon + ", " + a1.toFixed(2) + ")");
+        // Pause keeps the place.
+        await press(page, sel.play);
+        const p1 = await at();
+        await page.waitForTimeout(400);
+        const p2 = await at();
+        const off = await drawn(page, sel);
+        check(off.play.icon === "play" && !(await playing()) && Math.abs(p2 - p1) < 0.01 && p1 >= a1, say + ": Pause stops it where it is and shows ▶ (" + p1.toFixed(2) + ", " + p2.toFixed(2) + ")");
+        // Back and Next move one part. From 0:00, Next goes to the first
+        // part, then the next one.
+        await seek(0);
+        await page.waitForTimeout(80);
+        await press(page, sel.next);
+        const n1 = await at();
+        await press(page, sel.next);
+        const n2 = await at();
+        check(n1 > 0 && n2 > n1, say + ": Next part goes to the start of the next part (" + n1.toFixed(2) + ", " + n2.toFixed(2) + ")");
+        await press(page, sel.back);
+        const b1 = await at();
+        check(Math.abs(b1 - n1) < 0.02, say + ": Back one part at the start of a part goes to the part before (" + b1.toFixed(2) + ")");
+        if (n2 - n1 > 1.7) {
+          await seek(n2 - 0.1);
+          await page.waitForTimeout(80);
+          await press(page, sel.back);
+          const b2 = await at();
+          check(Math.abs(b2 - n1) < 0.02, say + ": more than a second and a half into a part, Back one part goes to its start (" + b2.toFixed(2) + ")");
+        } else check(false, say + ": a part long enough to test Back one part within it (" + (n2 - n1).toFixed(2) + " s)");
+        await press(page, sel.back);
+        check((await at()) < 0.02, say + ": Back one part from the first part goes to 0:00 (" + (await at()).toFixed(2) + ")");
+        // A preview playing goes on playing after Next part.
+        await press(page, sel.play);
+        await page.waitForTimeout(300);
+        await press(page, sel.next);
+        await page.waitForTimeout(300);
+        check((await playing()) && (await at()) > n1, say + ": a preview playing goes on playing after Next part (" + (await at()).toFixed(2) + ")");
+        // Stop goes back to 0:00 and stops.
+        await press(page, sel.stop);
+        await page.waitForTimeout(200);
+        const st = await drawn(page, sel);
+        check(!(await playing()) && (await at()) === 0 && st.play.icon === "play", say + ": Stop stops it and goes back to 0:00 (" + (await at()) + ")");
+        if (full) {
+          const fit = await page.evaluate(() => {
+            const bar = document.querySelector("[data-af-theater] .af-th-bar").getBoundingClientRect();
+            const btns = Array.from(document.querySelectorAll("[data-af-theater] .af-th-bar button, [data-af-theater] .af-th-bar input"));
+            return { sideways: document.documentElement.scrollWidth > innerWidth + 1, out: btns.filter((b) => { const r = b.getBoundingClientRect(); return r.left < bar.left - 1 || r.right > bar.right + 1 || r.right > innerWidth + 1; }).length, small: btns.filter((b) => b.tagName === "BUTTON" && b.getBoundingClientRect().height < 32).length };
+          });
+          check(!fit.sideways && !fit.out && !fit.small, say + ": the bar fits on the screen, with nothing off the side and every button 32 pixels or more (" + JSON.stringify(fit) + ")");
+          if (shots) await page.screenshot({ path: shots + "/controls-full-" + what.replace(/\W+/g, "-") + "-" + size.name + ".png" });
+          await page.keyboard.press("Escape");
+          await page.waitForTimeout(400);
+        } else {
+          const m = await page.evaluate(MEASURE, size.touch);
+          check(!m.overflow.length && !m.small.length, say + ": the Studio fits, with every control big enough. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+          const row = await page.evaluate(() => {
+            const r = (k) => document.querySelector('[data-af-studio="' + k + '"]').getBoundingClientRect();
+            const box = document.querySelector('[data-af-studio="play"]').parentElement.getBoundingClientRect();
+            const mid = (k) => (r(k).top + r(k).bottom) / 2;
+            return { one: ["back", "play", "next", "stop", "full"].every((k) => Math.abs(mid(k) - mid("back")) < 2), widths: ["back", "play", "next", "stop", "full"].map((k) => Math.round(r(k).width)), room: Math.round(box.width) };
+          });
+          check(row.one, say + ": Back one part, Play, Next part, Stop and Full screen fit on one row (" + JSON.stringify(row) + ")");
+        }
+      }
+    };
+    await openWs(page);
+    await page.waitForTimeout(500);
+    check(await page.evaluate(() => { const n = document.querySelector("[data-af-ws] .af-note:not([hidden])"); return !!document.querySelector('[data-af-studio="play"]') && /example/i.test(document.querySelector("[data-af-ws]").textContent || ""); }), where + ": with nothing played, the Studio shows the example clip");
+    await studioChecks("the example clip");
+    await page.click('[data-af-ws="close"]');
+    await page.waitForTimeout(400);
+
+    // The message: the player under it, the Stage tab and the floating
+    // player all work on it.
+    const part = () => page.evaluate(() => Number(((document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || "").match(/Part (\d+)/)?.[1] || 0));
+    const players = [
+      { name: "the player under the message", sel: { back: "[data-af-player] [data-af-mp=back]", play: "[data-af-player] [data-af-mp=play]", next: "[data-af-player] [data-af-mp=next]", stop: "[data-af-player] [data-af-mp=stop]" } },
+      { name: "the Stage tab", sel: { back: '.af [data-af="back"]', play: '.af [data-af="play"]', next: '.af [data-af="skip"]', stop: '.af [data-af="stop"]' } },
+      { name: "the floating player", sel: { back: '[data-p="back"]', play: '[data-p="play"]', next: '[data-p="next"]', stop: '[data-p="stop"]' } },
+    ];
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    let first = true;
+    for (const pl of players) {
+      const say = where + ", " + pl.name;
+      // The floating player, turned on and opened. On a phone it covers the
+      // drawer, so it is turned off again after its checks.
+      if (pl.name === "the floating player") {
+        await toTab(page, "settings");
+        await page.waitForTimeout(200);
+        await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+        await page.waitForTimeout(250);
+        await page.evaluate(() => window.__widget.querySelector(".af-float").click());
+        await page.waitForTimeout(400);
+      }
+      if (first) {
+        await pressMessage(page);
+        await page.waitForFunction(() => /Part \d+ of/.test((document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
+        first = false;
+      } else {
+        await press(page, pl.sel.play);
+        await page.waitForFunction(() => /Part \d+ of/.test((document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
+      }
+      await page.waitForTimeout(300);
+      const on = await drawn(page, pl.sel);
+      symbolsRight(say, on);
+      check(on.play.icon === "pause" && on.play.label === "Pause", say + ": while it plays, Play shows ⏸ and says Pause (" + on.play.icon + ", " + on.play.label + ")");
+      if (size.touch) check(Object.values(on).every((x) => x.h >= 32), say + ": every control is at least 32 pixels high (" + Object.values(on).map((x) => Math.round(x.h)).join(", ") + ")");
+      // Pause keeps the place, and Go on carries on from it.
+      const k0 = await part();
+      await press(page, pl.sel.play);
+      await page.waitForTimeout(400);
+      const paused = await drawn(page, pl.sel);
+      const k1 = await part();
+      check(paused.play.icon === "play" && paused.play.label === "Go on" && k1 === k0 && k0 > 0, say + ": Pause shows ▶, says Go on, and keeps the part (" + paused.play.label + ", part " + k0 + " to " + k1 + ")");
+      await press(page, pl.sel.play);
+      await page.waitForTimeout(300);
+      check((await drawn(page, pl.sel)).play.icon === "pause" && (await part()) === k0, say + ": Go on plays from the same part");
+      // Next and Back move one part.
+      await press(page, pl.sel.next);
+      await page.waitForTimeout(300);
+      const k2 = await part();
+      await press(page, pl.sel.back);
+      await page.waitForTimeout(300);
+      const k3 = await part();
+      check(k2 === k0 + 1 && k3 === k0, say + ": Next part moves on one part and Back one part goes back (" + [k0, k2, k3].join(" ") + ")");
+      // Stop ends it, and Play then starts from the first part.
+      await press(page, pl.sel.stop);
+      await page.waitForTimeout(400);
+      const st = await drawn(page, pl.sel);
+      const text = await page.evaluate(() => (document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || "");
+      check(st.play.icon === "play" && text === "Auto Foley" && st.back.off && st.next.off && st.stop.off, say + ": Stop stops the message, and Back, Next and Stop have nothing more to do (" + text + ")");
+    }
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(400);
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    // Play then starts from the first part.
+    await press(page, players[0].sel.play);
+    await page.waitForFunction(() => /Part \d+ of/.test((document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
+    check((await part()) === 1, where + ": after Stop, Play starts from the first part (" + (await part()) + ")");
+    // Stop also lets go of a script still being written.
+    await press(page, players[0].sel.stop);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { window.__directHold = 3000; window.__directingAt = 50; window.__fromKept = false; });
+    await page.evaluate(() => document.querySelector('.af [data-af="redo"]') && document.querySelector('.af [data-af="redo"]').click());
+    await page.waitForTimeout(400);
+    const writing = await drawn(page, players[0].sel);
+    const wText = await page.evaluate(() => (document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || "");
+    if (/script/.test(wText)) {
+      check(writing.play.icon === "play" && writing.play.off && !writing.stop.off, where + ": while the script is written, Play shows ▶ and waits, and Stop can be pressed (" + wText + ")");
+      await press(page, players[0].sel.stop);
+      await page.waitForTimeout(300);
+      check((await page.evaluate(() => (document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || "")) === "Auto Foley", where + ": Stop under the message lets go of the script being written");
+    } else check(false, where + ": Direct again starts writing a script (" + wText + ")");
+    await page.evaluate(() => { window.__directHold = 0; });
+    await page.waitForTimeout(3200);
+
+    // Saved audio.
+    await page.evaluate(() => {
+      window.__keptList = [{ key: "k1", messageId: "m1", chatId: "chat1", author: "Ysolde", keptAt: Date.UTC(2026, 10, 20, 15), lines: 3, first: "The quay was empty but for the ferry." }];
+      window.__clipMs = 30000;
+    });
+    await openWs(page);
+    await wsSec(page, "Saved audio");
+    await page.waitForTimeout(600);
+    const sSel = { back: '[data-af-saved-row] [data-af-saved-tr="back"]', play: "[data-af-saved-row] [data-af-saved-play]", next: '[data-af-saved-row] [data-af-saved-tr="next"]', stop: '[data-af-saved-row] [data-af-saved-tr="stop"]' };
+    const sIdle = await drawn(page, sSel);
+    symbolsRight(where + ", Saved audio", sIdle);
+    check(sIdle.play.icon === "play" && sIdle.back.off && sIdle.next.off && sIdle.stop.off, where + ", Saved audio: before it plays, Play shows ▶ and the others wait");
+    await press(page, sSel.play);
+    await page.waitForFunction(() => /Pause/.test(document.querySelector("[data-af-saved-row] [data-af-saved-play]").textContent || ""), null, { timeout: 10000 }).catch(() => {});
+    const clip = () => page.evaluate(() => { const a = FakeAudio.all.filter((x) => !x.dataset.kind).pop(); return a ? { t: a.currentTime, paused: a.paused } : null; });
+    const sOn = await drawn(page, sSel);
+    check(sOn.play.icon === "pause" && sOn.play.label === "Pause" && !sOn.back.off && !sOn.next.off && !sOn.stop.off, where + ", Saved audio: while it plays, Play shows ⏸ and says Pause (" + sOn.play.label + ")");
+    if (size.touch) check(Object.values(sOn).every((x) => x.h >= 32), where + ", Saved audio: every control is at least 32 pixels high (" + Object.values(sOn).map((x) => Math.round(x.h)).join(", ") + ")");
+    await press(page, sSel.play);
+    const c1 = await clip();
+    await page.waitForTimeout(400);
+    const c2 = await clip();
+    const sPaused = await drawn(page, sSel);
+    check(!!c1 && c1.paused && Math.abs(c2.t - c1.t) < 0.01 && sPaused.play.icon === "play" && sPaused.play.label === "Go on", where + ", Saved audio: Pause keeps the place, shows ▶ and says Go on (" + JSON.stringify([c1, c2, sPaused.play.label]) + ")");
+    await press(page, sSel.play);
+    await page.waitForTimeout(200);
+    const c3 = await clip();
+    check(!!c3 && !c3.paused && c3.t >= c1.t, where + ", Saved audio: Go on plays from the same place (" + JSON.stringify(c3) + ")");
+    // Each joined line is two seconds long.
+    await press(page, sSel.next);
+    const j1 = await clip();
+    await press(page, sSel.next);
+    const j2 = await clip();
+    check(Math.abs(j1.t - 2) < 0.1 && Math.abs(j2.t - 4) < 0.1, where + ", Saved audio: Next part goes to the start of the next line (" + j1.t.toFixed(2) + ", " + j2.t.toFixed(2) + ")");
+    await page.evaluate(() => { const a = FakeAudio.all.filter((x) => !x.dataset.kind).pop(); a.currentTime = 3.8; });
+    await press(page, sSel.back);
+    const j3 = await clip();
+    await press(page, sSel.back);
+    const j4 = await clip();
+    check(Math.abs(j3.t - 2) < 0.1 && j4.t < 0.1, where + ", Saved audio: Back one part goes to the start of the line, then to the line before (" + j3.t.toFixed(2) + ", " + j4.t.toFixed(2) + ")");
+    await press(page, sSel.stop);
+    await page.waitForTimeout(200);
+    const sStop = await drawn(page, sSel);
+    check(sStop.play.label === "Play" && sStop.play.icon === "play" && sStop.stop.off && (await page.evaluate(() => !FakeAudio.all.some((x) => !x.dataset.kind && !x.paused))), where + ", Saved audio: Stop stops it, and Play starts again from the start");
+    const ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, where + ", Saved audio: the tile fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    if (shots) await page.locator("[data-af-saved-row]").first().screenshot({ path: shots + "/controls-saved-" + size.name + ".png" });
+
+    // The Studio on the real performance, opened from Saved audio.
+    await page.locator("[data-af-saved-row] [data-af-saved-open]").click();
+    await page.waitForFunction(() => !!document.querySelector("[data-af-ws] [data-af-videopreview]"), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1200);
+    check((await page.locator(".af-fold", { hasText: "Which parts go in" }).count()) === 1, where + ": the Studio shows the real performance");
+    await studioChecks("the performance");
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
 }
 
 await browser.close();

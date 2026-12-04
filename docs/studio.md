@@ -123,7 +123,7 @@ On a computer, these keys work while the Studio is open and you are not typing i
 
 | Key | What it does |
 | --- | --- |
-| Space | Play or stop the preview |
+| Space | Play or pause the preview |
 | Left and Right | Back or forward one second |
 | Shift with Left and Right | The part before or after |
 | Home and End | The start or the end |
@@ -260,7 +260,9 @@ It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are
 **Saved audio**, a part of the Studio, is a gallery of every message with a saved script.
 
 - Each tile shows its name, the day it was saved, how many lines it has, its first line, and the name its files are saved under.
-- **Play** plays the saved audio of its lines, joined. Press it again to stop. Sounds and the cheer are not in it.
+- **Play** plays the saved audio of its lines, joined. Sounds and the cheer are not in it.
+  - While it plays, the button says **Pause**. Paused, it says **Go on**, and goes on from the same place.
+  - **Back one part** and **Next part** move one spoken line back or on. **Stop** stops it, and Play then starts from the first line. See [The buttons of every player](stage.md#the-buttons-of-every-player).
 - **Open in the Studio** opens the whole performance in the Studio, with its sounds from your library, to download or make a video of. See [Older performances](#older-performances).
 - **More** opens three more things:
   - **Name**: type your own name for it. Downloads and videos of it are saved under that name. Empty uses whose script it is.
@@ -337,7 +339,14 @@ The sound can only be as good as what the voice service sends.
 
 The preview draws the video with your choices. **Where** moves through it. **Play the preview** plays it with its sound, from where the bar is.
 
-**Full screen**, or a press on the preview where there is no shape or sticker, shows the preview over the whole page, in its own shape, with nothing else in view. It fades in and out. It has its own play button, bar and close button. Press **Close full screen** or Escape to go back. It does not switch your phone or browser into its own full screen, since that switch is a sudden cut to black. On another tab or app, the preview stops where it is, and **Play the preview** goes on from there.
+- While it plays, the button says **Pause the preview**. Pause keeps the place, and **Play the preview** goes on from there.
+- **Back one part** (⏮) goes to the start of the line or sound caption at the bar, or to the one before within its first second and a half.
+- **Next part** (⏭) goes to the next line or sound caption.
+- **Stop** (■) stops the preview and goes back to 0:00.
+- A preview playing goes on playing after Back one part or Next part.
+- On a phone, **Full screen** shows only its symbol, so the row fits on one line.
+
+**Full screen**, or a press on the preview where there is no shape or sticker, shows the preview over the whole page, in its own shape, with nothing else in view. It fades in and out. It has its own Back one part, play, Next part and Stop buttons, bar and close button. On a phone, the bar takes a line of its own above the buttons. Press **Close full screen** or Escape to go back. It does not switch your phone or browser into its own full screen, since that switch is a sudden cut to black. On another tab or app, the preview stops where it is, and **Play the preview** goes on from there.
 
 **Make a video**, at the top of the Studio, records it as it plays, silently, so it takes as long as the performance and a few seconds more.
 
