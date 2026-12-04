@@ -251,6 +251,8 @@ It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are
 - If the list cannot be read from your account, the line says so, a warning says so once, and it is read again every 10 seconds while **Projects** is open. Nothing is written to the list until it can be read.
 - The list follows your account, so it is the same on every device.
 - A background, watermark or sticker picture a listed video uses stays on your account, the same as for a project.
+- If your look now has a picture background, sticker or watermark picture that the video's look does not use, **Open in the Studio** asks first. Opening it deletes that picture, and Undo cannot bring it back, so the question offers **Keep my look**. To keep the picture, press **New project** under **Projects** first. A project keeps its pictures.
+- Undo and Redo work the same way: a step that takes away an item with a picture deletes the picture, so it cannot be redone.
 - When a 31st video is made, the oldest record is deleted.
 - A new row fades and slides in. Reduce motion turns that off.
 - **Start again** with **Settings** ticked deletes the list. A full backup does not hold it.
@@ -669,7 +671,7 @@ With the switch off, a place that uses one goes back to its default. **Reduce mo
 - **Title at the start**: on by default. The title shows for two seconds before the first line.
 - **Title**, under it: empty uses the chat's name, while **Show names** is on. A title you type is always shown.
 - **The ending, in seconds**: 1.5 by default. 0 ends at once.
-- **Behind the opening** and **Behind the ending**: what shows around the video while it comes in and while it goes, with or without an animation picked for them.
+- **Behind the opening** and **Behind the ending**: what shows around the video while it comes in and while it goes, with or without an animation picked for them. A template and a saved look set both.
   - **A darker shade of the background**, the default. The frame comes in from a darker shade of the first scene's background, and goes to a darker shade of the last one's. The shape of an animation such as **Through a star** shows against it. It is never black unless the background is.
   - **The background**. The background is there from the first frame to the last, and only what is on it comes in or goes: the words, the pictures and the stickers. With **Through a star**, only the parts of the words inside the star show, so the star's own edge is not seen.
   - **Black**.

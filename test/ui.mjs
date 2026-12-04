@@ -8037,6 +8037,27 @@ if (section("projects")) {
   }
 }
 
+if (section("a video's look and pictures")) {
+  console.log("Opening a video's look that leaves out a picture of the look now asks first, Keep my look changes nothing, and after Open it Undo does not offer a look whose picture is gone");
+  const laptop = SIZES.find((x) => !x.touch) || SIZES[0];
+  const seed = (sticker) => `window.__settings.videoStickers = ${sticker ? '[{ id: "k1", x: 0.5, y: 0.5, w: 200, h: 200, rot: 0, layer: "top" }]' : "[]"}; window.__videoIndex = [{ id: "vd9", at: Date.now() - 60000, file: "Marrow Lane.webm", keptKey: "" }]; window.__videos = { vd9: { file: "Marrow Lane.webm", keptKey: "", look: { videoFont: "type", videoStickers: [] } } };`;
+  for (const [name, sticker, answer] of [["keep", true, false], ["open", true, true], ["none", false, true]]) {
+    const { context, page, errors } = await open(THEMES[0], laptop, 1, seed(sticker));
+    await openWs(page);
+    await wsSec(page, "Projects");
+    await page.waitForSelector("[data-af-videoopen]", { timeout: 5000 }).catch(() => {});
+    await page.evaluate((no) => { window.__confirmNo = no; window.__asked = 0; }, !answer);
+    await page.click("[data-af-videoopen]");
+    await page.waitForTimeout(900);
+    const st = await page.evaluate(() => ({ asked: window.__asked || 0, title: window.__askedTitle, labels: window.__askedLabels, stickers: (window.__settings.videoStickers || []).length, font: window.__settings.videoFont, undo: !document.querySelector('[data-af-ws="undo"]').disabled }));
+    if (name === "keep") check(st.asked === 1 && /look/.test(st.title || "") && st.labels[0] === "Open it" && st.labels[1] === "Keep my look" && st.stickers === 1 && st.font !== "type", "a look that would delete a picture asks first, and Keep my look changes nothing (" + JSON.stringify(st) + ")");
+    if (name === "open") check(st.asked === 1 && st.stickers === 0 && st.font === "type" && !st.undo, "Open it opens the look, and Undo offers nothing, since the picture is deleted (" + JSON.stringify(st) + ")");
+    if (name === "none") check(st.asked === 0 && st.font === "type" && st.undo, "with no picture lost it opens at once, and Undo puts the look back (" + JSON.stringify(st) + ")");
+    check(!errors.length, name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("videos you made")) {
   console.log("Videos you made: each video made is listed under Projects, and Open in the Studio puts its look back as one Undo step");
   for (const size of SIZES) {
