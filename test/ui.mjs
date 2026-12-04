@@ -2562,6 +2562,78 @@ if (section("sample line")) {
   await context.close();
 }
 
+if (section("sample line")) {
+  console.log("On Fish Audio S2.1, the line under the buttons shows the direction Lumiverse puts at the start of the line");
+  const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, () => {
+    window.__ttsList = [{ id: "t1", name: "Fish here", provider: "fish_audio", model: "s2.1-pro", is_default: true, has_api_key: true }];
+    window.__settings.ttsConnection = "t1";
+    window.__settings = Object.assign({}, window.__settings, {
+      cast: window.__settings.cast.concat([{ id: "br", name: "Bram", kind: "character", addedBy: "you", aliases: [], voice: "f1", voiceName: "f1", model: "", stability: 0.5, similarity: 0.75, style: 0, speed: 1, note: "", gender: "male", muted: false, params: { direction: "speeds up in a [list]" } }]),
+    });
+  });
+  await toTab(page, "cast");
+  await page.waitForTimeout(300);
+  await page.locator(".af-person-head", { hasText: "Bram" }).first().click();
+  await page.waitForTimeout(600);
+  const card = page.locator('.af-person[data-person="br"]');
+  check(await card.locator("[data-af-samplenote]").isHidden(), "Fish Audio takes no note beside the line, so the note box is hidden");
+  await card.locator("[data-af-sample] textarea").fill("[half asleep] The lantern is out. Stay close.");
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { window.__synth = []; });
+  await card.locator("[data-af-hear]").click();
+  await page.waitForTimeout(800);
+  const sent = await page.evaluate(() => (window.__synth || []).map((b) => ({ text: b.text, dir: (b.parameters || {}).voice_direction })));
+  check(sent.length === 1 && sent[0].text === "[half asleep] The lantern is out. [half asleep] Stay close." && sent[0].dir === "speeds up in a [list]", "Auto Foley hands Lumiverse the line and the direction apart (" + JSON.stringify(sent) + ")");
+  const said = await card.locator("[data-af-samplesaid]").textContent();
+  const want = "[speeds up in a list] [half asleep] The lantern is out. [half asleep] Stay close.";
+  check(said === "Sent " + Array.from(want).length + " characters. Text: “" + want + "”", "the line under the buttons shows the direction where Fish Audio gets it, as Lumiverse cleans it (" + said + ")");
+  check(!errors.length, "no console errors. " + errors.slice(0, 2).join("; "));
+  await context.close();
+}
+
+if (section("sample line")) {
+  console.log("The Sample line's description speaks of angle brackets only on an engine that takes them");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => {
+      window.__ttsList = [
+        { id: "t1", name: "Fish here", provider: "fish_audio", model: "s2.1-pro", is_default: true, has_api_key: true },
+        { id: "t2", name: "Gemini there", provider: "google_tts", model: "gemini-3.8-flash-tts", has_api_key: true },
+      ];
+      window.__settings.ttsConnection = "t1";
+    });
+    const where = size.name;
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    await page.locator(".af-person-head").first().click();
+    await page.waitForTimeout(600);
+    const card = page.locator(".af-person").first();
+    const help = async () => {
+      // Scrolled into view first, since a scroll closes a description.
+      const q = card.locator("[data-af-sample] .af-q");
+      await q.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(150);
+      await q.click();
+      await page.waitForTimeout(250);
+      const t = (await page.locator(".af-hint[data-af-open]").textContent({ timeout: 2000 }).catch(() => "")) || "";
+      await page.mouse.click(5, 5);
+      await page.waitForTimeout(250);
+      return t;
+    };
+    const onFish = await help();
+    check(/Tags in square brackets are fitted to their engine/.test(onFish) && !/angle/.test(onFish), where + ": on Fish Audio, the description says nothing of angle brackets (" + onFish + ")");
+    await card.locator(".af-voicebox select").first().selectOption("t2");
+    await page.waitForTimeout(400);
+    const onGemini = await help();
+    check(/angle brackets you type are taken out/.test(onGemini), where + ": moved to Gemini 3.8, it says that angle brackets typed are taken out (" + onGemini + ")");
+    check((await card.locator("[data-af-sample] .af-q").count()) === 1, where + ": the row still has one \"?\"");
+    await card.locator(".af-voicebox select").first().selectOption("");
+    await page.waitForTimeout(400);
+    check(!/angle/.test(await help()), where + ": back on Fish Audio, that part is gone again");
+    check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
 if (section("kept")) {
   console.log("Kept audio plays again without being made again");
   const { context, page, errors } = await open(THEMES[0], SIZES[0]);
