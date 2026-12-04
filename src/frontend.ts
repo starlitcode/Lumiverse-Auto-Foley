@@ -2744,6 +2744,14 @@ const NOTE_MAX = 1000;
 // The most a person's Sample line can hold, the same as the backend's. A
 // sample is paid for, so the line is kept short.
 const SAMPLE_MAX = 300;
+// The line Hear a sample says when a person has none of their own. It is
+// written for each kind of engine, so each one hears tags it can act. The
+// Sample line box shows it in gray.
+function builtInSample(eng: { tags: string }): string {
+  if (eng.tags === 'free') return 'This is how I sound. [softly] And this is how I sound when I lower my voice.';
+  if (eng.tags === 'list') return 'This is how I sound. [sigh] And this is how I sound after a long day.';
+  return 'This is how I sound when I read a line for you.';
+}
 
 const DEFAULTS: any = {
   enabled: true,
@@ -17932,6 +17940,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     const drawVoice = () => {
       voiceBox.innerHTML = '';
       const cn = connOf(m);
+      // The Sample line box shows the built-in line for the engine picked
+      // now. On the first draw the box is not made yet, and it is filled in
+      // where it is made.
+      const sampleTa = inner.querySelector('[data-af-sample] textarea') as HTMLTextAreaElement | null;
+      if (sampleTa) sampleTa.placeholder = builtInSample(engineFor(cn, pickOf(m, cn).model || (cn && cn.model)));
       if (ttsConnections.length > 1 || m.connection) {
         // Auto Foley's own connection is named in the first choice and never
         // listed a second time. Picked by name, it shows as the first choice.
@@ -18251,7 +18264,14 @@ export function setup(ctx: Ctx, overrides?: any) {
     const sampleBox = area('Sample line', String(m.sample || ''), (v) => {
       m.sample = v.slice(0, SAMPLE_MAX);
       save();
-    }, { max: SAMPLE_MAX, placeholder: 'Nine jars. [stops, then faster] There were ten on that shelf this morning, and I counted twice.', help: 'What Hear a sample says in their voice. Empty uses the built-in line. Tags in square brackets are fitted to their engine, the same as in a message.' });
+    }, {
+      max: SAMPLE_MAX,
+      placeholder: (() => {
+        const cn = connOf(m);
+        return builtInSample(engineFor(cn, pickOf(m, cn).model || (cn && cn.model)));
+      })(),
+      help: 'What Hear a sample says in their voice. Empty, it says the built-in line shown in gray, which changes with their engine. Tags in square brackets are fitted to their engine, the same as in a message.',
+    });
     sampleBox.setAttribute('data-af-sample', '');
     inner.appendChild(sampleBox);
 
@@ -18264,12 +18284,11 @@ export function setup(ctx: Ctx, overrides?: any) {
         status.dataset.kind = '';
         const eng = engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
         // Their own line, when they have one, is sent as it is, with no note
-        // on how it is said. The built-in line is written for each kind of
-        // engine, so each one hears tags it can act.
+        // on how it is said.
         const own = String(m.sample || '').trim();
         const sample: Line = {
           i: 0, kind: m.kind === 'narrator' ? 'narration' : 'speech', speaker: m.name,
-          text: own || (eng.tags === 'free' ? 'This is how I sound. [softly] And this is how I sound when I lower my voice.' : eng.tags === 'list' ? 'This is how I sound. [sigh] And this is how I sound after a long day.' : 'This is how I sound when I read a line for you.'),
+          text: own || builtInSample(eng),
           plain: '', tags: [], big: false, before: '', after: '', note: '',
           style: !own && eng.style ? 'slows down on the last three words' : '',
         };

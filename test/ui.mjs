@@ -2352,7 +2352,16 @@ if (section("sample line")) {
     await hear.click();
     await page.waitForTimeout(800);
     const builtIn = await page.evaluate(() => (window.__synth || []).map((b) => b.text));
-    check(builtIn.length === 1 && /This is how I sound/.test(builtIn[0]), where + ": with the box empty, the built-in line is sent (" + builtIn.join(" | ") + ")");
+    const shownLine = await box.getAttribute("placeholder");
+    check(builtIn.length === 1 && builtIn[0] === shownLine && shownLine === "This is how I sound. [softly] And this is how I sound when I lower my voice.", where + ": with the box empty, the line shown in gray is the one sent (" + builtIn.join(" | ") + ")");
+    // A connection on another engine shows that engine's built-in line.
+    await page.locator(".af-person .af-voicebox select").first().selectOption("t3");
+    await page.waitForTimeout(400);
+    const listLine = await box.getAttribute("placeholder");
+    check(listLine === "This is how I sound. [sigh] And this is how I sound after a long day.", where + ": on Chatterbox, the gray line is the one written for its tags (" + listLine + ")");
+    await page.locator(".af-person .af-voicebox select").first().selectOption("");
+    await page.waitForTimeout(400);
+    check((await box.getAttribute("placeholder")) === shownLine, where + ": back on the first connection, the gray line is back too");
     await box.click();
     await page.keyboard.insertText("Kettle's on. [fast] Who moved the blue mug off the hook?");
     await box.evaluate((t) => t.blur());
