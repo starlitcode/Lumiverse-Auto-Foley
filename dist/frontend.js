@@ -11738,15 +11738,19 @@ export function setup(ctx, overrides) {
             setText(n, t);
             n.hidden = !t;
         };
+        // The symbol goes with the words: play, then stop while it plays. While
+        // it gets ready, Stop also lets it go, so it shows stop too.
+        const playIcon = (t) => (t === 'Play' ? ICON_PLAY : ICON_STOP);
         const label = (t) => {
             const b = live().querySelector('[data-af-saved-play]');
             if (b)
-                b.textContent = t;
+                b.innerHTML = playIcon(t) + '<span>' + esc(t) + '</span>';
         };
         const btns = el('<div class="af-row"></div>');
         // Play, Getting ready while the saved lines are read, then Stop. A press
         // while it gets ready lets it go, so one press never plays it twice.
-        const play = button(savedPlaying === e.key ? 'Stop' : savedJoining === e.key ? 'Getting ready' : 'Play', async () => {
+        const playWords = savedPlaying === e.key ? 'Stop' : savedJoining === e.key ? 'Getting ready' : 'Play';
+        const play = button(playWords, async () => {
             if (savedPlaying === e.key || savedJoining === e.key) {
                 stopSavedPlay();
                 say('');
@@ -11800,6 +11804,7 @@ export function setup(ctx, overrides) {
             }
         });
         play.setAttribute('data-af-saved-play', '');
+        play.innerHTML = playIcon(playWords) + '<span>' + esc(playWords) + '</span>';
         // The whole performance, built from saved audio, in the Studio,
         // where it can be downloaded or made into a video.
         // One opening at a time. A press while it opens is ignored, and the
@@ -21810,10 +21815,16 @@ export function setup(ctx, overrides) {
         // While a video waits to go on, this button carries it on.
         const shown = !!v.sh || !!v.example;
         r.play.disabled = goOnNow ? false : !shown || !!videoRun || videoPreparing;
-        const pWords = goOnNow ? 'Go on with the video' : previewRun ? 'Stop the preview' : 'Play the preview';
+        // While it plays, the button pauses it, and the next press goes on from
+        // the same place, so it shows the pause symbol.
+        const pWords = goOnNow ? 'Go on with the video' : previewRun ? 'Pause the preview' : 'Play the preview';
         const pText = r.play.querySelector('span:last-child') || r.play;
-        if (pText.textContent !== pWords)
+        if (pText.textContent !== pWords) {
             pText.textContent = pWords;
+            const ic = r.play.querySelector('svg');
+            if (ic)
+                ic.outerHTML = previewRun && !goOnNow ? ICON_PAUSE : ICON_PLAY;
+        }
         r.scrubRow.hidden = !shown;
         r.trimRow.hidden = !v.sh;
         r.tClear.disabled = !v.sh || !v.sh.trim || (!v.sh.trim.from && !v.sh.trim.to);
@@ -21838,11 +21849,11 @@ export function setup(ctx, overrides) {
         if (theater) {
             const t = theater;
             const goOnNow2 = !!(videoRun && videoRun.paused);
-            const label = goOnNow2 ? 'Go on with the video' : previewRun ? 'Stop the preview' : 'Play the preview';
+            const label = goOnNow2 ? 'Go on with the video' : previewRun ? 'Pause the preview' : 'Play the preview';
             if (t.play.getAttribute('aria-label') !== label) {
                 t.play.setAttribute('aria-label', label);
                 t.play.title = label;
-                t.play.innerHTML = previewRun ? ICON_STOP : ICON_PLAY;
+                t.play.innerHTML = previewRun && !goOnNow2 ? ICON_PAUSE : ICON_PLAY;
             }
             t.play.disabled = goOnNow2 ? false : !(v.sh || v.example) || !!videoRun || videoPreparing;
             t.scrub.max = String(Math.max(0.1, v.length));
