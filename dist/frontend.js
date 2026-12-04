@@ -19194,7 +19194,7 @@ export function setup(ctx, overrides) {
         }, {
             max: SAMPLE_MAX,
             placeholder: SAMPLE_NOTE,
-            help: 'Gemini 3.8 only. Sent beside the sample line, after their Gemini style, the same way the Director sends a note with each line of a message. Empty, it sends the note shown in gray.',
+            help: 'Gemini 3.8 only. A note you write on how the sample line is said. It is sent beside the line, after their Gemini style. In a message, the Director writes this note for each line. For the sample, the Director is not asked. Empty, it sends the note shown in gray.',
         });
         sampleNoteBox.setAttribute('data-af-samplenote', '');
         sampleNoteBox.hidden = !sampleEngine().style;
