@@ -90,7 +90,15 @@ Under the preview, the parts of the performance are blocks along the video.
 - A handle at the start and the end of the sound: drag the start one to cut the beginning, the end one to cut the end. The preview shows the frame at the handle while it moves. **Clear the trim** keeps it all again, and **Trim**, under **The performance and scenes**, has the same in seconds.
 - Cuts and the trim change only the video and the downloads, never the saved audio. Cuts are kept with the performance in **Saved audio**.
 
-**Undo** and **Redo**, at the top, take back a change to the Studio's settings and make it again. Deleting a sticker, or a background or watermark that has a picture, deletes the picture too, so Undo goes back no further than that.
+#### Undo and Redo
+
+**Undo** and **Redo**, at the top, take back a change to the Studio's settings and make it again.
+
+- Up to 60 steps are kept.
+- They are kept in this browser, so they are still there after you close the Studio or reload the page.
+- If the look is changed somewhere else in between, such as on another device or on the drawer's **Studio** tab, the old steps are dropped. They would undo that change too.
+- A sticker, picture background or watermark picture you delete is kept until you close the Studio, so **Undo** can bring it back whole. Once the Studio closes, its picture is deleted, and Undo goes back no further than that.
+- Every change is saved as you make it. A save still waiting goes out at once when you close or leave the page.
 
 ### What it sends
 
@@ -251,8 +259,7 @@ It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are
 - If the list cannot be read from your account, the line says so, a warning says so once, and it is read again every 10 seconds while **Projects** is open. Nothing is written to the list until it can be read.
 - The list follows your account, so it is the same on every device.
 - A background, watermark or sticker picture a listed video uses stays on your account, the same as for a project.
-- If your look now has a picture background, sticker or watermark picture that the video's look does not use, **Open in the Studio** asks first. Opening it deletes that picture, and Undo cannot bring it back, so the question offers **Keep my look**. To keep the picture, press **New project** under **Projects** first. A project keeps its pictures.
-- Undo and Redo work the same way: a step that takes away an item with a picture deletes the picture, so it cannot be redone.
+- If your look now has a picture background, sticker or watermark picture that the video's look does not use, the picture is kept until you close the Studio, so **Undo** brings your look back whole. To keep it after that, press **New project** under **Projects** first. A project keeps its pictures.
 - When a 31st video is made, the oldest record is deleted.
 - A new row fades and slides in. Reduce motion turns that off.
 - **Start again** with **Settings** ticked deletes the list. A full backup does not hold it.
@@ -1140,7 +1147,7 @@ In the video, faint scratches run over every frame. The candle fades in at 12 se
 - A picture is kept at most 1600 pixels on its long side, as WebP where the browser can write it and PNG where it cannot, so its see-through parts stay.
 - A GIF does not move in the video. Its first frame is used, and the panel says so when it is added.
 - Stickers are part of a saved look and of a project. A deleted sticker's picture stays on your account while a saved look or a project still uses it, and is taken out once nothing does. **Start again** with **Settings** ticked takes every sticker and its picture out.
-- Deleting a sticker cannot be undone, so **Undo** goes back no further than that.
+- A deleted sticker's picture is kept until you close the Studio, so **Undo** can bring it back. See [Undo and Redo](#undo-and-redo) for how long Undo lasts.
 
 ## Editing on the preview
 

@@ -3060,6 +3060,24 @@ describe("stickers", () => {
     await h.ask({ type: "reset", parts: ["settings"] }, "u1");
     for (const id of ["k1", "k2", "k3"]) expect(h.files.has("u1/video-stickers/" + id + ".json")).toBe(false);
   });
+  test("a picture the Studio's Undo can bring back stays until a save without it", async () => {
+    const h = host();
+    const pic = "data:image/png;base64,AAAA";
+    const k = (id: string) => ({ id, x: 0.5, y: 0.5, w: 300, h: 200, blend: "normal", layer: "top" });
+    for (const id of ["k1", "k2"]) await h.ask({ type: "sticker_put", id, picture: pic }, "u1");
+    await h.ask({ type: "video_bg_put", id: "b7", picture: pic }, "u1");
+    await h.ask({ type: "mark_pic_put", id: "w3", picture: pic }, "u1");
+    const settings = { videoStickers: [k("k1")], videoBacks: [{ id: "main", name: "Main", kind: "dark" }], videoMarks: [] };
+    await h.ask({ type: "save", settings, hold: { stickers: ["k2", "../k1", 5], backs: ["b7"], marks: ["w3"] } }, "u1");
+    expect(h.files.has("u1/video-stickers/k2.json")).toBe(true);
+    expect(h.files.has("u1/video-backgrounds/b7.json")).toBe(true);
+    expect(h.files.has("u1/video-marks/w3.json")).toBe(true);
+    await h.ask({ type: "save", settings, hold: { stickers: [], backs: [], marks: [] } }, "u1");
+    expect(h.files.has("u1/video-stickers/k1.json")).toBe(true);
+    expect(h.files.has("u1/video-stickers/k2.json")).toBe(false);
+    expect(h.files.has("u1/video-backgrounds/b7.json")).toBe(false);
+    expect(h.files.has("u1/video-marks/w3.json")).toBe(false);
+  });
   test("stickers are cleaned: at most 20, a known overlay type, and sizes held to their range", async () => {
     const h = host();
     const many = Array.from({ length: 25 }, (_, i) => ({ id: "s" + i, blend: i ? "multiply" : "plasma", w: 99999, clear: 300, layer: "middle" }));

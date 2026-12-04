@@ -5437,8 +5437,17 @@ async function dropMarkPics(s: Settings, userId: string | undefined): Promise<bo
   return ok;
 }
 
+// The pictures the Studio's Undo or Redo can still bring back, sent with a
+// save while the Studio is open. Their files stay until a save without them.
+interface HeldPics { backs: string[]; marks: string[]; stickers: string[] }
+const HELD_MAX = 400;
+function cleanHeld(v: any): HeldPics {
+  const ids = (x: any): string[] => (Array.isArray(x) ? x : []).slice(0, HELD_MAX).map((y: any) => backId(y)).filter((y: string, i: number, all: string[]) => !!y && all.indexOf(y) === i);
+  return { backs: ids(v && v.backs), marks: ids(v && v.marks), stickers: ids(v && v.stickers) };
+}
+
 // After the list is saved: the pictures of backgrounds no longer in it.
-async function dropLeftBgs(s: Settings, userId: string | undefined): Promise<void> {
+async function dropLeftBgs(s: Settings, userId: string | undefined, held: HeldPics = { backs: [], marks: [], stickers: [] }): Promise<void> {
   // A picture a project or a video made still uses stays, though it left
   // the list in use.
   let uses: { backs: string[]; marks: string[]; stickers: string[] } = { backs: [], marks: [], stickers: [] };
@@ -5448,14 +5457,14 @@ async function dropLeftBgs(s: Settings, userId: string | undefined): Promise<voi
     // With the projects or the videos unreadable, no picture is taken out.
     return;
   }
-  const keep = s.videoBacks.map((b) => b.id).concat(uses.backs);
+  const keep = s.videoBacks.map((b) => b.id).concat(uses.backs, held.backs);
   for (const id of await bgIndex(userId)) if (keep.indexOf(id) < 0) await dropVideoBg(id, userId);
   // The same for watermarks.
-  const marks = s.videoMarks.map((m) => m.id).concat(uses.marks);
+  const marks = s.videoMarks.map((m) => m.id).concat(uses.marks, held.marks);
   for (const id of await markIndex(userId)) if (marks.indexOf(id) < 0) await dropMarkPic(id, userId);
   // A sticker's picture stays while the settings, a project or a saved
   // look uses it.
-  const stickers = s.videoStickers.map((k) => k.id).concat(uses.stickers);
+  const stickers = s.videoStickers.map((k) => k.id).concat(uses.stickers, held.stickers);
   for (const l of s.videoLooks) for (const k of (l.look && l.look.videoStickers) || []) if (k && k.id) stickers.push(String(k.id));
   let have: string[] = [];
   try {
@@ -6576,7 +6585,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         const clean = cleanSettings(p.settings);
         const ok = await saveSettings(userId, clean);
         answer({ type: 'saved', ok, settings: clean });
-        if (ok) await dropLeftBgs(clean, userId);
+        if (ok) await dropLeftBgs(clean, userId, cleanHeld(p.hold));
         if (!ok) notify('warning', 'Your Auto Foley settings could not be saved. They will be lost when the page reloads.', userId);
         return;
       }

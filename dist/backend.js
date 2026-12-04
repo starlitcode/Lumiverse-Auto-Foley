@@ -4882,8 +4882,13 @@ async function dropMarkPics(s, userId) {
         ok = (await dropMarkPic(id, userId)) && ok;
     return ok;
 }
+const HELD_MAX = 400;
+function cleanHeld(v) {
+    const ids = (x) => (Array.isArray(x) ? x : []).slice(0, HELD_MAX).map((y) => backId(y)).filter((y, i, all) => !!y && all.indexOf(y) === i);
+    return { backs: ids(v && v.backs), marks: ids(v && v.marks), stickers: ids(v && v.stickers) };
+}
 // After the list is saved: the pictures of backgrounds no longer in it.
-async function dropLeftBgs(s, userId) {
+async function dropLeftBgs(s, userId, held = { backs: [], marks: [], stickers: [] }) {
     // A picture a project or a video made still uses stays, though it left
     // the list in use.
     let uses = { backs: [], marks: [], stickers: [] };
@@ -4894,18 +4899,18 @@ async function dropLeftBgs(s, userId) {
         // With the projects or the videos unreadable, no picture is taken out.
         return;
     }
-    const keep = s.videoBacks.map((b) => b.id).concat(uses.backs);
+    const keep = s.videoBacks.map((b) => b.id).concat(uses.backs, held.backs);
     for (const id of await bgIndex(userId))
         if (keep.indexOf(id) < 0)
             await dropVideoBg(id, userId);
     // The same for watermarks.
-    const marks = s.videoMarks.map((m) => m.id).concat(uses.marks);
+    const marks = s.videoMarks.map((m) => m.id).concat(uses.marks, held.marks);
     for (const id of await markIndex(userId))
         if (marks.indexOf(id) < 0)
             await dropMarkPic(id, userId);
     // A sticker's picture stays while the settings, a project or a saved
     // look uses it.
-    const stickers = s.videoStickers.map((k) => k.id).concat(uses.stickers);
+    const stickers = s.videoStickers.map((k) => k.id).concat(uses.stickers, held.stickers);
     for (const l of s.videoLooks)
         for (const k of (l.look && l.look.videoStickers) || [])
             if (k && k.id)
@@ -6054,7 +6059,7 @@ async function panelRequest(p, userId) {
                 const ok = await saveSettings(userId, clean);
                 answer({ type: 'saved', ok, settings: clean });
                 if (ok)
-                    await dropLeftBgs(clean, userId);
+                    await dropLeftBgs(clean, userId, cleanHeld(p.hold));
                 if (!ok)
                     notify('warning', 'Your Auto Foley settings could not be saved. They will be lost when the page reloads.', userId);
                 return;
