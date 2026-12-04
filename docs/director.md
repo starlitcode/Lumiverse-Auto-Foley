@@ -77,6 +77,7 @@ If the Director had sent line 3 as "Is it always this noisy?", the word check fa
 ## When the Director refuses
 
 - An answer counts as a refusal when nothing in it is in the shape asked for, and its words match the refusal lists Auto Foley shares with Auto Retry and Auto Refine. See [What the built-in list looks for](https://github.com/starlitcode/Lumiverse-Auto-Retry/blob/testing/docs/detection.md#what-the-built-in-list-looks-for).
+- A provider's error for a blocked request, written into the answer as JSON by a proxy, such as `{"promptFeedback": {"blockReason": "PROHIBITED_CONTENT"}}`, is a refusal too. The Director's own answer is JSON as well, and is not read this way. The rule is the one Auto Retry uses. See [Refusals that arrive as errors](https://github.com/starlitcode/Lumiverse-Auto-Retry/blob/testing/docs/detection.md#refusals-that-arrive-as-errors).
 - An answer that refuses, then takes it back and gives the answer, is not a refusal. The rule is the one Auto Retry uses. See [A refusal taken back](https://github.com/starlitcode/Lumiverse-Auto-Retry/blob/testing/docs/detection.md#a-refusal-taken-back).
 - A refusal is asked again as **Ask again when the Director's answer fails** says, then a [second Director](#a-second-director) is asked if one is set. After that, the message is read as written.
 

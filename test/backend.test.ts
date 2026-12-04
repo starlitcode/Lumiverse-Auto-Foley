@@ -1833,6 +1833,15 @@ describe("a Director that refuses", () => {
       expect(h.box.answerRefused(t)).toBe(false);
   });
 
+  test("a provider's block written into the answer as JSON is a refusal, and the Director's own JSON is not", () => {
+    const h = host();
+    const block = '{\n"response": {\n"promptFeedback": {\n"blockReason": "PROHIBITED_CONTENT",\n"blockReasonMessage": "The prompt could not be submitted. Try rephrasing it."\n},\n"modelVersion": "lantern-2-flash"\n}\n}';
+    expect(h.box.answerRefused(block)).toBe(true);
+    expect(h.box.answerRefused("```json\n" + block + "\n```")).toBe(true);
+    // The Director's own answer, with a line that holds the word moderation.
+    expect(h.box.answerRefused('{"lines":[{"i":0,"speaker":"Narrator","text":"The clerk read the moderation notice aloud."}],"new_speakers":[]}')).toBe(false);
+  });
+
   test("a refusal taken back, with the answer after it, is not a refusal", () => {
     const h = host();
     const back =

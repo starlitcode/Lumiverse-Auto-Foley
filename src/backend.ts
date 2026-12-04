@@ -4045,6 +4045,18 @@ function tookItBack(norm: string, from: number, more?: RegExp[]): boolean {
 const REFUSAL_ERROR =
   /\b(?:prohibited[_ ]?content|content[_ ]?polic(?:y|ies)|safety[_ ]?(?:polic(?:y|ies)|filter|settings?)|response was blocked|blocked (?:by|for) (?:safety|content|moderation)|declined the response|blocked the prompt|reproduce protected material|content[_ ]?filter(?:ed|ing|s)?|moderation|flagged as|violat\w* (?:content|safety|polic)|finish[_ ]?reason["'\s:=]*(?:safety|prohibited|blocklist|recitation)|blocklist|(?:returned|got|had) no candidates?|no candidates? (?:was |were )?returned|candidate text (?:was |is )?empty|block[_ ]?reason["'\s:=]*(?!block_reason_unspecified)[a-z]\w*)\b/i;
 
+// A provider's own error for a blocked request, written into the text as
+// JSON, as some proxies do: {"promptFeedback": {"blockReason":
+// "PROHIBITED_CONTENT"}}. The whole text has to be one JSON object, with a key
+// an error body uses, and the words have to be the ones a block uses. A code
+// fence around it is taken off first. The same rule as Auto Retry's.
+function jsonBlock(text: string): boolean {
+  const t = String(text == null ? '' : text).trim().replace(/^```[a-z]*[ \t]*\n/i, '').replace(/\n```$/, '').trim();
+  return /^\{[\s\S]*\}$/.test(t) &&
+    /"(?:error|promptFeedback|blockReason|block_reason|finishReason|finish_reason|safetyRatings)"\s*:/i.test(t) &&
+    REFUSAL_ERROR.test(t);
+}
+
 // Every phrase written out, so a check is one pass over three lists rather than
 // three passes and a concat on every answer.
 function looksLikeRefusal(text: string): boolean {
@@ -4072,10 +4084,12 @@ function looksLikeRefusal(text: string): boolean {
 
 // A refusal sent as text: short, and holding refusal wording. A long answer
 // that holds the words is a scene, or JSON quoting one. 2000, the same as
-// Auto Retry and Auto Refine.
+// Auto Retry and Auto Refine. A provider's block written as JSON counts,
+// though the Director's own answer is JSON.
 const REFUSAL_REPLY_MAX = 2000;
 function answerRefused(text: string): boolean {
   const shown = stripThinking(String(text == null ? '' : text)).trim();
+  if (jsonBlock(shown)) return true;
   return !!shown && shown.length <= REFUSAL_REPLY_MAX && !/^\s*[{[]/.test(shown) && looksLikeRefusal(shown);
 }
 
