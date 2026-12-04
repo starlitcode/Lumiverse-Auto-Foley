@@ -235,7 +235,7 @@ The line under the buttons says:
 - Unless **Keep saved audio** on the Settings tab is set to **Do not keep it**, the same line with the same settings plays the saved audio again. The line under the buttons then says nothing was spent.
 - With a price in **Voice price, per million characters** on the Settings tab, the line under the buttons also says about how much the sample cost.
 - **Stop** on a sample still being made may still cost credits, if the voice service already started on it.
-- **Download** saves the audio as the voice service sent it, so its type depends on the engine, such as MP3 or WAV. The file ending matches the audio. The file is named `auto-foley sample`, then their name and the day, such as `auto-foley sample Odile 2026-12-04.mp3`. With **Show names** off in the Studio, their name is left out.
+- **Download** saves the audio as the voice service sent it, so its type depends on the engine, such as MP3 or WAV. The file ending matches the audio. The file is named `auto-foley sample`, then their name and the day, such as `auto-foley sample Odile 2026-12-04.mp3`. With **Show names** off in the Studio, their name is left out. On the Lumiverse app for Android, the name can come out as a long code ending in `.bin`. See [A file named with a long code and .bin](stage.md#a-file-named-with-a-long-code-and-bin).
 - Only the open page keeps the sample for **Download**. After a reload, press **Hear a sample** again. If the sample was kept in saved audio, that costs nothing.
 - Both boxes hold up to 300 characters.
 

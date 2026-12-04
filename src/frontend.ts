@@ -2758,6 +2758,12 @@ function builtInSample(eng: { tags: string }): string {
 // The note on how the sample line is said, on an engine that takes one,
 // when a person has none of their own. The box shows it in gray.
 const SAMPLE_NOTE = 'slows down on the last three words';
+// The description of the Sample line. The part on angle brackets is said
+// only on an engine that takes its tags in them.
+function sampleHelp(eng: { wrap: string }): string {
+  return 'What Hear a sample says in their voice. Empty, it says the built-in line shown in gray, which changes with their engine. Tags in square brackets are fitted to their engine, the same as in a message.' +
+    (eng.wrap === '<>' ? ' Use square brackets here too: angle brackets you type are taken out, and the word inside is read aloud.' : '');
+}
 // The file ending for audio as the voice service sent it, from its first
 // bytes, with its type as the fallback. Voice services differ, and some
 // send no type, so the bytes are read first.
@@ -4065,7 +4071,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   // A spoken line, with how many characters were sent for it when it was
   // made new, for the voice cost. A line played from saved audio sends none.
   // sent and how are the text and the speech style the voice service is
-  // sent, or was sent when the audio was saved.
+  // sent, or was sent when the audio was saved. A Fish Audio direction is
+  // written at the start of the text by Lumiverse, so sent shows it there.
   async function makeVoiceClip(line: Line, signal: AbortSignal, onWait?: (ms: number, n: number) => void, lines?: Line[]): Promise<{ blob?: Blob | string; why?: string; saved?: boolean; chars?: number; sent?: string; how?: string }> {
     const req = await voiceRequest(line, false, lines);
     if (!req.body) return { why: req.why };
@@ -4074,6 +4081,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (got && got.blob) {
       got.sent = String(req.body.text || '');
       got.how = String((req.body.parameters && req.body.parameters.speech_style) || '');
+      // The same cleaning Lumiverse does before it adds the tag.
+      const dir = String((req.body.parameters && req.body.parameters.voice_direction) || '').replace(/[\[\]]/g, '').replace(/\s+/g, ' ').trim();
+      if (dir) got.sent = '[' + dir + '] ' + got.sent;
     }
     if (got && got.blob && line.kind === 'speech' && Array.isArray(line.together) && line.together.length) return await saidTogether(line, got, signal, onWait, lines);
     return got;
@@ -17989,6 +17999,14 @@ export function setup(ctx: Ctx, overrides?: any) {
       const sampleTa = inner.querySelector('[data-af-sample] textarea') as HTMLTextAreaElement | null;
       const sampleEng = engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
       if (sampleTa) sampleTa.placeholder = builtInSample(sampleEng);
+      // Its "?" says only what holds on the engine picked now.
+      const sampleQ = inner.querySelector('[data-af-sample] .af-q') as HTMLElement | null;
+      const sampleQNew = sampleQ && sampleQ.getAttribute('data-af-for') !== sampleEng.wrap ? hintButton(sampleHelp(sampleEng), 'Sample line') : null;
+      if (sampleQ && sampleQNew) {
+        if (hintAnchor === sampleQ) hideHint();
+        sampleQNew.setAttribute('data-af-for', sampleEng.wrap);
+        sampleQ.replaceWith(sampleQNew);
+      }
       // The note box shows only on an engine that takes a note.
       const noteRow = inner.querySelector('[data-af-samplenote]') as HTMLElement | null;
       if (noteRow && noteRow.hidden !== !sampleEng.style) {
@@ -18327,9 +18345,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     }, {
       max: SAMPLE_MAX,
       placeholder: builtInSample(sampleEngine()),
-      help: 'What Hear a sample says in their voice. Empty, it says the built-in line shown in gray, which changes with their engine. Tags in square brackets are fitted to their engine, the same as in a message. Use square brackets on Gemini 3.8 too: angle brackets you type are taken out, and the word inside is read aloud.',
+      help: sampleHelp(sampleEngine()),
     });
     sampleBox.setAttribute('data-af-sample', '');
+    const sampleQ0 = sampleBox.querySelector('.af-q');
+    if (sampleQ0) sampleQ0.setAttribute('data-af-for', sampleEngine().wrap);
     test.appendChild(sampleBox);
     const sampleNoteBox = area('How the sample line is said', String(m.sampleNote || ''), (v) => {
       m.sampleNote = v.slice(0, SAMPLE_MAX);
@@ -18422,7 +18442,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         // What the voice service was sent, after tags are fitted and
         // pronunciations put in, so nothing about the sample is hidden.
         const vp = Number(S.voicePrice) || 0;
-        const n = got.chars || Array.from(String(got.sent || '')).length;
+        const n = Array.from(String(got.sent || '')).length;
         const first = got.saved
           ? 'Played from saved audio, with nothing spent.'
           : 'Sent ' + n.toLocaleString() + (n === 1 ? ' character' : ' characters') + (vp > 0 ? ', about ' + money((n / 1e6) * vp) : '') + '.';
@@ -31783,7 +31803,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample };
+export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
