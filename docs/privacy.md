@@ -49,11 +49,12 @@ Your Freesound and ElevenLabs keys are kept in Lumiverse's secure storage, under
 
 **Debug info** builds its report on your device. Nothing in it is sent anywhere until you paste it.
 
-Three things are kept in your browser:
+Four things are kept in your browser:
 
 - Which tab of the panel was open.
 - Where the floating player sits on the screen, and whether it is open.
 - A copy of your settings, so the panel draws at once. The copy in your account replaces it as soon as Lumiverse answers.
+- The Studio's **Undo** and **Redo** steps, up to 60, so they last after the Studio closes. Each step holds the Studio settings it changed, before and after. See [Undo and Redo](studio.md#undo-and-redo).
 
 A script is also kept in memory on the server, up to 40 for each account, so playing one again asks nothing. With **Keep saved audio** off, it is gone when Lumiverse restarts.
 

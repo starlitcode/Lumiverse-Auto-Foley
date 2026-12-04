@@ -2916,32 +2916,50 @@ export function setup(ctx, overrides) {
         catch (_) { }
     }
     let saveWarned = false;
+    // The pictures Undo or Redo in the Studio can still bring back. They are
+    // sent with each save, so the backend keeps their files. Set once the
+    // Studio's Undo is defined.
+    let heldPics = () => ({ backs: [], marks: [], stickers: [] });
+    function sendSave() {
+        // A save that did not reach the account is said once: nothing else
+        // on screen shows it. The backend warns itself when it answers no.
+        const lost = (why) => {
+            log(why, 'bad');
+            if (!saveWarned) {
+                saveWarned = true;
+                notify('warning', why);
+            }
+        };
+        rpc({ type: 'save', settings: keptS(), hold: heldPics() }, 15000).then((r) => {
+            if (r && r.type === 'failed')
+                lost(String(r.error || 'Your settings could not be saved to your account.'));
+            else if (!r || !r.ok)
+                log('Your settings could not be saved to your account.', 'bad');
+            else
+                saveWarned = false;
+        }, () => lost('Auto Foley could not save your settings to your account: the backend did not answer. Changes are kept in this browser only until you reload.'));
+    }
     function save() {
         keepLocal();
-        if (!accountAnswered)
+        // Once Auto Foley is turned off, the backend is not asked again.
+        if (!accountAnswered || !alive)
             return;
         if (saveTimer)
             clearTimeout(saveTimer);
         saveTimer = setTimeout(() => {
             saveTimer = null;
-            // A save that did not reach the account is said once: nothing else
-            // on screen shows it. The backend warns itself when it answers no.
-            const lost = (why) => {
-                log(why, 'bad');
-                if (!saveWarned) {
-                    saveWarned = true;
-                    notify('warning', why);
-                }
-            };
-            rpc({ type: 'save', settings: keptS() }, 15000).then((r) => {
-                if (r && r.type === 'failed')
-                    lost(String(r.error || 'Your settings could not be saved to your account.'));
-                else if (!r || !r.ok)
-                    log('Your settings could not be saved to your account.', 'bad');
-                else
-                    saveWarned = false;
-            }, () => lost('Auto Foley could not save your settings to your account: the backend did not answer. Changes are kept in this browser only until you reload.'));
+            sendSave();
         }, 400);
+    }
+    // A save still waiting goes out now. Called when the page is hidden or
+    // closed, and when Auto Foley is turned off, so the last change is not
+    // lost: on the next load the account's copy replaces this browser's.
+    function saveNow() {
+        if (!saveTimer)
+            return;
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        sendSave();
     }
     function set(patch) {
         noteUndo(patch);
@@ -20147,7 +20165,7 @@ export function setup(ctx, overrides) {
         const del = button('Delete', async () => {
             if (list.length < 2)
                 return;
-            if (!(await askSure('Delete ' + bk.name, 'Delete the background ' + bk.name + '? Scenes that used it get the one for every other scene. There is no undo.', 'Delete', true)))
+            if (!(await askSure('Delete ' + bk.name, 'Delete the background ' + bk.name + '? Scenes that used it get the one for every other scene. ' + (ws ? 'Undo brings it back until you close the Studio.' : 'There is no undo.'), 'Delete', true)))
                 return;
             const at = list.indexOf(bk);
             if (at >= 0)
@@ -20157,6 +20175,10 @@ export function setup(ctx, overrides) {
                 patch.videoBackPick = list[0].id;
             backEditId = '';
             set(patch);
+            // In the Studio, its picture is kept until the Studio closes, so Undo
+            // can bring it back. The save after that deletes it.
+            if (ws)
+                return after(true);
             // Its picture file goes with it, whatever kind it was last set to.
             let r = null;
             try {
@@ -22958,14 +22980,16 @@ export function setup(ctx, overrides) {
             card.appendChild(fromBox);
             card.appendChild(backsBox);
             const del = button('Delete', async () => {
-                if (!(await askSure('Delete watermark ' + (n + 1), 'Delete this watermark' + (m.pic ? ' and its picture' : '') + '? There is no undo.', 'Delete', true)))
+                if (!(await askSure('Delete watermark ' + (n + 1), 'Delete this watermark' + (m.pic ? ' and its picture' : '') + '? ' + (ws ? 'Undo brings it back until you close the Studio.' : 'There is no undo.'), 'Delete', true)))
                     return;
                 await leave(card);
                 const at = list.indexOf(m);
                 if (at >= 0)
                     list.splice(at, 1);
                 save(true);
-                if (m.pic) {
+                // In the Studio, its picture is kept until the Studio closes, so
+                // Undo can bring it back.
+                if (m.pic && !ws) {
                     let r = null;
                     try {
                         r = await rpc({ type: 'mark_pic_put', id: m.id, picture: '' }, 15000);
@@ -27603,10 +27627,9 @@ export function setup(ctx, overrides) {
     // Studio setting it holds, its saved performance, then its trim and hand
     // changes. A project opens as a new start for Undo. A video's look is
     // one Undo step from the look before it. Says why the performance did
-    // not open, or nothing when it did.
-    // noUndo starts Undo again from here, for a look whose pictures are
-    // deleted with it, which Undo could not bring back.
-    async function applyRecipe(pj, project, noUndo = false) {
+    // not open, or nothing when it did. A picture the look before used is
+    // kept until the Studio closes, so Undo brings that look back whole.
+    async function applyRecipe(pj, project) {
         stopTrying();
         const before = {};
         const patch = {};
@@ -27654,7 +27677,7 @@ export function setup(ctx, overrides) {
         finally {
             projectApplying = false;
         }
-        if (project || noUndo)
+        if (project)
             undoStart();
         else
             undoAdd(before, patch);
@@ -28018,34 +28041,14 @@ export function setup(ctx, overrides) {
     }
     // Opens a video's look and performance in the Studio. A project open now
     // is saved and closed first, so the video's look is not saved into it.
-    // How many pictures the look now on screen has that another look does
-    // not use: a picture background, a sticker, or a watermark with a
-    // picture. Their files are deleted once the other look is saved, so the
-    // look before cannot be brought back whole.
-    function picturesLeft(look) {
-        let n = 0;
-        for (const k of ['videoBacks', 'videoStickers', 'videoMarks']) {
-            const keep = (Array.isArray(look && look[k]) ? look[k] : []).map((x) => x && x.id);
-            const now = Array.isArray(S[k]) ? S[k] : [];
-            n += now.filter((x) => x && keep.indexOf(x.id) < 0 && (k === 'videoBacks' ? x.kind === 'picture' : k === 'videoStickers' ? true : !!x.pic)).length;
-        }
-        return n;
-    }
     async function openVideoId(id) {
         const r = await projectAsk({ type: 'video_get', id });
         if (!r || !r.ok || !r.video)
             return r && r.error ? String(r.error) : 'The video could not be opened: the backend did not answer.';
-        const lost = picturesLeft(r.video.look || {});
-        if (lost && !openProject) {
-            const ok = await askSure('Open this video\u2019s look', 'Your look now has ' + (lost === 1 ? 'a picture' : lost + ' pictures') + ' in its backgrounds, stickers or watermarks that this video\u2019s look does not use. Opening it deletes ' + (lost === 1 ? 'that picture' : 'those pictures') + ', and Undo cannot bring ' + (lost === 1 ? 'it' : 'them') + ' back. To keep your look, press New project under Projects first.', 'Open it', 'warning', 'Keep my look');
-            if (!ok)
-                return 'Your look is as it was.';
-        }
         if (openProject)
             closeProject();
-        const why = await applyRecipe(r.video, null, !!lost && !openProject);
-        const back = lost ? '' : ' Undo puts your look back.';
-        return why ? why + ' Its look is open.' + back : '';
+        const why = await applyRecipe(r.video, null);
+        return why ? why + ' Its look is open. Undo puts your look back.' : '';
     }
     function videosCard() {
         const c = card('Videos you made', 'The last 30 videos made in the Studio, with the look each used. The video files are not kept.');
@@ -28178,6 +28181,7 @@ export function setup(ctx, overrides) {
     function paintUndo() {
         if (!wsDraw)
             return;
+        keepHistorySoon();
         wsDraw.undo.disabled = !undoStack.length;
         wsDraw.redo.disabled = !redoStack.length;
     }
@@ -28222,7 +28226,7 @@ export function setup(ctx, overrides) {
             return;
         }
         if (ws)
-            dropWs();
+            dropWs(true);
         const box = el('<div class="af af-ws" role="dialog" aria-modal="true" aria-label="Auto Foley Studio" tabindex="-1" data-af-ws></div>');
         if (calm())
             box.setAttribute('data-af-still', '');
@@ -28289,13 +28293,13 @@ export function setup(ctx, overrides) {
         const watch = setInterval(() => {
             if (ws && ws.box === box && !box.isConnected && !ws.closing) {
                 const at = wsSection;
-                dropWs();
+                dropWs(true);
                 openStudio(at);
             }
         }, 1000);
         ws = { box, how, handle, closing: false, watch };
         paintStudioTab();
-        undoStart();
+        undoOpen();
         // Built in full, and its first preview frame drawn, before it shows,
         // so it never shows half laid out. Then it fades in and slides up a
         // few pixels while the page behind dims. A preview that takes longer
@@ -28386,12 +28390,19 @@ export function setup(ctx, overrides) {
     }
     // Takes the workspace away at once, with nothing saved to do: every
     // change is saved as it is made.
-    function dropWs() {
+    // again: the Studio is opened again at once, such as in the extension
+    // window when App manipulation is taken away, so Undo keeps its pictures.
+    function dropWs(again = false) {
         const w = ws;
         if (!w)
             return;
         leaveTrying();
+        // A shape change still waiting is saved while it can still be undone.
+        if (designSave)
+            saveDesignSoon(true);
         ws = null;
+        if (!again)
+            undoClose();
         keptScale = 0;
         wsFocus = false;
         wsDraw = null;
@@ -29085,8 +29096,11 @@ export function setup(ctx, overrides) {
     // ---- undo ----
     // Each change to a Studio setting made while the workspace is open can be
     // taken back and done again. Changes within 600 ms of each other, such as
-    // a color dragged, are one step. Deleting a background or a watermark
-    // deletes its picture too, so Undo goes back no further than that.
+    // a color dragged, are one step. The steps are kept in this browser, so
+    // they are still there after the Studio closes or the page reloads, as
+    // long as the look was not changed elsewhere in between. A picture taken
+    // away in the Studio is kept until the Studio closes, so Undo can bring
+    // it back until then.
     const UNDO_MAX = 60;
     let undoStack = [];
     let redoStack = [];
@@ -29105,6 +29119,7 @@ export function setup(ctx, overrides) {
         for (const k of Object.keys(DEFAULTS).concat(Object.keys(S)))
             if (studioKey(k))
                 undoBase[k] = JSON.stringify(S[k] === undefined ? DEFAULTS[k] : S[k]);
+        keepHistorySoon();
     }
     function noteUndo(patch) {
         if (!ws || !patch || typeof patch !== 'object')
@@ -29119,24 +29134,6 @@ export function setup(ctx, overrides) {
         };
         if (undoing)
             return keep();
-        // A background, watermark or sticker with a picture, deleted: its
-        // picture is deleted with it, so nothing before it can be undone.
-        for (const k of ['videoBacks', 'videoMarks', 'videoStickers']) {
-            if (keys.indexOf(k) < 0)
-                continue;
-            const now = (Array.isArray(patch[k]) ? patch[k] : []).map((x) => x && x.id);
-            let was = [];
-            try {
-                was = JSON.parse(base(k)) || [];
-            }
-            catch (_) { }
-            const gone = (Array.isArray(was) ? was : []).filter((x) => x && now.indexOf(x.id) < 0 && (k === 'videoBacks' ? x.kind === 'picture' : k === 'videoStickers' ? true : !!x.pic));
-            if (gone.length) {
-                undoStack = [];
-                redoStack = [];
-                return keep();
-            }
-        }
         const last = undoStack[undoStack.length - 1];
         const at = Date.now();
         const after = {};
@@ -29191,20 +29188,7 @@ export function setup(ctx, overrides) {
             return false;
         }
         const target = back ? step.before : step.after;
-        // A step that takes away a picture background, a sticker or a
-        // watermark with a picture: its picture file is deleted once saved, so
-        // the step back the other way could not bring it back whole, and is not
-        // kept.
-        const gone = ['videoBacks', 'videoStickers', 'videoMarks'].some((k) => {
-            if (!(k in target))
-                return false;
-            const keep = (Array.isArray(target[k]) ? target[k] : []).map((x) => x && x.id);
-            return (Array.isArray(S[k]) ? S[k] : []).some((x) => x && keep.indexOf(x.id) < 0 && (k === 'videoBacks' ? x.kind === 'picture' : k === 'videoStickers' ? true : !!x.pic));
-        });
-        if (gone)
-            (back ? redoStack : undoStack).length = 0;
-        else
-            (back ? redoStack : undoStack).push(step);
+        (back ? redoStack : undoStack).push(step);
         undoing = true;
         try {
             set(JSON.parse(JSON.stringify(target)));
@@ -29216,6 +29200,178 @@ export function setup(ctx, overrides) {
         refreshSection();
         return true;
     }
+    // ---- Undo kept after the Studio closes ----
+    // The steps, and what each setting was after the last change, are kept in
+    // this browser. They belong to this screen, not to the account. The
+    // oldest steps go first if they grow past UNDO_STORE_MAX characters.
+    const UNDO_STORE = 'lv-auto-foley:undo:v1';
+    const UNDO_STORE_MAX = 2000000;
+    let historyRead = false;
+    let historyTimer = null;
+    function keepHistory() {
+        if (historyTimer)
+            clearTimeout(historyTimer);
+        historyTimer = null;
+        try {
+            if (!undoStack.length && !redoStack.length)
+                return localStorage.removeItem(UNDO_STORE);
+            const undo = undoStack.slice();
+            const redo = redoStack.slice();
+            let text = JSON.stringify({ base: undoBase, undo, redo });
+            while (text.length > UNDO_STORE_MAX && (undo.length || redo.length)) {
+                if (undo.length)
+                    undo.shift();
+                else
+                    redo.shift();
+                text = JSON.stringify({ base: undoBase, undo, redo });
+            }
+            if (text.length > UNDO_STORE_MAX)
+                localStorage.removeItem(UNDO_STORE);
+            else
+                localStorage.setItem(UNDO_STORE, text);
+        }
+        catch (_) { }
+    }
+    function keepHistorySoon() {
+        if (historyTimer)
+            clearTimeout(historyTimer);
+        historyTimer = setTimeout(keepHistory, 500);
+    }
+    disposers.push(() => {
+        if (historyTimer)
+            keepHistory();
+    });
+    function readHistory() {
+        let v = null;
+        try {
+            v = JSON.parse(localStorage.getItem(UNDO_STORE) || 'null');
+        }
+        catch (_) { }
+        if (!v || typeof v !== 'object' || !v.base || typeof v.base !== 'object')
+            return;
+        const steps = (x) => (Array.isArray(x) ? x : [])
+            .filter((t) => t && t.before && typeof t.before === 'object' && t.after && typeof t.after === 'object')
+            .map((t) => ({ before: t.before, after: t.after, at: 0 }))
+            .slice(-UNDO_MAX);
+        const base = {};
+        for (const k of Object.keys(v.base))
+            if (typeof v.base[k] === 'string')
+                base[k] = v.base[k];
+        undoBase = base;
+        undoStack = steps(v.undo);
+        redoStack = steps(v.redo);
+    }
+    // Whether the settings are still as the last step left them. A change
+    // made outside the Studio, on another device or in the drawer, means the
+    // steps no longer fit, and they are dropped.
+    function historyFits() {
+        if (!Object.keys(undoBase).length)
+            return false;
+        for (const k of Object.keys(DEFAULTS).concat(Object.keys(S), Object.keys(undoBase))) {
+            if (!studioKey(k))
+                continue;
+            const now = JSON.stringify(S[k] === undefined ? DEFAULTS[k] : S[k]);
+            if (k in undoBase ? undoBase[k] !== now : now !== undefined)
+                return false;
+        }
+        return true;
+    }
+    // A picture background, a sticker, or a watermark with a picture.
+    const PIC_LISTS = [['videoBacks', 'backs'], ['videoStickers', 'stickers'], ['videoMarks', 'marks']];
+    const hasPic = (k, x) => !!x && !!x.id && (k === 'videoBacks' ? x.kind === 'picture' : k === 'videoStickers' ? true : !!x.pic);
+    function stepPics(t, out) {
+        for (const [k, to] of PIC_LISTS)
+            for (const side of [t.before, t.after])
+                for (const x of Array.isArray(side[k]) ? side[k] : [])
+                    if (hasPic(k, x) && out[to].indexOf(String(x.id)) < 0)
+                        out[to].push(String(x.id));
+    }
+    heldPics = () => {
+        const out = { backs: [], marks: [], stickers: [] };
+        if (!ws)
+            return out;
+        for (const t of undoStack.concat(redoStack))
+            stepPics(t, out);
+        return out;
+    };
+    // Takes out the steps that need a picture the settings no longer have.
+    // Its file is deleted once the Studio is closed, so Undo can go back no
+    // further than the newest such step, and Redo no further either.
+    // Gives back whether a step needed one.
+    function dropPictureSteps() {
+        const have = { backs: [], marks: [], stickers: [] };
+        for (const [k, to] of PIC_LISTS)
+            for (const x of Array.isArray(S[k]) ? S[k] : [])
+                if (hasPic(k, x))
+                    have[to].push(String(x.id));
+        const needs = (t) => {
+            const o = { backs: [], marks: [], stickers: [] };
+            stepPics(t, o);
+            return ['backs', 'marks', 'stickers'].some((to) => o[to].some((id) => have[to].indexOf(id) < 0));
+        };
+        let any = false;
+        for (const list of [undoStack, redoStack]) {
+            let last = -1;
+            list.forEach((t, i) => {
+                if (needs(t))
+                    last = i;
+            });
+            if (last >= 0) {
+                list.splice(0, last + 1);
+                any = true;
+            }
+        }
+        return any;
+    }
+    // When the Studio opens: the steps from before, if the settings are still
+    // as they left them.
+    function undoOpen() {
+        if (!historyRead) {
+            historyRead = true;
+            // Steps read back after a reload: the Studio was left, so the
+            // pictures only they used are deleted, as when it closes.
+            if (!undoStack.length && !redoStack.length) {
+                readHistory();
+                dropPictureSteps();
+            }
+        }
+        if (!historyFits())
+            undoStart();
+        else
+            paintUndo();
+    }
+    // When the Studio closes: the pictures only Undo or Redo still used are
+    // given up, and a save lets the backend delete their files.
+    function undoClose() {
+        const held = ['backs', 'marks', 'stickers'].some((to) => {
+            const o = { backs: [], marks: [], stickers: [] };
+            for (const t of undoStack.concat(redoStack))
+                stepPics(t, o);
+            return o[to].length > 0;
+        });
+        dropPictureSteps();
+        keepHistory();
+        if (held)
+            save();
+    }
+    // Everything still waiting to be saved goes out now.
+    function flushAll() {
+        if (designSave)
+            saveDesignSoon(true);
+        if (historyTimer)
+            keepHistory();
+        saveNow();
+    }
+    const onHide = () => {
+        if (document.visibilityState === 'hidden')
+            flushAll();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', flushAll);
+    disposers.push(() => {
+        document.removeEventListener('visibilitychange', onHide);
+        window.removeEventListener('pagehide', flushAll);
+    });
     // Draws the part on screen again in place, with the values as they are
     // now: the folds open as they were, the scroll where it was, and the
     // preview drawn once. Nothing else in the workspace is rebuilt.
@@ -32655,6 +32811,11 @@ export function setup(ctx, overrides) {
             return;
         accountAnswered = true;
         S = Object.assign({}, DEFAULTS, r.settings || {});
+        // Undo steps made before the account answered may not fit its copy.
+        if (ws && !historyFits()) {
+            undoStart();
+            paintUndo();
+        }
         sounds = Array.isArray(r.sounds) ? r.sounds : [];
         if (Array.isArray(r.keptIds))
             for (const k of r.keptIds)
@@ -32699,6 +32860,11 @@ export function setup(ctx, overrides) {
     }, () => loadAgain('Auto Foley could not read your settings from your account. Changes are kept in this browser only until you reload.'));
     loadAccount();
     return () => {
+        // Changes still waiting are saved while the backend can still be asked.
+        try {
+            flushAll();
+        }
+        catch (_) { }
         alive = false;
         stop();
         if (saveTimer) {

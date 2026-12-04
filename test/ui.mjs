@@ -149,7 +149,7 @@ function answer(msg) {
       if (window.__loadFails > 0) { window.__loadFails--; window.__loadAsks = (window.__loadAsks || 0) + 1; return reply({ type: 'failed', of: 'load', readFailed: true, error: 'Auto Foley could not read your settings from your account. Nothing was changed. Reload the page to try again.' }); }
       window.__loadAsks = (window.__loadAsks || 0) + 1;
       return reply({ type: 'state', fresh: window.__fresh !== false, settings: window.__settings, sounds: window.__sounds, hasKey: true, builtInPrompt: '<the_director>\\nYou direct.\\n</the_director>', builtInSkips: '^[ \\\\t]*\\\\|.*\\\\|[ \\\\t]*$\\n【[^】\\\\n]*】', version: '0', decisions: true });
-    case 'save': window.__saves = (window.__saves || 0) + 1; window.__settings = msg.settings; return reply({ type: 'saved', ok: true, settings: msg.settings });
+    case 'save': window.__saves = (window.__saves || 0) + 1; window.__hold = msg.hold; window.__settings = msg.settings; return reply({ type: 'saved', ok: true, settings: msg.settings });
     case 'direct': {
       // Each ask's id, so a check can see an ask sent again under its own id.
       window.__directIds = (window.__directIds || []).concat(msg.requestId);
@@ -8038,23 +8038,94 @@ if (section("projects")) {
   }
 }
 
-if (section("a video's look and pictures")) {
-  console.log("Opening a video's look that leaves out a picture of the look now asks first, Keep my look changes nothing, and after Open it Undo does not offer a look whose picture is gone");
-  const laptop = SIZES.find((x) => !x.touch) || SIZES[0];
-  const seed = (sticker) => `window.__settings.videoStickers = ${sticker ? '[{ id: "k1", x: 0.5, y: 0.5, w: 200, h: 200, rot: 0, layer: "top" }]' : "[]"}; window.__videoIndex = [{ id: "vd9", at: Date.now() - 60000, file: "Marrow Lane.webm", keptKey: "" }]; window.__videos = { vd9: { file: "Marrow Lane.webm", keptKey: "", look: { videoFont: "type", videoStickers: [] } } };`;
-  for (const [name, sticker, answer] of [["keep", true, false], ["open", true, true], ["none", false, true]]) {
-    const { context, page, errors } = await open(THEMES[0], laptop, 1, seed(sticker));
+if (section("undo kept")) {
+  console.log("Undo is kept after the Studio closes and after a reload, a picture taken away is kept until the Studio closes, and a waiting save goes out when the page is hidden");
+  // The test page is blank, so it has no storage of its own. A copy in
+  // memory stands in for this browser's storage, and lasts through the
+  // reload below, which sets Auto Foley up again on the same page.
+  const seed = `(() => { const m = {}; Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } } }); })(); window.__settings.videoStickers = [{ id: "k1", x: 0.5, y: 0.5, w: 200, h: 200, rot: 0, layer: "top" }]; window.__videoIndex = [{ id: "vd9", at: Date.now() - 60000, file: "Marrow Lane.webm", keptKey: "" }]; window.__videos = { vd9: { file: "Marrow Lane.webm", keptKey: "", look: { videoFont: "type", videoStickers: [] } } };`;
+  for (const size of SIZES) {
+    const say = size.name;
+    const { context, page, errors } = await open(THEMES[0], size, 1, seed);
+    const undoOn = () => page.evaluate(() => !document.querySelector('[data-af-ws="undo"]').disabled);
+    const press = async (what) => {
+      await page.evaluate((w) => document.querySelector('[data-af-ws="' + w + '"]').click(), what);
+      await page.waitForTimeout(900);
+    };
+    const state = () => page.evaluate(() => ({ stickers: (window.__settings.videoStickers || []).map((k) => k.id).join(","), font: window.__settings.videoFont, held: ((window.__hold || {}).stickers || []).join(",") }));
+    const look = () => page.evaluate(() => JSON.stringify(["videoFont", "videoInk", "videoTitleStyle", "videoBacks", "videoMarks"].map((k) => window.__settings[k])));
+    const closeIt = async () => {
+      await page.evaluate(() => document.querySelector('[data-af-ws="close"]').click());
+      await page.waitForTimeout(1200);
+    };
     await openWs(page);
     await wsSec(page, "Projects");
     await page.waitForSelector("[data-af-videoopen]", { timeout: 5000 }).catch(() => {});
-    await page.evaluate((no) => { window.__confirmNo = no; window.__asked = 0; }, !answer);
+    await page.evaluate(() => { window.__asked = 0; });
     await page.click("[data-af-videoopen]");
-    await page.waitForTimeout(900);
-    const st = await page.evaluate(() => ({ asked: window.__asked || 0, title: window.__askedTitle, labels: window.__askedLabels, stickers: (window.__settings.videoStickers || []).length, font: window.__settings.videoFont, undo: !document.querySelector('[data-af-ws="undo"]').disabled }));
-    if (name === "keep") check(st.asked === 1 && /look/.test(st.title || "") && st.labels[0] === "Open it" && st.labels[1] === "Keep my look" && st.stickers === 1 && st.font !== "type", "a look that would delete a picture asks first, and Keep my look changes nothing (" + JSON.stringify(st) + ")");
-    if (name === "open") check(st.asked === 1 && st.stickers === 0 && st.font === "type" && !st.undo, "Open it opens the look, and Undo offers nothing, since the picture is deleted (" + JSON.stringify(st) + ")");
-    if (name === "none") check(st.asked === 0 && st.font === "type" && st.undo, "with no picture lost it opens at once, and Undo puts the look back (" + JSON.stringify(st) + ")");
-    check(!errors.length, name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await page.waitForTimeout(1200);
+    const a = await state();
+    const asked = await page.evaluate(() => window.__asked || 0);
+    check(asked === 0 && a.stickers === "" && a.font === "type" && a.held === "k1" && (await undoOn()), say + ": a video's look that leaves out a sticker opens at once, and the sticker's picture is held for Undo (" + JSON.stringify(a) + ")");
+    await press("undo");
+    const b = await state();
+    check(b.stickers === "k1" && b.font !== "type", say + ": Undo brings the sticker back with its look (" + JSON.stringify(b) + ")");
+    const pic = await page.evaluate(() => (window.__sent || []).filter((m) => m.type === "sticker_put").length);
+    check(pic === 0, say + ": no picture is sent again, since it was kept (" + pic + ")");
+    // A change with no picture, kept through closing the Studio.
+    const look0 = await look();
+    await wsSec(page, "Templates");
+    await page.click('[data-af-tpl="paper"]');
+    await page.waitForTimeout(400);
+    await page.click("[data-af-tpluse]");
+    await page.waitForTimeout(1200);
+    const look1 = await look();
+    await closeIt();
+    const c = await state();
+    check(c.held === "", say + ": closing the Studio saves with no picture held (" + JSON.stringify(c) + ")");
+    await openWs(page);
+    await page.waitForTimeout(600);
+    check(await undoOn(), say + ": after closing and opening the Studio, Undo is still there");
+    await press("undo");
+    const d = await state();
+    check(look1 !== look0 && (await look()) === look0 && d.stickers === "k1", say + ": and it takes back the template (" + JSON.stringify(d) + ")");
+    await press("redo");
+    // After a reload: the steps are read back from this browser.
+    await closeIt();
+    await page.evaluate(() => {
+      window.__teardown();
+      window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio });
+    });
+    await page.waitForTimeout(1200);
+    await openWs(page);
+    await page.waitForTimeout(600);
+    check(await undoOn(), say + ": after a reload, Undo is still there");
+    await press("undo");
+    check((await look()) === look0, say + ": and it takes back the template");
+    // A look changed somewhere else: the steps no longer fit, so they go.
+    await closeIt();
+    await page.evaluate(() => {
+      window.__teardown();
+      window.__settings.videoFont = "clean";
+      window.__settings.videoInk = "#123456";
+      window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio });
+    });
+    await page.waitForTimeout(1200);
+    await openWs(page);
+    await page.waitForTimeout(600);
+    check(!(await undoOn()), say + ": after a change made elsewhere, the old steps are not offered");
+    // A save still waiting goes out when the page is hidden.
+    await wsSec(page, "Templates");
+    await page.click('[data-af-tpl="paper"]');
+    await page.waitForTimeout(400);
+    const n0 = await page.evaluate(() => window.__saves || 0);
+    await page.click("[data-af-tpluse]");
+    const n1 = await page.evaluate(() => {
+      window.dispatchEvent(new Event("pagehide"));
+      return window.__saves || 0;
+    });
+    check(n1 > n0, say + ": a save still waiting goes out at once when the page is left (" + n0 + " to " + n1 + ")");
+    check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
 }
