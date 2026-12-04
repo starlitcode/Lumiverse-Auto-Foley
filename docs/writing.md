@@ -4,7 +4,7 @@
 
 - A person's card has three boxes to write in. Each one is read by something different.
 - **Acting notes** is read only by the Director. Write how they act. The Director decides how each line is said from it.
-- **Gemini style** is sent to Gemini 3.8 with every line of theirs. Write how they always sound.
+- **Gemini style** is sent to Gemini 3.8 with every line of theirs. Write how they always talk, such as their pace. Leave the accent to the voice.
 - **Fish Audio direction** is sent to Fish Audio with every line of theirs. Write how they always sound.
 - **Notes for each voice engine**, on the Director tab, tell the Director how an engine reads tags.
 - The voice you pick does the most. Age, gender and accent come from the voice first.
@@ -15,7 +15,7 @@
 | Box | Where | Read by | What to write | Example |
 | --- | --- | --- | --- | --- |
 | **Acting notes** | Cast tab, on the person's card | The Director only. Never sent to the voice. | How they act, and how that changes | "Leaves a gap before answering a question. Gets quieter instead of louder when upset." |
-| **Gemini style** | Cast tab, under **More settings**, on Gemini 3.8 | Gemini 3.8, with every line of theirs | How they always sound | "Stretches the vowels in long words, with a light Southern accent." On a voice you designed, often empty. |
+| **Gemini style** | Cast tab, under **More settings**, on Gemini 3.8 | Gemini 3.8, with every line of theirs | How they always talk, without the accent | "Stretches the vowels in long words." On a voice you designed, often empty. |
 | **Fish Audio direction** | Cast tab, under **More settings**, on Fish Audio | Fish Audio, with every line of theirs | How they always sound | "a young man who keeps the same volume whatever happens" |
 | **Notes for each voice engine** | Director tab | The Director, for the engine in use | A rule for every line on that engine | "Use at most two tags in a line." |
 
@@ -85,7 +85,8 @@ A description written for a voice service often holds several kinds of thing at 
 | Part | Where it goes |
 | --- | --- |
 | "A woman in her forties with a low voice" | The voice you pick. Pick a low, older voice and listen with **Hear a sample**. |
-| "an Irish accent", "talks slowly" | **Gemini style** or **Fish Audio direction**, since it is how she always sounds: "Talks slowly, with an Irish accent." |
+| "an Irish accent" | The voice. On Gemini 3.8, design a voice with the accent. Google says to leave accents out of the style sent with each line. On Fish Audio, it can go in **Fish Audio direction**. |
+| "talks slowly" | **Gemini style** or **Fish Audio direction**, since it is how she always talks: "Talks slowly." |
 | "kind and patient", "gets short and loud when someone is rude" | **Acting notes**, written as what you would hear: "Lets others finish before she speaks. Gets short and loud when someone is rude." |
 | "Studio quality audio" | Nowhere. It is not about how she speaks. |
 
@@ -96,7 +97,7 @@ Writing the whole description in both **Acting notes** and **Gemini style** does
 A voice you designed or cloned already carries its sound: the pitch, the texture, the age, and often the accent. So **Gemini style** and **Fish Audio direction** can stay short, or empty.
 
 - Write only how they speak, such as "slows down on names and numbers, and speeds up when changing the subject". Leave out what the voice already does.
-- Add the accent only if the voice loses it on some lines.
+- If a designed Gemini voice loses its accent on some lines, remix it in Google AI Studio with a note such as "a stronger Irish accent". Do not add the accent to **Gemini style**. On Fish Audio, add it to **Fish Audio direction**.
 - To check, play the same message with the box filled and with it empty, and listen.
 
 Some voice services say a custom voice may act less on their newest models:
@@ -119,18 +120,50 @@ Each service gives its own advice for the clip you clone from:
 
 ### Designing a Gemini voice
 
-Google's [Voice Design guide](https://aistudio.google.com/docs/voice-design) gives this advice for the description you write there:
+Gemini 3.8 can make a voice from a few words you write. Google calls it Voice Design. It is made in Google AI Studio, not in Lumiverse.
 
-- Keep it to one or two clear sentences. Google says a long or contradictory paragraph gives less consistent results.
-- Write what never changes: age, gender, timbre, texture, accent, and how they usually speak.
-- Leave out moods that come and go, such as anger or being out of breath. Put those in **Acting notes**. The Director adds them line by line.
+**In short**
 
-Marisol is a made-up cheerful baker:
+- The description says who the person is and how they always sound. It holds nothing that changes.
+- Keep it to one or two sentences. Google says a long or contradictory paragraph gives less consistent results.
+- Moods that come and go go in **Acting notes**. The Director adds them line by line.
 
-- **Voice Design description:** `A cheerful woman in her mid 30s with an alto voice and a light Puerto Rican accent, who talks quickly and laughs easily.`
-- **Gemini style:** empty, since the voice already has her sound and her accent.
-- **Acting notes:** `Talks quickly and laughs easily. Talks even faster when excited about a new recipe. Goes flat and short when someone wastes her time.`
-- A line where the Director writes `flat and short` is sent with only that as its style.
+**Steps**
+
+1. Look at Gemini's own voices first, with **Hear a sample** in the Cast tab. Google also has a larger library of ready voices in AI Studio. One may already fit.
+2. Open [Generate speech in Google AI Studio](https://aistudio.google.com/generate-speech) and choose Voice Design.
+3. Write the description, in this order:
+   - who they are, in a few words
+   - their age, such as "in his late 20s"
+   - how high or low the voice sits, and how it sounds: bright or dark, breathy or clear, thin or full
+   - the accent, if they have one
+   - how they usually talk: fast or slow, and whether the pitch moves a lot or stays level
+4. Fill in the other boxes if they are shown: gender, pitch (low, medium or high), accent, and language. The language is the one they speak, such as English (`en-US`), even with an accent.
+5. Type a short line in their normal manner and listen. Leave stage directions out of it, since everything in it is spoken.
+6. If the voice is close but not right, remix it with a short note of what to change, such as "a little older and slower". Remixing keeps the rest.
+7. Copy the voice's ID. In the Cast tab, type it under **Or type a voice name or ID** on their card.
+8. Leave **Gemini style** empty at first, since the voice already has their sound. Play a message and listen.
+
+**What to leave out of the description**
+
+- Moods, such as angry, scared or flirty.
+- Stock words such as gravelly, husky or sultry. Say where the voice sits and how it sounds instead. See [Words to leave out](#words-to-leave-out).
+- Animal or creature words for someone who talks like a person. "Wolf" or "dragon" can add growls to every line.
+- Real people, and "sounds like" a famous voice.
+- Names, `{{user}}` and `{{char}}`.
+
+Google keeps up to 200 voices for each project, and keeps a voice for a year after it was last used.
+
+**An example**
+
+Hollis Brandt is a made-up night-shift radio host who reads out listeners' letters.
+
+- **Voice Design description:** `A night-shift radio host in his late 40s, with a low, full voice that is clear rather than breathy, a light Minnesota accent, and an even pace that slows down on names and numbers.`
+- **Other boxes:** Gender: male. Pitch: low. Accent: Minnesota. Language: `en-US`.
+- **Line to listen with:** `That was the last caller before the news. Ruth in Duluth says the snow on her road is up to the mailbox again. Stay warm out there, Ruth.`
+- **Gemini style:** empty, since the voice already has his pace and his accent.
+- **Acting notes:** `Laughs once, short, at his own jokes, then goes straight on. Reads a sad letter slower, with longer gaps between sentences. Talks faster and over himself when a caller argues with him. Clears his throat before he reads anything on air.`
+- A line where the Director writes `slower, with longer gaps` is sent with only that as its style.
 
 ## Examples for each engine
 
@@ -155,9 +188,9 @@ Bram is a patient old blacksmith.
 Tobiah is a young bookbinder, on a stock Gemini voice.
 
 - **Acting notes:** `Keeps the same pace even when things are tense. Gets quieter instead of louder when upset, and restarts sentences halfway. Teases his friends without changing his tone.`
-- **Gemini style:** `Talks fast, with a light Southern accent, and the pitch drops at the end of every sentence.`
-- A line where the Director writes `stops before the last word` is sent with: `Talks fast, with a light Southern accent, and the pitch drops at the end of every sentence. This line: stops before the last word`
-- His **Gemini style** holds his pace and his accent because a stock voice does not have them. On a voice designed for him, they go in the design instead. See [Designing a Gemini voice](#designing-a-gemini-voice).
+- **Gemini style:** `Talks fast, and the pitch drops at the end of every sentence.`
+- A line where the Director writes `stops before the last word` is sent with: `Talks fast, and the pitch drops at the end of every sentence. This line: stops before the last word`
+- His **Gemini style** holds his pace because a stock voice does not have it. It holds no accent: Google says to leave accents out of the style. For an accent, design a voice for him. See [Designing a Gemini voice](#designing-a-gemini-voice).
 
 ### Chatterbox-Turbo
 
@@ -200,6 +233,7 @@ Dace is a guard who hates his job.
 
 - How a line is said goes in its note, such as `trying not to laugh`. Tags are only for vocal sounds and pauses, such as `<sigh>` and `<short pause>`.
 - **Gemini style** is sent with every line of theirs, before the line's own note, such as "pauses after the first word of every answer". Write it like a note to an actor, in a few plain words.
+- Leave age, gender and accent out of **Gemini style**. Google says the voice holds those, and that most lines need no style at all.
 - In **Acting notes**, describe the delivery in words the Director can put in notes: "flat and quiet, speeds up when angry".
 
 ### Chatterbox-Turbo

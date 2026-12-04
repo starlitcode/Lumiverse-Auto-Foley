@@ -1040,7 +1040,7 @@ function styleFor(line: { style?: string; sung?: boolean }, eng: Engine): string
 
 // What Gemini is told about how a line is said: the person's Gemini style,
 // then the note for this line. Each line keeps the person's style, such as
-// an accent, and the note adds what this line needs.
+// their pace, and the note adds what this line needs.
 function geminiStyle(base: string, line: string): string {
   const b = String(base || '').trim().replace(/[\s.]+$/, '');
   const l = String(line || '').trim();
