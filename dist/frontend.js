@@ -1696,7 +1696,15 @@ const PANEL_CSS = `
 /* The Studio's status line, under Play the preview, keeps room for two
    lines, so a status that comes and goes does not move the timeline under it. */
 .af-ws-stage [data-af-studio="said"] { min-height: calc(2 * 1.45em); }
-@media (max-width: 520px) { .af-ws-trrow [data-af-studio="full"] > span { display: none; } }
+/* Back, Next, Stop and Full screen under the preview: a symbol with a
+   short word under it, on a phone and a laptop, so each says what it does
+   without a hover. */
+.af-row.af-ws-trrow { align-items: flex-start; }
+/* Play the preview is as tall as the round buttons beside it, so their
+   middles line up above the words. */
+.af-ws-trrow > .af-btn { height: 36px; min-height: 36px; }
+.af-trcap { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: none; }
+.af-trcap-w { font-size: 11px; line-height: 1.2; color: var(--af-muted); white-space: nowrap; }
 .af-count { text-align: right; font-variant-numeric: tabular-nums; }
 .af-count[data-near] { color: var(--af-text); font-weight: 600; }
 .af-note a { color: var(--af-accent-text); }
@@ -30318,22 +30326,28 @@ export function setup(ctx, overrides) {
         const vRow = el('<div class="af-row af-ws-trrow"></div>');
         const play = button('Play the preview', () => (videoRun && videoRun.paused ? videoRun.goOn() : previewRun ? stopPreview() : playPreview()), '', ICON_PLAY);
         play.setAttribute('data-af-studio', 'play');
-        // Back one part, Next part and Stop, as symbols only, so the row fits on
-        // a phone. Their names are in the hover text and for screen readers.
+        // Back one part, Next part, Stop and Full screen, each a symbol with a
+        // short word under it, so the row fits on a phone and each says what it
+        // does.
         const tr = trButtons('af-round', 'data-af-studio');
+        const cap = (b, word) => {
+            const w = el('<div class="af-trcap"></div>');
+            w.appendChild(b);
+            const t = el('<span class="af-trcap-w" aria-hidden="true"></span>');
+            t.textContent = word;
+            w.appendChild(t);
+            return w;
+        };
         const make = button('Make a video', () => (videoRun ? videoRun.cancel() : makeVideo()), 'af-primary', ICON_VIDEO);
         make.setAttribute('data-af-studio', 'video');
         make.title = 'Makes the video with the look the preview shows, and the cuts you made on the timeline';
-        const full = button('Full screen', () => openTheater(), '', ICON_FULL);
-        full.setAttribute('data-af-studio', 'full');
-        // On a phone only its symbol shows, so the whole row fits on one line.
-        full.setAttribute('aria-label', 'Full screen');
-        full.title = 'Full screen';
-        vRow.appendChild(tr[0]);
+        const full = el('<button type="button" class="af-round" data-af-studio="full" aria-label="Full screen" title="Full screen">' + ICON_FULL + '</button>');
+        full.addEventListener('click', () => openTheater());
+        vRow.appendChild(cap(tr[0], 'Back'));
         vRow.appendChild(play);
-        vRow.appendChild(tr[1]);
-        vRow.appendChild(tr[2]);
-        vRow.appendChild(full);
+        vRow.appendChild(cap(tr[1], 'Next'));
+        vRow.appendChild(cap(tr[2], 'Stop'));
+        vRow.appendChild(cap(full, 'Full screen'));
         vRow.setAttribute('data-af-focuskeep', '');
         topActs.insertBefore(make, topActs.firstChild);
         vc.appendChild(vRow);

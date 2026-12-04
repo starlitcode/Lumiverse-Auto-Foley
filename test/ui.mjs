@@ -14038,6 +14038,8 @@ if (section("the same controls on every player")) {
             return { one: ["back", "play", "next", "stop", "full"].every((k) => Math.abs(mid(k) - mid("back")) < 2), widths: ["back", "play", "next", "stop", "full"].map((k) => Math.round(r(k).width)), room: Math.round(box.width) };
           });
           check(row.one, say + ": Back one part, Play, Next part, Stop and Full screen fit on one row (" + JSON.stringify(row) + ")");
+          const words = await page.evaluate(() => [...document.querySelectorAll(".af-ws-trrow .af-trcap-w")].map((w) => ({ t: w.textContent, shown: w.getClientRects().length > 0 && getComputedStyle(w).visibility !== "hidden" })));
+          check(words.map((w) => w.t).join() === "Back,Next,Stop,Full screen" && words.every((w) => w.shown), say + ": each symbol has its word under it (" + JSON.stringify(words) + ")");
         }
       }
     };
