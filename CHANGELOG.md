@@ -44,6 +44,7 @@ _2026-12-03_
 
 ### Fixed
 
+- **Show effects that flash moves when it is turned off.** The switch and the rows under it were drawn again at once, so the switch did not slide and the warning that the video uses one went in one step. Now the switch slides like the others, and the warning fades and its space closes.
 - **The keys work after a press on a shape or sticker in the list.** The list is drawn again after the press, and the keyboard was lost with it, so Ctrl and D, Delete and the other keys did nothing until the preview was pressed.
 - **A picture background moves in the preview after a change.** After some changes in the Studio, the slow move on a picture stopped until the Studio was opened again.
 - **A saved video moves with Reduce motion on.** Reduce motion held the picture still in the saved video too. It now only holds things still on screen.
