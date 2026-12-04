@@ -140,7 +140,7 @@ On a computer, these keys work while the Studio is open and you are not typing i
 | Arrow keys, with the preview pressed | Move the shape or sticker picked 1 pixel, or 10 with Shift |
 | Ctrl and S | Say that everything is saved |
 | ? | The list of keys |
-| Escape | Close a pop-up, then full screen, then the Studio. In a text box or a number box, it only leaves the box. |
+| Escape | Close a pop-up, then full screen, then let go of the shape or sticker picked, then focus, then the Studio. In a text box or a number box, it only leaves the box. |
 
 - **Keyboard shortcuts**, a part of the Studio, turns them off if a key clashes with something else you use. Every action also has a button. Escape still closes the Studio.
 - **Keyboard shortcuts** at the top opens the same list. On a computer with a mouse, each button's hover text says its key.
@@ -1152,6 +1152,7 @@ In the video, faint scratches run over every frame. The candle fades in at 12 se
 - **Back to its own shape** puts back the shape it started with, and no turn.
 - A shape or sticker moves only while its own part is open. Anywhere else, a press opens that part.
 - A lock always wins. A locked one shows a padlock on the preview, and the line under the preview says so when you try to move it.
+- A press anywhere but on the picked one and its own controls lets go of it. So does Escape.
 - **Copy**, **Cut** and **Paste** copy a shape into the same design or another one, and a sticker among the stickers.
 - **Bring to front** and **Send to back** put it in front of or behind all the others.
 
@@ -1168,7 +1169,7 @@ In the video, faint scratches run over every frame. The candle fades in at 12 se
    - On a phone, put two fingers on the preview. Move them apart or together to change the size, and turn them to turn it. It stays centered where it is.
    - Stretched too far, or turned by mistake? Press **Back to its own shape**, beside **Center across**. **Undo** takes it back.
 3. To copy it, press **Copy**. **Cut** copies it and takes it out. Then press **Paste**, beside **Add the shape** or **Add a sticker**.
-4. Press the preview where there is nothing to let go of the one picked. Press there again to see the preview full screen.
+4. Press anywhere else to let go of the one picked, such as the preview where there is nothing, the top bar or the rest of the settings. Escape does the same. Press the preview where there is nothing again to see it full screen.
 
 ### What it sends
 
@@ -1194,6 +1195,8 @@ Odile Fenwick has a design with a lantern on it, and a sticker of a fox.
 - While **Background** is open, a press on a sticker opens **Stickers**. While **Stickers** is open, a press on a shape opens **Background**.
 - While the preview plays, a press on a shape or sticker stops it and opens it. A press on nothing opens full screen, and the preview goes on playing.
 - In focus mode, a press does not open a part or full screen. On a phone, a tap shows or hides the controls.
+- While a shape or sticker is picked, its own controls are the preview, the list it is in, and the boxes and buttons under the list. A press anywhere else in the Studio, or around it, lets go of it. A press that moves more than 10 pixels, such as a scroll, lets go of nothing. A question or a description that opens over the Studio does not let go either.
+- Letting go changes nothing and saves nothing, so it is not a step for **Undo**.
 - A shape or sticker is moved, sized or turned only while its own part is open: a sticker while **Stickers** is open, and a shape while **Background** is open on its background. Anywhere else, a press on it only opens that part, and the next press moves it. This is so nothing is moved by mistake.
 - A lock always wins, in every part. A locked shape or sticker, or every one while **Lock all** is on, is never moved, sized or turned: not by a drag, the dots, two fingers or the arrow keys, and not by **Back to its own shape** or **Center across**.
 - A locked one shows a padlock at the top right of its outline in place of the dots. When you try to move, size or turn it, the line under the preview says "This shape is locked. Unlock it to move it.", or with Lock all on, "Lock all is on. Turn it off to move shapes and stickers." It is said once for each try.

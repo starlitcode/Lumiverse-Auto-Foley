@@ -10453,7 +10453,7 @@ if (section("snapping")) {
 }
 
 if (section("editing on the preview")) {
-  console.log("Editing on the preview: turning, two fingers, smooth drags, sizing that keeps the shape, moving only in its own part, locks, copy and paste, front and back, and presses that open what was pressed");
+  console.log("Editing on the preview: turning, two fingers, smooth drags, sizing that keeps the shape, moving only in its own part, locks, letting go, copy and paste, front and back, and presses that open what was pressed");
   // A busy design: 40 shapes of many kinds, some with gradients, outlines
   // and words, over a gradient.
   const KINDS = ["rect", "round", "ellipse", "tri", "text", "heart", "star", "poly", "cloud", "bubble", "ring", "moon", "cat", "rose", "flower", "gear", "skyline", "castle", "wolf", "firework"];
@@ -10870,6 +10870,74 @@ if (section("editing on the preview")) {
     const g2 = await dragItem("shapes", "s2");
     check(!g2.moved && f.said === g2.said && (await page.locator('[data-af-shape-act="centerx"]').isDisabled()), say + ": with Lock all on, a shape is not moved either, and Center across is off");
     check(!errors.length, say + ": no page errors with locks. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+
+  // ---- a press away from the picked shape or sticker lets go of it.
+  for (const size of SIZES) {
+    const say = size.name;
+    const { context, page, errors } = await open(THEMES[0], size, 1, ONE(`window.__settings.videoStickers = [{ id: "k1", x: 0.75, y: 0.7, w: 300, h: 200, rot: 0, clear: 0, blend: "normal", layer: "top", when: "all", from: 0, secs: 4, backs: [] }]; window.__stickers = { k1: "${STICK}" };`));
+    await openWs(page);
+    await page.waitForTimeout(600);
+    await wsSec(page, "Background");
+    const pick = async () => {
+      await page.locator('[data-af-shape="s1"]').scrollIntoViewIfNeeded();
+      if (!(await page.locator('[data-af-shape="s1"][aria-pressed="true"]').count())) await page.locator('[data-af-shape="s1"]').click();
+      await page.waitForTimeout(250);
+    };
+    const picked = () => page.evaluate(() => !!document.querySelector('[data-af-shape="s1"][aria-pressed="true"]'));
+    const state = () => page.evaluate(() => JSON.stringify(window.__settings.videoBacks) + "|" + document.querySelector('[data-af-ws="undo"]').disabled);
+    // A click or a tap where it is, as a person does.
+    const press = async (sel) => {
+      const b = await page.locator(sel).first().boundingBox();
+      if (size.touch) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      await page.waitForTimeout(250);
+    };
+    await pick();
+    const s0 = await state();
+    // On its own controls: it stays picked.
+    for (const sel of ['[data-af-shape-num="w"] .af-lab', '[data-af-shape-act="copy"]']) {
+      await page.locator(sel).first().scrollIntoViewIfNeeded();
+      await press(sel);
+      check(await picked(), say + ": a press on its own controls keeps it picked (" + sel + ")");
+    }
+    // Away from it: the top bar, the part's heading, and the line under
+    // the preview each let go, and save nothing.
+    for (const sel of ["[data-af-ws-name]", "[data-af-row=\"videoDesign\"] .af-note", "[data-af-scrub] .af-slider-head"]) {
+      await pick();
+      const s1 = await state();
+      await page.locator(sel).first().scrollIntoViewIfNeeded();
+      await press(sel);
+      check(!(await picked()) && (await state()) === s1, say + ": a press on " + sel + " lets go of the picked shape, and saves nothing");
+    }
+    check((await state()).split("|")[0] === s0.split("|")[0], say + ": letting go changed no setting");
+    // A press that moves more than 10 pixels, as a scroll does, keeps it.
+    await pick();
+    await page.evaluate(() => {
+      const t = document.querySelector("[data-af-row=\"videoDesign\"] .af-note");
+      const r = t.getBoundingClientRect();
+      const ev = (type, y) => t.dispatchEvent(new PointerEvent(type, { clientX: r.left + 20, clientY: y, pointerId: 31, bubbles: true, cancelable: true, isPrimary: true, pointerType: "touch", button: 0 }));
+      ev("pointerdown", r.top + 5);
+      ev("pointermove", r.top + 25);
+      ev("pointermove", r.top + 45);
+      ev("pointerup", r.top + 45);
+    });
+    await page.waitForTimeout(250);
+    check(await picked(), say + ": a press that scrolls keeps it picked");
+    if (!size.touch) {
+      await page.locator("[data-af-videopreview]").focus();
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      check(!(await picked()) && (await page.locator("[data-af-ws-panel]").count()) === 1, say + ": Escape lets go of it, and the Studio stays open");
+    }
+    // A sticker is let go the same way.
+    await wsSec(page, "Stickers");
+    await page.locator('[data-af-sticker="k1"]').click();
+    await page.waitForTimeout(250);
+    await press("[data-af-ws-name]");
+    check(!(await page.locator('[data-af-sticker][aria-pressed="true"]').count()), say + ": a press away lets go of the picked sticker");
+    check(!errors.length, say + ": no page errors when letting go. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
 

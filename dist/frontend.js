@@ -28871,6 +28871,66 @@ export function setup(ctx, overrides) {
         paintUndo();
         studioBuild(false);
     }
+    // ---- letting go of the picked shape or sticker ----
+    // While one is picked, a press anywhere but on its own controls lets go
+    // of it, as in most editors. Its own controls are the preview, which
+    // reads its own presses, the list it is in, and the boxes and buttons
+    // under it. A pop-up over the Studio, such as a question or a
+    // description, is left alone, and so is another extension's part of the
+    // page. The press is read when it ends, so one that scrolls more than 10
+    // pixels lets go of nothing. Letting go saves nothing.
+    function letGo() {
+        if (!designing || !designSel)
+            return false;
+        designSel = '';
+        drawDesign();
+        redrawDesign();
+        return true;
+    }
+    let awayPress = null;
+    function ownPress(t) {
+        const w = ws;
+        if (!w || !t || !t.closest)
+            return true;
+        const other = t.closest(OTHER_UI);
+        if (other && !other.contains(w.box))
+            return true;
+        if (studioRefs && t === studioRefs.canvas)
+            return true;
+        const r = editKind === 'stickers' ? stickerRefs : designRefs;
+        if (r && (r.list.contains(t) || r.editor.contains(t)))
+            return true;
+        const over = t.closest('[role="dialog"], [role="alertdialog"], [role="tooltip"]');
+        return !!over && !over.contains(w.box);
+    }
+    const awayDown = (e) => {
+        awayPress = null;
+        if (!ws || !designing || !designSel || e.button > 0 || ownPress(e.target))
+            return;
+        awayPress = { pid: e.pointerId, x: e.clientX, y: e.clientY };
+    };
+    const awayMove = (e) => {
+        if (awayPress && awayPress.pid === e.pointerId && Math.hypot(e.clientX - awayPress.x, e.clientY - awayPress.y) > 10)
+            awayPress = null;
+    };
+    const awayUp = (e) => {
+        const a = awayPress;
+        if (!a || a.pid !== e.pointerId)
+            return;
+        awayPress = null;
+        if (e.type === 'pointerup' && Math.hypot(e.clientX - a.x, e.clientY - a.y) <= 10)
+            letGo();
+    };
+    document.addEventListener('pointerdown', awayDown, true);
+    document.addEventListener('pointermove', awayMove, true);
+    document.addEventListener('pointerup', awayUp, true);
+    document.addEventListener('pointercancel', awayUp, true);
+    disposers.push(() => {
+        document.removeEventListener('pointerdown', awayDown, true);
+        document.removeEventListener('pointermove', awayMove, true);
+        document.removeEventListener('pointerup', awayUp, true);
+        document.removeEventListener('pointercancel', awayUp, true);
+    });
     // ---- keyboard shortcuts ----
     const KEY_LIST = [
         ['Space', 'Play or pause the preview'],
@@ -28892,7 +28952,7 @@ export function setup(ctx, overrides) {
         [MOD + ' and S', 'Say that everything is saved'],
         ['\\', 'Focus: only the preview, or back'],
         ['?', 'This list'],
-        ['Escape', 'Close a pop-up, then full screen, then focus, then the Studio'],
+        ['Escape', 'Close a pop-up, then full screen, then let go of the shape or sticker picked, then focus, then the Studio'],
     ];
     function drawKeyHelp(b) {
         b.appendChild(toggle('Keyboard shortcuts', 'On by default. Turn off if a key clashes with something else you use. Every action also has a button.', 'studioKeys'));
@@ -29575,6 +29635,9 @@ export function setup(ctx, overrides) {
                     hideKeyList();
                 else if (tour)
                     endTour();
+                else if (letGo()) {
+                    // The picked shape or sticker is let go.
+                }
                 else if (wsFocus)
                     setFocus(false);
                 else

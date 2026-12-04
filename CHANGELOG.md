@@ -25,6 +25,7 @@ _2026-12-03_
 - **The corner dot keeps the shape.** Dragging the dot at a shape's or sticker's corner changes its width and height together. Hold Shift to stretch it, or on a phone turn off **Keep the shape while sizing**, under **Snap while moving**. See [Editing on the preview](docs/studio.md#editing-on-the-preview).
 - **Back to its own shape.** Beside **Center across**, it gives a shape the size it is added with, and a sticker its picture's own shape at its width, with no turn. Flips stay. One **Undo** takes it back.
 - **A locked shape or sticker says so.** On the preview, a locked one shows a padlock in place of the dots. When you try to drag, size, turn or nudge it, the line under the preview says it is locked, or that **Lock all** is on. A shape or sticker is still moved only while its own part is open, and anywhere else a press opens that part.
+- **A press away lets go.** While a shape or sticker is picked, a press anywhere but on it and its own boxes and buttons lets go of it, as in most editors. So does Escape. A press that scrolls does not.
 
 ### Changed
 
