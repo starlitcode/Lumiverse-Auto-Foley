@@ -8928,7 +8928,7 @@ export function setup(ctx, overrides) {
     // nothing up to that.
     const coverCache = new Map();
     let shapeScratch = null;
-    const COVER_STEPS = 48;
+    const COVER_STEPS = 64;
     function shapeCover(kind, W, H, cx, cy) {
         const key = kind + '|' + Math.round(W) + '|' + Math.round(H) + '|' + Math.round(cx) + '|' + Math.round(cy);
         const had = coverCache.get(key);
@@ -8956,9 +8956,9 @@ export function setup(ctx, overrides) {
                 edge.push([t * W, 0.5], [t * W, H - 0.5], [0.5, t * H], [W - 0.5, t * H]);
             }
             const inside = [];
-            for (let y = 0; y < 18; y++)
-                for (let x = 0; x < 32; x++)
-                    inside.push([((x + 0.5) * W) / 32, ((y + 0.5) * H) / 18]);
+            for (let y = 0; y < 27; y++)
+                for (let x = 0; x < 48; x++)
+                    inside.push([((x + 0.5) * W) / 48, ((y + 0.5) * H) / 27]);
             const covers = (f) => {
                 pathAt(f);
                 return edge.every(([x, y]) => g.isPointInPath(x, y));
