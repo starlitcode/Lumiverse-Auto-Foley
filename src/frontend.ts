@@ -2758,6 +2758,22 @@ function builtInSample(eng: { tags: string }): string {
 // The note on how the sample line is said, on an engine that takes one,
 // when a person has none of their own. The box shows it in gray.
 const SAMPLE_NOTE = 'slows down on the last three words';
+// The file ending for audio as the voice service sent it, from its first
+// bytes, with its type as the fallback. Voice services differ, and some
+// send no type, so the bytes are read first.
+function audioExt(head: Uint8Array, type: string): string {
+  const at = (s: string) => s.split('').every((c, k) => head[k] === c.charCodeAt(0));
+  if (at('RIFF')) return 'wav';
+  if (at('OggS')) return 'ogg';
+  if (at('fLaC')) return 'flac';
+  if (at('ID3') || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) return 'mp3';
+  const t = String(type || '').toLowerCase();
+  if (/wav/.test(t)) return 'wav';
+  if (/ogg|opus/.test(t)) return 'ogg';
+  if (/flac/.test(t)) return 'flac';
+  if (/aac|mp4|m4a/.test(t)) return 'm4a';
+  return 'mp3';
+}
 
 const DEFAULTS: any = {
   enabled: true,
@@ -15797,10 +15813,14 @@ export function setup(ctx: Ctx, overrides?: any) {
   const sampleRuns = new Map<string, AbortController>();
   // The repaint of each person's test buttons, from the card drawn last.
   const samplePaints = new Map<string, () => void>();
+  // The sample last heard for each person, for Download. Only this page
+  // keeps it, until it is closed.
+  const sampleClips = new Map<string, Blob | string>();
   disposers.push(() => {
     for (const ac of sampleRuns.values()) ac.abort();
     sampleRuns.clear();
     samplePaints.clear();
+    sampleClips.clear();
   });
   function previewBlob(blob: Blob | string, volume: number) {
     if (!AudioCtor) return;
@@ -18340,6 +18360,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       const asking = sampleRuns.has(m.id);
       hearB.disabled = asking;
       stopB.disabled = !asking && !playingMine();
+      downB.disabled = !sampleClips.has(m.id);
       builtB.disabled = !String(m.sample || '').trim() && !(noteShown() && String(m.sampleNote || '').trim());
     }
     async function hearSample() {
@@ -18406,6 +18427,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           ? 'Played from saved audio, with nothing spent.'
           : 'Sent ' + n.toLocaleString() + (n === 1 ? ' character' : ' characters') + (vp > 0 ? ', about ' + money((n / 1e6) * vp) : '') + '.';
         sayLine(out, first + ' Text: “' + String(got.sent || '') + '”' + (got.how ? ' How it is said: “' + got.how + '”' : ''));
+        sampleClips.set(m.id, got.blob);
         previewBlob(got.blob, S.voiceVolume);
         const p = preview;
         if (p) {
@@ -18436,6 +18458,29 @@ export function setup(ctx: Ctx, overrides?: any) {
       paintTest();
     }, '', ICON_STOP);
     stopB.setAttribute('data-af-stopsample', '');
+    // Saves the sample last heard, as the voice service sent it. Nothing is
+    // asked again. With Show names off, the file is not named for them.
+    const downB = button('Download', async () => {
+      const clip = sampleClips.get(m.id);
+      if (!clip) return;
+      try {
+        let blob: Blob;
+        if (typeof clip === 'string') {
+          const r = await fetch(clip);
+          if (!r.ok) throw new Error('the saved sample could not be read (' + r.status + ').');
+          blob = await r.blob();
+        } else blob = clip;
+        const head = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+        const who = S.videoNames !== false ? fileName(m.display || m.name) + ' ' : '';
+        const name = 'auto-foley sample ' + who + fileDay(Date.now()) + '.' + audioExt(head, blob.type);
+        if (!(await saveFile(blob, name))) throw new Error('the browser did not start the download.');
+      } catch (e: any) {
+        const out = liveStatus();
+        sayLine(out, 'The sample could not be downloaded: ' + String((e && e.message) || 'something went wrong in the panel.'));
+        out.dataset.kind = 'bad';
+      }
+    }, '', ICON_DOWNLOAD);
+    downB.setAttribute('data-af-downsample', '');
     // Empties both boxes, so the built-in line and note in gray are used.
     // The note is left alone while its box is hidden for this engine.
     const builtB = button('Use the built-in text', () => {
@@ -18451,6 +18496,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     builtB.setAttribute('data-af-samplebuiltin', '');
     testRow.appendChild(hearB);
     testRow.appendChild(stopB);
+    testRow.appendChild(downB);
     testRow.appendChild(builtB);
     test.appendChild(testRow);
     test.appendChild(status);
@@ -31737,7 +31783,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES };
+export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),

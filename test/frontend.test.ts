@@ -6,7 +6,7 @@ import { join } from "node:path";
 import vm from "node:vm";
 import { __testing } from "../src/frontend";
 
-const { engineOf, noTagsWhy, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES } = __testing;
+const { engineOf, noTagsWhy, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample } = __testing;
 
 describe("which engine a connection runs", () => {
   test("ElevenLabs: v3 and v4 act, and the older models are not used", () => {
@@ -952,3 +952,26 @@ describe("voices said together", () => {
   });
 });
 
+
+describe("a sample saved to a file", () => {
+  const bytes = (...b: Array<number | string>) => new Uint8Array(b.flatMap((x) => (typeof x === "string" ? x.split("").map((c) => c.charCodeAt(0)) : [x])));
+  test("the ending comes from the first bytes, whatever type was sent", () => {
+    expect(audioExt(bytes("RIFF"), "audio/mpeg")).toBe("wav");
+    expect(audioExt(bytes("OggS"), "")).toBe("ogg");
+    expect(audioExt(bytes("fLaC"), "")).toBe("flac");
+    expect(audioExt(bytes("ID3", 4), "audio/wav")).toBe("mp3");
+    expect(audioExt(bytes(0xff, 0xfb, 0x90, 0x00), "")).toBe("mp3");
+  });
+  test("bytes it does not know fall back to the type, then to mp3", () => {
+    expect(audioExt(bytes(0, 0, 0, 0), "audio/x-wav")).toBe("wav");
+    expect(audioExt(bytes(0, 0, 0, 0), "audio/opus")).toBe("ogg");
+    expect(audioExt(bytes(0, 0, 0, 0), "audio/mp4")).toBe("m4a");
+    expect(audioExt(bytes(0, 0, 0, 0), "")).toBe("mp3");
+    expect(audioExt(new Uint8Array(0), "")).toBe("mp3");
+  });
+  test("each kind of engine has its own built-in line", () => {
+    expect(builtInSample({ tags: "free" })).toContain("[softly]");
+    expect(builtInSample({ tags: "list" })).toContain("[sigh]");
+    expect(builtInSample({ tags: "none" })).not.toContain("[");
+  });
+});

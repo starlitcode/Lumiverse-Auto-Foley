@@ -2180,7 +2180,7 @@ if (section("voice levels")) {
     // One voice four times as loud as every other, which is 12 dB, so it is
     // turned down by the most, 6 dB.
     await page.evaluate(() => {
-      window.__wav = [0.1, 0.5];
+      window.__wav = [0.1, 4];
       window.__clipMs = 300;
       window.__amps = { v1: 12000, v2: 3000, v3: 3000, "": 3000 };
     });
@@ -2358,12 +2358,25 @@ if (section("sample line")) {
     check(!!block && block.order.join(",") === "afSample,afSamplenote,afHear,afStopsample,afSamplebuiltin,afSamplesaid", where + ": the line, the note, the three buttons and what was sent, in that order (" + (block && block.order.join(",")) + ")");
     check(!!block && !block.buttons.some((t) => /Remove/.test(t)), where + ": Remove is not in the test block");
     check((await stop.isDisabled()) && (await builtIn.isDisabled()), where + ": with nothing playing and both boxes empty, Stop and Use the built-in text are gray");
+    const down = page.locator(".af-person [data-af-downsample]").first();
+    check(await down.isDisabled(), where + ": Download is gray until a sample has been heard");
     await page.evaluate(() => { window.__synth = []; });
     await hear.click();
     await page.waitForTimeout(800);
     const builtInSent = await page.evaluate(() => (window.__synth || []).map((b) => b.text));
     const shownLine = await box.getAttribute("placeholder");
     check(builtInSent.length === 1 && builtInSent[0] === shownLine && shownLine === "This is how I sound. [softly] And this is how I sound when I lower my voice.", where + ": with the box empty, the line shown in gray is the one sent (" + builtInSent.join(" | ") + ")");
+    // Download saves the sample just heard, as it came, and asks nothing.
+    await page.evaluate(() => { window.__synth = []; });
+    const dl = page.waitForEvent("download", { timeout: 8000 }).catch(() => null);
+    await down.click({ timeout: 3000 }).catch(() => {});
+    const file = await dl;
+    const name = file ? file.suggestedFilename() : "";
+    const today = await page.evaluate(() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); });
+    check(name === "auto-foley sample Narrator " + today + ".mp3", where + ": Download saves the sample, named for them and the day (" + name + ")");
+    const sizeOf = file ? (await import("node:fs")).statSync(await file.path()).size : -1;
+    check(sizeOf === 64, where + ": the file is the audio the voice service sent (" + sizeOf + " bytes)");
+    check((await page.evaluate(() => (window.__synth || []).length)) === 0, where + ": Download asks the voice service nothing");
     // A connection on another engine shows that engine's built-in line.
     await page.locator(".af-person .af-voicebox select").first().selectOption("t3");
     await page.waitForTimeout(400);
@@ -2472,6 +2485,8 @@ if (section("sample line")) {
       window.__ttsList = [{ id: "t1", name: "Gemini here", provider: "google_tts", model: "gemini-3.8-flash-tts", is_default: true, has_api_key: true }];
       window.__settings.ttsConnection = "t1";
       window.__settings.voicePrice = 30;
+      window.__settings.videoNames = false;
+      window.__wav = [0.1, 4];
     });
     const where = size.name + ", Gemini";
     await toTab(page, "cast");
@@ -2488,6 +2503,13 @@ if (section("sample line")) {
     const first = await page.evaluate(() => (window.__synth || []).map((b) => ({ text: b.text, style: (b.parameters || {}).speech_style })));
     check(first.length === 1 && first[0].style === "slows down on the last three words" && first[0].text === "This is how I sound. <sigh> And this is how I sound after a long day.", where + ": empty boxes send the gray line and the gray note (" + JSON.stringify(first) + ")");
     let said = await page.locator(".af-person [data-af-samplesaid]").first().textContent();
+    // With Show names off, the file is not named for them. Gemini here
+    // sends WAV, so the file is a .wav.
+    const dl = page.waitForEvent("download", { timeout: 8000 }).catch(() => null);
+    await page.locator(".af-person [data-af-downsample]").first().click({ timeout: 3000 }).catch(() => {});
+    const file = await dl;
+    const name = file ? file.suggestedFilename() : "";
+    check(/^auto-foley sample \d{4}-\d{2}-\d{2}\.wav$/.test(name), where + ": with Show names off, the file has no name in it, and WAV is saved as .wav (" + name + ")");
     check(said === "Sent 69 characters, about 0.0021. Text: “This is how I sound. <sigh> And this is how I sound after a long day.” How it is said: “slows down on the last three words”", where + ": the line under the button says the text and the note sent (" + said + ")");
     await note.click();
     await page.keyboard.insertText("louder on every name, and a gap before the last one");
