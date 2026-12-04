@@ -1696,30 +1696,16 @@ const PANEL_CSS = `
 /* The Studio's status line, under Play the preview, keeps room for two
    lines, so a status that comes and goes does not move the timeline under it. */
 .af-ws-stage [data-af-studio="said"] { min-height: calc(2 * 1.45em); }
-/* Back, Next, Stop and Full screen under the preview: a symbol with a
-   short word under it, on a phone and a laptop, so each says what it does
-   without a hover. */
-.af-row.af-ws-trrow { align-items: flex-start; }
-/* Play the preview is as tall as the round buttons beside it, so their
-   middles line up above the words. */
-.af-ws-trrow .af-trcap > .af-btn { height: 36px; min-height: 36px; }
-/* Where the row is too narrow for Play the preview's words, such as a
-   phone with UI Scale above 100%, it is round like the others, with a
-   short word under it, so the row stays on one line. */
+/* Where the row under the preview is too narrow for Play the preview's
+   words, such as a phone with UI Scale above 100%, it is round like the
+   buttons beside it, so the row stays on one line and the timeline under
+   it stays in sight. Its name stays in its hover text and for screen
+   readers. */
 .af-trwrap { container-type: inline-size; }
-.af-trcap-play { display: none; }
 @container (max-width: 360px) {
   .af-ws-trrow [data-af-studio="play"] > span { display: none; }
-  .af-ws-trrow [data-af-studio="play"] { padding: 0; justify-content: center; border-radius: 999px; }
-  .af-trcap-play { display: block; }
-  /* 32 pixels, the smallest tap target, so the timeline under the row
-     stays in sight on a phone. */
-  .af-ws-trrow .af-trcap > .af-btn, .af-ws-trrow .af-trcap > .af-round { width: 32px; height: 32px; min-height: 32px; min-width: 32px; }
-  .af-ws-trrow .af-trcap { gap: 1px; }
-  .af-ws-trrow .af-trcap-w { font-size: 10.5px; line-height: 1.15; }
+  .af-ws-trrow [data-af-studio="play"] { width: 36px; min-width: 36px; padding: 0; justify-content: center; border-radius: 999px; }
 }
-.af-trcap { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: none; }
-.af-trcap-w { font-size: 11px; line-height: 1.2; color: var(--af-muted); white-space: nowrap; }
 .af-count { text-align: right; font-variant-numeric: tabular-nums; }
 .af-count[data-near] { color: var(--af-text); font-weight: 600; }
 .af-note a { color: var(--af-accent-text); }
@@ -4462,13 +4448,43 @@ export function setup(ctx, overrides) {
     // tab was away, and goOn carries on from a press, which a phone needs
     // before its sound can start again.
     let videoRun = null;
-    function keepSaid(text) {
+    // The line under the Studio's preview. brief is for a short word that
+    // something was done, such as Undone., which goes after a few seconds.
+    // Every other line goes at the next press or key in the Studio, by
+    // staleSaid, unless a video is being made or got ready, whose line counts
+    // the seconds.
+    function keepSaid(text, brief = false) {
         keepLine = text;
+        keepAt = Date.now();
+        if (keepTimer) {
+            clearTimeout(keepTimer);
+            timers.delete(keepTimer);
+            keepTimer = null;
+        }
+        if (brief && text) {
+            const t = setTimeout(() => {
+                timers.delete(t);
+                if (keepTimer === t)
+                    keepTimer = null;
+                if (keepLine === text)
+                    keepSaid('');
+            }, BRIEF_SAID_MS);
+            keepTimer = t;
+            timers.add(t);
+        }
         if (studioRefs && ws)
             setText(studioRefs.said, text);
         paintQuick();
     }
     let keepLine = '';
+    let keepAt = 0;
+    let keepTimer = null;
+    const BRIEF_SAID_MS = 4000;
+    function staleSaid() {
+        if (!keepLine || Date.now() - keepAt < 300 || videoRun || videoPreparing)
+            return;
+        keepSaid('');
+    }
     // Lumiverse can offer a file from an extension as a download of its own,
     // from a Lumiverse address. The Lumiverse app on a phone takes that kind
     // of download, and not one of a file made in the page.
@@ -22146,9 +22162,7 @@ export function setup(ctx, overrides) {
         const pText = r.play.querySelector('span:last-child') || r.play;
         if (pText.textContent !== pWords) {
             pText.textContent = pWords;
-            const short = r.play.parentElement && r.play.parentElement.querySelector('.af-trcap-play');
-            if (short)
-                short.textContent = goOnNow ? 'Go on' : previewRun ? 'Pause' : 'Play';
+            r.play.setAttribute('aria-label', pWords);
             const ic = r.play.querySelector('svg');
             if (ic)
                 ic.outerHTML = previewRun && !goOnNow ? ICON_PAUSE : ICON_PLAY;
@@ -28894,7 +28908,7 @@ export function setup(ctx, overrides) {
         const from = back ? undoStack : redoStack;
         const step = from.pop();
         if (!step) {
-            keepSaid(back ? 'Nothing to undo.' : 'Nothing to redo.');
+            keepSaid(back ? 'Nothing to undo.' : 'Nothing to redo.', true);
             paintStudio();
             return false;
         }
@@ -28920,7 +28934,7 @@ export function setup(ctx, overrides) {
         finally {
             undoing = false;
         }
-        keepSaid(back ? 'Undone.' : 'Done again.');
+        keepSaid(back ? 'Undone.' : 'Done again.', true);
         refreshSection();
         return true;
     }
@@ -28984,6 +28998,13 @@ export function setup(ctx, overrides) {
     }
     const awayDown = (e) => {
         awayPress = null;
+        // A press in the Studio clears an old line under the preview.
+        try {
+            const t = e.target;
+            if (ws && t && ws.box.contains(t))
+                staleSaid();
+        }
+        catch (_) { }
         if (!ws || !designing || !designSel || e.button > 0 || ownPress(e.target))
             return;
         awayPress = { pid: e.pointerId, x: e.clientX, y: e.clientY };
@@ -29688,6 +29709,9 @@ export function setup(ctx, overrides) {
         const other = t.closest ? t.closest(OTHER_UI) : null;
         if (other && !other.contains(w.box))
             return;
+        // A key in the Studio clears an old line under the preview.
+        if (['Shift', 'Control', 'Alt', 'Meta'].indexOf(e.key) < 0)
+            staleSaid();
         const mod = IS_MAC ? e.metaKey : e.ctrlKey;
         const extra = IS_MAC ? e.ctrlKey : e.metaKey;
         const key = e.key;
@@ -29738,7 +29762,7 @@ export function setup(ctx, overrides) {
                 if (lower === 'y' && !e.shiftKey)
                     return undoStep(false) || true;
                 if (lower === 's' && !e.shiftKey) {
-                    keepSaid('Saved. Every change is kept as you make it.');
+                    keepSaid('Saved. Every change is kept as you make it.', true);
                     paintStudio();
                     return true;
                 }
@@ -30344,30 +30368,20 @@ export function setup(ctx, overrides) {
         const vRow = el('<div class="af-row af-ws-trrow"></div>');
         const play = button('Play the preview', () => (videoRun && videoRun.paused ? videoRun.goOn() : previewRun ? stopPreview() : playPreview()), '', ICON_PLAY);
         play.setAttribute('data-af-studio', 'play');
-        // Back one part, Next part, Stop and Full screen, each a symbol with a
-        // short word under it, so the row fits on a phone and each says what it
-        // does.
+        // Back one part, Next part, Stop and Full screen, as symbols, so the
+        // row fits on a phone. Their names are in the hover text and for screen
+        // readers.
         const tr = trButtons('af-round', 'data-af-studio');
-        const cap = (b, word) => {
-            const w = el('<div class="af-trcap"></div>');
-            w.appendChild(b);
-            const t = el('<span class="af-trcap-w" aria-hidden="true"></span>');
-            t.textContent = word;
-            w.appendChild(t);
-            return w;
-        };
         const make = button('Make a video', () => (videoRun ? videoRun.cancel() : makeVideo()), 'af-primary', ICON_VIDEO);
         make.setAttribute('data-af-studio', 'video');
         make.title = 'Makes the video with the look the preview shows, and the cuts you made on the timeline';
         const full = el('<button type="button" class="af-round" data-af-studio="full" aria-label="Full screen" title="Full screen">' + ICON_FULL + '</button>');
         full.addEventListener('click', () => openTheater());
-        vRow.appendChild(cap(tr[0], 'Back'));
-        const playCap = cap(play, 'Play');
-        playCap.querySelector('.af-trcap-w').classList.add('af-trcap-play');
-        vRow.appendChild(playCap);
-        vRow.appendChild(cap(tr[1], 'Next'));
-        vRow.appendChild(cap(tr[2], 'Stop'));
-        vRow.appendChild(cap(full, 'Full screen'));
+        vRow.appendChild(tr[0]);
+        vRow.appendChild(play);
+        vRow.appendChild(tr[1]);
+        vRow.appendChild(tr[2]);
+        vRow.appendChild(full);
         vRow.setAttribute('data-af-focuskeep', '');
         const trWrap = el('<div class="af-trwrap"></div>');
         trWrap.appendChild(vRow);
