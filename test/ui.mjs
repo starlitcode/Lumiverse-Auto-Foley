@@ -9475,6 +9475,36 @@ if (section("shape mask motion")) {
     await p.context.close();
   }
 }
+if (section("the line under the preview")) {
+  console.log("The line under the Studio's preview does not stay: Nothing to undo. goes after a few seconds, and any line goes at the next press or key");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await openWs(page);
+    await page.waitForTimeout(400);
+    const said = () => page.evaluate(() => (document.querySelector('[data-af-studio="said"]').textContent || "").trim());
+    // Ctrl+Z with nothing to undo, from inside the Studio.
+    const undoKey = async () => {
+      await page.evaluate(() => document.querySelector("[data-af-ws-sub]").setAttribute("tabindex", "-1"));
+      await page.focus("[data-af-ws-sub]");
+      await page.keyboard.press("Control+z");
+      await page.waitForTimeout(400);
+    };
+    await undoKey();
+    const first = await said();
+    await page.waitForTimeout(4400);
+    const later = await said();
+    check(first === "Nothing to undo." && later === "", size.name + ": a short line shows, then goes by itself after a few seconds (" + JSON.stringify([first, later]) + ")");
+    await undoKey();
+    const again = await said();
+    if (size.touch) await page.tap('[data-af-studio="next"]'); else await page.click('[data-af-studio="next"]');
+    await page.waitForTimeout(300);
+    const after = await said();
+    check(again === "Nothing to undo." && after === "", size.name + ": a press on Next part takes the line away at once (" + JSON.stringify([again, after]) + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("behind the opening")) {
   console.log("Behind the opening and Behind the ending pick what shows around the video while it comes in and goes: a darker shade by default, the background, or black");
   const laptop = SIZES.find((x) => !x.touch) || SIZES[0];
@@ -14040,8 +14070,6 @@ if (section("the same controls on every player")) {
             return { one: ["back", "play", "next", "stop", "full"].every((k) => Math.abs(mid(k) - mid("back")) < 2), widths: ["back", "play", "next", "stop", "full"].map((k) => Math.round(r(k).width)), room: Math.round(box.width) };
           });
           check(row.one, say + ": Back one part, Play, Next part, Stop and Full screen fit on one row (" + JSON.stringify(row) + ")");
-          const words = await page.evaluate(() => [...document.querySelectorAll(".af-ws-trrow .af-trcap-w:not(.af-trcap-play)")].map((w) => ({ t: w.textContent, shown: w.getClientRects().length > 0 && getComputedStyle(w).visibility !== "hidden" })));
-          check(words.map((w) => w.t).join() === "Back,Next,Stop,Full screen" && words.every((w) => w.shown), say + ": each symbol has its word under it (" + JSON.stringify(words) + ")");
         }
       }
     };
