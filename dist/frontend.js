@@ -1301,6 +1301,20 @@ function bytesToBase64(bytes) {
     }
     return btoa(bin);
 }
+// Whether a voice service's answer says it does not know the model it was
+// asked for, such as a model ID typed with a mistake. An answer about a key,
+// credits or a limit is said as that instead.
+function modelTrouble(raw) {
+    const said = String(raw || '');
+    if (/\bkey\b|unauthori|credit|quota|limit|balance/i.test(said))
+        return false;
+    return /model/i.test(said) && /not[_ -]?found|does ?n[o\u2019']?t exist|not exist|invalid|unknown|not (a )?valid|not supported|unsupported|no such|not available|unavailable/i.test(said);
+}
+// What to do about a model the voice service does not know.
+function modelTroubleWhy(what, who, model, raw) {
+    const said = String(raw || '').replace(/^failed \(\d+\): ?/, '');
+    return what + ' failed because ' + who + ' does not know the model ' + model + '. If it was typed under Or type a model ID, check its spelling, or empty the box to use the model saved in Lumiverse.' + (said ? ' Lumiverse said: ' + said : '');
+}
 // What Lumiverse's own routes said, in words. Lumiverse answers an error with
 // { error: "..." }, and its words are kept after ours.
 async function hostTrouble(res, what) {
@@ -4358,6 +4372,9 @@ export function setup(ctx, overrides) {
                     const t = await readTrouble(res, what, who);
                     why = t.why;
                     raw = t.raw;
+                    const model = String(body.model || (conn && conn.model) || '');
+                    if (model && modelTrouble(raw))
+                        why = modelTroubleWhy(what, who, model, raw);
                 }
             }
             catch (e) {
@@ -4375,7 +4392,9 @@ export function setup(ctx, overrides) {
             const broke = outOfCredits(raw);
             const limited = !broke && !crowded && (RATE_LIMITED.test(raw) || !!limitSpan(raw));
             const span = limited ? limitSpan(raw) : '';
-            const kind = broke || span === 'day' ? 'hard' : raw === 'empty' || limited || crowded ? 'wait' : errorKind(raw);
+            // A model the service does not know stays unknown, so it is said at
+            // once, even when Lumiverse answers with a gateway status.
+            const kind = broke || span === 'day' || modelTrouble(raw) ? 'hard' : raw === 'empty' || limited || crowded ? 'wait' : errorKind(raw);
             // A limit still there after one line waited it out is most likely
             // for the day, so the other lines on that connection stop at once
             // rather than wait too.
@@ -33659,7 +33678,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
-export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
+export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same

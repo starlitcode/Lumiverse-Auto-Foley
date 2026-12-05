@@ -191,6 +191,8 @@ Corin Ashdale's connection is Fish Audio, with S2.1 Pro saved in Lumiverse. Fish
   - Models that take no tags on OpenVox or a server of your own, such as Kokoro, Qwen3 TTS and Chatterbox Multilingual.
 - On OpenRouter, **What this model runs** offers only the engine of the model's maker: ElevenLabs for `elevenlabs/`, Fish Audio for `fish-audio/` and Gemini for `google/`. A model from any other maker is not used.
 - A setting is sent the way the engine you picked takes it. If the voice service does not accept one for that model, the Log says what it answered.
+- If the voice service does not know the model, such as for a mistake in the ID, the Log names the model and says to check its spelling or empty the box.
+- Fish Audio gives no error for a name it does not know. It reads the line with S2.1 Pro instead. So on Fish Audio, check the spelling against Fish Audio's own list.
 - **What this model runs** is saved for each provider and model name. It lists only the engines that provider can run.
 - **Debug info** says when a connection's model was typed in Auto Foley, and which model Lumiverse has.
 - **Chatterbox server (direct)** has no box. The server picks which model runs.

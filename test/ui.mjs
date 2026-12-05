@@ -339,6 +339,7 @@ window.__fetch = async (url, init) => {
   // window.__quotaDay: every line comes back with Google's daily limit.
   if (u.includes('/tts/synthesize') && window.__quotaDay) { window.__dayAsks = (window.__dayAsks || 0) + 1; return new Response(JSON.stringify({ error: 'Google AI Studio TTS tts synthesize failed (429): You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/usage?tab=rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_requests_per_model_per_day, limit: 100, model: gemini-3.8-flash-tts\\nPlease retry in 41.5s.' }), { status: 429, headers: { 'Content-Type': 'application/json' } }); }
   if (u.includes('/tts/synthesize') && window.__emptyOnce) { window.__emptyOnce--; window.__emptyAt = (window.__emptyAt || []).concat(Date.now()); return new Response(JSON.stringify({ error: 'Google AI Studio tts synthesize failed: No audio payload in Gemini TTS response' }), { status: 502, headers: { 'Content-Type': 'application/json' } }); }
+  if (u.includes('/tts/synthesize') && window.__badModel && JSON.parse(init.body).model === window.__badModel) { window.__badModelAsks = (window.__badModelAsks || 0) + 1; return new Response(JSON.stringify({ error: 'ElevenLabs tts synthesize failed (400): {"detail":{"status":"model_not_found","message":"A model with model ID ' + window.__badModel + ' does not exist."}}' }), { status: 502, headers: { 'Content-Type': 'application/json' } }); }
   if (u.includes('/tts/synthesize') && window.__synthMs) await new Promise((r) => setTimeout(r, window.__synthMs));
   if (u.includes('/tts/synthesize') && window.__bigClip) { window.__synth = (window.__synth || []).concat(JSON.parse(init.body)); const b = new Uint8Array(window.__bigClip); for (let k = 0; k < b.length; k++) b[k] = k % 251; return new Response(new Blob([b], { type: 'audio/wav' }), { status: 200 }); }
   // window.__silentFirst: that many clips for the line holding
@@ -4903,6 +4904,8 @@ if (section("typed model")) {
       window.__settings = Object.assign({}, window.__settings, { ttsConnection: "t1" }, extra.settings || {}, { cast: window.__settings.cast.map((m) => Object.assign({}, m, { params: extra.params || {} }, extra.voices && m.id === "a" ? { voices: extra.voices } : {})) });
       window.__synth = [];
       window.__clipMs = 40;
+      window.__badModel = extra.badModel || "";
+      window.__badModelAsks = 0;
       window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio });
     }, { list, extra });
     await page.waitForTimeout(400);
@@ -4911,8 +4914,9 @@ if (section("typed model")) {
     await page.waitForTimeout(600);
     const sent = await page.evaluate(() => window.__synth || []);
     const said = await page.evaluate(() => Array.from(document.querySelectorAll(".af-log-line")).map((n) => n.textContent).join(" | "));
+    const badAsks = await page.evaluate(() => window.__badModelAsks || 0);
     await context.close();
-    return { sent, errors, said };
+    return { sent, errors, said, badAsks };
   };
   // A typed Fish model Lumiverse does not list: sent as the model, with the
   // direction written at the start of the line.
@@ -4933,6 +4937,11 @@ if (section("typed model")) {
   check(r.sent.some((b) => b.model === "eleven_v9") && r.sent.every((b) => b.model === "eleven_v9" || b.voice === "v1"), "once What this model runs says ElevenLabs v3 or v4, it is used, and a person with a model of their own keeps it (" + JSON.stringify(r.sent.map((b) => [b.model, b.voice])) + ")");
   r = await run(ELEVEN, { settings: { connModels: { t1: "eleven_multilingual_v2" }, modelRuns: { "elevenlabs eleven_multilingual_v2": "eleven_v3" } } });
   check(r.sent.length === 0, "a model known not to act is never used, whatever is saved for it (" + r.sent.length + " sent)");
+  // A typed model the voice service does not know is said in plain words,
+  // with where to fix it, and is not asked for again and again.
+  r = await run(ELEVEN, { settings: { connModels: { t1: "eleven_v4_mistyped" } }, badModel: "eleven_v4_mistyped" });
+  check(/does not know the model eleven_v4_mistyped\. If it was typed under Or type a model ID, check its spelling/.test(r.said) && /Lumiverse said: .*model_not_found/.test(r.said), "a model the service does not know is said in plain words, with where to fix it (" + r.said.slice(0, 200) + ")");
+  check(r.badAsks > 0 && r.badAsks <= 3, "a model the service does not know is not waited out as a busy service (" + r.badAsks + " asks)");
   // A model typed for one person, on ElevenLabs.
   r = await run(ELEVEN, { voices: { t1: { voice: "v1", voiceName: "Hollow Bell", model: "eleven_v4_preview" } } });
   const mine = r.sent.filter((b) => b.voice === "v1");
