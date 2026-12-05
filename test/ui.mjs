@@ -2742,6 +2742,7 @@ if (section("kept")) {
   await page.locator('[data-af-row="keepAudio"] .af-btn', { hasText: "Clear saved audio" }).click();
   await page.waitForTimeout(300);
   check((await page.locator('[data-af="kept"]').textContent()).includes("Nothing is kept"), "Clear saved audio empties it");
+  check(await page.locator('[data-af-row="keepAudio"] .af-btn', { hasText: "Clear saved audio" }).isDisabled(), "with nothing kept, Clear saved audio is gray at once, with no change of tab");
   const m = await page.evaluate(MEASURE, true);
   check(!m.overflow.length && !m.small.length, "the Keep saved audio rows fit on a phone. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
   check(!errors.length, "no console errors. " + errors.slice(0, 2).join("; "));

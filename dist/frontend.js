@@ -32713,11 +32713,15 @@ export function setup(ctx, overrides) {
                 savedForget('all');
                 keptState = r;
                 showKept(r);
+                // Some could not be cleared: what is kept is read again, so the
+                // button stays usable for what is left.
+                if (r && r.error)
+                    paintKept();
             }
             catch (_) {
                 log('The saved audio could not be cleared: the backend did not answer.', 'bad');
+                clear.disabled = false;
             }
-            clear.disabled = false;
         }, 'af-danger');
         row.appendChild(said);
         row.appendChild(clear);

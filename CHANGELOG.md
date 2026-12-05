@@ -35,6 +35,7 @@ _2026-12-05_
 
 ### Fixed
 
+- **Clear saved audio stayed usable after it cleared everything.** It went gray only after you left the Settings tab and came back. Now it goes gray as soon as nothing is kept.
 - **A second press of Hear a sample paid for the sample twice.** Pressing it again while a sample was being made asked the voice service a second time. Now the button is gray until the sample is ready.
 
 ---
