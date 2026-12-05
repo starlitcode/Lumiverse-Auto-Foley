@@ -42,6 +42,20 @@ describe("which engine a connection runs", () => {
     expect(noTagsWhy({ provider: "fish_audio" }, "speech-1.6")).toContain("speech-1.6 does not");
   });
 
+  test("a model the voice service does not know is said in plain words", () => {
+    const { modelTrouble, modelTroubleWhy } = __testing as any;
+    for (const raw of [
+      'failed (502): ElevenLabs tts synthesize failed (400): {"detail":{"status":"model_not_found"}}',
+      "failed (404): models/gemini-3.9-flash-tts is not found for API version v1beta",
+      "failed (400): fish-audio/s9-pro is not a valid model ID",
+      "failed (400): Invalid model: sonic-9",
+      "failed (400): Unknown model 'ember-voice'",
+    ]) expect(modelTrouble(raw)).toBe(true);
+    for (const raw of ["failed (401): Invalid API key for this model", "failed (429): Rate limit reached for model sonic-3", "failed (402): Not enough credits for this model", "failed (500): Internal error", "failed (400): Text is too long"]) expect(modelTrouble(raw)).toBe(false);
+    const why = modelTroubleWhy("Speaking line 2", "ElevenLabs", "eleven_v4_mistyped", "failed (400): model_not_found");
+    expect(why).toBe("Speaking line 2 failed because ElevenLabs does not know the model eleven_v4_mistyped. If it was typed under Or type a model ID, check its spelling, or empty the box to use the model saved in Lumiverse. Lumiverse said: model_not_found");
+  });
+
   test("an OpenAI-style server: a model that takes no tags is never read as Chatterbox or OmniVoice, even when picked", () => {
     const home = { provider: "openai_tts", name: "Home server", api_url: "http://localhost:8004/v1" };
     for (const m of ["kokoro", "chatterbox-multilingual", "xtts-v2", "piper-en", "orpheus-3b", "f5-tts"]) {
