@@ -19312,18 +19312,35 @@ export function setup(ctx, overrides) {
                 const first = got.saved
                     ? 'Played from saved audio, with nothing spent.'
                     : 'Sent ' + n.toLocaleString() + (n === 1 ? ' character' : ' characters') + (vp > 0 ? ', about ' + money((n / 1e6) * vp) : '') + '.';
-                sayLine(out, first + ' Text: “' + String(got.sent || '') + '”' + (got.how ? ' How it is said: “' + got.how + '”' : ''));
+                const said = first + ' Text: “' + String(got.sent || '') + '”' + (got.how ? ' How it is said: “' + got.how + '”' : '');
                 sampleClips.set(m.id, got.blob);
                 previewBlob(got.blob, S.voiceVolume);
                 const p = preview;
                 if (p) {
                     p._afSampleOf = m.id;
+                    // The line stays while the sample plays, so a press elsewhere does
+                    // not take it away. Once it ends or stops, it goes at the next
+                    // press, like any other line.
+                    busyLine(out, said);
+                    const settle = () => {
+                        const line = liveStatus();
+                        if (String(line.textContent || '') === said && !saidLines.has(line))
+                            sayLine(line, said);
+                    };
                     // Stop is ready only while it plays. Another player pausing it, or
                     // its end, makes Stop gray again.
                     p.onplay = repaintLive;
-                    p.onpause = repaintLive;
-                    p.onended = repaintLive;
+                    p.onpause = () => {
+                        settle();
+                        repaintLive();
+                    };
+                    p.onended = () => {
+                        settle();
+                        repaintLive();
+                    };
                 }
+                else
+                    sayLine(out, said);
             }
             else {
                 sayLine(out, got.why || 'The sample could not be made.');
