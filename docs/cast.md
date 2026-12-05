@@ -196,7 +196,8 @@ The Director writes a scene that starts with the scene's mood `scary`:
 - **Stop** calls off a sample still being made, or stops one playing.
 - **Download** saves the sample last heard as a file, such as for a bug report. It asks the voice service nothing.
 - **Use the built-in text** empties both boxes, so the gray text is used again.
-- The line under the buttons says what was sent, word for word, and how many characters.
+- A line under the heading says what it sends on their engine.
+- The line under the buttons says what was sent, word for word, and how many characters. It names each instruction sent with the line, and says it is not read aloud.
 
 ### Steps
 
@@ -214,7 +215,9 @@ The Director writes a scene that starts with the scene's mood `scary`:
 - Write tags in square brackets on every engine, Gemini 3.8 too. Auto Foley turns them into Gemini's angle brackets when it sends the line. Angle brackets you type yourself are taken out, and the word inside is read aloud: `<sigh>` is said as the word "sigh".
 - **Pronunciations for them** and **Pronunciations** on the Settings tab are put in, the same as in a message.
 - Their voice, model and **More settings**.
-- On Gemini 3.8, a note on how the line is said. In a message, the Director writes this note for each line. For the sample, it is the note in **How the sample line is said**, or the gray one. Their **Gemini style** comes first, then "This line:" and the note. See [What it sends](writing.md#what-it-sends) in Writing for each voice engine.
+- On Gemini 3.8, a note on how the line is said. In a message, the Director writes this note for each line. For the sample, it is the note in **How the sample line is said**, or the gray one. Their **Gemini style** comes first, then "This line:" and the note. See [What it sends](writing.md#what-it-sends) in Writing for each voice engine. Gemini follows the note and does not read it aloud.
+- On Fish Audio, their **Fish Audio direction**, if they have one, at the start of the line in square brackets. Fish Audio follows it and does not read it aloud. The line under the buttons shows it there, and says what it is.
+- Their **Acting notes** are not sent. Only the Director reads them, when it writes the tags and notes for a message.
 
 The Director never reads the sample line or its note.
 
@@ -232,7 +235,7 @@ It is sent this note: `says numbers slowly and everything else fast. This line: 
 
 The line under the buttons says:
 
-> Sent 65 characters. Text: “Third bell already? <short pause> Then the ferry left without us.” How it is said: “says numbers slowly and everything else fast. This line: flat until the last word, which goes up”
+> Sent 65 characters. Text: “Third bell already? <short pause> Then the ferry left without us.” Note sent beside the text, not read aloud: “says numbers slowly and everything else fast. This line: flat until the last word, which goes up”
 
 ### What to know
 
