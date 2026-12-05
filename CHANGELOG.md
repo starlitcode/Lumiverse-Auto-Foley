@@ -25,6 +25,8 @@ _2026-12-04_
 
 - **Hear a sample says what was sent.** The line under the buttons says the text sent, word for word, the note on Gemini 3.8, and how many characters. With a voice price set, it also says about how much the sample cost. While it waits, it counts the seconds.
 - **Hear a sample is apart from Remove.** It is in the **Test their voice** block, and **Remove** has its own row under it.
+- **How sounds are made shows only on Eleven v3 and v4.** Only those engines make a sound inside a line. On every other engine, each sound is played as a sound effect, so the choice and its warning are no longer shown there.
+- **Notes for other engines are in one fold.** On the Director tab, under **Notes for each voice engine**, the engines not in use are in **Other engines**, each with its own fold. Only the note for the engine in use is sent.
 
 ### Fixed
 

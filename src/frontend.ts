@@ -3185,10 +3185,6 @@ export function setup(ctx: Ctx, overrides?: any) {
       out.push(noTagsWhy(conn || activeConnection(), model));
       return out;
     }
-    // Both already plays every sound as an effect on an engine that cannot
-    // make one in the voice, so only In the voice is worth a warning.
-    if (S.directorOn && S.soundsOn && S.soundStyle === 'voice' && !eng.inVoiceSounds)
-      out.push('This engine cannot make sounds inside a line, so In the voice does nothing here. Its sounds are played as separate sound effects instead, which come from Freesound, ElevenLabs or your own uploads, in the Sounds tab.');
     return out;
   }
 
@@ -18655,18 +18651,25 @@ export function setup(ctx: Ctx, overrides?: any) {
           warnBox.hidden = !warnBox.childElementCount;
         };
         paintWarn();
+        const soundStyleRow = () => {
+          const row = segmented('How sounds are made', [
+            { id: 'voice', label: 'In the voice' },
+            { id: 'effects', label: 'Sound effects' },
+            { id: 'both', label: 'Both' },
+          ], S.soundStyle, (v) => {
+            set({ soundStyle: v });
+            paintWarn();
+          }, 'Both is the default: the Director puts short sounds in the voice, and plays the rest as sound effects. Only Eleven v3 and v4 make sounds in the voice, so this shows only on them.');
+          row.setAttribute('data-af-soundstyle', '');
+          return row;
+        };
         rows.push(toggle('Voice tags', 'On by default. How a line is said, such as [deadpan], [shouting] or [talking over the rain]. Off: no voice tags at all.', 'tagsOn', paintWarn));
         rows.push(toggle('Breaths, sighs and laughs', 'On by default. Sounds a voice makes, such as [sighs], [laughs] or [gasps]. Off takes them out of every line.', 'breathsOn'));
         rows.push(
           toggle('Sounds', 'On by default. Sounds of what happens in the scene: a door, footsteps, a glass breaking.', 'soundsOn', paintWarn, () => [
-            segmented('How sounds are made', [
-              { id: 'voice', label: 'In the voice' },
-              { id: 'effects', label: 'Sound effects' },
-              { id: 'both', label: 'Both' },
-            ], S.soundStyle, (v) => {
-              set({ soundStyle: v });
-              paintWarn();
-            }, 'Both is the default: the Director puts short sounds in the voice where the engine can, and plays the rest as sound effects. Only Eleven v3 and v4 make sounds in the voice. Sound effects work with every engine.'),
+            // Only an engine that makes sounds inside a line has a choice to
+            // make. Every other engine plays each sound as a sound effect.
+            ...(mainEngine().inVoiceSounds ? [soundStyleRow()] : []),
             toggle('Intimate sounds', 'Off by default. Lets the Director add the sounds of sex scenes between adults, such as kissing, skin, wet sounds or a bed creaking.', 'intimateOn'),
             toggle('Only sounds the text shows', 'On by default. A sound is left out when no word of it is in its line or the lines beside it. The Log says how many.', 'soundCheck'),
           ]),
@@ -31168,15 +31171,23 @@ export function setup(ctx: Ctx, overrides?: any) {
       head.appendChild(noteField(now));
       c.appendChild(head);
     }
-    for (const e of ENGINE_LIST) {
-      if (now.supported && e.id === now.id) continue;
-      c.appendChild(
-        fold(e.label, (body) => {
-          body.appendChild(hint(esc(engineAbility(e))));
-          body.appendChild(noteField(e));
-        }),
-      );
-    }
+    // Only the note for the engine in use is sent, so the others are kept
+    // together in one fold, each with a fold of its own, in the order of the
+    // engine table. With no engine in use, each is listed on its own.
+    const engineFold = (e: Engine) =>
+      fold(e.label, (body) => {
+        body.appendChild(hint(esc(engineAbility(e))));
+        body.appendChild(noteField(e));
+      });
+    const others = ENGINE_LIST.filter((e) => !(now.supported && e.id === now.id));
+    if (now.supported) {
+      const rest = fold('Other engines (' + others.length + ')', (body) => {
+        body.appendChild(hint('Their notes are not sent while Auto Foley’s connection runs ' + esc(now.label) + '.'));
+        for (const e of others) body.appendChild(engineFold(e));
+      });
+      rest.setAttribute('data-af-engine-rest', '');
+      c.appendChild(rest);
+    } else for (const e of others) c.appendChild(engineFold(e));
     return c;
   }
 
@@ -31670,7 +31681,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   const startSig = () => JSON.stringify([ttsConnections.map((c) => c.id), hostVoice && hostVoice.ttsConnectionId]);
   const startedWith = startSig();
   Promise.all([loadTtsConnections(), loadHostVoice()]).then(() => {
-    if ((tab === 'settings' || tab === 'cast') && startSig() !== startedWith) renderTab();
+    if ((tab === 'settings' || tab === 'cast' || tab === 'director') && startSig() !== startedWith) renderTab();
   });
   rpc({ type: 'list_connections' }, 15000).then(
     (r: any) => {

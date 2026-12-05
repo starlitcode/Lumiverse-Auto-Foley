@@ -297,7 +297,6 @@ Two things do not go through a Lumiverse connection:
 Auto Foley says so in the Settings tab, the Director tab, the Cast tab and **Check my setup**:
 
 - When the model cannot act. Nothing is spoken through it, and the message says which model to pick.
-- When sounds are made **In the voice** and the engine cannot make them. Its sounds become sound effects.
 - When your account has no TTS connection Auto Foley can use. The message says whether Lumiverse found no TTS connection at all, or names the ones it found and their service.
 
 ### When a service says a limit was reached

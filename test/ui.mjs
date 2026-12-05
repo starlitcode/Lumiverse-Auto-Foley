@@ -1547,8 +1547,29 @@ if (section("engines")) {
       const folds = Array.from(card.querySelectorAll(".af-fold")).map((f) => f.textContent.replace("▶", "").trim());
       return { now: now ? now.textContent : "", first: card.querySelector("[data-af-engine-now], .af-fold") === now, folds };
     });
-    check(/In use now: Chatterbox-Turbo/.test(notes.now) && notes.first && notes.folds.length === 5 && notes.folds.indexOf("Chatterbox-Turbo") < 0, size.name + ": the engine in use is first and open, and every other engine has its own fold (" + notes.folds.join(" | ") + ")");
+    check(/In use now: Chatterbox-Turbo/.test(notes.now) && notes.first && notes.folds.length === 1 && notes.folds[0] === "Other engines (5)", size.name + ": the engine in use is first and open, and the others are in one fold (" + notes.folds.join(" | ") + ")");
     check((await page.locator('[data-af-engine-note="chatterbox_turbo"] textarea').count()) === 1, size.name + ": the note for the engine in use can be read and changed");
+    const rest = page.locator("[data-af-engine-rest] > .af-fold");
+    await rest.scrollIntoViewIfNeeded();
+    await rest.click();
+    await page.waitForTimeout(500);
+    const inner = await page.evaluate(() => Array.from(document.querySelectorAll("[data-af-engine-rest] .af-foldbody .af-fold")).map((f) => f.textContent.replace("▶", "").replace("▼", "").trim()));
+    check(inner.length === 5 && inner.indexOf("Chatterbox-Turbo") < 0, size.name + ": opened, it holds a fold for each other engine (" + inner.join(" | ") + ")");
+    const dm = await page.evaluate(MEASURE, size.touch);
+    check(!dm.overflow.length, size.name + ": the Director tab fits with Other engines open. " + dm.overflow.slice(0, 2).join("; "));
+    check(!dm.small.length, size.name + ": its tap targets are big enough. " + dm.small.slice(0, 2).join("; "));
+    check((await page.locator("[data-af-engine-rest] .af-note", { hasText: "Their notes are not sent while Auto Foley’s connection runs Chatterbox-Turbo." }).count()) === 1, size.name + ": it says their notes are not sent");
+    // Chatterbox-Turbo cannot make a sound inside a line, so there is no
+    // choice of how sounds are made.
+    check((await page.locator("[data-af-soundstyle]").count()) === 0, size.name + ": on Chatterbox-Turbo, How sounds are made is not shown");
+    await toTab(page, "settings");
+    await page.waitForTimeout(300);
+    await page.locator('[data-af-row] select').filter({ has: page.locator('option[value="t3"]') }).first().selectOption("");
+    await page.waitForTimeout(300);
+    await toTab(page, "director");
+    await page.waitForTimeout(300);
+    check((await page.locator("[data-af-soundstyle]").count()) === 1, size.name + ": on ElevenLabs, How sounds are made is shown");
+    check((await page.locator("[data-af-engine-now]", { hasText: "In use now: ElevenLabs" }).count()) === 1, size.name + ": the engine in use follows the connection");
     check(!errors.length, size.name + ": no console errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
