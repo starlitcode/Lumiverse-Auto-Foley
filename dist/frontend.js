@@ -2788,8 +2788,6 @@ function builtInSample(eng) {
         return 'This is how I sound. [sigh] And this is how I sound after a long day.';
     return 'This is how I sound when I read a line for you.';
 }
-// The note on how the sample line is said, on an engine that takes one,
-// when a person has none of their own. The box shows it in gray.
 // What Hear a sample sends, under the heading of Test their voice.
 function sampleSends(eng) {
     if (eng.style)
@@ -12774,7 +12772,6 @@ export function setup(ctx, overrides) {
             try {
                 const r = await rpc({ type: 'kept_drop', key: e.key, sigs }, 30000);
                 if (r && !r.ok && r.error) {
-                    del.textContent = 'Delete';
                     back();
                     say(String(r.error));
                     return;
@@ -12788,7 +12785,6 @@ export function setup(ctx, overrides) {
                 log('A saved script and its saved audio were deleted.', '', 'setting');
             }
             catch (_) {
-                del.textContent = 'Delete';
                 back();
                 say('It could not be deleted: the backend did not answer.');
             }
@@ -14045,10 +14041,6 @@ export function setup(ctx, overrides) {
         });
         return wrap;
     }
-    // Opens or closes a part over several frames: its height moves, so the rows
-    // under it move too, and it fades and slides 4 pixels. Overflow is hidden
-    // only while it moves, so a focus ring or a box edge is never cut off once
-    // it has settled. With reduce motion on, it appears and goes at once.
     // A part under a setting, shown or hidden as the setting changes. It moves
     // only when it changes, so picking another value that keeps it shown does
     // not open it again.
@@ -14451,6 +14443,10 @@ export function setup(ctx, overrides) {
     function cropOut(crop) {
         void leave(crop).then(() => crop.remove());
     }
+    // Opens or closes a part over several frames: its height moves, so the rows
+    // under it move too, and it fades and slides 4 pixels. Overflow is hidden
+    // only while it moves, so a focus ring or a box edge is never cut off once
+    // it has settled. With reduce motion on, it appears and goes at once.
     function reveal(box, open) {
         const anyBox = box;
         const run = (anyBox._afRun = (anyBox._afRun || 0) + 1);
@@ -32664,7 +32660,7 @@ export function setup(ctx, overrides) {
             set({ quotedText: v });
             showUnder(wordsUnder, wordsOpen());
         }, 'Text in quote marks. Read as speech is the default, in the speaker’s voice.'));
-        wordsUnder.firstElementChild.appendChild(toggle('Read quoted words inside a sentence as narration', 'On by default, such as the so-called “shortcut”. A quote that ends in punctuation, or comes after a word such as said, stays speech.', 'quotedWords'));
+        wordsUnder.firstElementChild.appendChild(toggle('Read quoted words inside a sentence as narration', 'A few quoted words, such as the so-called “shortcut”, are read with the narration. A quote that ends in punctuation, or comes after a word such as said, stays speech.', 'quotedWords'));
         wordsUnder.setAttribute('data-af-quotedwords', '');
         wordsUnder.hidden = !wordsOpen();
         r.appendChild(wordsUnder);

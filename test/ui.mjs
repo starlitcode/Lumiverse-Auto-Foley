@@ -3562,7 +3562,7 @@ if (section("reused row")) {
     document.querySelector('[data-af-slot="message"]').click();
     await new Promise((r) => setTimeout(r, 600));
   });
-  const playing = await page.evaluate(() => !!document.querySelector('[data-af-slot="message"][aria-pressed="true"], [data-af-slot="message"][data-af-state="playing"]'));
+  const playing = await page.evaluate(() => !!document.querySelector('[data-af-slot="message"][aria-pressed="true"]'));
   await page.evaluate(() => window.__emit("MESSAGE_DELETED", { chatId: "chat1", messageId: "m7" }));
   await page.waitForTimeout(300);
   await toTab(page, "stage");
