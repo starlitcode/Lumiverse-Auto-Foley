@@ -4891,6 +4891,100 @@ if (section("routes")) {
   check(!r.errors.length, "Chatterbox: no page errors. " + r.errors.slice(0, 2).join(" | "));
 }
 
+if (section("typed model")) {
+  console.log("A model Lumiverse does not list can be typed in, for a connection or for one person, and a name that does not say its engine waits for What this model runs");
+  const FISH = [{ id: "t1", name: "Fish here", provider: "fish_audio", model: "s2.1-pro", voice: "f0", is_default: true, has_api_key: true }];
+  const run = async (list, extra) => {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0]);
+    await page.evaluate(({ list, extra }) => {
+      window.__teardown();
+      document.getElementById("drawer").innerHTML = "";
+      window.__ttsList = list;
+      window.__settings = Object.assign({}, window.__settings, { ttsConnection: "t1" }, extra.settings || {}, { cast: window.__settings.cast.map((m) => Object.assign({}, m, { params: extra.params || {} }, extra.voices && m.id === "a" ? { voices: extra.voices } : {})) });
+      window.__synth = [];
+      window.__clipMs = 40;
+      window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio });
+    }, { list, extra });
+    await page.waitForTimeout(400);
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__synth || []).length > 0, null, { timeout: 6000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const sent = await page.evaluate(() => window.__synth || []);
+    const said = await page.evaluate(() => Array.from(document.querySelectorAll(".af-log-line")).map((n) => n.textContent).join(" | "));
+    await context.close();
+    return { sent, errors, said };
+  };
+  // A typed Fish model Lumiverse does not list: sent as the model, with the
+  // direction written at the start of the line.
+  let r = await run(FISH, { settings: { connModels: { t1: "s3-pro" } }, params: { direction: "even and [unhurried]" } });
+  check(r.sent.length > 0 && r.sent.every((b) => b.model === "s3-pro"), "a model typed for the connection is sent for every line (" + (r.sent[0] || {}).model + ")");
+  check(r.sent.length > 0 && r.sent.every((b) => /^\[even and unhurried\] /.test(b.text) && !(b.parameters || {}).voice_direction), "Lumiverse does not pass a direction on for a model it does not list, so it is at the start of each line (" + String((r.sent[0] || {}).text).slice(0, 40) + ")");
+  check(!r.errors.length, "typed Fish model: no page errors. " + r.errors.slice(0, 2).join(" | "));
+  // With nothing typed, the connection's own model is used, and the
+  // direction goes beside the line.
+  r = await run(FISH, { params: { direction: "even and [unhurried]" } });
+  check(r.sent.length > 0 && r.sent.every((b) => !b.model && (b.parameters || {}).voice_direction === "even and [unhurried]"), "with nothing typed, the connection's model is used and the direction goes beside the line");
+  // A name that does not say its engine: nothing is sent until What this
+  // model runs is picked.
+  const ELEVEN = [{ id: "t1", name: "Eleven", provider: "elevenlabs", model: "eleven_v3", voice: "v0", is_default: true, has_api_key: true }];
+  r = await run(ELEVEN, { settings: { connModels: { t1: "eleven_v9" } } });
+  check(r.sent.length === 0 && /works only with models that act/.test(r.said), "a typed name that does not say its engine sends nothing (" + r.sent.length + " sent)");
+  r = await run(ELEVEN, { settings: { connModels: { t1: "eleven_v9" }, modelRuns: { "elevenlabs eleven_v9": "eleven_v3" } } });
+  check(r.sent.some((b) => b.model === "eleven_v9") && r.sent.every((b) => b.model === "eleven_v9" || b.voice === "v1"), "once What this model runs says ElevenLabs v3 or v4, it is used, and a person with a model of their own keeps it (" + JSON.stringify(r.sent.map((b) => [b.model, b.voice])) + ")");
+  r = await run(ELEVEN, { settings: { connModels: { t1: "eleven_multilingual_v2" }, modelRuns: { "elevenlabs eleven_multilingual_v2": "eleven_v3" } } });
+  check(r.sent.length === 0, "a model known not to act is never used, whatever is saved for it (" + r.sent.length + " sent)");
+  // A model typed for one person, on ElevenLabs.
+  r = await run(ELEVEN, { voices: { t1: { voice: "v1", voiceName: "Hollow Bell", model: "eleven_v4_preview" } } });
+  const mine = r.sent.filter((b) => b.voice === "v1");
+  check(mine.length > 0 && mine.every((b) => b.model === "eleven_v4_preview"), "a model typed for one person is sent for their lines (" + JSON.stringify(mine.map((b) => b.model).slice(0, 2)) + ")");
+  check(r.sent.some((b) => b.voice !== "v1" && !b.model), "the others keep the connection's model");
+  // The boxes, on the Settings tab and on a person's card.
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, "window.__ttsList = " + JSON.stringify(ELEVEN) + "; window.__settings.ttsConnection = 't1';");
+    await toTab(page, "settings");
+    await page.waitForTimeout(400);
+    const box = page.locator("[data-af-connmodel] input");
+    check((await box.count()) === 1 && (await box.getAttribute("placeholder")) === "eleven_v4", size.name + ": Settings has Or type a model ID, with an example for the provider");
+    await box.fill("eleven_v9");
+    await box.evaluate((i) => i.blur());
+    await page.waitForTimeout(400);
+    check((await page.evaluate(() => (window.__settings.connModels || {}).t1)) === "eleven_v9", size.name + ": the typed model is saved when the box is left");
+    const runs = page.locator("[data-af-modelruns] select");
+    check((await runs.count()) === 1, size.name + ": a name that does not say its engine shows What this model runs");
+    await runs.selectOption("eleven_v3");
+    await page.waitForTimeout(400);
+    check((await page.evaluate(() => (window.__settings.modelRuns || {})["elevenlabs eleven_v9"])) === "eleven_v3", size.name + ": the engine picked is saved");
+    check(/Engine: ElevenLabs v3 or v4\./.test(await page.evaluate(() => document.getElementById("drawer").innerText)), size.name + ": the engine is shown as ElevenLabs");
+    await page.locator("[data-af-connmodel] input").fill("eleven_v4");
+    await page.locator("[data-af-connmodel] input").evaluate((i) => i.blur());
+    await page.waitForTimeout(400);
+    check((await page.locator("[data-af-modelruns]").count()) === 0, size.name + ": a name that says its engine needs no pick");
+    let ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, size.name + ": the Settings tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    await page.locator("[data-af-connmodel] input").fill("");
+    await page.locator("[data-af-connmodel] input").evaluate((i) => i.blur());
+    await page.waitForTimeout(400);
+    check(!(await page.evaluate(() => (window.__settings.connModels || {}).t1)), size.name + ": emptying the box goes back to the connection's model");
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    await page.locator('.af-person[data-person="a"] .af-person-head').click();
+    await page.waitForTimeout(600);
+    const pbox = page.locator('.af-person[data-person="a"] [data-af-modelid] input');
+    check((await pbox.count()) === 1, size.name + ": a person's card has Or type a model ID");
+    await pbox.fill("orbit-2");
+    await pbox.evaluate((i) => i.blur());
+    await page.waitForTimeout(500);
+    const pm = await page.evaluate(() => ((window.__settings.cast.find((c) => c.id === "a") || {}).voices || {}).t1 || {});
+    check(pm.model === "orbit-2", size.name + ": the person's typed model is saved (" + JSON.stringify(pm) + ")");
+    check((await page.locator('.af-person[data-person="a"] [data-af-modelruns] select').count()) === 1, size.name + ": their unknown model shows What this model runs");
+    check((await page.evaluate(() => document.activeElement && document.activeElement.tagName)) !== "INPUT", size.name + ": no box is left focused by the code");
+    ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, size.name + ": the Cast tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("long lines kept")) {
   console.log("A line too long for one message to the backend is kept in parts, each under Lumiverse's 4 MB");
   const { context, page, errors } = await open(THEMES[0], SIZES[1]);
