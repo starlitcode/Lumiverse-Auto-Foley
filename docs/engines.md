@@ -193,12 +193,12 @@ An **OpenRouter TTS** connection in Lumiverse can run ElevenLabs, Fish Audio and
 | Model on OpenRouter | Engine |
 | --- | --- |
 | `elevenlabs/eleven-v4`, `elevenlabs/eleven-v4-turbo`, `elevenlabs/eleven-v3`, `elevenlabs/eleven-v3-conversational` | ElevenLabs v3 or v4 |
-| `fish-audio/s2.1-pro`, `fish-audio/s2.1-pro-free` and Drama 3 | Fish Audio |
+| `fish-audio/s2.1-pro`, `fish-audio/s2.1-pro-free`, `fish-audio/s2-pro`, `fish-audio/drama-3` | Fish Audio |
 | `google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts` | Gemini 3.8 |
 
 - OpenRouter's other voice models do not act, so Auto Foley does not use them.
-- Lumiverse sends OpenRouter only the text, the voice and the speed. So through OpenRouter, Stability, Similarity, Speed, Language and Fish Audio's own settings are not shown, since they cannot be sent. Big moments only let the audience cheer.
-- A person's **More settings** has their usual way of speaking, for Gemini 3.8, and **Fish Audio direction**, for Fish Audio. OpenRouter does not pass the direction on, so Auto Foley writes it at the start of each of their lines, as a tag.
+- Lumiverse sends OpenRouter only the text, the voice, the speed and, on Gemini 3.8, the style. So through OpenRouter, Stability, Similarity, Speed, Language and Fish Audio's own settings are not shown, since they cannot be sent. Big moments only let the audience cheer.
+- A person's **More settings** has **Gemini style**, for Gemini 3.8, and **Fish Audio direction**, for Fish Audio. OpenRouter does not pass the direction on, so Auto Foley writes it at the start of each of their lines, as a tag.
 - Each model has its own voices on OpenRouter. ElevenLabs has 21, such as `george`, `sarah` and `river`. Gemini has its 30. Auto Foley picks from the model's own list.
 - Fish Audio on OpenRouter has no list of voices. Type a Fish Audio voice ID under **Or type a voice name or ID**, in the Cast tab. With none, the voice saved on the connection in Lumiverse is used.
 

@@ -25,6 +25,7 @@ _2026-12-05_
 
 ### Changed
 
+- **The docs list every acting model OpenRouter serves.** The table under **Through OpenRouter** now names `fish-audio/s2-pro` and `fish-audio/drama-3`, and says the Gemini style reaches Gemini 3.8 through OpenRouter. See [Through OpenRouter](docs/engines.md#through-openrouter).
 - **The Gemini style and Fish Audio direction hints say a custom voice may not need them.** The hint for **Fish Audio direction** on an OpenRouter connection already said so. Now the hints for **Gemini style** and for **Fish Audio direction** on a Fish Audio connection say it too.
 - **Hear a sample says what was sent.** The line under the buttons says the text sent, word for word, and how many characters. It names each instruction sent with it, the Gemini style on Gemini 3.8 and the direction on Fish Audio, and says it is not read aloud. On Fish Audio, the direction shows at the start of the text, where Lumiverse puts it. A line under **Test their voice** says what it sends on their engine. With a voice price set, it also says about how much the sample cost. While it waits, it counts the seconds. The line stays while the sample is made and while it plays, and goes at your next press once it ends or is stopped.
 - **Hear a sample is apart from Remove.** It is in the **Test their voice** block, and **Remove** has its own row under it.

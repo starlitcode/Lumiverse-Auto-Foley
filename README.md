@@ -62,7 +62,7 @@ Once a message has been performed, a small player sits under its text, with Back
 - [Voice engines](docs/engines.md): what each engine can do, and how to set up Chatterbox, OpenVox and Cartesia
 - [Sound quality](docs/engines.md#sound-quality-and-where-it-replaces-lumiverses-tts): the format each engine sends, and where Auto Foley replaces Lumiverse's own TTS settings
 - [The Director](docs/director.md): what it does, what it is sent, and its prompt
-- [The cast](docs/cast.md): voices for personas, characters and NPCs
+- [The cast](docs/cast.md): voices for personas, characters and NPCs, and moods for pictures, voices and expressions
 - [Writing for each voice engine](docs/writing.md): which box is read by what, and examples to copy for each engine
 - [Sounds](docs/sounds.md): sounds in the voice, sound effects and your library
 - [Scene music](docs/music.md): music for the mood of the scene, from your library or Freesound
