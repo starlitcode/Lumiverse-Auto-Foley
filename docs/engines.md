@@ -13,7 +13,7 @@
 | Engine | Voice tags | Notes on how a line is said | Sounds inside a line | Singing |
 | --- | --- | --- | --- | --- |
 | ElevenLabs, Eleven v3 or v4 | Any short tag | No | Yes | Yes, with `[sings]` |
-| Fish Audio S2, S2.1 or Drama 3 | Any short tag | No | No | Yes, with `[singing]` |
+| Fish Audio S2, S2.1, S3 or Drama 3 | Any short tag | No | No | Yes, with `[singing]` |
 | Gemini 3.8 Flash TTS or Flash-Lite TTS | Only its own sound tags | Yes | No | Yes, with a note |
 | Chatterbox-Turbo | Only its nine sound tags | No | No | No |
 | OmniVoice | Only its own sound tags | No | No | No |
@@ -193,7 +193,7 @@ An **OpenRouter TTS** connection in Lumiverse can run ElevenLabs, Fish Audio and
 | Model on OpenRouter | Engine |
 | --- | --- |
 | `elevenlabs/eleven-v4`, `elevenlabs/eleven-v4-turbo`, `elevenlabs/eleven-v3`, `elevenlabs/eleven-v3-conversational` | ElevenLabs v3 or v4 |
-| `fish-audio/s2.1-pro`, `fish-audio/s2.1-pro-free`, `fish-audio/s2-pro`, `fish-audio/drama-3` | Fish Audio |
+| `fish-audio/s3-pro`, `fish-audio/s3-pro:free`, `fish-audio/s2.1-pro`, `fish-audio/s2.1-pro-free`, `fish-audio/s2-pro`, `fish-audio/drama-3` | Fish Audio |
 | `google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts` | Gemini 3.8 |
 
 - OpenRouter's other voice models do not act, so Auto Foley does not use them.

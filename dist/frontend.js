@@ -222,7 +222,7 @@ const CARTESIA_EMOTIONS = [
 ];
 const ENGINE_LIST = [
     { id: 'eleven_v3', label: 'ElevenLabs v3 or v4', tags: 'free', list: [], wrap: '[]', style: false, inVoiceSounds: true, singTag: 'sings', singStyle: false, eleven: true, supported: true },
-    { id: 'fish', label: 'Fish Audio S2 or Drama 3', tags: 'free', list: [], wrap: '[]', style: false, inVoiceSounds: false, singTag: 'singing', singStyle: false, eleven: false, supported: true, perSentence: true },
+    { id: 'fish', label: 'Fish Audio S2, S3 or Drama 3', tags: 'free', list: [], wrap: '[]', style: false, inVoiceSounds: false, singTag: 'singing', singStyle: false, eleven: false, supported: true, perSentence: true },
     { id: 'gemini', label: 'Gemini 3.8 TTS', tags: 'list', list: GEMINI_TAGS, wrap: '<>', style: true, inVoiceSounds: false, singTag: '', singStyle: true, eleven: false, supported: true },
     { id: 'chatterbox_turbo', label: 'Chatterbox-Turbo', tags: 'list', list: CHATTERBOX_TAGS, wrap: '[]', style: false, inVoiceSounds: false, singTag: '', singStyle: false, eleven: false, supported: true },
     { id: 'omnivoice', label: 'OmniVoice', tags: 'list', list: OMNIVOICE_TAGS, wrap: '[]', style: false, inVoiceSounds: false, singTag: '', singStyle: false, eleven: false, supported: true },
@@ -349,7 +349,7 @@ function noTagsWhy(conn, model) {
     if (provider === 'elevenlabs')
         return what + (m || 'This model') + ' does not. Pick Eleven v3 or Eleven v4 on the connection, or for this person in the Cast tab.';
     if (provider === 'fish_audio')
-        return what + 'Fish Audio S1 does not. Pick S2.1 Pro, S2 Pro or Drama 3.';
+        return what + 'Fish Audio S1 does not. Pick S3 Pro, S2.1 Pro, S2 Pro or Drama 3.';
     // Google shuts down the Gemini 2.5 and 3.1 TTS models on December 18,
     // 2026, so they are not used, and the reason is said plainly.
     if (/gemini-(2\.5|3\.1)-[a-z0-9.-]*tts/.test(m.toLowerCase()) && (provider === 'google_tts' || provider === 'google_vertex_tts' || provider === 'openrouter_tts'))

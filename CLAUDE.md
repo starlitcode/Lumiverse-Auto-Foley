@@ -138,7 +138,7 @@ Two skills are available. Load them before starting work.
 - Auto Foley is only for models that act out tags. It speaks through a TTS
   connection in Lumiverse, with Lumiverse's own `/api/v1/tts/synthesize`
   route. Lumiverse keeps every speech key.
-- These engines act: ElevenLabs v3 and v4, Fish Audio S2 and Drama 3, Gemini
+- These engines act: ElevenLabs v3 and v4, Fish Audio S2, S3 and Drama 3, Gemini
   3.8, Chatterbox-Turbo, OmniVoice and Cartesia Sonic 3. OpenVox runs OmniVoice
   and Chatterbox Turbo on the reader's own computer. Cartesia takes one
   feeling for a whole line, sent beside it as `emotion`, and only
@@ -150,7 +150,7 @@ Two skills are available. Load them before starting work.
 - The engine is found from the connection's provider and model by
   `engineOf`. Chatterbox runs behind an OpenAI-style connection, so it is
   found by name. **What this connection runs** in Settings overrides it.
-- OpenRouter serves ElevenLabs v3 and v4, Fish Audio S2.1 and Drama 3, and
+- OpenRouter serves ElevenLabs v3 and v4, Fish Audio S2, S3 and Drama 3, and
   Gemini 3.8, which `engineOf` reads as those engines. Lumiverse sends
   OpenRouter only the text, the voice, the speed and, on Gemini 3.8, the
   style, so the other engine settings are hidden there. Voices come from

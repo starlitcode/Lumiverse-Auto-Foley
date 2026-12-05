@@ -949,7 +949,7 @@ describe("directing for each voice engine", () => {
   const msg = { type: "direct", chatId: "c1", messageId: "m2", swipeId: 0, name: "Oren Sallow", text: 'Oren leaned on the rail. "Not again." The kettle shrieked behind him.' };
   const sent = (h: Host) => JSON.parse(h.calls.generate[0].messages[1].content);
   const GEMINI = { id: "gemini", label: "Gemini 3.8 TTS", tags: "list", list: ["sigh", "laugh", "gasp", "short pause"], style: true, inVoiceSounds: false, sing: true };
-  const FISH = { id: "fish", label: "Fish Audio S2 or Drama 3", tags: "free", list: [], style: false, inVoiceSounds: false, sing: true };
+  const FISH = { id: "fish", label: "Fish Audio S2, S3 or Drama 3", tags: "free", list: [], style: false, inVoiceSounds: false, sing: true };
   const answer = JSON.stringify({
     lines: [
       { i: 0, speaker: "Narrator", text: "Oren leaned on the rail.", before: "", after: "" },
