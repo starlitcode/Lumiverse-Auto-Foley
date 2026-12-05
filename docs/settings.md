@@ -172,10 +172,44 @@ Auto Foley sorts the text of a message into five kinds. Each kind has a choice u
 - **Read as narration** uses the Narrator's voice, and **Narration** says how it is played.
 - **Skip** leaves the text out. The Director does not see it either.
 - Asterisks and parentheses inside quote marks stay part of what is said, as in `"I *mean* it."`.
+- A few quoted words inside a sentence, such as `the so-called "shortcut"`, are read with the narration. See [Quoted words inside a sentence](#quoted-words-inside-a-sentence).
 - `((Double parentheses))` are always left out. See [What is not read aloud](#what-is-not-read-aloud).
 - Text between asterisks read as narration joins the narration beside it, so `She waited. *checks the latch* Nothing moved.` is one line.
 - For a story written as `*waves* Hello there.`, set **Undecorated text** to **Read as speech**.
 - For a character who says one thing and thinks another, as in `"Sure, I would love to." (Absolutely not.)`, set **Text in parentheses** to **Read as thoughts**. Both lines are then in their voice.
+
+### Quoted words inside a sentence
+
+#### In short
+
+- Quote marks are not always speech. A story can put a few words in quotes for emphasis, a title or a word being talked about.
+- With **Read quoted words inside a sentence as narration** on, such words are read with the narration around them, quote marks and all.
+- It is under **Quoted text**, and on by default. It shows while **Quoted text** is **Read as speech** and **Undecorated text** is **Read as narration**.
+
+#### How it tells them apart
+
+Quoted text is read with the narration when all of these are true:
+
+1. It is one to three words.
+2. It has no punctuation of its own, such as a comma, a dash or a question mark. A hyphen inside a word, as in `"Ice-Cream"`, does not count.
+3. The narration before it goes on into it, so it does not start a sentence.
+4. The word before it is not a speech verb, such as said, asked or whispered.
+5. The words after it are not a speaker and a speech verb, such as `she said` or `said Wren`.
+
+Anything else in quote marks is speech, as before.
+
+#### An example
+
+`The so-called "shortcut" added an hour, and Tobin muttered "never again" under his breath. A tired "Fine-" was all Ama said.`
+
+- `"shortcut"` is read with the narration: `The so-called "shortcut" added an hour, and Tobin muttered`.
+- `"never again"` is speech, since it comes after muttered.
+- `"Fine-"` is speech, since it ends in a dash.
+
+#### What to know
+
+- A short line of speech in the middle of a sentence with no speech verb, such as `a quiet "thanks" came from the back`, is read by the narrator. The word is still read, in the narrator's voice.
+- A message played before keeps the script it was given. Press **Direct again** on the Stage tab to read it with the new setting.
 
 ### Text messages in backticks
 

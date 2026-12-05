@@ -3013,6 +3013,7 @@ const DEFAULTS: any = {
   asterisks: 'narration',
   parens: 'narration',
   quotedText: 'speech',
+  quotedWords: true,
   plainText: 'narration',
   backticks: 'skip',
   oocRead: 'narration',
@@ -3201,6 +3202,11 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   // The Stage tab's live parts, while it is drawn.
   let stageRefs: any = null;
+  // What the Now playing box showed, and how tall it was, before the page
+  // was last redrawn. It is kept only while the redraw is of the Stage. The
+  // Stage is redrawn as a performance starts and ends, and the new box
+  // starts from what the old one showed, so the change is still smooth.
+  let theaterCarry: any;
   // Mute on the mixer is for this page only, and is not saved.
   const muted: Record<string, boolean> = { voice: false, sound: false, music: false, ambience: false };
 
@@ -13482,6 +13488,99 @@ export function setup(ctx: Ctx, overrides?: any) {
     reveal(box, open);
   }
 
+  // What a box shows changes smoothly, such as the line box on the Stage
+  // when a performance starts or ends. What it shows fades and slides 4
+  // pixels up and out, the new content is put in, and it fades and slides 4
+  // pixels down into place while the box's height eases to its new one. A
+  // change asked for while one runs replaces what is put in. With Reduce
+  // motion, or with the box out of sight, it changes at once. The styles are
+  // CSS transitions, as reveal's are, and are taken off once it settles.
+  // from is the height, in CSS pixels, of a box this one was drawn in place
+  // of. It holds that height while the old content fades out.
+  function swapIn(box: HTMLElement, fades: HTMLElement[], apply: () => void, from = 0) {
+    const b = box as any;
+    b._afApply = apply;
+    if (b._afSwap) return;
+    if (calm() || !box.isConnected || !box.getClientRects().length) {
+      b._afApply = null;
+      apply();
+      return;
+    }
+    const ease = (el: HTMLElement, how: string, opacity: string, y: number) => {
+      el.style.transition = how ? 'opacity ' + how + ', transform ' + how : 'none';
+      el.style.opacity = opacity;
+      el.style.transform = y ? 'translateY(' + y + 'px)' : 'none';
+    };
+    const edgesOf = () => {
+      const how = getComputedStyle(box);
+      return how.boxSizing === 'border-box' ? 0 : ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((n, k) => n + (parseFloat((how as any)[k]) || 0), 0);
+    };
+    const h0 = from || box.offsetHeight;
+    let minHeld: string | null = null;
+    if (from && Math.abs(from - box.offsetHeight) > 1) {
+      minHeld = box.style.minHeight;
+      box.style.transition = 'none';
+      box.style.minHeight = '0px';
+      box.style.height = Math.max(0, from - edgesOf()) + 'px';
+    }
+    for (const f of fades) ease(f, '150ms ease-in', '0', -4);
+    b._afSwapOut = true;
+    let minWas = minHeld || '';
+    const settle = () => {
+      b._afSwap = null;
+      b._afSwapOut = false;
+      box.style.transition = '';
+      box.style.height = '';
+      box.style.minHeight = minWas;
+      for (const f of fades) {
+        f.style.transition = '';
+        f.style.opacity = '';
+        f.style.transform = '';
+      }
+    };
+    const out = setTimeout(() => {
+      timers.delete(out);
+      const now = b._afApply as (() => void) | null;
+      b._afApply = null;
+      b._afSwapOut = false;
+      // The held height comes off to read the new one.
+      if (minHeld !== null) {
+        box.style.height = '';
+        box.style.minHeight = minHeld;
+      }
+      if (now) now();
+      if (!box.isConnected) return settle();
+      // offsetHeight is in CSS pixels, so UI Scale does not change it. A
+      // content-box box counts its padding and edge outside its height.
+      const h1 = box.offsetHeight;
+      minWas = box.style.minHeight;
+      if (Math.abs(h1 - h0) > 1) {
+        const edges = edgesOf();
+        box.style.transition = 'none';
+        box.style.minHeight = '0px';
+        box.style.height = Math.max(0, h0 - edges) + 'px';
+        void box.offsetWidth;
+        box.style.transition = 'height 240ms ease-out';
+        box.style.height = Math.max(0, h1 - edges) + 'px';
+      }
+      for (const f of fades) ease(f, 'none', '0', 4);
+      void box.offsetWidth;
+      for (const f of fades) ease(f, '220ms ease-out', '1', 0);
+      const done = setTimeout(() => {
+        timers.delete(done);
+        settle();
+        // A change asked for while it came in is put in now.
+        const late = b._afApply as (() => void) | null;
+        b._afApply = null;
+        if (late) late();
+      }, 260);
+      timers.add(done);
+      b._afSwap = done;
+    }, 150);
+    timers.add(out);
+    b._afSwap = out;
+  }
+
   // CSS transitions, the same as Auto Retry and Auto Refine. Phones can draw
   // the whole tab blank for a frame when a box like this is moved with the
   // Web Animations API. The styles set here are taken off once it has
@@ -14372,6 +14471,20 @@ export function setup(ctx: Ctx, overrides?: any) {
     const was = box ? box.scrollTop : 0;
     const held = page.style.minHeight;
     if (!held) page.style.minHeight = page.offsetHeight + 'px';
+    theaterCarry = undefined;
+    if (stageRefs && stageRefs.theaterItem !== -1) {
+      const q0 = stageRefs.q;
+      const th0 = q0('theater');
+      theaterCarry = th0 && {
+        key: stageRefs.theaterItem,
+        who: q0('who').innerHTML,
+        line: q0('line').innerHTML,
+        cue: q0('cue').innerHTML,
+        state: th0.dataset.state || '',
+        whoKind: th0.dataset.who || '',
+        height: th0.offsetHeight,
+      };
+    }
     page.innerHTML = '';
     page.classList.remove('af-finding');
     stageRefs = null;
@@ -14509,6 +14622,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // lines tall, so nothing is cut off at the bottom.
     'max-height:calc(1.45em * 8 + 18px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere;white-space:pre-line}' +
     '.af-pl-said[data-quiet]{color:var(--af-muted)}' +
+    '.af-pl-saidtext{display:block}' +
     '.af-pl-tr{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;min-height:52px;padding:0 40px}' +
     '.af-pl-tr .af-pl-side{position:absolute;top:50%;transform:translateY(-50%);width:32px;height:32px;border-radius:9px;background:transparent;color:var(--af-muted)}' +
     '.af-pl-tr .af-pl-side:first-child{left:0}.af-pl-tr .af-pl-side:last-child{right:0}' +
@@ -15221,7 +15335,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         '<div class="af-pl-now"><span class="af-avatar" data-p="face"></span><div class="af-pl-id"><span class="af-pl-cap" data-p="cap">Now playing</span><b data-p="who"></b></div>' +
         AIR_HTML +
         '</div>' +
-        '<div class="af-pl-said" data-p="said" aria-live="polite"></div>' +
+        '<div class="af-pl-said" data-p="said" aria-live="polite" data-quiet><span class="af-pl-saidtext" data-p="saidtext"></span></div>' +
         '<div class="af-pl-tr">' +
           '<button type="button" class="af-round af-pl-side" data-p="prep" aria-pressed="false">' + ICON_PREP + '</button>' +
           '<button type="button" class="af-round" data-p="back" aria-label="Back one part" title="Back one part">' + ICON_BACK + '</button>' +
@@ -15552,9 +15666,24 @@ export function setup(ctx: Ctx, overrides?: any) {
     const said = q('said');
     const words = it && it.kind === 'voice' && line ? stripTags(line.text) : it && it.sound ? it.sound : '';
     const text = words || (busyMessage ? busyWords() + '.' : phase && !/^(Stopped|Finished)$/.test(phase) ? phase : playerWhose === 'mine' ? 'Press Play to perform your latest message.' : 'Press Play to perform the latest reply.');
-    setText(said, text);
-    if (words) said.removeAttribute('data-quiet');
-    else said.setAttribute('data-quiet', '');
+    let saidText = q('saidtext');
+    if (!saidText) {
+      said.innerHTML = '<span class="af-pl-saidtext" data-p="saidtext"></span>';
+      saidText = q('saidtext');
+    }
+    const quiet = !words;
+    const put = () => {
+      setText(saidText, text);
+      if (quiet) said.setAttribute('data-quiet', '');
+      else said.removeAttribute('data-quiet');
+    };
+    // A performance starting or ending changes the box smoothly: the first
+    // line comes in where the hint was, and the hint comes back after the
+    // last line. A line after a line changes at once, as the words do.
+    const flips = said.hasAttribute('data-quiet') !== quiet;
+    if ((said as any)._afSwap || (flips && (said as any)._afPainted)) swapIn(said, [saidText], put);
+    else put();
+    (said as any)._afPainted = true;
     // The page's margin rule takes the color of whoever is speaking.
     const whoKind = it && it.kind === 'voice' && line ? partWho(line) : it ? 'sound' : '';
     if ((said.dataset.who || '') !== whoKind) said.dataset.who = whoKind;
@@ -16006,7 +16135,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
     });
 
-    stageRefs = { now, q, logBox, retryRow, theaterItem: -1 };
+    stageRefs = { now, q, logBox, retryRow, theaterItem: -1, theaterWas: theaterCarry };
     paintStage();
     paintLog();
     paintTheater();
@@ -16401,7 +16530,32 @@ export function setup(ctx: Ctx, overrides?: any) {
     const it = sh ? sh.items[Math.min(sh.index, sh.items.length - 1)] : null;
     const key = sh && it ? sh.index + ':' + it.kind : 'none';
     if (stageRefs.theaterItem === key) return;
+    const carried = stageRefs.theaterItem === -1 ? stageRefs.theaterWas : null;
+    const was = carried ? carried.key : stageRefs.theaterItem;
     stageRefs.theaterItem = key;
+    const th = q('theater') as HTMLElement;
+    // A performance starting or ending changes the box smoothly. A change
+    // between two parts while one runs is put in when it lands.
+    const paint = () => paintTheaterNow(sh, it);
+    const playing = /^\d+:/.test(String(was));
+    if ((was === 'none' && key !== 'none') || (playing && key === 'none') || (th as any)._afSwap) {
+      if (carried && !calm()) {
+        who.innerHTML = carried.who;
+        lineBox.innerHTML = carried.line;
+        cue.innerHTML = carried.cue;
+        th.dataset.state = carried.state;
+        th.dataset.who = carried.whoKind;
+      }
+      swapIn(th, [who, lineBox, cue], paint, carried ? carried.height : 0);
+    } else paint();
+  }
+
+  function paintTheaterNow(sh: any, it: any) {
+    if (!stageRefs) return;
+    const q = stageRefs.q;
+    const who = q('who');
+    const lineBox = q('line');
+    const cue = q('cue');
     q('theater').dataset.state = it ? it.kind : 'idle';
     q('theater').dataset.who = it && it.kind === 'voice' && it.line ? partWho(it.line) : it ? 'sound' : '';
     if (!it) {
@@ -16500,7 +16654,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (stageRefs && tab === 'stage') {
       paintTheater();
       const box = stageRefs.q('line') as HTMLElement;
-      if (box)
+      // While the box fades out at the start or end of a performance, its
+      // words keep how they look, so a line fades out as it was.
+      if (box && !(stageRefs.q('theater') as any)._afSwapOut)
         box.querySelectorAll('.af-w').forEach((w: Element) => {
           const n = Number((w as HTMLElement).dataset.afPart);
           const said = !!v && n <= v.k;
@@ -30939,19 +31095,35 @@ export function setup(ctx: Ctx, overrides?: any) {
         { id: 'skip', label: 'Skip' },
       ], S.oocRead || 'narration', (v) => set({ oocRead: v }), 'Lumiverse’s OOC comments, such as <lumiaooc name="Wisp">. Read as narration is the default. In the voice it names, that name joins the cast.'),
     );
+    // Only while quoted text is speech and undecorated text is narration.
+    // Built either way, so it opens and closes smoothly.
+    const wordsUnder = el('<div class="af-sub"><div class="af-under"></div></div>');
+    const wordsOpen = () => (S.quotedText || 'speech') === 'speech' && (S.plainText || 'narration') === 'narration';
     r.appendChild(
       select('Quoted text', [
         { id: 'speech', label: 'Read as speech' },
         { id: 'narration', label: 'Read as narration' },
         { id: 'skip', label: 'Skip' },
-      ], S.quotedText || 'speech', (v) => set({ quotedText: v }), 'Text in quote marks. Read as speech is the default, in the speaker’s voice.'),
+      ], S.quotedText || 'speech', (v) => {
+        set({ quotedText: v });
+        showUnder(wordsUnder, wordsOpen());
+      }, 'Text in quote marks. Read as speech is the default, in the speaker’s voice.'),
     );
+    (wordsUnder.firstElementChild as HTMLElement).appendChild(
+      toggle('Read quoted words inside a sentence as narration', 'On by default, such as the so-called “shortcut”. A quote that ends in punctuation, or comes after a word such as said, stays speech.', 'quotedWords'),
+    );
+    wordsUnder.setAttribute('data-af-quotedwords', '');
+    wordsUnder.hidden = !wordsOpen();
+    r.appendChild(wordsUnder);
     r.appendChild(
       select('Undecorated text', [
         { id: 'narration', label: 'Read as narration' },
         { id: 'speech', label: 'Read as speech' },
         { id: 'skip', label: 'Skip' },
-      ], S.plainText || 'narration', (v) => set({ plainText: v }), 'Text with no marks around it. Read as narration is the default. Read as speech suits stories written as *she waves* Hello.'),
+      ], S.plainText || 'narration', (v) => {
+        set({ plainText: v });
+        showUnder(wordsUnder, wordsOpen());
+      }, 'Text with no marks around it. Read as narration is the default. Read as speech suits stories written as *she waves* Hello.'),
     );
     r.appendChild(
       segmented('Narration', [
