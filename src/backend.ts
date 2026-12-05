@@ -507,6 +507,9 @@ interface Settings {
   parens: string;
   // Text in quote marks: read as speech, read as narration, or left out.
   quotedText: string;
+  // A few quoted words inside a sentence of narration are read with the
+  // narration, while quoted text is read as speech.
+  quotedWords: boolean;
   // Text with no marks around it: read as narration, read as speech, or
   // left out.
   plainText: string;
@@ -639,6 +642,7 @@ const DEFAULT_SETTINGS: Settings = {
   asterisks: 'narration',
   parens: 'narration',
   quotedText: 'speech',
+  quotedWords: true,
   plainText: 'narration',
   backticks: 'skip',
   oocRead: 'narration',
@@ -1536,6 +1540,7 @@ function cleanSettings(raw: any): Settings {
     soundCheck: bool(r.soundCheck, d.soundCheck),
     skipOn: bool(r.skipOn, d.skipOn),
     emojisOn: bool(r.emojisOn, d.emojisOn),
+    quotedWords: bool(r.quotedWords, d.quotedWords),
     ownFaces: str(r.ownFaces, OWN_FACES_TEXT_MAX),
     skipPatterns: str(r.skipPatterns, 8000),
     speechMarks: pick(r.speechMarks, ['auto', 'single'] as const, 'auto'),
@@ -2446,6 +2451,9 @@ interface SplitOptions {
   parens?: string;
   // Text in quote marks: 'speech', 'narration' or 'skip'.
   quoted?: string;
+  // Whether a few quoted words inside a sentence of narration are read with
+  // the narration. On unless it is false.
+  quotedWords?: boolean;
   // Text with no marks around it: 'narration', 'speech' or 'skip'.
   plain?: string;
   // Text in `backticks` or a ``` block: 'skip', 'narration' or 'speech'.
@@ -2492,6 +2500,49 @@ const TICK_CLOSE = '\uE005';
 // say. Thoughts are read in the speaker's own voice, so they are speech
 // lines. A paragraph break ends a narration line. Asterisks and
 // parentheses inside quote marks stay part of what is said.
+// Words next to quoted text that say it is spoken: the verbs used to find
+// who spoke, and a few more, such as "she went". Made on first use, since
+// SPEECH_VERBS is set further down.
+// Words for who speaks, next to such a verb.
+const QUOTE_PEOPLE = new Set(['i', 'he', 'she', 'they', 'we', 'you', 'someone', 'somebody', 'everyone']);
+let quoteVerbs: Set<string> | null = null;
+function isQuoteVerb(word: string): boolean {
+  if (!quoteVerbs) quoteVerbs = new Set(SPEECH_VERBS.split('|').concat('say saying ask asking screamed screams mumbled mumbles repeated repeats echoed echoes sang sings barked barks gasped gasps managed blurted blurts went goes'.split(' ')));
+  return quoteVerbs.has(word);
+}
+// Whether quoted text at found[i] is a few words inside a sentence of
+// narration, such as the so-called "shortcut" or a word used for emphasis,
+// and not speech. It holds one to three words with no punctuation of their
+// own, the narration before it goes on into it, and nothing near it says it
+// is spoken. "Oh-" or "Fine," is still speech, and so is "fine" after
+// "she said".
+function inlineQuote(found: { kind: string; text: string; para: number; marks?: string }[], i: number, plainHow: string): boolean {
+  const x = found[i];
+  if (!x.marks || x.marks.length !== 2 || plainHow !== 'narration') return false;
+  const words = x.text.split(/\s+/).filter(Boolean);
+  if (words.length < 1 || words.length > 3 || x.text.length > 40) return false;
+  if (/[.,!?;:\u2026\-\u2013\u2014~]/.test(x.text.replace(/(\p{L})[-'\u2019](?=\p{L})/gu, '$1'))) return false;
+  const before = found[i - 1];
+  if (!before || before.kind !== 'plain' || before.para !== x.para) return false;
+  const lead = before.text.trim();
+  if (!/[\p{L}\p{N}]$/u.test(lead) && !/[\p{L}\p{N}][,]$/u.test(lead)) return false;
+  // A word joined with a hyphen is one word, so "so-called" is not "called".
+  const lastWord = (lead.match(/([\p{L}'\u2019-]+)[,]?$/u) || ['', ''])[1].toLowerCase();
+  if (isQuoteVerb(lastWord)) return false;
+  const after = found[i + 1];
+  if (after && after.para === x.para) {
+    if (after.kind !== 'plain') return false;
+    // A verb after it counts with a speaker beside it, as in "go" said Wren
+    // or "go" she said, so "shortcut" added an hour is still narration.
+    const m = after.text.trim().match(/^,?\s*([\p{L}'\u2019-]+)\s+([\p{L}'\u2019-]+)/u);
+    if (m) {
+      const who = (w: string) => QUOTE_PEOPLE.has(w.toLowerCase()) || /^\p{Lu}/u.test(w);
+      if ((isQuoteVerb(m[1].toLowerCase()) && who(m[2])) || (who(m[1]) && isQuoteVerb(m[2].toLowerCase()))) return false;
+    }
+  }
+  return true;
+}
+
 function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: ThinkPair[]): Segment[] {
   const o: SplitOptions = Array.isArray(extra) || extra === undefined ? { extra: extra as string[] | undefined, bound } : extra;
   // Out-of-character notes are found after thinking and the reader's own
@@ -2542,17 +2593,28 @@ function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: Thi
   t = t.replace(/\(([^()\n]{1,600})\)/g, PAREN_OPEN + '$1' + PAREN_CLOSE);
   const marks = o.marks === 'single' ? 'single' : 'auto';
   type Found = 'quoted' | 'plain' | 'asterisked' | 'parens' | 'ticked';
-  const found: { kind: Found; text: string; para: number }[] = [];
+  const found: { kind: Found; text: string; para: number; marks?: string; tail?: string }[] = [];
   let buf = '';
   let para = 0;
+  // The quote marks around the text being read, kept for a few quoted words
+  // inside a sentence, which are read as part of the narration.
+  let marked = '';
   const flush = (kind: Found) => {
     const text = buf.replace(/[*\uE000-\uE005]/g, ' ').replace(/[ \t]+/g, ' ').trim();
     buf = '';
+    const marks = marked;
+    marked = '';
     if (!text) return;
-    if (/[\p{L}\p{N}]/u.test(text)) found.push({ kind, text, para });
+    if (/[\p{L}\p{N}]/u.test(text)) found.push(marks ? { kind, text, para, marks } : { kind, text, para });
     // Punctuation left after a span, such as the period in "She waited
     // (for hours).", stays with the text before it.
-    else if (kind === 'plain' && found.length && found[found.length - 1].para === para) found[found.length - 1].text += text;
+    else if (kind === 'plain' && found.length && found[found.length - 1].para === para) {
+      // After quoted text it is kept apart, so the quote's own words can be
+      // told from the sentence's punctuation.
+      const last = found[found.length - 1];
+      if (last.marks) last.tail = (last.tail || '') + text;
+      else last.text += text;
+    }
   };
   {
     let inStar = false;
@@ -2628,6 +2690,7 @@ function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: Thi
           }
           flush('plain');
           closers = openers[ch];
+          marked = ch;
           continue;
         }
       } else if (closers) {
@@ -2636,6 +2699,7 @@ function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: Thi
             buf += ch;
             continue;
           }
+          marked += ch;
           flush('quoted');
           closers = '';
           continue;
@@ -2679,8 +2743,17 @@ function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: Thi
     ticked: o.backticks || 'skip',
   };
   const parts: { kind: SegKind; text: string; para: number; ticked?: boolean }[] = [];
-  for (const x of found) {
-    const how = doWith[x.kind];
+  for (let i = 0; i < found.length; i++) {
+    const x = found[i];
+    let how = doWith[x.kind];
+    // A few quoted words inside a sentence of narration, such as a word
+    // used for emphasis or a title, are read with the narration, marks
+    // and all, while quoted text is read as speech.
+    if (how === 'speech' && x.kind === 'quoted' && o.quotedWords !== false && inlineQuote(found, i, doWith.plain)) {
+      how = 'narration';
+      x.text = (x.marks as string)[0] + x.text + (x.marks as string)[1];
+    }
+    if (x.tail) x.text += x.tail;
     if (how === 'skip') continue;
     const kind: SegKind = how === 'narration' ? 'narration' : 'speech';
     const last = parts[parts.length - 1];
@@ -5066,7 +5139,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   }
   await readKeptScripts(uid, s);
   const skip = s.skipOn ? skipsFor(s.skipPatterns) : { list: [], bad: [] };
-  const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces, ooc: s.oocRead });
+  const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, quotedWords: s.quotedWords, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces, ooc: s.oocRead });
   if (!p.fresh) {
     const kept = keptScript(uid, key, messageId, segs.map((g) => g.text).join('\n'), engine.id);
     if (kept) {

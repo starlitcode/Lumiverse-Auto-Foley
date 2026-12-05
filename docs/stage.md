@@ -5,7 +5,7 @@ The Stage tab shows the message being performed. This page also covers the playe
 ## What is on it
 
 - **Start here**: the first steps, with a button for each one that happens on another tab. **Got it** hides it.
-- **Now playing**: **Play** performs the latest reply. **Latest reply** and **My latest message** choose which one. It shows each part as it plays. See [Playing a message again](#playing-a-message-again) and [Downloads and videos](#downloads-and-videos).
+- **Now playing**: **Play** performs the latest reply. **Latest reply** and **My latest message** choose which one. It shows each part as it plays. When a message starts, the first line fades in where the hint was. After the last line, it fades out and the hint comes back. See [Playing a message again](#playing-a-message-again) and [Downloads and videos](#downloads-and-videos).
 - **Mixer**: how loud the voices, the sounds and the music are, apart from each other. **Music** shows while [Scene music](music.md) is on, and **Background** while [Background sound](background-sound.md) is on. See [Even voice levels](#even-voice-levels).
 - **Log**: what happened, newest last. See [The Log](#the-log).
 
@@ -119,7 +119,7 @@ In the player:
 - **The top** shows the chat.
 - **Now playing** shows who is speaking, with their picture or first letter, and which part is playing.
 - **On air**, beside it, lights red while a message plays and amber while it is paused. It is dim the rest of the time. The **Now playing** card on the Stage tab has the same light.
-- **The box under it** shows the line being spoken, or the sound playing, like a page of a script. The line on its left side has the color of whoever is speaking: slate for the narrator, violet for characters, teal for you, pink for NPCs, and amber for sounds.
+- **The box under it** shows the line being spoken, or the sound playing, like a page of a script. The first line fades in when a message starts, and the last one fades out when it ends. The line on its left side has the color of whoever is speaking: slate for the narrator, violet for characters, teal for you, pink for NPCs, and amber for sounds.
 - **The buttons**: **Prepare replies ahead** on the left, a switch that lights up while it is on, then back one part, Play or Pause, the next part, and **Stop** on the right. Turning it on also prepares the latest reply at once.
 - **The bar** under them moves through the part playing. Drag it to go back or forward in that part.
 - **The strip** has a mark for each part of the message: lines, sounds and the cheer. Tap a mark to go to that part.

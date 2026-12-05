@@ -288,6 +288,33 @@ describe("writing styles and text not meant to be heard", () => {
   const split = (text: string, o: any = {}) => h.box.splitSegments(text, o).map((g: any) => g.kind[0] + ":" + g.text);
   const skips = () => h.box.skipsFor("").list;
 
+  test("a few quoted words inside a sentence are read with the narration, and speech stays speech", () => {
+    // Emphasis, a title, or a word talked about: read with the narration,
+    // quote marks and all.
+    expect(split('The so-called "shortcut" added an hour to the drive.')).toEqual(['n:The so-called "shortcut" added an hour to the drive.']);
+    expect(split("He called the shed his \u201cstudio\u201d.")).toEqual(["n:He called the shed his \u201cstudio\u201d."]);
+    expect(split('The sign read "Back in Five" in faded paint.')).toEqual(['n:The sign read "Back in Five" in faded paint.']);
+    expect(split('Everyone called it the "Ice-Cream" incident, and so did she.')).toEqual(['n:Everyone called it the "Ice-Cream" incident, and so did she.']);
+    // Speech: its own punctuation, a speech verb before or after it, or no
+    // sentence going on into it.
+    expect(split('A thin startled "Wait-" slipped out of her.')).toEqual(["n:A thin startled", "s:Wait-", "n:slipped out of her."]);
+    expect(split('She said "fine" and left.')).toEqual(["n:She said", "s:fine", "n:and left."]);
+    expect(split('Then "go" said Wren, and the door opened.')).toEqual(["n:Then", "s:go", "n:said Wren, and the door opened."]);
+    expect(split('Then "go" she said, and left.')).toEqual(["n:Then", "s:go", "n:she said, and left."]);
+    expect(split('She ran. "Wait!" The door shut.')).toEqual(["n:She ran.", "s:Wait!", "n:The door shut."]);
+    expect(split('"Hold it," Mara said.')).toEqual(["s:Hold it,", "n:Mara said."]);
+    expect(split('She turned to him. "Four words is all it takes."')).toEqual(["n:She turned to him.", "s:Four words is all it takes."]);
+    // Off, or with undecorated text read as speech, every quote is speech.
+    expect(split('The so-called "shortcut" took an hour.', { quotedWords: false })).toEqual(["n:The so-called", "s:shortcut", "n:took an hour."]);
+    expect(split('The so-called "shortcut" took an hour.', { plain: "speech" })).toEqual(["s:The so-called", "s:shortcut", "s:took an hour."]);
+    // Quoted text read as narration is unchanged.
+    expect(split('The so-called "shortcut" took an hour.', { quoted: "narration" })).toEqual(["n:The so-called shortcut took an hour."]);
+  });
+
+  test("Read quoted words inside a sentence as narration is on by default, and kept as set", () => {
+    expect([h.box.cleanSettings({}).quotedWords, h.box.cleanSettings({ quotedWords: false }).quotedWords, h.box.cleanSettings({ quotedWords: "no" }).quotedWords]).toEqual([true, false, true]);
+  });
+
   // Tracker lines are left out with the built-in patterns: the same shapes
   // Auto Refine hides from its model and Auto Retry reads as a finished reply.
   const trackerLines: Array<[string, string]> = [

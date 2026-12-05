@@ -1691,8 +1691,11 @@ if (section("steady clock")) {
   await page.waitForFunction(() => document.querySelector('[data-af="theater"]') && document.querySelector('[data-af="theater"]').dataset.state === "voice", null, { timeout: 8000 });
   const counts = await page.evaluate(async () => {
     const out = [];
+    // Only frames while the line plays are counted. After it, the box
+    // fades out and shows its hint.
     for (let k = 0; k < 75; k++) {
       await new Promise((r) => requestAnimationFrame(r));
+      if (!window.__Audio.all.some((a) => a.dataset.kind === "voice" && !a.paused)) break;
       out.push(document.querySelectorAll('[data-af="line"] .af-w.af-said').length);
     }
     return out;
@@ -3261,6 +3264,121 @@ if (section("reminders")) {
     const quiet = await page.evaluate(() => ({ shown: !!document.querySelector("[data-af-builtin-moved]"), seen: window.__settings.builtInSeen }));
     check(!quiet.shown && quiet.seen !== "oldmark", where + ": someone on the built-in text is not told, and is marked as told (" + JSON.stringify(quiet) + ")");
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("smooth now playing")) {
+  console.log("The Now playing box and the floating player's line box change smoothly when a performance starts and ends");
+  // Each frame, the line box's opacity and height are read on the Stage and
+  // in the floating player. A smooth change fades through several frames and
+  // eases the height, once when the first line comes in and once after the
+  // last line. Between two lines nothing fades.
+  const runs = [];
+  for (const size of SIZES) for (const zoom of [1, 1.25, 0.85]) runs.push({ size, zoom, calm: false });
+  runs.push({ size: SIZES[0], zoom: 1, calm: true });
+  for (const run of runs) {
+    const { context, page, errors } = await open(THEMES[0], run.size, run.zoom, run.calm ? () => { window.__settings.reduceMotion = true; } : null);
+    const where = run.size.name + ", zoom " + run.zoom + (run.calm ? ", Reduce motion" : "");
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    await page.evaluate(() => { window.__wav = [0.1, 0.4]; window.__clipMs = 500; window.__widget.querySelector(".af-float").click(); });
+    await page.waitForTimeout(500);
+    await toTab(page, "stage");
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      window.__frames = [];
+      window.__recording = true;
+      const tick = () => {
+        if (!window.__recording) return;
+        const th = document.querySelector('[data-af="theater"]');
+        const line = document.querySelector('[data-af="line"]');
+        const said = window.__widget.querySelector('[data-p="said"]');
+        const text = window.__widget.querySelector('[data-p="saidtext"]');
+        window.__frames.push({
+          state: th ? th.dataset.state : "",
+          lineOp: line ? parseFloat(getComputedStyle(line).opacity) : 1,
+          lit: line ? line.querySelectorAll(".af-w.af-said").length : 0,
+          thH: th ? th.getBoundingClientRect().height / z : 0,
+          quiet: said ? said.hasAttribute("data-quiet") : true,
+          saidOp: text ? parseFloat(getComputedStyle(text).opacity) : 1,
+          saidH: said ? said.getBoundingClientRect().height / z : 0,
+        });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      window.__widget.querySelector('[data-p="play"]').click();
+    });
+    await page.waitForFunction(() => window.__frames.some((f) => f.state === "voice") && window.__frames[window.__frames.length - 1].state === "idle" && !window.__frames[window.__frames.length - 1].quiet === false, null, { timeout: 20000 });
+    await page.waitForTimeout(900);
+    const frames = await page.evaluate(() => { window.__recording = false; return window.__frames; });
+    // A dip is a run of frames below full opacity. Each dip counts how many
+    // of its frames sit part way, between 5% and 95%.
+    const dips = (key) => {
+      const out = [];
+      let cur = null;
+      for (const [at, f] of frames.entries()) {
+        if (f[key] < 0.995) {
+          if (!cur) out.push((cur = { mid: 0, at }));
+          if (f[key] > 0.05 && f[key] < 0.95) cur.mid++;
+        } else cur = null;
+      }
+      return out;
+    };
+    // The largest step in height between two frames while a box fades in
+    // or out and settles, against the whole change there. A change of height
+    // between two lines is not part of it.
+    const steps = (key, opKey) => {
+      let big = 0;
+      let span = 0;
+      for (let k = 0; k < frames.length; k++) {
+        if (frames[k][opKey] >= 0.995 || (k && frames[k - 1][opKey] < 0.995)) continue;
+        const win = frames.slice(Math.max(0, k - 1), k + 30).map((f) => f[key]);
+        for (let j = 1; j < win.length; j++) big = Math.max(big, Math.abs(win[j] - win[j - 1]));
+        span = Math.max(span, Math.max(...win) - Math.min(...win));
+      }
+      return { big: Math.round(big), span: Math.round(span) };
+    };
+    const lineDips = dips("lineOp");
+    const saidDips = dips("saidOp");
+    const thSteps = steps("thH", "lineOp");
+    const saidSteps = steps("saidH", "saidOp");
+    // The Stage is redrawn as a performance starts and ends. The box never
+    // shows empty for a frame while that happens.
+    const empty = frames.filter((f) => !f.state).length;
+    check(empty === 0, where + ": the Now playing box is never empty for a frame (" + empty + " frames)");
+    if (run.calm) {
+      check(lineDips.length === 0, where + ": the Now playing box changes at once, with no fade (" + lineDips.length + " fades)");
+      check(saidDips.length === 0, where + ": the floating player's line box changes at once, with no fade (" + saidDips.length + " fades)");
+    } else {
+      check(lineDips.length === 2 && lineDips.every((d) => d.mid >= 3), where + ": the Now playing box fades once as the first line comes in and once after the last line (" + JSON.stringify(lineDips) + ")");
+      check(saidDips.length === 2 && saidDips.every((d) => d.mid >= 3), where + ": the floating player's line box fades once as the first line comes in and once after the last line (" + JSON.stringify(saidDips) + ")");
+      check(thSteps.span < 4 || thSteps.big <= thSteps.span * 0.6, where + ": the Now playing box's height eases, with no jump (" + JSON.stringify(thSteps) + ")");
+      // The last line fades out as it was, with its words still lit.
+      const end = lineDips[1];
+      if (end) {
+        const before = frames[end.at - 1].lit;
+        const fading = frames.slice(end.at).filter((f) => f.state === "voice").map((f) => f.lit);
+        check(before > 0 && fading.length > 0 && fading.every((n) => n === before), where + ": the last line keeps its lit words while it fades out (" + before + " then " + fading.join(",") + ")");
+      }
+      check(saidSteps.span < 4 || saidSteps.big <= saidSteps.span * 0.6, where + ": the floating player's line box's height eases, with no jump (" + JSON.stringify(saidSteps) + ")");
+    }
+    const after = await page.evaluate(() => {
+      const th = document.querySelector('[data-af="theater"]');
+      const said = window.__widget.querySelector('[data-p="said"]');
+      const els = [th, said, document.querySelector('[data-af="line"]'), document.querySelector('[data-af="who"]'), document.querySelector('[data-af="cue"]'), window.__widget.querySelector('[data-p="saidtext"]')];
+      return {
+        idle: th.textContent.includes("The line being spoken shows here"),
+        hint: /Press Play/.test(said.textContent) && said.hasAttribute("data-quiet"),
+        clean: els.every((e) => !e.style.opacity && !e.style.transform && !e.style.height && !e.style.transition),
+      };
+    });
+    check(after.idle && after.hint, where + ": after the last line both boxes show their hint again (" + JSON.stringify(after) + ")");
+    check(after.clean, where + ": once it settles, no motion style is left on the boxes");
+    check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
 }
@@ -5412,6 +5530,25 @@ if (section("speech detection")) {
     await page.waitForTimeout(300);
     check(await page.evaluate(() => window.__settings.emojisOn === true), size.name + ": switching it on is saved");
     check(JSON.stringify(rows["Undecorated text"]) === JSON.stringify(["Read as narration", "Read as speech", "Skip"]), size.name + ": Undecorated text has narration, speech and Skip");
+    // Straight under Quoted text, on by default, and shown only while quoted
+    // text is speech and undecorated text is narration.
+    const qw = page.locator('[data-af-row="quotedWords"]');
+    check((await qw.count()) === 1 && (await qw.isVisible()) && (await page.evaluate(() => window.__settings.quotedWords !== false)), size.name + ": Read quoted words inside a sentence as narration is shown, and on");
+    check(await page.evaluate(() => {
+      const box = document.querySelector("[data-af-quotedwords]");
+      const prev = box && box.previousElementSibling;
+      return !!prev && !!prev.querySelector("select") && /Quoted text/.test(prev.textContent);
+    }), size.name + ": it sits straight under Quoted text");
+    await qw.locator(".af-box").first().click();
+    await page.waitForTimeout(300);
+    check(await page.evaluate(() => window.__settings.quotedWords === false), size.name + ": switching it off is saved");
+    const plainSel = page.locator("select").filter({ has: page.locator('option[value="speech"]') }).filter({ has: page.locator('option[value="narration"]:first-child') }).first();
+    await plainSel.selectOption("speech");
+    await page.waitForTimeout(700);
+    check(await page.evaluate(() => window.__settings.plainText === "speech" && document.querySelector("[data-af-quotedwords]").hidden), size.name + ": with undecorated text read as speech, it is hidden");
+    await plainSel.selectOption("narration");
+    await page.waitForTimeout(700);
+    check(await page.evaluate(() => !document.querySelector("[data-af-quotedwords]").hidden), size.name + ": and back with narration");
     check(!!rows["How speech is marked"] && rows["How speech is marked"].length === 2, size.name + ": How speech is marked keeps only which quote marks count");
     const sel = page.locator("select").filter({ has: page.locator('option[value="thought"]') }).first();
     await sel.selectOption("thought");
@@ -13739,6 +13876,10 @@ if (section("under a pick")) {
     await page.waitForTimeout(300);
     const open2 = await watch("settings", "Pattern behind the panel", "dots");
     check(open2.kept && smooth(open2.hs, true), size.name + ": How solid the boxes are opens over several frames (" + open2.hs.join(",") + ")");
+    const qShut = await watch("settings", "Quoted text", "narration");
+    check(qShut.kept && smooth(qShut.hs, false) && qShut.hidden, size.name + ": Read quoted words inside a sentence as narration closes over several frames when quoted text is narration (" + qShut.hs.join(",") + ")");
+    const qOpen = await watch("settings", "Quoted text", "speech");
+    check(qOpen.kept && smooth(qOpen.hs, true) && !qOpen.hidden, size.name + ": and opens over several frames when it is speech again (" + qOpen.hs.join(",") + ")");
     const same = await watch("settings", "Pattern behind the panel", "stars");
     check(same.hs.every((h) => h === same.hs[0]) && same.hs[0] > 20, size.name + ": picking another pattern leaves it open and still (" + same.hs.join(",") + ")");
     check(!errors.length, size.name + ": no console errors. " + errors.slice(0, 2).join("; "));
