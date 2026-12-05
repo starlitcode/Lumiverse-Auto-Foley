@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.18.0
+
+_2026-12-05_
+
+### Changed
+
+- **Download in Test their voice works after a reload.** Before, it was gray after a reload until you pressed **Hear a sample** again. Now it gets their sample from saved audio when the same line with the same settings is kept there, and the voice service is not asked. A changed sample line or voice has no kept sample until it is heard. See [Test their voice](docs/cast.md#test-their-voice).
+
+---
+
 ## 1.17.0
 
 _2026-12-05_

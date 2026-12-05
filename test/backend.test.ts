@@ -1096,6 +1096,17 @@ describe("keeping made audio", () => {
     expect((await h.ask({ type: "clip_get", sig: "zzz999zzz" })).find((m) => m.type === "clip").found).toBe(false);
   });
 
+  test("which lines are kept is read from the list alone, per account", async () => {
+    const h = host();
+    await h.ask({ type: "clip_put", sig: "abc123def", mime: "audio/mpeg", base64: b64(200) }, "alice");
+    const has = async (sigs: any, who = "alice") => (await h.ask({ type: "clip_has", sigs }, who)).find((m) => m.type === "clip_has").found;
+    expect(await has(["abc123def", "zzz999zzz", "NOT OK!", 5])).toEqual(["abc123def"]);
+    expect(await has(["abc123def"], "bob")).toEqual([]);
+    expect(await has("abc123def")).toEqual([]);
+    await h.ask({ type: "save", settings: { keepAudio: 0 } }, "alice");
+    expect(await has(["abc123def"])).toEqual([]);
+  });
+
   test("a line too long for one message comes in parts, and is kept whole", async () => {
     const h = host();
     const part = 2 * 1024 * 1024;

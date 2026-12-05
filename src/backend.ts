@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -6823,6 +6823,16 @@ async function panelRequest(p: any, userId: string | undefined) {
         e.at = Date.now();
         void saveClips(userId, list);
         return answer({ type: 'clip', found: true, base64: toBase64(bytes), mime: e.mime });
+      }
+      case 'clip_has': {
+        // Which of these lines are kept, read from the list alone, so no
+        // audio is read. The Cast tab asks it for each person's sample.
+        const s = await loadSettings(userId);
+        const sigs = (Array.isArray(p.sigs) ? p.sigs : []).slice(0, 50).map((x: any) => str(x, 40)).filter((x: string) => /^[a-z0-9]{6,40}$/.test(x));
+        if (!s.keepAudio || !sigs.length) return answer({ type: 'clip_has', found: [] });
+        const list = await loadClips(userId);
+        const kept = new Set(list.map((x) => x.sig));
+        return answer({ type: 'clip_has', found: sigs.filter((x: string) => kept.has(x)) });
       }
       case 'clip_put': {
         const sig = str(p.sig, 40);

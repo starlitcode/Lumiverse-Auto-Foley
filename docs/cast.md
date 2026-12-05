@@ -251,7 +251,7 @@ Odile Varga is a made-up character. In Lumiverse she has these expressions: `neu
 - **Sample line** is what **Hear a sample** says. Empty, it says the built-in line, shown in gray in the box.
 - **Hear a sample** asks the voice service and plays the answer.
 - **Stop** calls off a sample still being made, or stops one playing.
-- **Download** saves the sample last heard as a file, such as for a bug report. It asks the voice service nothing.
+- **Download** saves the sample last heard as a file, such as for a bug report. After a reload, it saves their sample from saved audio. It asks the voice service nothing.
 - **Use the built-in text** empties the box, so the gray line is used again.
 - A line under the heading says what it sends on their engine.
 - The line under the buttons says what was sent, word for word, and how many characters. It names each instruction sent with the line, and says it is not read aloud.
@@ -301,7 +301,7 @@ The line under the buttons says:
 - With a price in **Voice price, per million characters** on the Settings tab, the line under the buttons also says about how much the sample cost.
 - **Stop** on a sample still being made may still cost credits, if the voice service already started on it.
 - **Download** saves the audio as the voice service sent it, so its type depends on the engine, such as MP3 or WAV. The file ending matches the audio. The file is named `auto-foley sample`, then their name and the day, such as `auto-foley sample Odile 2026-12-04.mp3`. With **Show names** off in the Studio, their name is left out. On the Lumiverse app for Android, the name can come out as a long code ending in `.bin`. See [A file named with a long code and .bin](stage.md#a-file-named-with-a-long-code-and-bin).
-- Only the open page keeps the sample for **Download**. After a reload, press **Hear a sample** again. If the sample was kept in saved audio, that costs nothing.
+- After a reload, **Download** gets their sample from saved audio, when the same line with the same settings is kept there. If it is not kept, **Download** is gray until you press **Hear a sample**. With **Keep saved audio** set to **Do not keep it**, only a sample heard on the open page can be downloaded.
 - **Sample line** holds up to 300 characters.
 
 ## How much a box holds

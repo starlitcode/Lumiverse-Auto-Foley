@@ -195,6 +195,7 @@ function answer(msg) {
       window.__clipGetMost = Math.max(window.__clipGetMost || 0, window.__clipGetNow);
       return setTimeout(() => { window.__clipGetNow--; reply(r); }, window.__clipGetMs);
     }
+    case 'clip_has': return reply({ type: 'clip_has', found: (msg.sigs || []).filter((x) => (window.__clips || {})[x]) });
     case 'clip_put': window.__clips = Object.assign(window.__clips || {}, { [msg.sig]: { base64: msg.base64, mime: msg.mime } }); return reply({ type: 'clip_kept', ok: true });
     // A long line in parts, put together as the backend does.
     case 'clip_part': {
@@ -2355,6 +2356,77 @@ if (section("note limit")) {
     check(!m.overflow.length, where + ": nothing runs off the side. " + m.overflow.slice(0, 2).join("; "));
     check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
     await context.close();
+  }
+}
+
+if (section("sample after a reload")) {
+  console.log("After a reload, Download gets the person's sample from saved audio, without asking the voice service");
+  for (const size of SIZES) {
+    const where = size.name;
+    const toCard = async (page) => {
+      await toTab(page, "cast");
+      await page.waitForTimeout(300);
+      await page.locator(".af-person-head").first().click();
+      await page.waitForTimeout(900);
+    };
+    // A sample is heard once, so saved audio holds it.
+    let saved = {};
+    {
+      const { context, page } = await open(THEMES[0], size);
+      await toCard(page);
+      await page.locator(".af-person [data-af-hear]").first().click();
+      await page.waitForTimeout(900);
+      saved = await page.evaluate(() => window.__clips || {});
+      await context.close();
+    }
+    check(Object.keys(saved).length === 1, where + ": the sample heard is kept in saved audio (" + Object.keys(saved).length + ")");
+    // A new page, as after a reload, with the same saved audio.
+    {
+      const { context, page, errors } = await open(THEMES[0], size, 1, `window.__clips = ${JSON.stringify(saved)};`);
+      await toCard(page);
+      const down = page.locator(".af-person [data-af-downsample]").first();
+      check(!(await down.isDisabled()), where + ": after a reload, Download is ready when saved audio holds their sample");
+      await page.evaluate(() => { window.__synth = []; });
+      const dl = page.waitForEvent("download", { timeout: 8000 }).catch(() => null);
+      await down.click({ timeout: 3000 }).catch(() => {});
+      const file = await dl;
+      const sizeOf = file ? (await import("node:fs")).statSync(await file.path()).size : -1;
+      check(sizeOf === 64 && /^auto-foley sample /.test(file ? file.suggestedFilename() : ""), where + ": Download saves the kept sample (" + sizeOf + " bytes)");
+      check((await page.evaluate(() => (window.__synth || []).length)) === 0, where + ": Download from saved audio asks the voice service nothing");
+      check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+      await context.close();
+    }
+    // A sample line changed after the reload has no kept sample, and the
+    // built-in line again has one.
+    {
+      const { context, page, errors } = await open(THEMES[0], size, 1, `window.__clips = ${JSON.stringify(saved)};`);
+      await toCard(page);
+      const down = page.locator(".af-person [data-af-downsample]").first();
+      const box = page.locator(".af-person [data-af-sample] textarea").first();
+      await box.click();
+      await page.keyboard.insertText("Mind the third step, it creaks.");
+      await box.evaluate((t) => t.blur());
+      await page.waitForTimeout(1000);
+      check(await down.isDisabled(), where + ": with a new sample line, Download is gray until it is heard");
+      await page.locator(".af-person [data-af-samplebuiltin]").first().click();
+      await page.waitForTimeout(1000);
+      check(!(await down.isDisabled()), where + ": back on the built-in line, the kept sample can be downloaded again");
+      // Gone from saved audio before the press: it says so, and goes gray.
+      await page.evaluate(() => { window.__clips = {}; });
+      await down.click({ timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(500);
+      const said = await page.locator(".af-person [data-af-samplesaid]").first().textContent();
+      check(/no longer in saved audio/.test(said || "") && (await down.isDisabled()), where + ": a sample gone from saved audio says so, and Download goes gray (" + said + ")");
+      check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+      await context.close();
+    }
+    // With Keep saved audio off, nothing is looked for.
+    {
+      const { context, page } = await open(THEMES[0], size, 1, `window.__clips = ${JSON.stringify(saved)}; window.__settings.keepAudio = false;`);
+      await toCard(page);
+      check(await page.locator(".af-person [data-af-downsample]").first().isDisabled(), where + ": with Keep saved audio off, Download waits for a sample heard on this page");
+      await context.close();
+    }
   }
 }
 
