@@ -2505,6 +2505,13 @@ const TICK_CLOSE = '\uE005';
 // SPEECH_VERBS is set further down.
 // Words for who speaks, next to such a verb.
 const QUOTE_PEOPLE = new Set(['i', 'he', 'she', 'they', 'we', 'you', 'someone', 'somebody', 'everyone']);
+// Words that can sit between such a verb and the quote, as in told him "no"
+// or yelled at Pell "move". A name, which starts with a capital, and a word
+// ending in -ly, such as softly, count too.
+const QUOTE_BETWEEN = new Set(['him', 'her', 'them', 'me', 'us', 'you', 'everyone', 'everybody', 'someone', 'somebody', 'nobody', 'at', 'to', 'back', 'over', 'across']);
+// Verbs that also name something, as in called him "Captain". With a word
+// between them and the quote, the quote is a name and not speech.
+const NAMING_VERBS = new Set(['call', 'calls', 'called', 'calling']);
 let quoteVerbs: Set<string> | null = null;
 function isQuoteVerb(word: string): boolean {
   if (!quoteVerbs) quoteVerbs = new Set(SPEECH_VERBS.split('|').concat('say saying ask asking screamed screams mumbled mumbles repeated repeats echoed echoes sang sings barked barks gasped gasps managed blurted blurts went goes'.split(' ')));
@@ -2515,20 +2522,34 @@ function isQuoteVerb(word: string): boolean {
 // and not speech. It holds one to three words with no punctuation of their
 // own, the narration before it goes on into it, and nothing near it says it
 // is spoken. "Oh-" or "Fine," is still speech, and so is "fine" after
-// "she said".
-function inlineQuote(found: { kind: string; text: string; para: number; marks?: string }[], i: number, plainHow: string): boolean {
+// "she said". It works the same for every quote mark that opens speech.
+// The marks must have a space before them and a space or punctuation after
+// them, as in English. In a language written without spaces, such as
+// Japanese, or one that joins a word to the closing mark, such as Korean,
+// quoted text stays speech.
+function inlineQuote(found: { kind: string; text: string; para: number; marks?: string; tight?: boolean }[], i: number, plainHow: string): boolean {
   const x = found[i];
-  if (!x.marks || x.marks.length !== 2 || plainHow !== 'narration') return false;
+  if (!x.marks || x.marks.length !== 2 || x.tight || plainHow !== 'narration') return false;
   const words = x.text.split(/\s+/).filter(Boolean);
   if (words.length < 1 || words.length > 3 || x.text.length > 40) return false;
-  if (/[.,!?;:\u2026\-\u2013\u2014~]/.test(x.text.replace(/(\p{L})[-'\u2019](?=\p{L})/gu, '$1'))) return false;
+  if (/[.,!?;:\u2026\-\u2013\u2014~\u3001\u3002\uFF01\uFF0C\uFF1F]/.test(x.text.replace(/(\p{L})[-'\u2019](?=\p{L})/gu, '$1'))) return false;
   const before = found[i - 1];
   if (!before || before.kind !== 'plain' || before.para !== x.para) return false;
   const lead = before.text.trim();
   if (!/[\p{L}\p{N}]$/u.test(lead) && !/[\p{L}\p{N}][,]$/u.test(lead)) return false;
   // A word joined with a hyphen is one word, so "so-called" is not "called".
-  const lastWord = (lead.match(/([\p{L}'\u2019-]+)[,]?$/u) || ['', ''])[1].toLowerCase();
-  if (isQuoteVerb(lastWord)) return false;
+  // Up to three words back are read, past words such as him, at Pell or
+  // softly, for a verb such as told.
+  const back = lead.replace(/,$/, '').split(/\s+/).slice(-4).reverse();
+  for (let k = 0; k < back.length; k++) {
+    const w = (back[k].match(/[\p{L}'\u2019-]+/u) || [''])[0];
+    const low = w.toLowerCase();
+    if (isQuoteVerb(low)) {
+      if (k > 0 && NAMING_VERBS.has(low)) break;
+      return false;
+    }
+    if (k === 3 || !w || !(QUOTE_BETWEEN.has(low) || /^\p{Lu}/u.test(w) || /\p{L}{2}ly$/u.test(low))) break;
+  }
   const after = found[i + 1];
   if (after && after.para === x.para) {
     if (after.kind !== 'plain') return false;
@@ -2593,19 +2614,24 @@ function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: Thi
   t = t.replace(/\(([^()\n]{1,600})\)/g, PAREN_OPEN + '$1' + PAREN_CLOSE);
   const marks = o.marks === 'single' ? 'single' : 'auto';
   type Found = 'quoted' | 'plain' | 'asterisked' | 'parens' | 'ticked';
-  const found: { kind: Found; text: string; para: number; marks?: string; tail?: string }[] = [];
+  const found: { kind: Found; text: string; para: number; marks?: string; tail?: string; tight?: boolean }[] = [];
   let buf = '';
   let para = 0;
   // The quote marks around the text being read, kept for a few quoted words
   // inside a sentence, which are read as part of the narration.
   let marked = '';
+  // Whether a letter touches the outside of those marks, as in a language
+  // written without spaces.
+  let tight = false;
   const flush = (kind: Found) => {
     const text = buf.replace(/[*\uE000-\uE005]/g, ' ').replace(/[ \t]+/g, ' ').trim();
     buf = '';
     const marks = marked;
     marked = '';
+    const close = tight;
+    tight = false;
     if (!text) return;
-    if (/[\p{L}\p{N}]/u.test(text)) found.push(marks ? { kind, text, para, marks } : { kind, text, para });
+    if (/[\p{L}\p{N}]/u.test(text)) found.push(marks ? (close ? { kind, text, para, marks, tight: true } : { kind, text, para, marks }) : { kind, text, para });
     // Punctuation left after a span, such as the period in "She waited
     // (for hours).", stays with the text before it.
     else if (kind === 'plain' && found.length && found[found.length - 1].para === para) {
@@ -2691,6 +2717,7 @@ function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: Thi
           flush('plain');
           closers = openers[ch];
           marked = ch;
+          tight = LETTER.test(prev);
           continue;
         }
       } else if (closers) {
@@ -2700,6 +2727,7 @@ function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: Thi
             continue;
           }
           marked += ch;
+          if (LETTER.test(next)) tight = true;
           flush('quoted');
           closers = '';
           continue;

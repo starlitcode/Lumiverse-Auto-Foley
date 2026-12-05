@@ -311,6 +311,34 @@ describe("writing styles and text not meant to be heard", () => {
     expect(split('The so-called "shortcut" took an hour.', { quoted: "narration" })).toEqual(["n:The so-called shortcut took an hour."]);
   });
 
+  test("a speech verb a few words before the quote still makes it speech", () => {
+    // A verb, then words such as him, at a name, or softly, then the quote.
+    expect(split('Ines told him "not tonight" and went in.')).toEqual(["n:Ines told him", "s:not tonight", "n:and went in."]);
+    expect(split('Dov shouted at Ines "duck" and threw the bag.')).toEqual(["n:Dov shouted at Ines", "s:duck", "n:and threw the bag."]);
+    expect(split('She answered gently "later" and closed the tab.')).toEqual(["n:She answered gently", "s:later", "n:and closed the tab."]);
+    // Called with a word between names something.
+    expect(split('The crew called him "Skipper" all summer.')).toEqual(['n:The crew called him "Skipper" all summer.']);
+    expect(split('Dov called "over here" from the porch.')).toEqual(["n:Dov called", "s:over here", "n:from the porch."]);
+    // Any other word between them ends the search.
+    expect(split('Ines told the "funny" version again.')).toEqual(['n:Ines told the "funny" version again.']);
+  });
+
+  test("every quote mark is read the same way for quoted words inside a sentence", () => {
+    const single = (t: string) => split(t, { marks: "single" });
+    for (const [o, c] of [["\u201c", "\u201d"], ["\u00ab", "\u00bb"], ["\u00bb", "\u00ab"], ["\u201e", "\u201c"], ["\u300c", "\u300d"], ["\u300e", "\u300f"]]) {
+      expect(split("The so-called " + o + "shortcut" + c + " took an hour.")).toEqual(["n:The so-called " + o + "shortcut" + c + " took an hour."]);
+      expect(split("Ines told him " + o + "not tonight" + c + " and left.")).toEqual(["n:Ines told him", "s:not tonight", "n:and left."]);
+    }
+    for (const [o, c] of [["'", "'"], ["\u2018", "\u2019"]]) {
+      expect(single("The so-called " + o + "shortcut" + c + " took an hour.")).toEqual(["n:The so-called " + o + "shortcut" + c + " took an hour."]);
+      expect(single("Ines told him " + o + "not tonight" + c + " and left.")).toEqual(["n:Ines told him", "s:not tonight", "n:and left."]);
+    }
+    // In a language written without spaces, or one that joins a word to the
+    // closing mark, quoted text stays speech.
+    expect(split("\u5f7c\u306f\u300c\u5f85\u3066\u300d\u3068\u8a00\u3063\u305f\u3002")).toEqual(["n:\u5f7c\u306f", "s:\u5f85\u3066", "n:\u3068\u8a00\u3063\u305f\u3002"]);
+    expect(split('\uadf8\ub294 "\uc7a0\uae50"\uc774\ub77c\uace0 \ub9d0\ud588\ub2e4.')).toEqual(["n:\uadf8\ub294", "s:\uc7a0\uae50", "n:\uc774\ub77c\uace0 \ub9d0\ud588\ub2e4."]);
+  });
+
   test("Read quoted words inside a sentence as narration is on by default, and kept as set", () => {
     expect([h.box.cleanSettings({}).quotedWords, h.box.cleanSettings({ quotedWords: false }).quotedWords, h.box.cleanSettings({ quotedWords: "no" }).quotedWords]).toEqual([true, false, true]);
   });
