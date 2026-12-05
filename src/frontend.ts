@@ -271,20 +271,56 @@ const USABLE_PROVIDERS = ['elevenlabs', 'fish_audio', 'google_tts', 'google_vert
 // The engines a typed model can be said to run, under What this model runs,
 // by the connection's provider: the engines that provider serves. An
 // OpenAI-style connection has What this connection runs instead.
-// A Fish Audio connection needs none: every model on it but S1 is read as
-// Fish Audio already.
 const MODEL_RUNS: Record<string, string[]> = {
   elevenlabs: ['eleven_v3'],
+  fish_audio: ['fish'],
   google_tts: ['gemini'],
   google_vertex_tts: ['gemini'],
   openrouter_tts: ['eleven_v3', 'fish', 'gemini'],
   cartesia: ['cartesia'],
   openvox_tts: ['omnivoice', 'chatterbox_turbo'],
 };
+// On OpenRouter, the engine a typed model can be said to run, by the maker
+// its name starts with. A model from any other maker is never offered one.
+const OPENROUTER_MAKERS: Record<string, string> = { elevenlabs: 'eleven_v3', 'fish-audio': 'fish', google: 'gemini' };
 // Models known not to act, which What this model runs is never offered for:
-// Fish Audio S1, ElevenLabs models older than v3, and the Gemini models
-// Google shuts down.
-const KNOWN_NO_TAGS = /(^|\/)s1$|eleven[_-](multilingual|monolingual|flash|turbo|english)|gemini-(2\.5|3\.1)-/i;
+// - Fish Audio S1 and the Speech 1 models before it;
+// - ElevenLabs models older than v3, and its speech-to-speech and voice
+//   design models;
+// - Gemini models older than 3.8, which take no tags or which Google shuts
+//   down;
+// - Cartesia models older than Sonic 3;
+// - the OpenVox models that take no tags, and the first Chatterbox.
+const KNOWN_NO_TAGS = new RegExp(
+  [
+    '(^|/)s1([-.:]|$)',
+    '(^|/)speech-1',
+    'eleven[_-](multilingual|monolingual|flash|turbo|english|v[0-2]([_.-]|$)|ttv|sts)',
+    'gemini-(1|2)([.-]|$)',
+    'gemini-3\\.[0-7]',
+    '(^|/)sonic(-(1|2|english|multilingual|turbo|preview)([-.]|$)|$)',
+    'kokoro|supertonic|pocket|qwen|multilingual|(^|[^a-z])mtl([^a-z]|$)',
+    '(^|/)chatterbox(?!.*turbo)',
+  ].join('|'),
+  'i',
+);
+// Models an OpenAI-style server can run that take no tags, such as
+// Chatterbox Multilingual and Kokoro. The first Chatterbox is not here: a
+// model named only "chatterbox" is read as Turbo, with a warning, since
+// servers often name Turbo that way. OpenAI's own names, such as tts-1, are
+// not here either, since a Chatterbox server can be set to answer to them.
+const OTHER_SERVER_MODELS = /kokoro|supertonic|pocket-?tts|qwen|multilingual|(^|[^a-z])mtl([^a-z]|$)|piper|xtts|parler|(^|[/-])bark([^a-z]|$)|f5-tts|styletts|orpheus|kitten-?tts|melo-?tts|zonos|(^|[^a-z])csm([^a-z]|$)/i;
+// The engines a typed model can be said to run. None for a model known not
+// to act, and on OpenRouter only the engine of the model's maker.
+function runsFor(conn: any, model: string): string[] {
+  const provider = String((conn && conn.provider) || '').toLowerCase();
+  const m = String(model || '').trim().toLowerCase();
+  if (!m || KNOWN_NO_TAGS.test(m)) return [];
+  const can = MODEL_RUNS[provider] || [];
+  if (provider !== 'openrouter_tts') return can;
+  const maker = OPENROUTER_MAKERS[m.split('/')[0]];
+  return maker && m.indexOf('/') > 0 ? [maker] : [];
+}
 // The key a typed model's engine is kept under: the provider and the model.
 function runsKey(conn: any, model: string): string {
   return String((conn && conn.provider) || '').toLowerCase() + ' ' + String(model || '').trim().toLowerCase();
@@ -344,14 +380,17 @@ function engineOf(conn: any, model?: string, chosen?: string): Engine {
   const m = String(model || (conn && conn.model) || '').toLowerCase();
   const hay = [m, conn && conn.name, conn && conn.api_url].map((x) => String(x || '').toLowerCase()).join(' ');
   if (provider === 'elevenlabs') return /^eleven_v(3|4)/.test(m) ? ENGINES.eleven_v3 : NO_TAGS;
-  if (provider === 'fish_audio') return /^s1$/.test(m) ? NO_TAGS : ENGINES.fish;
+  // Fish Audio's acting models are S2 and later, and Drama. A name Fish
+  // Audio's own list does not hold waits for What this model runs. Empty is
+  // Lumiverse's default, S2.1 Pro.
+  if (provider === 'fish_audio') return !m || /^(s([2-9]|\d\d)|drama-)/.test(m) ? ENGINES.fish : NO_TAGS;
   // OpenRouter serves ElevenLabs, Fish Audio and Gemini models, named such
   // as elevenlabs/eleven-v4, fish-audio/s2.1-pro and
   // google/gemini-3.8-flash-tts. Their tags are read the same as on a direct
   // connection. Its other voice models take no tags.
   if (provider === 'openrouter_tts') {
     if (/^elevenlabs\/eleven-v(3|4)/.test(m)) return ENGINES.eleven_v3;
-    if (/^fish-audio\//.test(m) && !/^fish-audio\/s1\b/.test(m)) return ENGINES.fish;
+    if (/^fish-audio\/(s([2-9]|\d\d)|drama-)/.test(m)) return ENGINES.fish;
   }
   if (provider === 'google_tts' || provider === 'google_vertex_tts' || provider === 'openrouter_tts') {
     if (/gemini-3\.8-flash(-lite)?-tts/.test(m)) return ENGINES.gemini;
@@ -371,6 +410,10 @@ function engineOf(conn: any, model?: string, chosen?: string): Engine {
   // the server, and only Turbo takes tags.
   if (provider === 'chatterbox_direct') return m === 'turbo' ? ENGINES.chatterbox_turbo : NO_TAGS;
   if (provider !== 'openai_tts') return NO_TAGS;
+  // A model named for one that takes no tags is never read as Chatterbox or
+  // OmniVoice, even when picked under What this connection runs.
+  // OpenAI's own service runs neither.
+  if (OTHER_SERVER_MODELS.test(m) || /api\.openai\.com/.test(String((conn && conn.api_url) || '').toLowerCase())) return NO_TAGS;
   // Picked under What this connection runs.
   if (chosen === 'chatterbox_turbo' || chosen === 'omnivoice') return ENGINES[chosen];
   // Found by name. The model is read first, then the connection's name and
@@ -402,8 +445,10 @@ function noTagsWhy(conn: any, model?: string): string {
   const m = String(model || (conn && conn.model) || '');
   const hay = [m, conn && conn.name, conn && conn.api_url].map((x) => String(x || '').toLowerCase()).join(' ');
   const what = 'Auto Foley works only with models that act out tags. ';
+  // A typed name that does not say its engine.
+  if (m && runsFor(conn, m).length) return what + 'Auto Foley cannot tell from the name ' + m + ' whether it does. If you know it does, pick its engine under What this model runs, below the box where it was typed.';
   if (provider === 'elevenlabs') return what + (m || 'This model') + ' does not. Pick Eleven v3 or Eleven v4 on the connection, or for this person in the Cast tab.';
-  if (provider === 'fish_audio') return what + 'Fish Audio S1 does not. Pick S3 Pro, S2.1 Pro, S2 Pro or Drama 3.';
+  if (provider === 'fish_audio') return what + (!m || /^s1$/i.test(m) ? 'Fish Audio S1' : m) + ' does not. Pick S3 Pro, S2.1 Pro, S2 Pro or Drama 3.';
   // Google shuts down the Gemini 2.5 and 3.1 TTS models on December 18,
   // 2026, so they are not used, and the reason is said plainly.
   if (/gemini-(2\.5|3\.1)-[a-z0-9.-]*tts/.test(m.toLowerCase()) && (provider === 'google_tts' || provider === 'google_vertex_tts' || provider === 'openrouter_tts'))
@@ -414,6 +459,8 @@ function noTagsWhy(conn: any, model?: string): string {
   if (provider === 'cartesia') return what + 'Cartesia models older than Sonic 3 do not. Pick a Sonic 3 model, such as sonic-3.6, on the connection.';
   if (provider === 'chatterbox_direct') return what + 'Your Chatterbox server runs the ' + (m || 'unknown') + ' model, which takes no tags. Load Chatterbox-Turbo on it, on its own web page or with model.repo_id set to chatterbox-turbo in its config.yaml.';
   if (provider === 'openai_tts' && /multilingual|\bmtl\b/.test(hay)) return what + 'Chatterbox-Multilingual does not. Run Chatterbox-Turbo on your server.';
+  if (provider === 'openai_tts' && /api\.openai\.com/.test(hay)) return what + 'OpenAI\u2019s own voice models do not. Point this connection at a Chatterbox-Turbo or OmniVoice server instead.';
+  if (provider === 'openai_tts' && OTHER_SERVER_MODELS.test(m)) return what + m + ' does not. Run Chatterbox-Turbo or OmniVoice on your server, and set the model on the connection to match.';
   if (provider === 'openai_tts') return what + 'This connection is not a Chatterbox-Turbo or OmniVoice server. If it is one, pick it under What this connection runs, in the Settings tab.';
   return what + 'This connection is not one of them: ElevenLabs, Fish Audio, Gemini or Chatterbox-Turbo.';
 }
@@ -3614,7 +3661,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // A typed model whose name does not say its engine, picked under What
     // this model runs.
     const said = S.modelRuns ? S.modelRuns[runsKey(conn, String(model || conn.model || ''))] : '';
-    const ok = !!said && !KNOWN_NO_TAGS.test(String(model || conn.model || '')) && (MODEL_RUNS[String(conn.provider || '').toLowerCase()] || []).indexOf(said) >= 0;
+    const ok = !!said && runsFor(conn, String(model || conn.model || '')).indexOf(said) >= 0;
     return ok ? ENGINES[said] : found;
   }
 
@@ -14008,8 +14055,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   // engine. Until one is picked, nothing is spoken through it, since a model
   // that does not act reads the tags aloud.
   function modelRunsRow(conn: any, model: string, redraw: () => void): HTMLElement | null {
-    const can = MODEL_RUNS[String((conn && conn.provider) || '').toLowerCase()];
-    if (!can || !model || KNOWN_NO_TAGS.test(model) || engineOf(conn, model).supported) return null;
+    const can = runsFor(conn, model);
+    if (!can.length || engineOf(conn, model).supported) return null;
     const key = runsKey(conn, model);
     const now = S.modelRuns && can.indexOf(S.modelRuns[key]) >= 0 ? S.modelRuns[key] : '';
     const row = select('What this model runs', [{ id: '', label: 'Not known, so nothing is spoken through it' }].concat(can.map((id) => ({ id, label: ENGINES[id].label }))), now, (v) => {
@@ -32091,7 +32138,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
+export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
