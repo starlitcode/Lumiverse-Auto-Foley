@@ -17992,7 +17992,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       out.push(words('lang', 'Language', 'en, de, ja', 'Empty lets ElevenLabs tell each line\u2019s language, so leave it empty for someone who speaks more than one. A code, such as en, reads every line in that language.'));
     }
     if (prov === 'fish_audio') {
-      out.push(longWords('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Sent to Fish Audio with every line of theirs, such as: slows down on names and numbers, and speeds up when changing the subject.', 300));
+      out.push(longWords('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Sent to Fish Audio with every line of theirs, such as: slows down on names and numbers, and speeds up when changing the subject. A custom voice may not need it.', 300));
       out.push(num('temperature', 'Temperature', 0, 1, 0.05, 0.7, 'How much each take varies. 0.70 by default. Lower is steadier.'));
       out.push(num('top_p', 'Top P', 0, 1, 0.05, 0.7, 'How wide the choice of sounds is. 0.70 by default.'));
       out.push(num('repetition', 'Repetition penalty', 1, 2, 0.05, 1.2, 'Above 1 stops the voice repeating the same sound. 1.20 by default.'));
@@ -18014,9 +18014,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     if (prov === 'openrouter_tts' && eng.id === 'fish')
       out.push(longWords('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Written at the start of every line of theirs, since OpenRouter does not pass it on to Fish Audio. A custom voice may not need it.', 300));
-    if (prov === 'openrouter_tts' && eng.style) out.push(longWords('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence.', 300));
+    if (prov === 'openrouter_tts' && eng.style) out.push(longWords('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence. A custom voice may not need it.', 300));
     if (prov === 'google_tts' || prov === 'google_vertex_tts') {
-      if (eng.style) out.push(longWords('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence.', 300));
+      if (eng.style) out.push(longWords('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence. A custom voice may not need it.', 300));
       out.push(num('temperature', 'Temperature', 0, 2, 0.05, 1, 'How much each take varies. 1.00 by default.'));
       out.push(words('lang', 'Language', 'en-US', 'Empty lets Gemini tell each line\u2019s language, so leave it empty for someone who speaks more than one. A code, such as en-US, reads every line in that language.'));
     }
