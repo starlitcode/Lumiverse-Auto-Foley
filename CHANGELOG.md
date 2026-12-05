@@ -8,7 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ## 1.17.0
 
-_2026-12-04_
+_2026-12-05_
 
 ### Added
 
@@ -20,12 +20,14 @@ _2026-12-04_
   - **Use the built-in text**, which empties both boxes.
 
   Each box holds up to 300 characters. See [Test their voice](docs/cast.md#test-their-voice).
+- **The docs say why a download can be named with a long code and .bin.** On the Lumiverse app for Android, a download can be saved under a long code that ends in `.bin`. The file is whole, and renaming it with the right ending is enough. See [A file named with a long code and .bin](docs/stage.md#a-file-named-with-a-long-code-and-bin).
 
 ### Changed
 
-- **Hear a sample says what was sent.** The line under the buttons says the text sent, word for word, the note on Gemini 3.8, and how many characters. With a voice price set, it also says about how much the sample cost. While it waits, it counts the seconds.
+- **Hear a sample says what was sent.** The line under the buttons says the text sent, word for word, the note on Gemini 3.8, and how many characters. On Fish Audio, the direction shows at the start of the text, where Lumiverse puts it. With a voice price set, it also says about how much the sample cost. While it waits, it counts the seconds.
 - **Hear a sample is apart from Remove.** It is in the **Test their voice** block, and **Remove** has its own row under it.
 - **How sounds are made shows only on Eleven v3 and v4.** Only those engines make a sound inside a line. On every other engine, each sound is played as a sound effect, so the choice and its warning are no longer shown there.
+- **The docs say to write tags in square brackets on Gemini 3.8 too.** Auto Foley turns them into Gemini's angle brackets when it sends a line. Angle brackets you type yourself are taken out, and the word inside is read aloud. See [Voice engines](docs/engines.md).
 - **Notes for other engines are in one fold.** On the Director tab, under **Notes for each voice engine**, the engines not in use are in **Other engines**, each with its own fold. Only the note for the engine in use is sent.
 
 ### Fixed
