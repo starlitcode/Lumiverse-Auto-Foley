@@ -267,11 +267,11 @@ Odile Varga is a made-up character. In Lumiverse she has these expressions: `neu
 
 ### What it sends
 
-- The sample line, with tags in square brackets fitted to their engine, the same as in a message. A tag the engine cannot read is taken out. See [Voice engines](engines.md).
+- The sample line, with tags in square brackets fitted to their engine, the same as in a message. A tag the engine cannot read is taken out. On Gemini 3.8, a tag for how it is said, such as `[nervously]`, goes in the note beside the line instead. See [Voice engines](engines.md#gemini).
 - Write tags in square brackets on every engine, Gemini 3.8 too. Auto Foley turns them into Gemini's angle brackets when it sends the line. Angle brackets you type yourself are taken out, and the word inside is read aloud: `<sigh>` is said as the word "sigh".
 - **Pronunciations for them** and **Pronunciations** on the Settings tab are put in, the same as in a message.
 - Their voice, model and **More settings**.
-- On Gemini 3.8, their **Gemini style**, if they have one, as a note beside the line. Gemini follows it and does not read it aloud. With none, an empty style is sent, so no style saved on the connection is used.
+- On Gemini 3.8, their **Gemini style**, if they have one, as a note beside the line, then any tag moved out of the sample line. Gemini follows it and does not read it aloud. With neither, an empty style is sent, so no style saved on the connection is used.
 - In a message, the Director also writes a note for each line, after the Gemini style. The sample has none, since the Director is not asked. See [What it sends](writing.md#what-it-sends) in Writing for each voice engine.
 - On Fish Audio, their **Fish Audio direction**, if they have one, at the start of the line in square brackets. Fish Audio follows it and does not read it aloud. The line under the buttons shows it there, and says what it is.
 - Their **Acting notes** are not sent. Only the Director reads them, when it writes the tags and notes for a message.

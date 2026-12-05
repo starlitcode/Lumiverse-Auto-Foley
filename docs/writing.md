@@ -66,13 +66,13 @@ Here is what each engine is sent:
 | --- | --- | --- |
 | Eleven v3 or v4 | `[flatly] Tide turns at six. [sighs] Miss it, and we wait a whole day.` | None |
 | Fish Audio S2 | `[flatly] Tide turns at six. [flatly] [sighs] Miss it, and we wait a whole day.` | None |
-| Gemini 3.8 | `Tide turns at six. <sigh> Miss it, and we wait a whole day.` | `the same pitch on every word` |
+| Gemini 3.8 | `Tide turns at six. <sigh> Miss it, and we wait a whole day.` | `the same pitch on every word, flatly` |
 | Chatterbox-Turbo | `Tide turns at six. [sigh] Miss it, and we wait a whole day.` | None |
 | OmniVoice | `Tide turns at six. [sigh] Miss it, and we wait a whole day.` | None |
 | Cartesia | `Tide turns at six. Miss it, and we wait a whole day.` | None |
 
 - On Fish Audio, `[flatly]` goes again at the start of the second sentence, so both are said the same way. `[sighs]` is a sound, so it is not repeated.
-- On Gemini 3.8, how the line is said goes in the note, and only the sigh stays in the line. If Pell's **Gemini style** were "drops the pitch on the last word", the note sent would be `drops the pitch on the last word. This line: the same pitch on every word`.
+- On Gemini 3.8, how the line is said goes in the note, and only the sigh stays in the line. Gemini cannot take `[flatly]` in the text, so it is added to the end of the note. If Pell's **Gemini style** were "drops the pitch on the last word", the note sent would be `drops the pitch on the last word. This line: the same pitch on every word, flatly`.
 - On Chatterbox-Turbo and OmniVoice, `[sighs]` becomes their own `[sigh]`, and `[flatly]` is taken out, since they cannot read it. The voice you picked has to carry the flat delivery.
 - On Cartesia, neither tag is a feeling on its list, so both are taken out. Given Cartesia's list, the Director writes a feeling instead, such as `[tired]` at the start of the line, and it is sent beside the line.
 

@@ -26,6 +26,7 @@ _2026-12-05_
 
 ### Changed
 
+- **On Gemini 3.8, a tag for how a line is said goes in its note.** Gemini 3.8 acts on sounds and pauses as tags, but not on a tag such as `[nervously]`. Such a tag was taken out of the text and lost. It is now added to the line's note, which Gemini follows. Up to three are added. A line saved with such a tag is made again the next time it plays, since what is sent for it changed. See [Gemini](docs/engines.md#gemini).
 - **A model that takes no tags is never read as Chatterbox-Turbo or OmniVoice.** On an **OpenAI TTS** connection, a model named for one that takes no tags, such as `kokoro` or `xtts-v2`, is not used, even when **What this connection runs** says Chatterbox-Turbo or OmniVoice. Neither is a connection to OpenAI's own service. Before, the voice read the tags aloud. See [Chatterbox](docs/engines.md#chatterbox).
 - **Fish Audio S3 Pro is named as an engine that acts.** Fish Audio says S3 Pro reads the same square-bracket directions as S2, and Auto Foley already used it. The engine is now called **Fish Audio S2, S3 or Drama 3**, and the docs list `fish-audio/s3-pro` on OpenRouter. On S3 Pro, Fish Audio says Temperature, Top P and Repetition penalty do not change the audio.
 - **The docs name more of the models OpenRouter serves.** The table under **Through OpenRouter** now names `fish-audio/s2-pro` and `fish-audio/drama-3`, and says the Gemini style reaches Gemini 3.8 through OpenRouter. See [Through OpenRouter](docs/engines.md#through-openrouter).

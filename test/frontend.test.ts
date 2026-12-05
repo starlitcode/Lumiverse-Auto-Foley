@@ -236,6 +236,26 @@ describe("fitting a line to its engine", () => {
     expect(styleFor({ sung: true, style: "soft and slow" }, ENGINES.gemini)).toBe("singing, soft and slow");
     expect(styleFor({ style: "soft and slow" }, ENGINES.eleven_v3)).toBe("");
   });
+
+  test("Gemini: a delivery tag it cannot take in the text goes in the line's style", () => {
+    const g = ENGINES.gemini;
+    const line = { text: "[chuckles] You found it. [nervously] I hid it well, I thought." };
+    expect(textFor(line, g)).toBe("<chuckle> You found it. I hid it well, I thought.");
+    expect(styleFor(line, g)).toBe("nervously");
+    // After the line's own note, with no repeat and no stray period.
+    expect(styleFor({ text: "[voice cracking] Wait. [voice cracking] Please.", style: "pleading." }, g)).toBe("pleading, voice cracking");
+    expect(styleFor({ text: "[hoarse] Wait.", style: "hoarse and tired" }, g)).toBe("hoarse and tired");
+    // A note with no tag to add is sent as written.
+    expect(styleFor({ text: "Wait.", style: "pleading." }, g)).toBe("pleading.");
+    // A sound effect, a listed sound, whispering and a sung tag stay out.
+    expect(styleFor({ text: "[sound of a kettle] [sighs] [whispering] [sings softly] Tea." }, g)).toBe("");
+    expect(styleFor({ text: "[deadpan] Lovely.", sung: true }, g)).toBe("singing, deadpan");
+    // At most three.
+    expect(styleFor({ text: "[a] [b] [c] [d] Go." }, g)).toBe("a, b, c");
+    // Engines that take free tags, or take no style, are not changed.
+    expect(styleFor({ text: "[nervously] Hi." }, ENGINES.eleven_v3)).toBe("");
+    expect(styleFor({ text: "[nervously] Hi." }, ENGINES.chatterbox_turbo)).toBe("");
+  });
 });
 
 describe("the backend fits tags the same way", () => {

@@ -4311,7 +4311,8 @@ if (section("gemini style")) {
   await page.waitForTimeout(2500);
   const sent = await page.evaluate(() => (window.__synth || []).map((b) => ({ text: b.text, style: (b.parameters || {}).speech_style })));
   const hers = sent.find((b) => /You are late/.test(b.text || ""));
-  check(!!hers && hers.style === "Warm and unhurried, with a light Southern accent. This line: quiet and hurt", "her line is sent with her Gemini style first, then its own note (" + JSON.stringify(hers) + ")");
+  check(!!hers && hers.style === "Warm and unhurried, with a light Southern accent. This line: quiet and hurt, flatly", "her line is sent with her Gemini style first, then its own note, then the delivery tag Gemini cannot take in the text (" + JSON.stringify(hers) + ")");
+  check(!!hers && !/flatly|\[|sound of/i.test(hers.text), "the delivery tag and the sound effect are not in her text, so neither is read aloud (" + JSON.stringify(hers && hers.text) + ")");
   const narr = sent.find((b) => /set the cup down/.test(b.text || ""));
   check(!!narr && narr.style === "", "the narrator, with neither, sends an empty style, so Lumiverse adds none of its own (" + JSON.stringify(narr) + ")");
   check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
