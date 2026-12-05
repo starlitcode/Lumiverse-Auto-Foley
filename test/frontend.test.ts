@@ -21,6 +21,42 @@ describe("which engine a connection runs", () => {
     expect(engineOf({ provider: "fish_audio" }, "s1").supported).toBe(false);
   });
 
+  test("a typed model: older models are never offered an engine, and an unknown name can be", () => {
+    const { runsFor } = __testing as any;
+    const cases: [string, string, boolean][] = [
+      ["fish_audio", "s1-mini", false], ["fish_audio", "speech-1.6", false], ["fish_audio", "speech-1.5", false], ["fish_audio", "nova-9", true],
+      ["elevenlabs", "eleven_turbo_v2_5", false], ["elevenlabs", "eleven_flash_v2_5", false], ["elevenlabs", "eleven_v2_flash", false], ["elevenlabs", "eleven_english_sts_v2", false], ["elevenlabs", "eleven_ttv_v3", false], ["elevenlabs", "eleven_monolingual_v1", false], ["elevenlabs", "eleven_v9", true],
+      ["google_tts", "gemini-2.0-flash", false], ["google_tts", "gemini-3.5-tts", false], ["google_tts", "gemini-3.1-flash-tts", false], ["google_tts", "gemini-4-flash-tts", true],
+      ["cartesia", "sonic", false], ["cartesia", "sonic-2-2025-03-07", false], ["cartesia", "sonic-english", false], ["cartesia", "sonic-turbo", false], ["cartesia", "sonic-4", true],
+      ["openvox_tts", "kokoro-82m", false], ["openvox_tts", "chatterbox", false], ["openvox_tts", "new-voice-x", true],
+      ["openrouter_tts", "fish-audio/speech-1.6", false], ["openrouter_tts", "minimax/speech-2.8-hd", false], ["openrouter_tts", "newco/acting-1", false], ["openrouter_tts", "fish-audio/new-x", true],
+    ];
+    for (const [provider, m, offered] of cases) {
+      expect(engineOf({ provider }, m).supported).toBe(false);
+      expect(runsFor({ provider }, m).length > 0).toBe(offered);
+    }
+    // On OpenRouter, only the engine of the model's maker.
+    expect(runsFor({ provider: "openrouter_tts" }, "elevenlabs/eleven-v9")).toEqual(["eleven_v3"]);
+    expect(runsFor({ provider: "openrouter_tts" }, "google/gemini-4-tts")).toEqual(["gemini"]);
+    expect(noTagsWhy({ provider: "fish_audio" }, "nova-9")).toContain("What this model runs");
+    expect(noTagsWhy({ provider: "fish_audio" }, "speech-1.6")).toContain("speech-1.6 does not");
+  });
+
+  test("an OpenAI-style server: a model that takes no tags is never read as Chatterbox or OmniVoice, even when picked", () => {
+    const home = { provider: "openai_tts", name: "Home server", api_url: "http://localhost:8004/v1" };
+    for (const m of ["kokoro", "chatterbox-multilingual", "xtts-v2", "piper-en", "orpheus-3b", "f5-tts"]) {
+      for (const chosen of ["", "chatterbox_turbo", "omnivoice"]) expect(engineOf(home, m, chosen).supported).toBe(false);
+      expect(noTagsWhy(home, m)).toContain("Chatterbox-Turbo");
+    }
+    // A Chatterbox server can be set to answer to OpenAI's names, so a pick
+    // is trusted there, but never on OpenAI's own service.
+    expect(engineOf(home, "tts-1", "chatterbox_turbo").id).toBe("chatterbox_turbo");
+    const openai = { provider: "openai_tts", name: "Chatterbox", api_url: "https://api.openai.com/v1" };
+    for (const chosen of ["", "chatterbox_turbo", "omnivoice"]) expect(engineOf(openai, "tts-1", chosen).supported).toBe(false);
+    expect(noTagsWhy(openai, "gpt-4o-mini-tts")).toContain("OpenAI");
+    expect(engineOf(home, "chatterbox").id).toBe("chatterbox_turbo");
+  });
+
   test("Gemini: 3.8 takes tags and line notes, and 2.5 and 3.1 are not used, since Google shuts them down", () => {
     expect(engineOf({ provider: "google_tts" }, "gemini-3.8-flash-tts").id).toBe("gemini");
     expect(engineOf({ provider: "google_vertex_tts" }, "gemini-3.8-flash-lite-tts").id).toBe("gemini");

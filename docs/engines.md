@@ -149,7 +149,7 @@ A person can speak through a connection of their own. Open them in the **Cast** 
 - Type it on the Settings tab for everyone on a connection, or on a person's card for that person.
 - Auto Foley sends the typed ID in place of the model saved in Lumiverse.
 - When the name does not say which engine it is, you pick it under **What this model runs**. Until then, nothing is spoken through it.
-- A model known not to act, such as Fish Audio S1, is never used.
+- A model known not to act, such as Fish Audio S1, is never used, and **What this model runs** is not offered for it.
 
 ### Steps
 
@@ -182,7 +182,15 @@ Corin Ashdale's connection is Fish Audio, with S2.1 Pro saved in Lumiverse. Fish
 
 ### What to know
 
-- Auto Foley finds the engine from the typed name, the same way it does for a listed model. A Fish Audio name is read as Fish Audio, unless it is S1.
+- Auto Foley finds the engine from the typed name, the same way it does for a listed model. On Fish Audio, a name that starts with S2 or later, or with Drama, is read as Fish Audio.
+- These are known not to act, so they are never used, and **What this model runs** is not offered for them:
+  - Fish Audio S1, and the Speech 1 models before it, such as `speech-1.6`.
+  - ElevenLabs models older than v3, such as `eleven_multilingual_v2` and `eleven_flash_v2_5`, and its speech-to-speech and voice design models.
+  - Gemini models older than 3.8.
+  - Cartesia models older than Sonic 3, such as `sonic-2`.
+  - Models that take no tags on OpenVox or a server of your own, such as Kokoro, Qwen3 TTS and Chatterbox Multilingual.
+- On OpenRouter, **What this model runs** offers only the engine of the model's maker: ElevenLabs for `elevenlabs/`, Fish Audio for `fish-audio/` and Gemini for `google/`. A model from any other maker is not used.
+- A setting is sent the way the engine you picked takes it. If the voice service does not accept one for that model, the Log says what it answered.
 - **What this model runs** is saved for each provider and model name. It lists only the engines that provider can run.
 - **Debug info** says when a connection's model was typed in Auto Foley, and which model Lumiverse has.
 - **Chatterbox server (direct)** has no box. The server picks which model runs.
@@ -260,6 +268,8 @@ Chatterbox runs on your own computer, through a server such as Chatterbox-TTS-Se
 
 - Chatterbox-Turbo knows nine tags: `[clear throat]`, `[sigh]`, `[shush]`, `[cough]`, `[groan]`, `[sniff]`, `[gasp]`, `[chuckle]` and `[laugh]`. It reads English only.
 - Chatterbox-Multilingual takes no tags, so Auto Foley does not use it. A connection with "multilingual" in its name is taken to run it.
+- A model named for one that takes no tags, such as `kokoro` or `xtts-v2`, is never read as Chatterbox-Turbo or OmniVoice, even when picked under **What this connection runs**. Neither is a connection to OpenAI's own service, `api.openai.com`.
+- A server can be set to answer to OpenAI's model names, such as `tts-1`. On a server of your own, a pick under **What this connection runs** is trusted with such a name. Auto Foley cannot see which model the server runs, so check that it runs Chatterbox-Turbo or OmniVoice.
 - The first Chatterbox model, from before Turbo, takes no tags either. It reads a tag aloud. A connection with "Chatterbox" in its name is taken to run Turbo, so when the name does not also say "Turbo", the Settings tab says so under **What this connection runs**. Check that the server runs Chatterbox-Turbo.
 - OpenVox can run Chatterbox Turbo too. See [OmniVoice, through OpenVox](#omnivoice-through-openvox).
 - The server makes WAV by default. Lumiverse asks an OpenAI TTS connection for MP3, which the server then makes from the WAV. So Auto Foley asks for WAV, on an OpenAI TTS connection and on **Chatterbox server (direct)**.
