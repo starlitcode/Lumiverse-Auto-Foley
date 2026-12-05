@@ -2335,7 +2335,7 @@ html[data-af-still] .af-ws-pop, .af-ws[data-af-still] .af-ws-pop, .af-ws[data-af
   .af-ws-stage { padding: 16px 20px; }
 }
 `;
-// The emotions most sets of character pictures use. A person's main picture
+// Emotions that sets of character pictures use. A person's main picture
 // is for every line no mood matches, so there is no neutral mood. Joy,
 // Amusement, Love, Anger, Sadness and Fear keep the ids of the moods they
 // replaced, so pictures added for those stay with them.
@@ -2344,11 +2344,17 @@ const BUILT_IN_MOODS = [
     { id: 'playful', name: 'Amusement', words: ['amused', 'laughs', 'laughing', 'laughter', 'chuckles', 'chuckling', 'giggles', 'giggling', 'snickers', 'grinning', 'playful', 'playfully', 'teasing', 'teasingly', 'teases', 'mischievous', 'mischievously', 'cheeky', 'smirking', 'smirks', 'sing-song', 'singsong', 'giddy'] },
     { id: 'romantic', name: 'Love', words: ['love', 'loving', 'lovingly', 'romantic', 'tender', 'tenderly', 'affectionate', 'affectionately', 'adoring', 'adoringly', 'fond', 'fondly', 'sweetly', 'longing', 'devoted'] },
     { id: 'desire', name: 'Desire', words: ['desire', 'sultry', 'seductive', 'seductively', 'breathy', 'flirtatious', 'flirty', 'flirting', 'flirts', 'intimate', 'lustful', 'hungrily', 'aroused', 'needy', 'moans', 'moaning', 'panting', 'pants'] },
+    { id: 'pride', name: 'Pride', words: ['proud', 'proudly', 'pride', 'smug', 'smugly', 'confident', 'confidently', 'triumphant', 'triumphantly', 'boastful', 'boastfully', 'haughty', 'haughtily', 'cocky', 'satisfied', 'pleased', 'preening'] },
+    { id: 'relief', name: 'Relief', words: ['relieved', 'relief', 'reassured', 'thankful', 'thankfully', 'grateful', 'gratefully', 'unburdened'] },
     { id: 'embarrassment', name: 'Embarrassment', words: ['embarrassed', 'flustered', 'blushing', 'blushes', 'sheepish', 'sheepishly', 'awkward', 'awkwardly', 'shy', 'shyly', 'bashful', 'mortified', 'stammers', 'stammering', 'stutters', 'stuttering'] },
     { id: 'surprise', name: 'Surprise', words: ['surprised', 'surprise', 'shocked', 'startled', 'astonished', 'stunned', 'amazed', 'disbelief', 'gasps', 'gasping', 'wide-eyed'] },
     { id: 'curiosity', name: 'Curiosity', words: ['curious', 'curiously', 'intrigued', 'inquisitive', 'interested', 'wondering', 'mysterious', 'questioning', 'probing'] },
     { id: 'confusion', name: 'Confusion', words: ['confused', 'confusedly', 'puzzled', 'baffled', 'bewildered', 'perplexed', 'uncertain', 'uncertainly', 'unsure', 'hesitant', 'hesitantly', 'lost'] },
+    { id: 'serious', name: 'Serious', words: ['serious', 'seriously', 'solemn', 'solemnly', 'grave', 'gravely', 'stern', 'sternly', 'grim', 'grimly', 'firm', 'firmly', 'earnest', 'earnestly', 'somber', 'sober', 'soberly', 'focused', 'intent', 'intently', 'resolute', 'determined', 'steely', 'businesslike'] },
+    { id: 'concern', name: 'Concern', words: ['concerned', 'concern', 'caring', 'comforting', 'comfortingly', 'reassuring', 'reassuringly', 'soothing', 'soothingly', 'sympathetic', 'sympathetically', 'kindly', 'protective', 'protectively', 'consoling', 'compassionate'] },
+    { id: 'disappointment', name: 'Disappointment', words: ['disappointed', 'disappointment', 'deflated', 'crestfallen', 'discouraged', 'dismayed', 'regretful', 'regretfully', 'resigned', 'defeated', 'downcast'] },
     { id: 'annoyance', name: 'Annoyance', words: ['annoyed', 'irritated', 'irritably', 'exasperated', 'huffs', 'huffing', 'grumbles', 'grumbling', 'impatient', 'impatiently', 'sarcastic', 'sarcastically', 'dryly', 'flatly', 'curt', 'curtly', 'coldly'] },
+    { id: 'disgust', name: 'Disgust', words: ['disgusted', 'disgust', 'revolted', 'repulsed', 'nauseated', 'sickened', 'sneers', 'sneering', 'scornful', 'scornfully', 'contemptuous', 'contemptuously', 'disdainful', 'disdainfully', 'repelled', 'grimaces', 'grimacing'] },
     { id: 'angry', name: 'Anger', words: ['angry', 'angrily', 'furious', 'furiously', 'enraged', 'livid', 'shouts', 'shouting', 'yells', 'yelling', 'roars', 'snaps', 'snapping', 'snarls', 'growls', 'seething', 'bitter', 'bitterly', 'hostile'] },
     { id: 'sad', name: 'Sadness', words: ['sad', 'sadly', 'sorrowful', 'mournful', 'tearful', 'tearfully', 'crying', 'cries', 'sobs', 'sobbing', 'sniffles', 'heartbroken', 'grieving', 'choked', 'despairing', 'wistful', 'wistfully', 'dejected'] },
     { id: 'scared', name: 'Fear', words: ['scared', 'scary', 'afraid', 'frightened', 'terrified', 'fearful', 'fearfully', 'horrified', 'panicked', 'panicking', 'trembling', 'shaky', 'shakily', 'whimpers', 'whimpering'] },

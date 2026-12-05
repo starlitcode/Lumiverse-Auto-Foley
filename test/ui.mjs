@@ -12171,7 +12171,7 @@ if (section("mood list")) {
     window.__settings.videoEdges = 0;
     window.__script = { key: "k", messageId: "m1", author: "Brisa", directed: true, added: [], sent: 1, back: 1, counted: true, log: [], lines: [
       { i: 0, kind: "speech", speaker: "Brisa", text: "The lock on the gate was never broken.", plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "" },
-      { i: 1, kind: "speech", speaker: "Tollan", text: "[smugly] Then I was right about the key.", plain: "", tags: ["smugly"], inSounds: [], big: false, before: "", after: "", note: "" },
+      { i: 1, kind: "speech", speaker: "Tollan", text: "[wryly] Then I was right about the key.", plain: "", tags: ["wryly"], inSounds: [], big: false, before: "", after: "", note: "" },
     ] };
   };
   // How many red pixels of the crop of the test picture are on screen, and
@@ -12202,13 +12202,13 @@ if (section("mood list")) {
     await page.click("[data-af-mood-add]");
     await page.waitForTimeout(500);
     const fresh = page.locator("[data-af-mood]").last();
-    await fresh.locator("[data-af-moodname]").fill("Smug");
+    await fresh.locator("[data-af-moodname]").fill("Wry");
     await fresh.locator("[data-af-moodname]").dispatchEvent("change");
-    await fresh.locator("[data-af-moodwords]").fill("smugly\nsmirks");
+    await fresh.locator("[data-af-moodwords]").fill("wryly\ndeadpans");
     await fresh.locator("[data-af-moodwords]").dispatchEvent("change");
     await page.waitForTimeout(400);
     const added = await page.evaluate(() => (window.__settings.moodList || []).slice(-1)[0] || null);
-    check(!!added && added.name === "Smug" && JSON.stringify(added.words) === '["smugly","smirks"]', size.name + ": a mood is added with its name and words (" + JSON.stringify(added) + ")");
+    check(!!added && added.name === "Wry" && JSON.stringify(added.words) === '["wryly","deadpans"]', size.name + ": a mood is added with its name and words (" + JSON.stringify(added) + ")");
     const id = added ? added.id : "";
     // Tollan's Pictures for moods has the new mood at once.
     const tollan = page.locator(".af-person").filter({ hasText: "Tollan" }).first();
@@ -12222,7 +12222,7 @@ if (section("mood list")) {
     check(JSON.stringify(kept.list) === JSON.stringify([id]) && kept.file, size.name + ": a person can have a picture for the new mood at once (" + JSON.stringify(kept) + ")");
     const m1 = await page.evaluate(MEASURE, size.touch);
     check(!m1.overflow.length && !m1.small.length, size.name + ": the Cast tab fits with the moods open. " + m1.overflow.concat(m1.small).slice(0, 2).join("; "));
-    // The video shows it for Tollan's smug line.
+    // The video shows it for Tollan's wry line.
     await page.evaluate(() => { window.__wav = [0.1, 1.4]; window.__clipMs = 300; });
     await pressMessage(page);
     await page.waitForFunction(() => document.querySelector('#mount [data-af-slot="message"]').getAttribute("aria-busy") === null && (window.__synth || []).length >= 2, null, { timeout: 30000 });
@@ -12252,7 +12252,7 @@ if (section("mood list")) {
     await page.click("[data-af-mood-back]");
     await page.waitForTimeout(600);
     const back = await page.evaluate(() => ({ asked: window.__asked, list: window.__settings.moodList, shown: document.querySelectorAll("[data-af-mood]").length }));
-    check(back.asked === 1 && JSON.stringify(back.list) === "[]" && back.shown === 13, size.name + ": Back to built-in asks, then puts the thirteen built-in moods back (" + JSON.stringify(back) + ")");
+    check(back.asked === 1 && JSON.stringify(back.list) === "[]" && back.shown === 19, size.name + ": Back to built-in asks, then puts the 19 built-in moods back (" + JSON.stringify(back) + ")");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }

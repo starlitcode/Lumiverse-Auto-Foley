@@ -114,7 +114,7 @@ And:
 
 ### The built-in list
 
-These are the emotions most sets of character pictures use. A person's main picture is for every line no mood matches, so there is no neutral mood.
+These are emotions that sets of character pictures use. A person's main picture is for every line no mood matches, so there is no neutral mood.
 
 | Mood | Words |
 | --- | --- |
@@ -122,11 +122,17 @@ These are the emotions most sets of character pictures use. A person's main pict
 | Amusement | amused, laughs, laughing, laughter, chuckles, chuckling, giggles, giggling, snickers, grinning, playful, playfully, teasing, teasingly, teases, mischievous, mischievously, cheeky, smirking, smirks, sing-song, singsong, giddy |
 | Love | love, loving, lovingly, romantic, tender, tenderly, affectionate, affectionately, adoring, adoringly, fond, fondly, sweetly, longing, devoted |
 | Desire | desire, sultry, seductive, seductively, breathy, flirtatious, flirty, flirting, flirts, intimate, lustful, hungrily, aroused, needy, moans, moaning, panting, pants |
+| Pride | proud, proudly, pride, smug, smugly, confident, confidently, triumphant, triumphantly, boastful, boastfully, haughty, haughtily, cocky, satisfied, pleased, preening |
+| Relief | relieved, relief, reassured, thankful, thankfully, grateful, gratefully, unburdened |
 | Embarrassment | embarrassed, flustered, blushing, blushes, sheepish, sheepishly, awkward, awkwardly, shy, shyly, bashful, mortified, stammers, stammering, stutters, stuttering |
 | Surprise | surprised, surprise, shocked, startled, astonished, stunned, amazed, disbelief, gasps, gasping, wide-eyed |
 | Curiosity | curious, curiously, intrigued, inquisitive, interested, wondering, mysterious, questioning, probing |
 | Confusion | confused, confusedly, puzzled, baffled, bewildered, perplexed, uncertain, uncertainly, unsure, hesitant, hesitantly, lost |
+| Serious | serious, seriously, solemn, solemnly, grave, gravely, stern, sternly, grim, grimly, firm, firmly, earnest, earnestly, somber, sober, soberly, focused, intent, intently, resolute, determined, steely, businesslike |
+| Concern | concerned, concern, caring, comforting, comfortingly, reassuring, reassuringly, soothing, soothingly, sympathetic, sympathetically, kindly, protective, protectively, consoling, compassionate |
+| Disappointment | disappointed, disappointment, deflated, crestfallen, discouraged, dismayed, regretful, regretfully, resigned, defeated, downcast |
 | Annoyance | annoyed, irritated, irritably, exasperated, huffs, huffing, grumbles, grumbling, impatient, impatiently, sarcastic, sarcastically, dryly, flatly, curt, curtly, coldly |
+| Disgust | disgusted, disgust, revolted, repulsed, nauseated, sickened, sneers, sneering, scornful, scornfully, contemptuous, contemptuously, disdainful, disdainfully, repelled, grimaces, grimacing |
 | Anger | angry, angrily, furious, furiously, enraged, livid, shouts, shouting, yells, yelling, roars, snaps, snapping, snarls, growls, seething, bitter, bitterly, hostile |
 | Sadness | sad, sadly, sorrowful, mournful, tearful, tearfully, crying, cries, sobs, sobbing, sniffles, heartbroken, grieving, choked, despairing, wistful, wistfully, dejected |
 | Fear | scared, scary, afraid, frightened, terrified, fearful, fearfully, horrified, panicked, panicking, trembling, shaky, shakily, whimpers, whimpering |
