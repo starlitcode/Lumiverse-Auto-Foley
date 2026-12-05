@@ -20,6 +20,7 @@ _2026-12-05_
   - **Use the built-in text**, which empties both boxes.
 
   Each box holds up to 300 characters. See [Test their voice](docs/cast.md#test-their-voice).
+- **More built-in moods.** **Pride**, **Relief**, **Serious**, **Concern**, **Disappointment** and **Disgust** join the moods on the Cast tab, each with its own words, such as sternly for Serious and comfortingly for Concern. If you have your own list, it is not changed, and a notice says the built-in moods changed. There is still no neutral mood, since a person's main picture and usual voice are for every line no mood matches. See [The built-in list](docs/cast.md#the-built-in-list).
 - **The docs say why a download can be named with a long code and .bin.** On the Lumiverse app for Android, a download can be saved under a long code that ends in `.bin`. The file is whole, and renaming it with the right ending is enough. See [A file named with a long code and .bin](docs/stage.md#a-file-named-with-a-long-code-and-bin).
 
 ### Changed
