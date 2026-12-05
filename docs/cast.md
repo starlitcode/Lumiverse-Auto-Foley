@@ -93,7 +93,7 @@ And:
 - **Add a mood** adds one at the end. Give it a name and words.
 - **Move up** and **Move down** change the order. The order decides a tie.
 - **Delete** asks first. Any pictures people have for that mood are taken out with it, from your account too. One mood is always left.
-- **Back to built-in** puts the eight built-in moods and their words back. It asks first. Pictures for moods that are not built in are taken out.
+- **Back to built-in** puts the built-in moods and their words back. It asks first. Pictures for moods that are not built in are taken out.
 - A renamed mood keeps its pictures, since each mood is kept by an id of its own.
 - A list can have up to 40 moods, with up to 30 words each.
 
@@ -184,6 +184,60 @@ The Director writes a scene that starts with the scene's mood `scary`:
 | `[angrily] Who left the gate open?` | Anger, from its tag | Grit |
 | `Keep close to the wall.` | Fear, from the scene's mood | `tamsin-shaken` |
 | `[laughs] It is only the wind.` | Amusement, which has no voice picked | Lark |
+
+## Expressions in Lumiverse
+
+A character in Lumiverse can have expressions: a picture for each emotion, which Lumiverse shows beside the chat. Auto Foley can change it with each line the character says.
+
+### In short
+
+- Turn on **Change the character’s expression as they speak**, on the Settings tab, under **Look**. It is off by default.
+- Each line a character says is matched to a mood, the same way as for a mood picture. See [How a line's mood is found](#how-a-lines-mood-is-found).
+- Lumiverse then shows that character's expression for the mood, while the line plays.
+- It asks no model, so it spends nothing.
+
+### Steps
+
+1. In Lumiverse, give the character expressions and turn them on. This is on the character, under **Expressions**.
+2. On Auto Foley's **Settings** tab, turn on **Change the character’s expression as they speak**.
+3. Play a message. As each of their lines starts, Lumiverse shows the expression for its mood.
+
+### How a mood finds an expression
+
+The labels of the character's expressions are checked against the mood, without case, in this order:
+
+1. The mood's name, such as `Anger`.
+2. The mood's id, such as `angry`.
+3. The mood's words, from the top, such as `suspicious`.
+
+The first label that matches is shown. The built-in moods are named after the emotions most expression sets use, so most labels match by name. To match a label that does not, add it to a mood's **Words that pick it**, under **Moods for pictures**.
+
+### How a speaker finds a character
+
+- Only the characters of the open chat are used, and only those with expressions turned on in Lumiverse.
+- A person's name on the Cast tab, their display name or another name they go by is matched to the character's name, without case.
+- A first name matches too, such as `Odile` for `Odile Varga`, when no other character in the chat has that first name.
+- Narration, the narrator and your own persona have no expression.
+
+### An example
+
+Odile Varga is a made-up character. In Lumiverse she has these expressions: `neutral`, `anger`, `Suspicious` and `joy`. The Director writes these lines:
+
+| Line | Its mood | Expression shown |
+| --- | --- | --- |
+| `[angrily] Who moved my charts?` | Anger | `anger`, by the mood's name |
+| `Stay by the door.` | Fear, from the scene's mood `scary` | No change: she has no expression for Fear, so `anger` stays |
+| `[suspiciously] You were here all night?` | Suspicion | `Suspicious`, from the word suspicious |
+| `[cheerfully] Fine. Toast, then.` | Joy | `joy`, by the mood's name |
+
+### What to know
+
+- A line with no mood, or with a mood the character has no expression for, leaves the expression as it is.
+- The expression stays after the message ends, until Lumiverse or the next line changes it.
+- The characters' expressions are read once for each message played. A change made in Lumiverse counts from the next message.
+- A card that holds several characters, each with expressions of their own in groups, is not changed. Lumiverse does not let an extension set those.
+- Lumiverse's own expression detection still runs when a reply ends, if you have it on.
+- When it cannot work, the Log says why once for each message: no character in the chat has expressions turned on, a character could not be read, or this version of Lumiverse cannot change an expression from an extension.
 
 ## Test their voice
 

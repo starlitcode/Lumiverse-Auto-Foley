@@ -323,7 +323,8 @@ window.__fetch = async (url, init) => {
   if (u.includes('/personas/p1/avatar')) return pic('#30c060');
   if (u.includes('/characters/summary')) return json({ data: /ysolde/i.test(decodeURIComponent(u)) ? [{ id: 'c', name: 'Ysolde Marrow-Kestrel of the Lower Quays' }] : [], total: 0 });
   if (u.includes('/personas?')) return json({ data: [{ id: 'p1', name: 'Wyn' }], total: 1 });
-  if (u.includes('/characters/c')) return json({ id: 'c', name: 'Ysolde Marrow-Kestrel of the Lower Quays' });
+  // window.__charExpr: the expressions saved on the character in Lumiverse.
+  if (u.includes('/characters/c')) return json(Object.assign({ id: 'c', name: 'Ysolde Marrow-Kestrel of the Lower Quays' }, window.__charExpr ? { extensions: { expressions: window.__charExpr } } : {}));
   if (u.includes('/settings/voiceSettings')) return json({ key: 'voiceSettings', value: { ttsEnabled: true, ttsAutoPlay: true, ttsConnectionId: 't1' } });
   if (u.includes('/messages')) return json({ data: [{ id: 'm1', name: 'Ysolde Marrow-Kestrel of the Lower Quays', is_user: false, content: 'text', swipe_id: 0 }].concat(window.__moreMessages || []), total: 1 + (window.__moreMessages || []).length });
   // window.__quota429: that many lines come back with Google's rate limit
@@ -376,6 +377,9 @@ window.__ctx = {
   // Lumiverse's own downloads for extensions, only when a check turns them on.
   host: { get capabilities() { return window.__hostFiles ? { 'file-transfers-v1': 1 } : {}; } },
   files: { download(id) { window.__downloads = (window.__downloads || []).concat(id); } },
+  // Lumiverse's expression for a character. window.__noDisplay stands for a
+  // Lumiverse too old to have it.
+  get display() { return window.__noDisplay ? undefined : { setExpression(e) { window.__exprSet = (window.__exprSet || []).concat(e); } }; },
   dom: {
     addStyle(css) { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); styles.push(s); return () => s.remove(); },
     cleanup() {},
@@ -5757,6 +5761,83 @@ if (section("follow word")) {
     await page.evaluate(() => document.querySelector('[data-af-row="followWord"] .af-box').click());
     await page.waitForTimeout(300);
     check((await page.evaluate(() => window.__settings.followWord)) === true, size.name + ": turning it on is saved");
+    const ms = await page.evaluate(MEASURE, size.touch);
+    check(!ms.overflow.length && !ms.small.length, size.name + ": the Settings tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("expressions follow")) {
+  console.log("Change the character's expression as they speak shows the character's expression in Lumiverse that fits each line's mood");
+  const SCRIPT_EX = () => {
+    const who = "Ysolde Marrow-Kestrel of the Lower Quays";
+    const line = (i, kind, speaker, text, tags, mood) => ({ i, kind, speaker, text, plain: "", tags, inSounds: [], big: false, before: "", after: "", note: "", mood: mood || "" });
+    window.__script = { key: "kex", messageId: "m1", author: who, directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [
+      line(0, "narration", "Narrator", "[cheerfully] The kettle sang on the stove.", ["cheerfully"], "scary"),
+      line(1, "speech", who, "[angrily] Who moved my charts?", ["angrily"]),
+      line(2, "speech", who, "Stay by the door.", []),
+      line(3, "speech", who, "[suspiciously] You were here all night?", ["suspiciously"]),
+      line(4, "speech", who, "[cheerfully] Fine. Toast, then.", ["cheerfully"]),
+      line(5, "speech", who, "[cheerfully] And jam.", ["cheerfully"]),
+    ] };
+    window.__synth = [];
+    window.__exprSet = [];
+  };
+  const EXPR = "window.__charExpr = { enabled: true, defaultExpression: 'neutral', mappings: { neutral: 'img-n', anger: 'img-a', Suspicious: 'img-s', joy: 'img-j' } };";
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, EXPR + " window.__settings.expressionsFollow = true;");
+    await page.evaluate(SCRIPT_EX);
+    await toTab(page, "stage");
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__exprSet || []).length >= 3, null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(2500);
+    const set = await page.evaluate(() => window.__exprSet || []);
+    check(set.map((e) => e.label).join(",") === "anger,Suspicious,joy", size.name + ": each line shows the expression for its mood, in order, none for narration, and the same one is not set twice in a row (" + JSON.stringify(set.map((e) => e.label)) + ")");
+    check(set.every((e) => e.chatId === "chat1" && e.characterId === "c"), size.name + ": each expression is for the open chat and the character who speaks (" + JSON.stringify(set[0] || {}) + ")");
+    check(set.map((e) => e.imageId).join(",") === "img-a,img-s,img-j", size.name + ": each expression shows the picture saved for it");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  {
+    // Off by default: nothing is set.
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, EXPR);
+    await page.evaluate(SCRIPT_EX);
+    await toTab(page, "stage");
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__synth || []).length >= 5, null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(2500);
+    check((await page.evaluate(() => (window.__exprSet || []).length)) === 0 && (await page.evaluate(() => window.__settings.expressionsFollow)) !== true, "off by default, no expression is set");
+    check(!errors.length, "off: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  for (const c of [
+    { name: "a character with no expressions", pre: "", said: /No character in this chat has expressions turned on in Lumiverse/ },
+    { name: "a Lumiverse too old for it", pre: EXPR + " window.__noDisplay = true;", said: /This version of Lumiverse cannot change a character.s expression/ },
+  ]) {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, c.pre + " window.__settings.expressionsFollow = true;");
+    await page.evaluate(SCRIPT_EX);
+    await toTab(page, "stage");
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__synth || []).length >= 5, null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(2500);
+    const said = await page.evaluate(() => Array.from(document.querySelectorAll(".af-log-line")).map((n) => n.textContent));
+    const hits = said.filter((t) => c.said.test(t)).length;
+    check(hits === 1, c.name + ": the Log says why, once (" + hits + ")");
+    check((await page.evaluate(() => (window.__exprSet || []).length)) === 0, c.name + ": no expression is set");
+    check(!errors.length, c.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // The switch is on the Settings tab, and turning it on is saved.
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await toTab(page, "settings");
+    await page.waitForTimeout(300);
+    const row = page.locator('[data-af-row="expressionsFollow"]');
+    check((await row.count()) === 1 && /Change the character.s expression as they speak/.test((await row.textContent()) || ""), size.name + ": the switch is on the Settings tab");
+    await page.evaluate(() => document.querySelector('[data-af-row="expressionsFollow"] .af-box').click());
+    await page.waitForTimeout(300);
+    check((await page.evaluate(() => window.__settings.expressionsFollow)) === true, size.name + ": turning it on is saved");
     const ms = await page.evaluate(MEASURE, size.touch);
     check(!ms.overflow.length && !ms.small.length, size.name + ": the Settings tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));

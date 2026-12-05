@@ -2596,6 +2596,37 @@ function feelingOf(line: { tags?: string[]; style?: string; text?: string }, sce
   return hit ? hit.id : '';
 }
 
+// The label of a character's expression in Lumiverse for a mood: the first
+// of the mood's name, its id and its words that the character has an
+// expression for. Labels are matched without case. Empty when none matches.
+function expressionLabel(mood: Mood | null | undefined, labels: string[]): string {
+  if (!mood) return '';
+  const byKey = new Map<string, string>();
+  for (const l of labels) {
+    const k = String(l || '').trim().toLowerCase();
+    if (k && !byKey.has(k)) byKey.set(k, l);
+  }
+  for (const w of [mood.name, mood.id].concat(mood.words || [])) {
+    const hit = byKey.get(String(w || '').trim().toLowerCase());
+    if (hit) return hit;
+  }
+  return '';
+}
+
+// The character a speaker is, from the names they go by. A whole name
+// matches first. Then a name that is the first word of one character's
+// name, such as Odile for Odile Varga, when no other character has that
+// first word.
+function characterNamed<T extends { name: string }>(names: string[], chars: T[]): T | null {
+  const want = names.map((n) => String(n || '').trim().toLowerCase()).filter(Boolean);
+  if (!want.length) return null;
+  const whole = chars.find((c) => want.indexOf(String(c.name || '').trim().toLowerCase()) >= 0);
+  if (whole) return whole;
+  const first = (c: T) => String(c.name || '').trim().toLowerCase().split(/\s+/)[0] || '';
+  const byFirst = chars.filter((c) => want.indexOf(first(c)) >= 0);
+  return byFirst.length === 1 ? byFirst[0] : null;
+}
+
 // The scene's mood at a line: the last one the Director set on or before it
 // in its script. Without the script, only the line's own.
 function sceneMoodOf(line: { i?: number; mood?: string }, lines?: { i?: number; mood?: string }[]): string {
@@ -2874,6 +2905,7 @@ const DEFAULTS: any = {
   extrasMenu: false,
   chatHighlight: true,
   followWord: false,
+  expressionsFollow: false,
   wordColor: '',
   wordStrength: 20,
   colorNarrator: '',
@@ -9885,6 +9917,92 @@ export function setup(ctx: Ctx, overrides?: any) {
     return Date.now() - musicLast.at < musicGapMs() ? musicLast.mood : mood;
   }
 
+  // ---- expressions in Lumiverse ----
+  // With Change the character's expression as they speak on, each line a
+  // character says shows their expression in Lumiverse that fits its mood.
+  // The characters of the chat are read once for each message played, so a
+  // change to their expressions in Lumiverse counts from the next message.
+  type ExprChar = { id: string; name: string; map: Record<string, string> };
+  const exprRead = new WeakMap<Show, Promise<{ list: ExprChar[]; why?: string }>>();
+  // The last expression set in each show, so the same one is not set twice
+  // in a row, and the problems already said in the Log for it.
+  const exprLast = new WeakMap<Show, string>();
+  const exprTold = new WeakMap<Show, Set<string>>();
+  function exprSay(sh: Show, why: string, kind?: string) {
+    let told = exprTold.get(sh);
+    if (!told) exprTold.set(sh, (told = new Set()));
+    if (told.has(why)) return;
+    told.add(why);
+    log(why, kind || 'bad');
+  }
+  function expressionChars(sh: Show): Promise<{ list: ExprChar[]; why?: string }> {
+    let p = exprRead.get(sh);
+    if (p) return p;
+    p = (async () => {
+      const chatId = sh.chatId;
+      if (!chatId) return { list: [] };
+      try {
+        const res = await api('/chats/' + encodeURIComponent(chatId) + '?messages=false');
+        if (!res.ok) return { list: [], why: await hostTrouble(res, 'Reading the chat for its characters’ expressions') };
+        const c = await res.json();
+        const meta = (c && c.metadata) || {};
+        const group = meta.group === true || meta.group === 1;
+        const ids: string[] = group && Array.isArray(meta.character_ids) ? meta.character_ids.filter((x: any) => typeof x === 'string' && x) : c && c.character_id ? [String(c.character_id)] : [];
+        const list: ExprChar[] = [];
+        for (const cid of ids.slice(0, 30)) {
+          const cr = await api('/characters/' + encodeURIComponent(cid));
+          if (!cr.ok) return { list, why: await hostTrouble(cr, 'Reading a character’s expressions') };
+          const ch = (await cr.json()) || {};
+          const ex = ch.extensions && ch.extensions.expressions;
+          const map: Record<string, string> = {};
+          if (ex && ex.enabled && ex.mappings && typeof ex.mappings === 'object') {
+            for (const k of Object.keys(ex.mappings)) if (typeof ex.mappings[k] === 'string' && ex.mappings[k]) map[k] = ex.mappings[k];
+          }
+          if (Object.keys(map).length) list.push({ id: cid, name: String(ch.name || '').trim(), map });
+        }
+        return { list };
+      } catch (e) {
+        return { list: [], why: netTrouble(e, 'Reading the chat’s characters') };
+      }
+    })();
+    exprRead.set(sh, p);
+    return p;
+  }
+  async function expressionFor(sh: Show, k: number) {
+    if (!S.expressionsFollow) return;
+    const it = sh.items[k];
+    if (!it || it.kind !== 'voice' || !it.line || it.line.kind === 'narration') return;
+    const m = memberFor(it.line.speaker);
+    if (m && (m.kind === 'narrator' || m.kind === 'persona')) return;
+    const display = ctx && ctx.display;
+    if (!display || typeof display.setExpression !== 'function') {
+      exprSay(sh, 'This version of Lumiverse cannot change a character’s expression from an extension, so the expression does not follow the lines. Update Lumiverse to use Change the character’s expression as they speak.');
+      return;
+    }
+    const got = await expressionChars(sh);
+    if (show !== sh || sh.index !== k) return;
+    if (got.why) exprSay(sh, got.why + ' The expression does not follow the lines.');
+    if (!got.list.length) {
+      if (!got.why) exprSay(sh, 'No character in this chat has expressions turned on in Lumiverse, so the expression does not follow the lines. Add them on the character, under Expressions.', 'setting');
+      return;
+    }
+    const names = [it.line.speaker].concat(m ? [m.name, m.display || ''].concat(m.aliases || []) : []);
+    const ch = characterNamed(names, got.list);
+    if (!ch) return;
+    const moods = moodsNow();
+    const moodId = feelingOf(it.line, moodAt(sh, k), moods);
+    const label = expressionLabel(moods.find((x) => x.id === moodId), Object.keys(ch.map));
+    if (!label) return;
+    const key = ch.id + '\u0001' + label;
+    if (exprLast.get(sh) === key) return;
+    try {
+      display.setExpression({ chatId: sh.chatId, characterId: ch.id, label, imageId: ch.map[label] });
+      exprLast.set(sh, key);
+    } catch (e) {
+      exprSay(sh, 'Lumiverse did not take the expression for ' + (shownName(m) || ch.name) + ': ' + String((e && (e as any).message) || e) + '.');
+    }
+  }
+
   // The mood at a part: the last one the Director set on or before it.
   function moodAt(sh: Show, k: number): string {
     for (let j = Math.min(k, sh.items.length - 1); j >= 0; j--) {
@@ -10251,6 +10369,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   // clip plays, by Skip, and the loop carries on from wherever it points.
   async function playFrom(sh: Show, k: number) {
     sh.index = k;
+    // The characters' expressions are read while the first line is made.
+    if (S.expressionsFollow) expressionChars(sh);
     while (show === sh && sh.index < sh.items.length) {
       const at = sh.index;
       for (let a = at; a < Math.min(sh.items.length, at + 1 + AHEAD); a++) clipFor(sh, a);
@@ -10300,6 +10420,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       musicFor(sh, at);
       ambFor(sh, at);
+      expressionFor(sh, at);
       const how = await playBlob(got.blob, sh.items[at].kind, sh.items[at].kind === 'voice' ? levelFor(sh, at) : 1);
       if (show !== sh) return;
       if (how === 'failed') {
@@ -15519,6 +15640,9 @@ export function setup(ctx: Ctx, overrides?: any) {
           toggle('Follow the spoken word', 'Off by default. The chat scrolls to keep the lit word in view. It stops when you scroll by hand, until the next message.', 'followWord'),
         ];
       }),
+    );
+    c.appendChild(
+      toggle('Change the character’s expression as they speak', 'Off by default. Lumiverse shows the character’s expression that fits the mood of each line. It uses the expressions saved on the character.', 'expressionsFollow'),
     );
     c.appendChild(
       toggle('A floating player', 'Off by default. A round button over the chat that opens a small player: Play, the lines, the volume and quick switches. Drag it to move it. It needs the UI panels permission (ui_panels).', 'widgetOn', () => syncWidget(), () => [
@@ -31832,7 +31956,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
+export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),

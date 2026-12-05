@@ -29,6 +29,8 @@ A sound you added by link is played by your browser from that address, so that s
 
 Earlier messages in the chat are not sent anywhere.
 
+With **Change the character’s expression as they speak** on, the expressions saved on the open chat's characters are read from Lumiverse, to show the one that fits each line. They are not sent anywhere, and not kept.
+
 ## What is kept
 
 All of this is kept by Lumiverse, under your account, with `spindle.userStorage`:
