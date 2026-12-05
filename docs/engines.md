@@ -268,6 +268,17 @@ Chatterbox runs on your own computer, through a server such as Chatterbox-TTS-Se
 4. Put "Chatterbox Turbo" in the connection's name, or pick **Chatterbox-Turbo** under **What this connection runs** in Auto Foley's Settings tab.
 5. Run **Chatterbox-Turbo** on the server. The server picks which model runs, and Auto Foley cannot change it.
 
+Or use the server without a Lumiverse connection:
+
+1. Start the server.
+2. In Auto Foley's **Settings** tab, open **A Chatterbox server, without a Lumiverse connection**.
+3. Type the server's address under **Chatterbox server address**, such as `http://localhost:8004`, and press **Save and test**.
+4. Pick **Chatterbox server (direct)** under **TTS connection**.
+
+- Auto Foley asks the server which model it runs. Only Chatterbox-Turbo is used, whatever the connection is named.
+- The server's own settings, such as temperature and seed, can be set for each person in the Cast tab.
+- It needs the **CORS proxy** permission.
+
 - Chatterbox-Turbo knows nine tags: `[clear throat]`, `[sigh]`, `[shush]`, `[cough]`, `[groan]`, `[sniff]`, `[gasp]`, `[chuckle]` and `[laugh]`. It reads English only.
 - Chatterbox-Multilingual takes no tags, so Auto Foley does not use it. A connection with "multilingual" in its name is taken to run it.
 - A model named for one that takes no tags, such as `kokoro` or `xtts-v2`, is never read as Chatterbox-Turbo or OmniVoice, even when picked under **What this connection runs**. Neither is a connection to OpenAI's own service, `api.openai.com`.
