@@ -2350,6 +2350,7 @@ const BUILT_IN_MOODS = [
     { id: 'surprise', name: 'Surprise', words: ['surprised', 'surprise', 'shocked', 'startled', 'astonished', 'stunned', 'amazed', 'disbelief', 'gasps', 'gasping', 'wide-eyed'] },
     { id: 'curiosity', name: 'Curiosity', words: ['curious', 'curiously', 'intrigued', 'inquisitive', 'interested', 'wondering', 'mysterious', 'questioning', 'probing'] },
     { id: 'confusion', name: 'Confusion', words: ['confused', 'confusedly', 'puzzled', 'baffled', 'bewildered', 'perplexed', 'uncertain', 'uncertainly', 'unsure', 'hesitant', 'hesitantly', 'lost'] },
+    { id: 'suspicion', name: 'Suspicion', words: ['suspicious', 'suspiciously', 'suspicion', 'skeptical', 'skeptically', 'doubtful', 'doubtfully', 'dubious', 'dubiously', 'distrustful', 'distrustfully', 'mistrustful', 'wary', 'warily', 'guarded', 'guardedly', 'cagey', 'accusing', 'accusingly', 'narrowed'] },
     { id: 'serious', name: 'Serious', words: ['serious', 'seriously', 'solemn', 'solemnly', 'grave', 'gravely', 'stern', 'sternly', 'grim', 'grimly', 'firm', 'firmly', 'earnest', 'earnestly', 'somber', 'sober', 'soberly', 'focused', 'intent', 'intently', 'resolute', 'determined', 'steely', 'businesslike'] },
     { id: 'concern', name: 'Concern', words: ['concerned', 'concern', 'caring', 'comforting', 'comfortingly', 'reassuring', 'reassuringly', 'soothing', 'soothingly', 'sympathetic', 'sympathetically', 'kindly', 'protective', 'protectively', 'consoling', 'compassionate'] },
     { id: 'disappointment', name: 'Disappointment', words: ['disappointed', 'disappointment', 'deflated', 'crestfallen', 'discouraged', 'dismayed', 'regretful', 'regretfully', 'resigned', 'defeated', 'downcast'] },
@@ -2358,7 +2359,7 @@ const BUILT_IN_MOODS = [
     { id: 'angry', name: 'Anger', words: ['angry', 'angrily', 'furious', 'furiously', 'enraged', 'livid', 'shouts', 'shouting', 'yells', 'yelling', 'roars', 'snaps', 'snapping', 'snarls', 'growls', 'seething', 'bitter', 'bitterly', 'hostile'] },
     { id: 'sad', name: 'Sadness', words: ['sad', 'sadly', 'sorrowful', 'mournful', 'tearful', 'tearfully', 'crying', 'cries', 'sobs', 'sobbing', 'sniffles', 'heartbroken', 'grieving', 'choked', 'despairing', 'wistful', 'wistfully', 'dejected'] },
     { id: 'scared', name: 'Fear', words: ['scared', 'scary', 'afraid', 'frightened', 'terrified', 'fearful', 'fearfully', 'horrified', 'panicked', 'panicking', 'trembling', 'shaky', 'shakily', 'whimpers', 'whimpering'] },
-    { id: 'nervousness', name: 'Nervousness', words: ['nervous', 'nervously', 'anxious', 'anxiously', 'tense', 'tensely', 'uneasy', 'worried', 'worriedly', 'wary', 'warily', 'jittery', 'fidgeting', 'fidgets', 'guarded', 'strained'] },
+    { id: 'nervousness', name: 'Nervousness', words: ['nervous', 'nervously', 'anxious', 'anxiously', 'tense', 'tensely', 'uneasy', 'worried', 'worriedly', 'jittery', 'fidgeting', 'fidgets', 'strained'] },
 ];
 // The moods built in before the list above. A person with a picture or a
 // voice for one that is no longer built in keeps this list as their own,
@@ -2630,11 +2631,10 @@ function builtInSample(eng) {
 }
 // The note on how the sample line is said, on an engine that takes one,
 // when a person has none of their own. The box shows it in gray.
-const SAMPLE_NOTE = 'slows down on the last three words';
 // What Hear a sample sends, under the heading of Test their voice.
 function sampleSends(eng) {
     if (eng.style)
-        return 'It sends the sample line, and beside it their Gemini style and the note below. Gemini follows them and does not read them aloud.';
+        return 'It sends the sample line, and beside it their Gemini style, if they have one. Gemini follows it and does not read it aloud.';
     if (eng.id === 'fish')
         return 'It sends the sample line. Their Fish Audio direction, if they have one, goes at the start in square brackets. Fish Audio follows it and does not read it aloud.';
     return 'It sends the sample line, with its tags fitted to their engine.';
@@ -18877,14 +18877,6 @@ export function setup(ctx, overrides) {
                 sampleQNew.setAttribute('data-af-for', sampleEng.wrap);
                 sampleQ.replaceWith(sampleQNew);
             }
-            // The note box shows only on an engine that takes a note.
-            const noteRow = inner.querySelector('[data-af-samplenote]');
-            if (noteRow && noteRow.hidden !== !sampleEng.style) {
-                noteRow.hidden = !sampleEng.style;
-                const built = inner.querySelector('[data-af-samplebuiltin]');
-                if (built)
-                    built.disabled = !String(m.sample || '').trim() && !(sampleEng.style && String(m.sampleNote || '').trim());
-            }
             if (ttsConnections.length > 1 || m.connection) {
                 // Auto Foley's own connection is named in the first choice and never
                 // listed a second time. Picked by name, it shows as the first choice.
@@ -19211,8 +19203,8 @@ export function setup(ctx, overrides) {
         }
         inner.appendChild(mutedRow);
         // ---- Test their voice ----
-        // The sample line, the note sent beside it on an engine that takes one,
-        // and the buttons that play it, in one block apart from Remove.
+        // What it sends, the sample line and the buttons that play it, in one
+        // block apart from Remove.
         const test = el('<div class="af-col af-quick" data-af-test><h4 class="af-quickh">Test their voice</h4></div>');
         const sampleEngine = () => {
             const cn = connOf(m);
@@ -19235,23 +19227,10 @@ export function setup(ctx, overrides) {
         if (sampleQ0)
             sampleQ0.setAttribute('data-af-for', sampleEngine().wrap);
         test.appendChild(sampleBox);
-        const sampleNoteBox = area('How the sample line is said', String(m.sampleNote || ''), (v) => {
-            m.sampleNote = v.slice(0, SAMPLE_MAX);
-            save();
-            paintTest();
-        }, {
-            max: SAMPLE_MAX,
-            placeholder: SAMPLE_NOTE,
-            help: 'Gemini 3.8 only. A note you write on how the sample line is said. It is sent beside the line, after their Gemini style. In a message, the Director writes this note for each line. For the sample, the Director is not asked. Empty, it sends the note shown in gray.',
-        });
-        sampleNoteBox.setAttribute('data-af-samplenote', '');
-        sampleNoteBox.hidden = !sampleEngine().style;
-        test.appendChild(sampleNoteBox);
         const testRow = el('<div class="af-row"></div>');
         const status = el('<p class="af-status" data-af-samplesaid></p>');
         // Whether the sample playing now is this person's.
         const playingMine = () => !!preview && preview._afSampleOf === m.id && !preview.paused && !preview.ended;
-        const noteShown = () => !sampleNoteBox.hidden;
         // The line under the buttons on the card shown now, which is a new one
         // if the tab was drawn again while the sample was made.
         const liveStatus = () => {
@@ -19265,7 +19244,7 @@ export function setup(ctx, overrides) {
             hearB.disabled = asking;
             stopB.disabled = !asking && !playingMine();
             downB.disabled = !sampleClips.has(m.id);
-            builtB.disabled = !String(m.sample || '').trim() && !(noteShown() && String(m.sampleNote || '').trim());
+            builtB.disabled = !String(m.sample || '').trim();
         }
         async function hearSample() {
             // One request at a time, so a second press cannot pay for the same
@@ -19281,7 +19260,7 @@ export function setup(ctx, overrides) {
                 i: 0, kind: m.kind === 'narrator' ? 'narration' : 'speech', speaker: m.name,
                 text: own || builtInSample(eng),
                 plain: '', tags: [], big: false, before: '', after: '', note: '',
-                style: eng.style ? String(m.sampleNote || '').trim() || SAMPLE_NOTE : '',
+                style: '',
             };
             const ac = new AbortController();
             sampleRuns.set(m.id, ac);
@@ -19419,14 +19398,10 @@ export function setup(ctx, overrides) {
             }
         }, '', ICON_DOWNLOAD);
         downB.setAttribute('data-af-downsample', '');
-        // Empties both boxes, so the built-in line and note in gray are used.
-        // The note is left alone while its box is hidden for this engine.
+        // Empties the box, so the built-in line in gray is used.
         const builtB = button('Use the built-in text', () => {
-            const boxes = [sampleBox].concat(noteShown() ? [sampleNoteBox] : []);
-            for (const row of boxes) {
-                const ta = row.querySelector('textarea');
-                if (!ta || !ta.value)
-                    continue;
+            const ta = sampleBox.querySelector('textarea');
+            if (ta && ta.value) {
                 ta.value = '';
                 ta.dispatchEvent(new Event('input'));
             }
@@ -33098,7 +33073,7 @@ export function setup(ctx, overrides) {
                 lines.push('  ' + role + ': added by ' + m.addedBy + (m.connection ? ', own connection ' + (connById(m.connection) ? engineFor(connById(m.connection)).id : 'gone') : '') +
                     ', voice ' + (pickOf(m, connOf(m)).voice ? 'picked' : 'the connection\'s') + ', model ' + (pickOf(m, connOf(m)).model || 'the connection\'s') +
                     ', stability ' + m.stability + ', similarity ' + m.similarity + ', style ' + m.style + ', speed ' + m.speed + (m.muted ? ', not voiced' : '') +
-                    (m.note ? ', has a note' : '') + (m.sample ? ', has a sample line' : '') + (m.sampleNote ? ', has a sample note' : ''));
+                    (m.note ? ', has a note' : '') + (m.sample ? ', has a sample line' : ''));
             });
         }
         if (debugPicked.environment) {

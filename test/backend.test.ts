@@ -3401,9 +3401,8 @@ describe("a person's sample line", () => {
     expect(h.box.cleanMember({ id: "c2", name: "Pell" }).sample).toBe("");
     expect(h.box.cleanMember({ id: "c3", name: "Pell", sample: "Odd socks again. [flat] Fine." }).sample).toBe("Odd socks again. [flat] Fine.");
     expect(h.box.cleanMember({ id: "c4", name: "Pell", sample: "z".repeat(900) }).sample.length).toBe(300);
-    expect(h.box.cleanMember({ id: "c2", name: "Pell" }).sampleNote).toBe("");
-    expect(h.box.cleanMember({ id: "c6", name: "Pell", sampleNote: "one breath per sentence" }).sampleNote).toBe("one breath per sentence");
-    expect(h.box.cleanMember({ id: "c7", name: "Pell", sampleNote: "q".repeat(900) }).sampleNote.length).toBe(300);
+    // No note is kept for the sample. The Gemini style is what goes beside it.
+    expect("sampleNote" in h.box.cleanMember({ id: "c6", name: "Pell", sampleNote: "one breath per sentence" })).toBe(false);
   });
 });
 
