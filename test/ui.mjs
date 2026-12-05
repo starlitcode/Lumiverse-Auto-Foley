@@ -1526,7 +1526,7 @@ if (section("engines")) {
     const sel = first.locator(".af-voicebox select").first();
     await sel.selectOption("t2");
     await page.waitForTimeout(400);
-    check((await first.locator(".af-note", { hasText: "Engine: Fish Audio S2 or Drama 3" }).count()) === 1, size.name + ": picking Fish shows the Fish engine");
+    check((await first.locator(".af-note", { hasText: "Engine: Fish Audio S2, S3 or Drama 3" }).count()) === 1, size.name + ": picking Fish shows the Fish engine");
     check((await first.locator('label:has-text("Similarity")').count()) === 0, size.name + ": ElevenLabs-only settings are hidden for Fish");
     const options = await sel.locator("option").allTextContents();
     check(!options.some((o) => /Kokoro/.test(o)), size.name + ": a provider that cannot act is not listed (" + options.join(" | ") + ")");

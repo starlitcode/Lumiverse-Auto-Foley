@@ -17,7 +17,7 @@ describe("which engine a connection runs", () => {
   });
 
   test("Fish Audio: S2, S2.1 and Drama 3 act, S1 does not", () => {
-    for (const m of ["s2-pro", "s2.1-pro", "s2.1-pro-free", "drama-3-preview", ""]) expect(engineOf({ provider: "fish_audio" }, m).id).toBe("fish");
+    for (const m of ["s3-pro", "s3-pro-free", "s2-pro", "s2.1-pro", "s2.1-pro-free", "drama-3-preview", ""]) expect(engineOf({ provider: "fish_audio" }, m).id).toBe("fish");
     expect(engineOf({ provider: "fish_audio" }, "s1").supported).toBe(false);
   });
 
@@ -34,10 +34,10 @@ describe("which engine a connection runs", () => {
     expect(engineOf({ provider: "google_tts" }, "gemini-2.0-flash").supported).toBe(false);
   });
 
-  test("OpenRouter: ElevenLabs v3 and v4, Fish Audio S2.1 and Drama 3, and Gemini 3.8 act, and the rest are not used", () => {
+  test("OpenRouter: ElevenLabs v3 and v4, Fish Audio S2, S3 and Drama 3, and Gemini 3.8 act, and the rest are not used", () => {
     const or = { provider: "openrouter_tts" };
     for (const m of ["elevenlabs/eleven-v4", "elevenlabs/eleven-v4-turbo", "elevenlabs/eleven-v3", "elevenlabs/eleven-v3-conversational"]) expect(engineOf(or, m).id).toBe("eleven_v3");
-    for (const m of ["fish-audio/s2.1-pro", "fish-audio/s2.1-pro-free", "fish-audio/s2.1-pro-free:free", "fish-audio/s2-pro", "fish-audio/drama-3"]) expect(engineOf(or, m).id).toBe("fish");
+    for (const m of ["fish-audio/s2.1-pro", "fish-audio/s2.1-pro-free", "fish-audio/s2.1-pro-free:free", "fish-audio/s2-pro", "fish-audio/drama-3", "fish-audio/s3-pro", "fish-audio/s3-pro:free"]) expect(engineOf(or, m).id).toBe("fish");
     for (const m of ["google/gemini-3.8-flash-tts", "google/gemini-3.8-flash-lite-tts"]) expect(engineOf(or, m).id).toBe("gemini");
     for (const m of ["fish-audio/s1", "elevenlabs/eleven-multilingual-v2", "elevenlabs/eleven-flash-v2.5", "elevenlabs/eleven-turbo-v2.5", "hexgrad/kokoro-82m", "openai/gpt-4o-mini-tts-2025-12-15", "microsoft/mai-voice-2.1", "minimax/speech-2.8-hd", "qwen/qwen-audio-3.1-tts-plus", "deepgram/aura-2"]) {
       expect(engineOf(or, m).supported).toBe(false);

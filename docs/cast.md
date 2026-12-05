@@ -73,6 +73,8 @@ On Fish Audio, **More settings** has every setting Lumiverse shows for Fish Audi
 | Early stop | 1 | Fish Audio's early stop setting for work done in batches, from 0 to 1. |
 | Dictionary ID and version | Empty | A pronunciation dictionary you published on Fish Audio. Both are needed. |
 
+On Fish Audio S3 Pro, Fish Audio says Temperature, Top P and Repetition penalty are accepted but do not change the audio.
+
 On Cartesia, **More settings** has **Volume**, from 0.5 to 2 and 1 by default, and **Language**.
 
 ## Pictures for moods
