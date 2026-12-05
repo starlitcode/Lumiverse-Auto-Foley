@@ -16,7 +16,7 @@
 | --- | --- | --- | --- | --- |
 | **Acting notes** | Cast tab, on the person's card | The Director only. Never sent to the voice. | How they act, and how that changes | "Leaves a gap before answering a question. Gets quieter instead of louder when upset." |
 | **Gemini style** | Cast tab, under **More settings**, on Gemini 3.8 | Gemini 3.8, with every line of theirs | How they always talk, without the accent | "Stretches the vowels in long words." On a voice you designed, often empty. |
-| **Fish Audio direction** | Cast tab, under **More settings**, on Fish Audio | Fish Audio, with every line of theirs | How they always sound | "a young man who keeps the same volume whatever happens" |
+| **Fish Audio direction** | Cast tab, under **More settings**, on Fish Audio | Fish Audio, with every line of theirs | How they always sound | "a young man who keeps the same volume whatever happens" On a voice you designed or cloned, often empty. |
 | **Notes for each voice engine** | Director tab | The Director, for the engine in use | A rule for every line on that engine | "Use at most two tags in a line." |
 
 - **Gemini style** and **Fish Audio direction** are optional. Left empty, each line still gets the Director's own note or tags.

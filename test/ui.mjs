@@ -5665,15 +5665,21 @@ if (section("voice examples fit")) {
       await page.waitForTimeout(600);
       await page.locator('.af-person[data-person="a"] [data-af-more] .af-fold').first().click();
       await page.waitForTimeout(500);
-      const box = page.locator('.af-person[data-person="a"] [data-af-more] .af-col', { hasText: c.label }).locator("input").first();
+      const box = page.locator('.af-person[data-person="a"] [data-af-more] .af-col', { hasText: c.label }).locator("textarea, input").first();
       const fit = await box.evaluate((i) => {
         const ph = i.placeholder;
         i.value = ph;
-        const r = { ph, over: i.scrollWidth - i.clientWidth };
+        i.dispatchEvent(new Event("input", { bubbles: true }));
+        // A box that would have to scroll to show the example keeps a scroll
+        // position, so a high one read back above 0 means it is cut off.
+        i.scrollTop = 99999;
+        i.scrollLeft = 99999;
+        const r = { ph, tag: i.tagName, top: i.scrollTop, left: i.scrollLeft };
         i.value = "";
+        i.dispatchEvent(new Event("input", { bubbles: true }));
         return r;
       });
-      check(fit.ph.length > 0 && fit.over <= 0, size.name + ", " + c.name + ": the example shows in full (" + fit.ph + ", " + fit.over + " pixels over)");
+      check(fit.ph.length > 0 && fit.tag === "TEXTAREA" && fit.top === 0 && fit.left === 0, size.name + ", " + c.name + ": the example shows in full, in a box of several lines (" + JSON.stringify(fit) + ")");
       check(!errors.length, size.name + ", " + c.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
       await context.close();
     }
