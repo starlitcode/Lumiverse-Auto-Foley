@@ -2542,7 +2542,7 @@ if (section("sample line")) {
     const file = await dl;
     const name = file ? file.suggestedFilename() : "";
     check(/^auto-foley sample \d{4}-\d{2}-\d{2}\.wav$/.test(name), where + ": with Show names off, the file has no name in it, and WAV is saved as .wav (" + name + ")");
-    check(said === "Sent 69 characters, about 0.0021. Text: “This is how I sound. <sigh> And this is how I sound after a long day.” How it is said: “slows down on the last three words”", where + ": the line under the button says the text and the note sent (" + said + ")");
+    check(said === "Sent 69 characters, about 0.0021. Text: “This is how I sound. <sigh> And this is how I sound after a long day.” Note sent beside the text, not read aloud: “slows down on the last three words”", where + ": the line under the button says the text and the note sent (" + said + ")");
     await note.click();
     await page.keyboard.insertText("louder on every name, and a gap before the last one");
     await note.evaluate((t) => t.blur());
@@ -2558,7 +2558,7 @@ if (section("sample line")) {
     await page.waitForTimeout(800);
     said = await page.locator(".af-person [data-af-samplesaid]").first().textContent();
     const asked = await page.evaluate(() => (window.__synth || []).length);
-    check(asked === 0 && /^Played from saved audio, with nothing spent\. Text: “This is how I sound\. <sigh> And this is how I sound after a long day\.” How it is said: “louder on every name, and a gap before the last one”$/.test(said), where + ": the same sample again plays saved audio and says so (" + asked + " sent, " + said + ")");
+    check(asked === 0 && /^Played from saved audio, with nothing spent\. Text: “This is how I sound\. <sigh> And this is how I sound after a long day\.” Note sent beside the text, not read aloud: “louder on every name, and a gap before the last one”$/.test(said), where + ": the same sample again plays saved audio and says so (" + asked + " sent, " + said + ")");
     const m = await page.evaluate(MEASURE, true);
     check(!m.overflow.length, where + ": nothing runs off the side. " + m.overflow.slice(0, 2).join("; "));
     check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
@@ -2589,7 +2589,7 @@ if (section("sample line")) {
   const sent = await page.evaluate(() => (window.__synth || []).map((b) => ({ text: b.text, style: (b.parameters || {}).speech_style, voice: b.voice })));
   check(sent.length === 1 && sent[0].text === "Third bell already? <short pause> Then the ferry left without us." && sent[0].style === "says numbers slowly and everything else fast. This line: flat until the last word, which goes up", "Gemini is sent the text and note the example shows (" + JSON.stringify(sent) + ")");
   const said = await card.locator("[data-af-samplesaid]").textContent();
-  check(said === "Sent 65 characters. Text: “Third bell already? <short pause> Then the ferry left without us.” How it is said: “says numbers slowly and everything else fast. This line: flat until the last word, which goes up”", "the line under the buttons is the one the example quotes (" + said + ")");
+  check(said === "Sent 65 characters. Text: “Third bell already? <short pause> Then the ferry left without us.” Note sent beside the text, not read aloud: “says numbers slowly and everything else fast. This line: flat until the last word, which goes up”", "the line under the buttons is the one the example quotes (" + said + ")");
   check(!errors.length, "no console errors. " + errors.slice(0, 2).join("; "));
   await context.close();
 }
@@ -2618,7 +2618,7 @@ if (section("sample line")) {
   check(sent.length === 1 && sent[0].text === "[half asleep] The lantern is out. [half asleep] Stay close." && sent[0].dir === "speeds up in a [list]", "Auto Foley hands Lumiverse the line and the direction apart (" + JSON.stringify(sent) + ")");
   const said = await card.locator("[data-af-samplesaid]").textContent();
   const want = "[speeds up in a list] [half asleep] The lantern is out. [half asleep] Stay close.";
-  check(said === "Sent " + Array.from(want).length + " characters. Text: “" + want + "”", "the line under the buttons shows the direction where Fish Audio gets it, as Lumiverse cleans it (" + said + ")");
+  check(said === "Sent " + Array.from(want).length + " characters. Text: “" + want + "” The square brackets at the start are their Fish Audio direction. Fish Audio follows it and does not read it aloud.", "the line under the buttons shows the direction where Fish Audio gets it, as Lumiverse cleans it (" + said + ")");
   check(!errors.length, "no console errors. " + errors.slice(0, 2).join("; "));
   await context.close();
 }
@@ -2661,6 +2661,29 @@ if (section("sample line")) {
     await card.locator(".af-voicebox select").first().selectOption("");
     await page.waitForTimeout(400);
     check(!/angle/.test(await help()), where + ": back on Fish Audio, that part is gone again");
+    // The line under the heading says what Hear a sample sends on this engine.
+    const sends = () => card.locator("[data-af-samplesends]").textContent();
+    check(/Fish Audio direction, if they have one, goes at the start in square brackets/.test(await sends()), where + ": on Fish Audio, the block says the direction goes at the start (" + (await sends()) + ")");
+    // Fish Audio direction is a box of several lines, saved as one line.
+    await card.locator('[data-af-more] > .af-fold').first().click();
+    await page.waitForTimeout(500);
+    const dir = card.locator('[data-af-param="direction"] textarea');
+    check((await dir.count()) === 1, where + ": Fish Audio direction is a box of several lines");
+    await dir.fill("pauses before names\nand rushes the rest");
+    await dir.evaluate((t) => t.blur());
+    await page.waitForTimeout(700);
+    const savedDir = await page.evaluate(() => ((window.__settings.cast[0].params || {}).direction) || "");
+    check(savedDir === "pauses before names and rushes the rest", where + ": a line break in it is saved as a space (" + savedDir + ")");
+    await card.locator(".af-voicebox select").first().selectOption("t2");
+    await page.waitForTimeout(400);
+    check(/beside it their Gemini style and the note below/.test(await sends()), where + ": on Gemini 3.8, it says the Gemini style and the note go beside the line (" + (await sends()) + ")");
+    await card.locator('[data-af-more] > .af-fold').first().click();
+    await page.waitForTimeout(500);
+    check((await card.locator('[data-af-param="style_base"] textarea').count()) === 1, where + ": Gemini style is a box of several lines");
+    const m2 = await page.evaluate(MEASURE, size.touch);
+    check(!m2.overflow.length && !m2.small.length, where + ": the card fits with the boxes open. " + m2.overflow.concat(m2.small).slice(0, 2).join("; "));
+    await card.locator(".af-voicebox select").first().selectOption("");
+    await page.waitForTimeout(400);
     check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }

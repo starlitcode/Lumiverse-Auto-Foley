@@ -2631,6 +2631,14 @@ function builtInSample(eng) {
 // The note on how the sample line is said, on an engine that takes one,
 // when a person has none of their own. The box shows it in gray.
 const SAMPLE_NOTE = 'slows down on the last three words';
+// What Hear a sample sends, under the heading of Test their voice.
+function sampleSends(eng) {
+    if (eng.style)
+        return 'It sends the sample line, and beside it their Gemini style and the note below. Gemini follows them and does not read them aloud.';
+    if (eng.id === 'fish')
+        return 'It sends the sample line. Their Fish Audio direction, if they have one, goes at the start in square brackets. Fish Audio follows it and does not read it aloud.';
+    return 'It sends the sample line, with its tags fitted to their engine.';
+}
 // The description of the Sample line. The part on angle brackets is said
 // only on an engine that takes its tags in them.
 function sampleHelp(eng) {
@@ -4005,8 +4013,10 @@ export function setup(ctx, overrides) {
             got.how = String((req.body.parameters && req.body.parameters.speech_style) || '');
             // The same cleaning Lumiverse does before it adds the tag.
             const dir = String((req.body.parameters && req.body.parameters.voice_direction) || '').replace(/[\[\]]/g, '').replace(/\s+/g, ' ').trim();
-            if (dir)
+            if (dir) {
                 got.sent = '[' + dir + '] ' + got.sent;
+                got.dir = dir;
+            }
         }
         if (got && got.blob && line.kind === 'speech' && Array.isArray(line.together) && line.together.length)
             return await saidTogether(line, got, signal, onWait, lines);
@@ -18701,11 +18711,18 @@ export function setup(ctx, overrides) {
             return wrap;
         };
         const words = (k, label, ph, help, max) => text(label, String(own[k] || ''), (v) => setP(k, v.trim()), ph, help, max);
+        // A note on how they speak, in a box of several lines like the Sample
+        // line. It is sent as one line, so line breaks are saved as spaces.
+        const longWords = (k, label, ph, help, max) => {
+            const f = area(label, String(own[k] || ''), (v) => setP(k, v.replace(/\s+/g, ' ').trim()), { max, placeholder: ph, help });
+            f.setAttribute('data-af-param', k);
+            return f;
+        };
         if (eng.eleven && prov === 'elevenlabs') {
             out.push(words('lang', 'Language', 'en, de, ja', 'Empty lets ElevenLabs tell each line\u2019s language, so leave it empty for someone who speaks more than one. A code, such as en, reads every line in that language.'));
         }
         if (prov === 'fish_audio') {
-            out.push(words('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Sent to Fish Audio with every line of theirs, such as: slows down on names and numbers, and speeds up when changing the subject.', 300));
+            out.push(longWords('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Sent to Fish Audio with every line of theirs, such as: slows down on names and numbers, and speeds up when changing the subject.', 300));
             out.push(num('temperature', 'Temperature', 0, 1, 0.05, 0.7, 'How much each take varies. 0.70 by default. Lower is steadier.'));
             out.push(num('top_p', 'Top P', 0, 1, 0.05, 0.7, 'How wide the choice of sounds is. 0.70 by default.'));
             out.push(num('repetition', 'Repetition penalty', 1, 2, 0.05, 1.2, 'Above 1 stops the voice repeating the same sound. 1.20 by default.'));
@@ -18726,12 +18743,12 @@ export function setup(ctx, overrides) {
             out.push(words('lang', 'Language', 'en, fr, ja', 'Empty uses Cartesia\u2019s own default. A code, such as en, reads every line in that language.'));
         }
         if (prov === 'openrouter_tts' && eng.id === 'fish')
-            out.push(words('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Written at the start of every line of theirs, since OpenRouter does not pass it on to Fish Audio. A custom voice may not need it.', 300));
+            out.push(longWords('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Written at the start of every line of theirs, since OpenRouter does not pass it on to Fish Audio. A custom voice may not need it.', 300));
         if (prov === 'openrouter_tts' && eng.style)
-            out.push(words('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence.', 300));
+            out.push(longWords('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence.', 300));
         if (prov === 'google_tts' || prov === 'google_vertex_tts') {
             if (eng.style)
-                out.push(words('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence.', 300));
+                out.push(longWords('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence.', 300));
             out.push(num('temperature', 'Temperature', 0, 2, 0.05, 1, 'How much each take varies. 1.00 by default.'));
             out.push(words('lang', 'Language', 'en-US', 'Empty lets Gemini tell each line\u2019s language, so leave it empty for someone who speaks more than one. A code, such as en-US, reads every line in that language.'));
         }
@@ -18848,6 +18865,9 @@ export function setup(ctx, overrides) {
             const sampleEng = engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
             if (sampleTa)
                 sampleTa.placeholder = builtInSample(sampleEng);
+            const sendsLine = inner.querySelector('[data-af-samplesends]');
+            if (sendsLine)
+                sendsLine.textContent = sampleSends(sampleEng);
             // Its "?" says only what holds on the engine picked now.
             const sampleQ = inner.querySelector('[data-af-sample] .af-q');
             const sampleQNew = sampleQ && sampleQ.getAttribute('data-af-for') !== sampleEng.wrap ? hintButton(sampleHelp(sampleEng), 'Sample line') : null;
@@ -19198,6 +19218,9 @@ export function setup(ctx, overrides) {
             const cn = connOf(m);
             return engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
         };
+        const sends = hint(esc(sampleSends(sampleEngine())));
+        sends.setAttribute('data-af-samplesends', '');
+        test.appendChild(sends);
         const sampleBox = area('Sample line', String(m.sample || ''), (v) => {
             m.sample = v.slice(0, SAMPLE_MAX);
             save();
@@ -19312,7 +19335,10 @@ export function setup(ctx, overrides) {
                 const first = got.saved
                     ? 'Played from saved audio, with nothing spent.'
                     : 'Sent ' + n.toLocaleString() + (n === 1 ? ' character' : ' characters') + (vp > 0 ? ', about ' + money((n / 1e6) * vp) : '') + '.';
-                const said = first + ' Text: “' + String(got.sent || '') + '”' + (got.how ? ' How it is said: “' + got.how + '”' : '');
+                // Each instruction is named, and said not to be read aloud.
+                const said = first + ' Text: “' + String(got.sent || '') + '”' +
+                    (got.dir ? ' The square brackets at the start are their Fish Audio direction. Fish Audio follows it and does not read it aloud.' : '') +
+                    (got.how ? ' Note sent beside the text, not read aloud: “' + got.how + '”' : '');
                 sampleClips.set(m.id, got.blob);
                 previewBlob(got.blob, S.voiceVolume);
                 const p = preview;
@@ -33327,7 +33353,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
-export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp };
+export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same
