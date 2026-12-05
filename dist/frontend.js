@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -17007,12 +17007,17 @@ export function setup(ctx, overrides) {
     // The sample last heard for each person, for Download. Only this page
     // keeps it, until it is closed.
     const sampleClips = new Map();
+    // For each person, the mark of a sample kept in saved audio that matches
+    // their sample as it is set now. Download gets it from there when this
+    // page has not heard one, such as after a reload.
+    const sampleSaved = new Map();
     disposers.push(() => {
         for (const ac of sampleRuns.values())
             ac.abort();
         sampleRuns.clear();
         samplePaints.clear();
         sampleClips.clear();
+        sampleSaved.clear();
     });
     function previewBlob(blob, volume) {
         if (!AudioCtor)
@@ -19735,7 +19740,9 @@ export function setup(ctx, overrides) {
         const sampleBox = area('Sample line', String(m.sample || ''), (v) => {
             m.sample = v.slice(0, SAMPLE_MAX);
             save();
+            sampleSaved.delete(m.id);
             paintTest();
+            findSavedSoon();
         }, {
             max: SAMPLE_MAX,
             placeholder: builtInSample(sampleEngine()),
@@ -19762,8 +19769,65 @@ export function setup(ctx, overrides) {
             const asking = sampleRuns.has(m.id);
             hearB.disabled = asking;
             stopB.disabled = !asking && !playingMine();
-            downB.disabled = !sampleClips.has(m.id);
+            downB.disabled = !sampleClips.has(m.id) && !sampleSaved.has(m.id);
             builtB.disabled = !String(m.sample || '').trim();
+        }
+        // Their own line, or the built-in one shown in gray in the box.
+        const sampleLine = () => ({
+            i: 0, kind: m.kind === 'narrator' ? 'narration' : 'speech', speaker: m.name,
+            text: String(m.sample || '').trim() || builtInSample(sampleEngine()),
+            plain: '', tags: [], big: false, before: '', after: '', note: '',
+            style: '',
+        });
+        // Whether saved audio holds their sample as it is set now. Only the list
+        // of kept lines is read. A failed read leaves Download as it was.
+        let savedAsk = 0;
+        async function findSaved() {
+            const n = ++savedAsk;
+            if (sampleClips.has(m.id) || !S.keepAudio)
+                return;
+            let sig = '';
+            try {
+                const req = await voiceRequest(sampleLine(), true);
+                sig = req.body ? String(req.sig || '') : '';
+            }
+            catch (_) {
+                sig = '';
+            }
+            if (n !== savedAsk)
+                return;
+            if (!sig) {
+                sampleSaved.delete(m.id);
+                paintTest();
+                return;
+            }
+            try {
+                const r = await rpc({ type: 'clip_has', sigs: [sig] }, 15000);
+                if (n !== savedAsk || !r || !Array.isArray(r.found))
+                    return;
+                if (r.found.indexOf(sig) >= 0)
+                    sampleSaved.set(m.id, sig);
+                else
+                    sampleSaved.delete(m.id);
+            }
+            catch (_) {
+                return;
+            }
+            paintTest();
+        }
+        // After typing stops, so each key press does not ask.
+        let savedSoon = 0;
+        function findSavedSoon() {
+            if (savedSoon) {
+                clearTimeout(savedSoon);
+                timers.delete(savedSoon);
+            }
+            savedSoon = setTimeout(() => {
+                timers.delete(savedSoon);
+                savedSoon = 0;
+                void findSaved();
+            }, 600);
+            timers.add(savedSoon);
         }
         async function hearSample() {
             // One request at a time, so a second press cannot pay for the same
@@ -19771,16 +19835,7 @@ export function setup(ctx, overrides) {
             if (sampleRuns.has(m.id))
                 return;
             const cn = connOf(m);
-            const eng = sampleEngine();
-            // Their own line and note, or the built-in ones shown in gray in the
-            // boxes.
-            const own = String(m.sample || '').trim();
-            const sample = {
-                i: 0, kind: m.kind === 'narrator' ? 'narration' : 'speech', speaker: m.name,
-                text: own || builtInSample(eng),
-                plain: '', tags: [], big: false, before: '', after: '', note: '',
-                style: '',
-            };
+            const sample = sampleLine();
             const ac = new AbortController();
             sampleRuns.set(m.id, ac);
             status.dataset.kind = '';
@@ -19888,13 +19943,32 @@ export function setup(ctx, overrides) {
             paintTest();
         }, '', ICON_STOP);
         stopB.setAttribute('data-af-stopsample', '');
-        // Saves the sample last heard, as the voice service sent it. Nothing is
-        // asked again. With Show names off, the file is not named for them.
+        // Saves the sample last heard, as the voice service sent it. When this
+        // page has heard none, it is their sample as set now, from saved audio.
+        // The voice service is not asked. With Show names off, the file is not
+        // named for them.
         const downB = button('Download', async () => {
-            const clip = sampleClips.get(m.id);
-            if (!clip)
+            let clip = sampleClips.get(m.id);
+            const sig = sampleSaved.get(m.id);
+            if (!clip && !sig)
                 return;
             try {
+                if (!clip) {
+                    let r = null;
+                    try {
+                        r = await rpc({ type: 'clip_get', sig }, 30000);
+                    }
+                    catch (e) {
+                        throw new Error('saved audio did not answer (' + String((e && e.message) || e) + ').');
+                    }
+                    if (!r || !r.found || !r.base64) {
+                        sampleSaved.delete(m.id);
+                        paintTest();
+                        throw new Error('it is no longer in saved audio. Press Hear a sample to make it again.');
+                    }
+                    clip = base64ToBlob(r.base64, r.mime || 'audio/mpeg');
+                    sampleClips.set(m.id, clip);
+                }
                 let blob;
                 if (typeof clip === 'string') {
                     const r = await fetch(clip);
@@ -19936,6 +20010,7 @@ export function setup(ctx, overrides) {
         inner.appendChild(test);
         samplePaints.set(m.id, paintTest);
         paintTest();
+        void findSaved();
         const actions = el('<div class="af-row"></div>');
         if (m.kind !== 'narrator') {
             actions.appendChild(button('Remove', async () => {

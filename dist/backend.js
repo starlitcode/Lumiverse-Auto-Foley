@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -6307,6 +6307,17 @@ async function panelRequest(p, userId) {
                 e.at = Date.now();
                 void saveClips(userId, list);
                 return answer({ type: 'clip', found: true, base64: toBase64(bytes), mime: e.mime });
+            }
+            case 'clip_has': {
+                // Which of these lines are kept, read from the list alone, so no
+                // audio is read. The Cast tab asks it for each person's sample.
+                const s = await loadSettings(userId);
+                const sigs = (Array.isArray(p.sigs) ? p.sigs : []).slice(0, 50).map((x) => str(x, 40)).filter((x) => /^[a-z0-9]{6,40}$/.test(x));
+                if (!s.keepAudio || !sigs.length)
+                    return answer({ type: 'clip_has', found: [] });
+                const list = await loadClips(userId);
+                const kept = new Set(list.map((x) => x.sig));
+                return answer({ type: 'clip_has', found: sigs.filter((x) => kept.has(x)) });
             }
             case 'clip_put': {
                 const sig = str(p.sig, 40);
