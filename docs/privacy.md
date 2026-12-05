@@ -98,6 +98,8 @@ The rest of the repo is for working on the extension and never reaches your brow
 - `setup.sh` prepares a developer's machine. Nothing runs it when you install.
 - `docs/` is these pages.
 - `.github/workflows/` runs the checks on pull requests.
+- `scripts/` holds two tools for developers: one puts the built-in cheer into `src/frontend.ts`, and one writes the test themes from a copy of Lumiverse.
+- `assets/` holds the built-in cheer as an MP3. The cheer is already inside `dist/frontend.js`, so Lumiverse never loads this file.
 
 The checks rebuild `dist/` on every push to `testing` or `stable`, and on every pull request, and fail if it differs from `src/`, so the files Lumiverse loads always match the source. `package.json` has no install scripts, so nothing runs when Lumiverse installs the extension.
 

@@ -276,7 +276,7 @@ It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are
 - **More** opens three more things:
   - **Name**: type your own name for it. Downloads and videos of it are saved under that name. Empty uses whose script it is.
   - **Folder**: move it into a folder. Shown once you have a folder.
-  - **Delete**: deletes the saved script and the saved audio of its lines. Press it, then press **Tap again to delete**. The next time the message plays, it is directed and spoken again.
+  - **Delete**: deletes the saved script and the saved audio of its lines. It asks first, and deletes once you confirm. The next time the message plays, it is directed and spoken again.
 - **Find a saved script** lists only the scripts whose name, file name, person or first line hold what you type.
 - **Sort**: **Newest first** by default, **Oldest first**, or **By name, A to Z**.
 - **New folder** makes a folder. Each folder opens and closes, and shows how many it holds. Type over its name to rename it. **Delete the folder** asks first, and the scripts in it stay, out of any folder.

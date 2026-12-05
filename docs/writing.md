@@ -177,7 +177,7 @@ Quill is a nervous young courier.
 - **Acting notes:** `Talks fast when nervous. Laughs at her own jokes before she gets to the end of them. Goes quiet and fast when she thinks someone is listening. Sighs before bad news.`
 - There is no box sent to ElevenLabs. Her accent and age come from the voice you pick, or a voice you design or clone on ElevenLabs.
 
-### Fish Audio S2 and Drama 3
+### Fish Audio S2, S3 and Drama 3
 
 Bram is a patient old blacksmith.
 
@@ -220,10 +220,10 @@ Dace is a guard who hates his job.
 
 - It reads any short tag in square brackets, for any feeling, way of speaking or sound: `[mouth full]`, `[excited]`, `[laughs]`.
 - It can make a sound inside a line, such as a door creaking. No other engine can. On every other engine, sounds are played as sound effects.
-- In **Acting notes**, name feelings and habits the Director can turn into tags: "laughs at their own jokes", "trails off when nervous".
+- In **Acting notes**, name feelings and habits the Director can turn into tags: "laughs once, short, before bad news", "counts on their fingers when they argue".
 - **Stability** in the Cast tab changes how far the voice swings. Lower is more expressive. See [The cast](cast.md#a-card).
 
-### Fish Audio S2 and Drama 3
+### Fish Audio S2, S3 and Drama 3
 
 - It reads free tags in square brackets, and a tag can be a few plain words, such as `[happy, talking fast]`.
 - Fish Audio's guide says a tag for how the words are said works best at the start of the sentence it is for, with one main feeling for each sentence. Auto Foley repeats that tag for each sentence. See [Fish Audio](engines.md#fish-audio).
