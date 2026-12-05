@@ -1148,11 +1148,37 @@ function textFor(line, eng) {
         t = '[' + eng.singTag + '] ' + t;
     return t;
 }
-// How a line is said, for an engine that takes it beside the line.
+// The tags in a line that an engine with a closed list takes beside the
+// line, as how it is said. textFor takes them out of the text, since the
+// voice would read them aloud. A tag that fits the list, a sound effect, a
+// sung tag, and whispering, which is never asked for, are left out. At most
+// three, each up to 40 characters.
+function tagsAsStyle(text, eng) {
+    if (!eng.style || eng.tags === 'free' || eng.tags === 'none')
+        return [];
+    const out = [];
+    for (const m of String(text || '').matchAll(/\[([^\]]*)\]/g)) {
+        const tag = m[1].replace(/\s+/g, ' ').trim();
+        if (!tag || tag.length > 40 || fitTag(tag, eng.list))
+            continue;
+        if (/^sounds? of\b|\bsing|whisper|barely/i.test(tag))
+            continue;
+        if (out.some((x) => x.toLowerCase() === tag.toLowerCase()))
+            continue;
+        out.push(tag);
+        if (out.length >= 3)
+            break;
+    }
+    return out;
+}
+// How a line is said, for an engine that takes it beside the line: the
+// line's note, then any tag the engine cannot take in the text.
 function styleFor(line, eng) {
     if (!eng.style)
         return '';
-    const said = String(line.style || '').trim();
+    const note = String(line.style || '').trim();
+    const moved = tagsAsStyle(String(line.text || ''), eng).filter((t) => note.toLowerCase().indexOf(t.toLowerCase()) < 0);
+    const said = moved.length ? [note.replace(/[\s,.]+$/, '')].concat(moved).filter(Boolean).join(', ') : note;
     if (line.sung && eng.singStyle)
         return said ? 'singing, ' + said : 'singing the words to a simple tune';
     return said;
@@ -33678,7 +33704,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
-export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
+export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same
