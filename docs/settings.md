@@ -185,6 +185,7 @@ Auto Foley sorts the text of a message into five kinds. Each kind has a choice u
 - Quote marks are not always speech. A story can put a few words in quotes for emphasis, a title or a word being talked about.
 - With **Read quoted words inside a sentence as narration** on, such words are read with the narration around them, quote marks and all.
 - It is under **Quoted text**, and on by default. It shows while **Quoted text** is **Read as speech** and **Undecorated text** is **Read as narration**.
+- It works the same for every quote mark that counts as speech: `"straight"`, `“curly”`, `«guillemets»`, `„low”` and `「corner」` quotes, and `'single'` and `‘curly single’` quotes when **Quote marks, single quotes too** is picked.
 
 #### How it tells them apart
 
@@ -193,8 +194,13 @@ Quoted text is read with the narration when all of these are true:
 1. It is one to three words.
 2. It has no punctuation of its own, such as a comma, a dash or a question mark. A hyphen inside a word, as in `"Ice-Cream"`, does not count.
 3. The narration before it goes on into it, so it does not start a sentence.
-4. The word before it is not a speech verb, such as said, asked or whispered.
+4. No speech verb, such as said, asked or told, comes before it. The verb can be up to three words back when the words between are like `him`, `at Pell` or `softly`, as in `told him "no"` or `shouted at Pell "duck"`.
 5. The words after it are not a speaker and a speech verb, such as `she said` or `said Wren`.
+6. The quote marks have a space before them, and a space or punctuation after them.
+
+Called with a word between it and the quote names something, so `called him "Skipper"` is read with the narration. `called "over here"` is speech.
+
+Rule 6 is for languages written without spaces, such as Japanese, and languages that join a word to the closing mark, such as Korean. Quoted text in them stays speech.
 
 Anything else in quote marks is speech, as before.
 
