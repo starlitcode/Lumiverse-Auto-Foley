@@ -3425,6 +3425,9 @@ describe("Follow the spoken word", () => {
     expect(h.box.cleanSettings({}).followWord).toBe(false);
     expect(h.box.cleanSettings({ followWord: true }).followWord).toBe(true);
     expect(h.box.cleanSettings({ followWord: "yes" }).followWord).toBe(false);
+    expect(h.box.cleanSettings({}).expressionsFollow).toBe(false);
+    expect(h.box.cleanSettings({ expressionsFollow: true }).expressionsFollow).toBe(true);
+    expect(h.box.cleanSettings({ expressionsFollow: "yes" }).expressionsFollow).toBe(false);
   });
 });
 

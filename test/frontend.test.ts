@@ -599,6 +599,26 @@ describe("the mood of a line, for a mood picture", () => {
     expect(feelingOf({ tags: [], text: "[skeptically] Says who?" }, "")).toBe("suspicion");
     expect(feelingOf({ tags: ["nervously"], text: "" }, "")).toBe("nervousness");
   });
+  test("a mood finds a character's expression by its name, its id or one of its words, without case", () => {
+    const { expressionLabel } = __testing as any;
+    const mood = (id: string) => BUILT_IN_MOODS.find((m: any) => m.id === id);
+    expect(expressionLabel(mood("angry"), ["neutral", "Anger"])).toBe("Anger");
+    expect(expressionLabel(mood("happy"), ["happy", "joy"])).toBe("joy");
+    expect(expressionLabel(mood("suspicion"), ["neutral", "suspicious"])).toBe("suspicious");
+    expect(expressionLabel(mood("concern"), ["caring"])).toBe("caring");
+    expect(expressionLabel(mood("scared"), ["neutral", "joy"])).toBe("");
+    expect(expressionLabel(undefined, ["joy"])).toBe("");
+  });
+  test("a speaker is matched to a character by whole name, or by a first name only one character has", () => {
+    const { characterNamed } = __testing as any;
+    const chars = [{ id: "c1", name: "Odile Varga" }, { id: "c2", name: "Bram Okafor" }, { id: "c3", name: "Bram Lisle" }];
+    expect(characterNamed(["odile varga"], chars).id).toBe("c1");
+    expect(characterNamed(["Odile"], chars).id).toBe("c1");
+    expect(characterNamed(["Bram"], chars)).toBe(null);
+    expect(characterNamed(["Bram", "Bram Lisle"], chars).id).toBe("c3");
+    expect(characterNamed(["Narrator"], chars)).toBe(null);
+    expect(characterNamed([""], chars)).toBe(null);
+  });
   test("a list of your own is used in its own order", () => {
     const mine = [{ id: "m1", name: "Smug", words: ["smugly", "smirks"] }, { id: "playful", name: "Playful", words: ["smirks", "teasing"] }];
     expect(feelingOf({ tags: ["smirks"], text: "" }, "", mine)).toBe("m1");
