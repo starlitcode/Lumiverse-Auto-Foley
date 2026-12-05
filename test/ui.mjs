@@ -2371,12 +2371,12 @@ if (section("sample line")) {
       if (!t) return null;
       return {
         head: (t.querySelector("h4") || {}).textContent || "",
-        order: Array.from(t.querySelectorAll("[data-af-sample], [data-af-samplenote], [data-af-hear], [data-af-stopsample], [data-af-samplebuiltin], [data-af-samplesaid]")).map((n) => ["afSample", "afSamplenote", "afHear", "afStopsample", "afSamplebuiltin", "afSamplesaid"].find((k) => k in n.dataset) || ""),
+        order: Array.from(t.querySelectorAll("[data-af-samplesends], [data-af-sample], [data-af-hear], [data-af-stopsample], [data-af-samplebuiltin], [data-af-samplesaid]")).map((n) => ["afSamplesends", "afSample", "afHear", "afStopsample", "afSamplebuiltin", "afSamplesaid"].find((k) => k in n.dataset) || ""),
         buttons: Array.from(t.querySelectorAll("button")).map((b) => b.textContent.trim()),
       };
     });
     check(!!block && block.head === "Test their voice", where + ": the sample is in a block called Test their voice (" + JSON.stringify(block) + ")");
-    check(!!block && block.order.join(",") === "afSample,afSamplenote,afHear,afStopsample,afSamplebuiltin,afSamplesaid", where + ": the line, the note, the three buttons and what was sent, in that order (" + (block && block.order.join(",")) + ")");
+    check(!!block && block.order.join(",") === "afSamplesends,afSample,afHear,afStopsample,afSamplebuiltin,afSamplesaid", where + ": what it sends, the line, the buttons and what was sent, in that order (" + (block && block.order.join(",")) + ")");
     check(!!block && !block.buttons.some((t) => /Remove/.test(t)), where + ": Remove is not in the test block");
     check((await stop.isDisabled()) && (await builtIn.isDisabled()), where + ": with nothing playing and both boxes empty, Stop and Use the built-in text are gray");
     const down = page.locator(".af-person [data-af-downsample]").first();
@@ -2420,7 +2420,7 @@ if (section("sample line")) {
     const said = await page.locator(".af-person [data-af-samplesaid]").first().textContent();
     check(said === "Sent 56 characters, about 0.0017. Text: “" + own[0] + "”", where + ": the line under the button says what was sent and what it cost (" + said + ")");
     check(!(await builtIn.isDisabled()), where + ": with a line of their own, Use the built-in text can be pressed");
-    check(await page.locator(".af-person [data-af-samplenote]").first().isHidden(), where + ": on ElevenLabs, which takes no note beside a line, the note box is hidden");
+    check(/with its tags fitted to their engine/.test(await page.locator(".af-person [data-af-samplesends]").first().textContent()), where + ": on ElevenLabs, the block says it sends the sample line with its tags fitted");
     const count = await page.locator(".af-person [data-af-sample] .af-count").textContent();
     check(count === "56 of 300 characters", where + ": the count under the box says how much is used (" + count + ")");
     // Stop stops a sample that plays.
@@ -2511,7 +2511,7 @@ if (section("sample line")) {
 }
 
 if (section("sample line")) {
-  console.log("On Gemini, the note sent with the sample line is shown in its own box, and what is sent is said");
+  console.log("On Gemini, the sample sends only the Gemini style beside the line, and what is sent is said");
   for (const size of SIZES) {
     const { context, page, errors } = await open(THEMES[0], size, 1, () => {
       window.__ttsList = [{ id: "t1", name: "Gemini here", provider: "google_tts", model: "gemini-3.8-flash-tts", is_default: true, has_api_key: true }];
@@ -2525,15 +2525,13 @@ if (section("sample line")) {
     await page.waitForTimeout(300);
     await page.locator(".af-person-head").first().click();
     await page.waitForTimeout(600);
-    const note = page.locator(".af-person [data-af-samplenote] textarea").first();
-    check(await note.isVisible(), where + ": the note box shows");
-    check((await note.getAttribute("placeholder")) === "slows down on the last three words", where + ": the note box shows the built-in note in gray");
+    check((await page.locator("[data-af-samplenote]").count()) === 0, where + ": there is no box for a note on the sample");
     const hear = page.locator(".af-person button", { hasText: "Hear a sample" }).first();
     await page.evaluate(() => { window.__synth = []; });
     await hear.click();
     await page.waitForTimeout(800);
     const first = await page.evaluate(() => (window.__synth || []).map((b) => ({ text: b.text, style: (b.parameters || {}).speech_style })));
-    check(first.length === 1 && first[0].style === "slows down on the last three words" && first[0].text === "This is how I sound. <sigh> And this is how I sound after a long day.", where + ": empty boxes send the gray line and the gray note (" + JSON.stringify(first) + ")");
+    check(first.length === 1 && first[0].style === "" && first[0].text === "This is how I sound. <sigh> And this is how I sound after a long day.", where + ": with no Gemini style, the gray line is sent with an empty style (" + JSON.stringify(first) + ")");
     let said = await page.locator(".af-person [data-af-samplesaid]").first().textContent();
     // With Show names off, the file is not named for them. Gemini here
     // sends WAV, so the file is a .wav.
@@ -2542,23 +2540,13 @@ if (section("sample line")) {
     const file = await dl;
     const name = file ? file.suggestedFilename() : "";
     check(/^auto-foley sample \d{4}-\d{2}-\d{2}\.wav$/.test(name), where + ": with Show names off, the file has no name in it, and WAV is saved as .wav (" + name + ")");
-    check(said === "Sent 69 characters, about 0.0021. Text: “This is how I sound. <sigh> And this is how I sound after a long day.” Note sent beside the text, not read aloud: “slows down on the last three words”", where + ": the line under the button says the text and the note sent (" + said + ")");
-    await note.click();
-    await page.keyboard.insertText("louder on every name, and a gap before the last one");
-    await note.evaluate((t) => t.blur());
-    await page.waitForTimeout(900);
-    check((await page.evaluate(() => window.__settings.cast[0].sampleNote)) === "louder on every name, and a gap before the last one", where + ": the note is saved on the person");
-    await page.evaluate(() => { window.__synth = []; });
-    await hear.click();
-    await page.waitForTimeout(800);
-    const second = await page.evaluate(() => (window.__synth || []).map((b) => (b.parameters || {}).speech_style));
-    check(second.length === 1 && second[0] === "louder on every name, and a gap before the last one", where + ": their own note is sent (" + second.join(" | ") + ")");
+    check(said === "Sent 69 characters, about 0.0021. Text: “This is how I sound. <sigh> And this is how I sound after a long day.”", where + ": the line under the button says the text sent, and no note, since none was sent (" + said + ")");
     await page.evaluate(() => { window.__synth = []; });
     await hear.click();
     await page.waitForTimeout(800);
     said = await page.locator(".af-person [data-af-samplesaid]").first().textContent();
     const asked = await page.evaluate(() => (window.__synth || []).length);
-    check(asked === 0 && /^Played from saved audio, with nothing spent\. Text: “This is how I sound\. <sigh> And this is how I sound after a long day\.” Note sent beside the text, not read aloud: “louder on every name, and a gap before the last one”$/.test(said), where + ": the same sample again plays saved audio and says so (" + asked + " sent, " + said + ")");
+    check(asked === 0 && /^Played from saved audio, with nothing spent\. Text: “This is how I sound\. <sigh> And this is how I sound after a long day\.”$/.test(said), where + ": the same sample again plays saved audio and says so (" + asked + " sent, " + said + ")");
     const m = await page.evaluate(MEASURE, true);
     check(!m.overflow.length, where + ": nothing runs off the side. " + m.overflow.slice(0, 2).join("; "));
     check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
@@ -2581,15 +2569,14 @@ if (section("sample line")) {
   await page.waitForTimeout(600);
   const card = page.locator('.af-person[data-person="od"]');
   await card.locator("[data-af-sample] textarea").fill("Third bell already? [short pause] Then the ferry left without us.");
-  await card.locator("[data-af-samplenote] textarea").fill("flat until the last word, which goes up");
   await page.waitForTimeout(600);
   await page.evaluate(() => { window.__synth = []; });
   await card.locator("[data-af-hear]").click();
   await page.waitForTimeout(800);
   const sent = await page.evaluate(() => (window.__synth || []).map((b) => ({ text: b.text, style: (b.parameters || {}).speech_style, voice: b.voice })));
-  check(sent.length === 1 && sent[0].text === "Third bell already? <short pause> Then the ferry left without us." && sent[0].style === "says numbers slowly and everything else fast. This line: flat until the last word, which goes up", "Gemini is sent the text and note the example shows (" + JSON.stringify(sent) + ")");
+  check(sent.length === 1 && sent[0].text === "Third bell already? <short pause> Then the ferry left without us." && sent[0].style === "says numbers slowly and everything else fast", "Gemini is sent the text and the Gemini style the example shows (" + JSON.stringify(sent) + ")");
   const said = await card.locator("[data-af-samplesaid]").textContent();
-  check(said === "Sent 65 characters. Text: “Third bell already? <short pause> Then the ferry left without us.” Note sent beside the text, not read aloud: “says numbers slowly and everything else fast. This line: flat until the last word, which goes up”", "the line under the buttons is the one the example quotes (" + said + ")");
+  check(said === "Sent 65 characters. Text: “Third bell already? <short pause> Then the ferry left without us.” Note sent beside the text, not read aloud: “says numbers slowly and everything else fast”", "the line under the buttons is the one the example quotes (" + said + ")");
   check(!errors.length, "no console errors. " + errors.slice(0, 2).join("; "));
   await context.close();
 }
@@ -2608,7 +2595,6 @@ if (section("sample line")) {
   await page.locator(".af-person-head", { hasText: "Bram" }).first().click();
   await page.waitForTimeout(600);
   const card = page.locator('.af-person[data-person="br"]');
-  check(await card.locator("[data-af-samplenote]").isHidden(), "Fish Audio takes no note beside the line, so the note box is hidden");
   await card.locator("[data-af-sample] textarea").fill("[half asleep] The lantern is out. Stay close.");
   await page.waitForTimeout(600);
   await page.evaluate(() => { window.__synth = []; });
@@ -2676,7 +2662,7 @@ if (section("sample line")) {
     check(savedDir === "pauses before names and rushes the rest", where + ": a line break in it is saved as a space (" + savedDir + ")");
     await card.locator(".af-voicebox select").first().selectOption("t2");
     await page.waitForTimeout(400);
-    check(/beside it their Gemini style and the note below/.test(await sends()), where + ": on Gemini 3.8, it says the Gemini style and the note go beside the line (" + (await sends()) + ")");
+    check(/beside it their Gemini style, if they have one/.test(await sends()), where + ": on Gemini 3.8, it says the Gemini style goes beside the line (" + (await sends()) + ")");
     await card.locator('[data-af-more] > .af-fold').first().click();
     await page.waitForTimeout(500);
     check((await card.locator('[data-af-param="style_base"] textarea').count()) === 1, where + ": Gemini style is a box of several lines");
@@ -12286,7 +12272,7 @@ if (section("mood list")) {
     await page.click("[data-af-mood-back]");
     await page.waitForTimeout(600);
     const back = await page.evaluate(() => ({ asked: window.__asked, list: window.__settings.moodList, shown: document.querySelectorAll("[data-af-mood]").length }));
-    check(back.asked === 1 && JSON.stringify(back.list) === "[]" && back.shown === 19, size.name + ": Back to built-in asks, then puts the 19 built-in moods back (" + JSON.stringify(back) + ")");
+    check(back.asked === 1 && JSON.stringify(back.list) === "[]" && back.shown === 20, size.name + ": Back to built-in asks, then puts the 20 built-in moods back (" + JSON.stringify(back) + ")");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }

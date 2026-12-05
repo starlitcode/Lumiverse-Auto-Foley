@@ -76,9 +76,6 @@ interface CastMember {
   // What Hear a sample says in their voice. Empty uses the built-in line.
   // Only the panel reads it. The Director never gets it.
   sample: string;
-  // How the sample line is said, on an engine that takes a note beside the
-  // line. Empty uses the panel's built-in note.
-  sampleNote: string;
   // female, male or unknown. Used to pick a voice for someone the AI added.
   gender: string;
   muted: boolean;
@@ -822,7 +819,6 @@ function narrator(): CastMember {
     note: 'Calm and clear. Reads what happens between the lines of dialogue.',
     sayAs: '',
     sample: '',
-    sampleNote: '',
     gender: 'unknown',
     muted: false,
   };
@@ -1242,7 +1238,6 @@ function cleanMember(m: any): CastMember | null {
     note: str(m.note, NOTE_MAX),
     sayAs: str(m.sayAs, 1000),
     sample: str(m.sample, SAMPLE_MAX),
-    sampleNote: str(m.sampleNote, SAMPLE_MAX),
     gender: pick(m.gender, ['female', 'male', 'nonbinary', 'unknown'] as const, 'unknown'),
     muted: bool(m.muted, false),
   };

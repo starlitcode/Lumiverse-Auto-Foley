@@ -14,18 +14,17 @@ _2026-12-05_
 
 - **Test their voice.** A block on each person's card on the Cast tab, with **Hear a sample** and these parts:
   - **Sample line**, the line **Hear a sample** says in their voice, so you can test a voice with words that suit the person. Empty, it says the built-in line, which the box shows in gray and which changes with their engine. Tags in square brackets are fitted to their engine, the same as in a message.
-  - **How the sample line is said**, on Gemini 3.8 only. The built-in sample is sent with the note "slows down on the last three words". The box shows it in gray, and what you type replaces it.
   - **Stop**, which calls off a sample still being made or stops one playing.
   - **Download**, which saves the sample last heard as a file, as the voice service sent it, such as for a bug report. With **Show names** off, the file name leaves their name out.
-  - **Use the built-in text**, which empties both boxes.
+  - **Use the built-in text**, which empties the box.
 
-  Each box holds up to 300 characters. See [Test their voice](docs/cast.md#test-their-voice).
-- **More built-in moods.** **Pride**, **Relief**, **Serious**, **Concern**, **Disappointment** and **Disgust** join the moods on the Cast tab, each with its own words, such as sternly for Serious and comfortingly for Concern. If you have your own list, it is not changed, and a notice says the built-in moods changed. There is still no neutral mood, since a person's main picture and usual voice are for every line no mood matches. See [The built-in list](docs/cast.md#the-built-in-list).
+  **Sample line** holds up to 300 characters. On Gemini 3.8, the sample sends their **Gemini style** beside the line, and no other note. See [Test their voice](docs/cast.md#test-their-voice).
+- **More built-in moods.** **Pride**, **Relief**, **Suspicion**, **Serious**, **Concern**, **Disappointment** and **Disgust** join the moods on the Cast tab, each with its own words, such as sternly for Serious and comfortingly for Concern. Wary and guarded now go to **Suspicion** instead of **Nervousness**. If you have your own list, it is not changed, and a notice says the built-in moods changed. There is still no neutral mood, since a person's main picture and usual voice are for every line no mood matches. See [The built-in list](docs/cast.md#the-built-in-list).
 - **The docs say why a download can be named with a long code and .bin.** On the Lumiverse app for Android, a download can be saved under a long code that ends in `.bin`. The file is whole, and renaming it with the right ending is enough. See [A file named with a long code and .bin](docs/stage.md#a-file-named-with-a-long-code-and-bin).
 
 ### Changed
 
-- **Hear a sample says what was sent.** The line under the buttons says the text sent, word for word, and how many characters. It names each instruction sent with it, the note on Gemini 3.8 and the direction on Fish Audio, and says it is not read aloud. On Fish Audio, the direction shows at the start of the text, where Lumiverse puts it. A line under **Test their voice** says what it sends on their engine. With a voice price set, it also says about how much the sample cost. While it waits, it counts the seconds. The line stays while the sample is made and while it plays, and goes at your next press once it ends or is stopped.
+- **Hear a sample says what was sent.** The line under the buttons says the text sent, word for word, and how many characters. It names each instruction sent with it, the Gemini style on Gemini 3.8 and the direction on Fish Audio, and says it is not read aloud. On Fish Audio, the direction shows at the start of the text, where Lumiverse puts it. A line under **Test their voice** says what it sends on their engine. With a voice price set, it also says about how much the sample cost. While it waits, it counts the seconds. The line stays while the sample is made and while it plays, and goes at your next press once it ends or is stopped.
 - **Hear a sample is apart from Remove.** It is in the **Test their voice** block, and **Remove** has its own row under it.
 - **Gemini style and Fish Audio direction are boxes of several lines,** like **Sample line**, with a count of characters. A line break is saved as a space, since each is sent as one line.
 - **How sounds are made shows only on Eleven v3 and v4.** Only those engines make a sound inside a line. On every other engine, each sound is played as a sound effect, so the choice and its warning are no longer shown there.

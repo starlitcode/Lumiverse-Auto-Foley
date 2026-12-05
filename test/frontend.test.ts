@@ -593,6 +593,12 @@ describe("the mood of a line, for a mood picture", () => {
     expect(feelingOf({ tags: ["deflated"], text: "" }, "")).toBe("disappointment");
     expect(feelingOf({ tags: ["sneering"], text: "" }, "")).toBe("disgust");
   });
+  test("a suspicious or wary line is suspicion, and a nervous one is still nervousness", () => {
+    expect(feelingOf({ tags: ["suspiciously"], text: "" }, "")).toBe("suspicion");
+    expect(feelingOf({ tags: [], style: "warily, eyes narrowed", text: "" }, "")).toBe("suspicion");
+    expect(feelingOf({ tags: [], text: "[skeptically] Says who?" }, "")).toBe("suspicion");
+    expect(feelingOf({ tags: ["nervously"], text: "" }, "")).toBe("nervousness");
+  });
   test("a list of your own is used in its own order", () => {
     const mine = [{ id: "m1", name: "Smug", words: ["smugly", "smirks"] }, { id: "playful", name: "Playful", words: ["smirks", "teasing"] }];
     expect(feelingOf({ tags: ["smirks"], text: "" }, "", mine)).toBe("m1");
@@ -608,7 +614,7 @@ describe("the mood of a line, for a mood picture", () => {
     for (const mood of ["calm", "cozy", "action"]) expect(all).not.toContain(mood);
   });
   test("the built-in moods are the common emotions, and the ones carried over keep their ids", () => {
-    expect(BUILT_IN_MOODS.map((m: any) => m.name)).toEqual(["Joy", "Amusement", "Love", "Desire", "Pride", "Relief", "Embarrassment", "Surprise", "Curiosity", "Confusion", "Serious", "Concern", "Disappointment", "Annoyance", "Disgust", "Anger", "Sadness", "Fear", "Nervousness"]);
+    expect(BUILT_IN_MOODS.map((m: any) => m.name)).toEqual(["Joy", "Amusement", "Love", "Desire", "Pride", "Relief", "Embarrassment", "Surprise", "Curiosity", "Confusion", "Suspicion", "Serious", "Concern", "Disappointment", "Annoyance", "Disgust", "Anger", "Sadness", "Fear", "Nervousness"]);
     const id = (name: string) => BUILT_IN_MOODS.find((m: any) => m.name === name).id;
     expect([id("Joy"), id("Amusement"), id("Love"), id("Anger"), id("Sadness"), id("Fear")]).toEqual(["happy", "playful", "romantic", "angry", "sad", "scared"]);
   });

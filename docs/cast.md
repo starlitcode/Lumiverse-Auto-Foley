@@ -48,7 +48,7 @@ Someone the AI added has no voice picked. The first time they speak, Auto Foley 
 - **Pronunciations for them.** Pairs such as `Ysmere = Iz-meer`, one on each line, used only in their lines. They come before **Pronunciations** on the Settings tab. It holds up to 1000 characters. See [Pronunciations](settings.md#pronunciations).
 - **Acting notes.** A note for the Director, such as "restarts a sentence when interrupted, and goes silent for a moment before saying no". It holds up to 1000 characters. See [How much a box holds](#how-much-a-box-holds), and [Writing for each voice engine](writing.md) for what helps on each engine.
 - **Do not voice.** Their lines are skipped.
-- **Test their voice.** A block with **Sample line**, **How the sample line is said** on Gemini 3.8, and **Hear a sample**, **Stop**, **Download** and **Use the built-in text**. **Hear a sample** speaks the sample line with these settings. It costs a few credits. See [Test their voice](#test-their-voice).
+- **Test their voice.** A block with **Sample line**, **Hear a sample**, **Stop**, **Download** and **Use the built-in text**. **Hear a sample** speaks the sample line with these settings. It costs a few credits. See [Test their voice](#test-their-voice).
 - **Remove** takes them out of the cast. The narrator cannot be removed, since it reads everything outside quotes. If it were taken out, it would be added back at once. To skip narration, set **Narration** in the Settings tab to **Skip**.
 - The narrator has no **Voice type**. A voice type is only used to pick a voice for someone new, and the narrator uses the connection's voice until you pick one.
 
@@ -128,6 +128,7 @@ These are emotions that sets of character pictures use. A person's main picture 
 | Surprise | surprised, surprise, shocked, startled, astonished, stunned, amazed, disbelief, gasps, gasping, wide-eyed |
 | Curiosity | curious, curiously, intrigued, inquisitive, interested, wondering, mysterious, questioning, probing |
 | Confusion | confused, confusedly, puzzled, baffled, bewildered, perplexed, uncertain, uncertainly, unsure, hesitant, hesitantly, lost |
+| Suspicion | suspicious, suspiciously, suspicion, skeptical, skeptically, doubtful, doubtfully, dubious, dubiously, distrustful, distrustfully, mistrustful, wary, warily, guarded, guardedly, cagey, accusing, accusingly, narrowed |
 | Serious | serious, seriously, solemn, solemnly, grave, gravely, stern, sternly, grim, grimly, firm, firmly, earnest, earnestly, somber, sober, soberly, focused, intent, intently, resolute, determined, steely, businesslike |
 | Concern | concerned, concern, caring, comforting, comfortingly, reassuring, reassuringly, soothing, soothingly, sympathetic, sympathetically, kindly, protective, protectively, consoling, compassionate |
 | Disappointment | disappointed, disappointment, deflated, crestfallen, discouraged, dismayed, regretful, regretfully, resigned, defeated, downcast |
@@ -136,7 +137,7 @@ These are emotions that sets of character pictures use. A person's main picture 
 | Anger | angry, angrily, furious, furiously, enraged, livid, shouts, shouting, yells, yelling, roars, snaps, snapping, snarls, growls, seething, bitter, bitterly, hostile |
 | Sadness | sad, sadly, sorrowful, mournful, tearful, tearfully, crying, cries, sobs, sobbing, sniffles, heartbroken, grieving, choked, despairing, wistful, wistfully, dejected |
 | Fear | scared, scary, afraid, frightened, terrified, fearful, fearfully, horrified, panicked, panicking, trembling, shaky, shakily, whimpers, whimpering |
-| Nervousness | nervous, nervously, anxious, anxiously, tense, tensely, uneasy, worried, worriedly, wary, warily, jittery, fidgeting, fidgets, guarded, strained |
+| Nervousness | nervous, nervously, anxious, anxiously, tense, tensely, uneasy, worried, worriedly, jittery, fidgeting, fidgets, strained |
 
 The words scary, tense and mysterious are there for the scene's mood. A calm, cozy or action scene uses the main picture. When an update changes the built-in list and you have your own, a notice says so, and your list is not changed.
 
@@ -191,11 +192,10 @@ The Director writes a scene that starts with the scene's mood `scary`:
 ### In short
 
 - **Sample line** is what **Hear a sample** says. Empty, it says the built-in line, shown in gray in the box.
-- **How the sample line is said** shows only on Gemini 3.8. It is a note sent beside the line. Empty, it sends the note shown in gray.
 - **Hear a sample** asks the voice service and plays the answer.
 - **Stop** calls off a sample still being made, or stops one playing.
 - **Download** saves the sample last heard as a file, such as for a bug report. It asks the voice service nothing.
-- **Use the built-in text** empties both boxes, so the gray text is used again.
+- **Use the built-in text** empties the box, so the gray line is used again.
 - A line under the heading says what it sends on their engine.
 - The line under the buttons says what was sent, word for word, and how many characters. It names each instruction sent with the line, and says it is not read aloud.
 
@@ -203,11 +203,10 @@ The Director writes a scene that starts with the scene's mood `scary`:
 
 1. Open the person on the **Cast** tab, and pick their voice.
 2. Type a line they would say in **Sample line**, or leave it empty.
-3. On Gemini 3.8, type how it is said in **How the sample line is said**, or leave it empty.
-4. Press **Hear a sample**. The line under the buttons counts the seconds while it waits.
-5. Listen. The line under the buttons now says what was sent.
-6. Change the voice or a setting, and press **Hear a sample** again to compare.
-7. To keep or share what you heard, press **Download**.
+3. Press **Hear a sample**. The line under the buttons counts the seconds while it waits.
+4. Listen. The line under the buttons now says what was sent.
+5. Change the voice or a setting, and press **Hear a sample** again to compare.
+6. To keep or share what you heard, press **Download**.
 
 ### What it sends
 
@@ -215,27 +214,27 @@ The Director writes a scene that starts with the scene's mood `scary`:
 - Write tags in square brackets on every engine, Gemini 3.8 too. Auto Foley turns them into Gemini's angle brackets when it sends the line. Angle brackets you type yourself are taken out, and the word inside is read aloud: `<sigh>` is said as the word "sigh".
 - **Pronunciations for them** and **Pronunciations** on the Settings tab are put in, the same as in a message.
 - Their voice, model and **More settings**.
-- On Gemini 3.8, a note on how the line is said. In a message, the Director writes this note for each line. For the sample, it is the note in **How the sample line is said**, or the gray one. Their **Gemini style** comes first, then "This line:" and the note. See [What it sends](writing.md#what-it-sends) in Writing for each voice engine. Gemini follows the note and does not read it aloud.
+- On Gemini 3.8, their **Gemini style**, if they have one, as a note beside the line. Gemini follows it and does not read it aloud. With none, an empty style is sent, so no style saved on the connection is used.
+- In a message, the Director also writes a note for each line, after the Gemini style. The sample has none, since the Director is not asked. See [What it sends](writing.md#what-it-sends) in Writing for each voice engine.
 - On Fish Audio, their **Fish Audio direction**, if they have one, at the start of the line in square brackets. Fish Audio follows it and does not read it aloud. The line under the buttons shows it there, and says what it is.
 - Their **Acting notes** are not sent. Only the Director reads them, when it writes the tags and notes for a message.
 
-The Director never reads the sample line or its note.
+The Director never reads the sample line.
 
 ### An example
 
 Odile speaks through Gemini 3.8. Her **Gemini style** is "says numbers slowly and everything else fast".
 
 1. In **Sample line**, type `Third bell already? [short pause] Then the ferry left without us.`
-2. In **How the sample line is said**, type `flat until the last word, which goes up`.
-3. Press **Hear a sample**.
+2. Press **Hear a sample**.
 
 Gemini is sent the text `Third bell already? <short pause> Then the ferry left without us.` Gemini writes its tags in angle brackets, so `[short pause]` becomes `<short pause>`.
 
-It is sent this note: `says numbers slowly and everything else fast. This line: flat until the last word, which goes up`
+It is sent her Gemini style as the note beside it: `says numbers slowly and everything else fast`
 
 The line under the buttons says:
 
-> Sent 65 characters. Text: “Third bell already? <short pause> Then the ferry left without us.” Note sent beside the text, not read aloud: “says numbers slowly and everything else fast. This line: flat until the last word, which goes up”
+> Sent 65 characters. Text: “Third bell already? <short pause> Then the ferry left without us.” Note sent beside the text, not read aloud: “says numbers slowly and everything else fast”
 
 ### What to know
 
@@ -246,7 +245,7 @@ The line under the buttons says:
 - **Stop** on a sample still being made may still cost credits, if the voice service already started on it.
 - **Download** saves the audio as the voice service sent it, so its type depends on the engine, such as MP3 or WAV. The file ending matches the audio. The file is named `auto-foley sample`, then their name and the day, such as `auto-foley sample Odile 2026-12-04.mp3`. With **Show names** off in the Studio, their name is left out. On the Lumiverse app for Android, the name can come out as a long code ending in `.bin`. See [A file named with a long code and .bin](stage.md#a-file-named-with-a-long-code-and-bin).
 - Only the open page keeps the sample for **Download**. After a reload, press **Hear a sample** again. If the sample was kept in saved audio, that costs nothing.
-- Both boxes hold up to 300 characters.
+- **Sample line** holds up to 300 characters.
 
 ## How much a box holds
 
@@ -255,7 +254,6 @@ These boxes on a card have a limit:
 - **Pronunciations for them**: 1000 characters.
 - **Acting notes**: 1000 characters.
 - **Sample line**: 300 characters.
-- **How the sample line is said**: 300 characters.
 - **Fish Audio direction**, in **More settings**: 300 characters.
 - **Gemini style**, in **More settings**: 300 characters.
 
