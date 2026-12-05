@@ -519,6 +519,12 @@ interface Settings {
   // The engine a connection runs, by connection id, when it is said outright
   // rather than found from the connection.
   engines: Record<string, string>;
+  // A model typed in for a connection, by connection id, for a model
+  // Lumiverse does not list. It is used in place of the connection's model.
+  connModels: Record<string, string>;
+  // The engine a typed model runs, when its name does not say, by the
+  // connection's provider and the model, such as "fish_audio s9-pro".
+  modelRuns: Record<string, string>;
   // The reader's own wording of the note sent with each engine, by engine id.
   engineNotes: Record<string, string>;
   // How much made audio to keep in the account, in MB. 0 keeps none.
@@ -609,6 +615,8 @@ const DEFAULT_SETTINGS: Settings = {
   autoplayDelay: 0,
   extraThinkTags: [],
   engines: {},
+  connModels: {},
+  modelRuns: {},
   engineNotes: {},
   keepAudio: 100,
   logShow: {},
@@ -1339,6 +1347,19 @@ function cleanEngineChoices(v: any): Record<string, string> {
   return out;
 }
 
+// A typed model for each connection: the connection's id and the model's
+// name, each held to a length, with nothing empty kept.
+function cleanConnModels(v: any): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const k of Object.keys(v).slice(0, 40)) {
+    const id = str(k, 80);
+    const model = typeof v[k] === 'string' ? v[k].trim().slice(0, 120) : '';
+    if (id && model) out[id] = model;
+  }
+  return out;
+}
+
 function cleanEngineNotes(v: any): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
@@ -1498,6 +1519,8 @@ function cleanSettings(raw: any): Settings {
     autoplayDelay: num(r.autoplayDelay, 0, 30, d.autoplayDelay),
     extraThinkTags: Array.isArray(r.extraThinkTags) ? r.extraThinkTags.map((x: any) => str(x, 40).trim()).filter(Boolean).slice(0, 20) : [],
     engines: cleanEngineChoices(r.engines),
+    connModels: cleanConnModels(r.connModels),
+    modelRuns: cleanEngineChoices(r.modelRuns),
     engineNotes: cleanEngineNotes(r.engineNotes),
     logShow: cleanLogShow(r.logShow),
     builtInSeen: str(r.builtInSeen, 40).replace(/[^a-z0-9]/g, ''),

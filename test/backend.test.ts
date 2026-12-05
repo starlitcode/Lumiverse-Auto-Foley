@@ -3428,6 +3428,11 @@ describe("Follow the spoken word", () => {
     expect(h.box.cleanSettings({}).expressionsFollow).toBe(false);
     expect(h.box.cleanSettings({ expressionsFollow: true }).expressionsFollow).toBe(true);
     expect(h.box.cleanSettings({ expressionsFollow: "yes" }).expressionsFollow).toBe(false);
+    // A typed model for a connection, and the engine a typed model runs.
+    expect(h.box.cleanSettings({}).connModels).toEqual({});
+    expect(h.box.cleanSettings({ connModels: { t1: "  s3-pro ", t2: "", t3: 7, ["x".repeat(90)]: "m" } }).connModels).toEqual({ t1: "s3-pro", ["x".repeat(80)]: "m" });
+    expect(h.box.cleanSettings({ connModels: { t1: "m".repeat(200) } }).connModels.t1.length).toBe(120);
+    expect(h.box.cleanSettings({ modelRuns: { "fish_audio s9-pro": "fish", "elevenlabs eleven_v9": "nothing" } }).modelRuns).toEqual({ "fish_audio s9-pro": "fish" });
   });
 });
 

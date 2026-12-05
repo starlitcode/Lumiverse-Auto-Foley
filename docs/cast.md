@@ -38,6 +38,7 @@ Someone the AI added has no voice picked. The first time they speak, Auto Foley 
 - **Voice.** From that connection. Empty uses the connection's own voice. Press **Hear a sample** to compare voices. Each connection keeps its own voice for this person.
 - **Or type a voice name or ID.** For a voice the list does not show, such as one you made or cloned, a Gemini voice name, or a voice file on a Chatterbox server. A name or ID that matches a voice in the list picks that voice. Anything else is sent as you typed it. It is saved when you leave the box.
 - **Model.** Empty uses the connection's model. The line under it names the engine and what it can do. See [Voice engines](engines.md).
+- **Or type a model ID**, under **Model**. For a model Lumiverse does not list yet. It replaces the model picked above, for this person. See [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list).
 - **Stability.** ElevenLabs only. Lower is more expressive. On Eleven v3 it has three settings: Creative, Natural and Robust.
 - **Similarity.** Eleven v4 only. ElevenLabs' guide says Eleven v3 does not use it.
 - **Speed.** Fish Audio, Chatterbox, OmniVoice and Cartesia. ElevenLabs' guide says Eleven v3 and Eleven v4 do not use speed. Gemini has none either.

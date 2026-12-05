@@ -141,6 +141,52 @@ A person can speak through a connection of their own. Open them in the **Cast** 
 - Each connection keeps its own voice and model for that person.
 - The Director writes for Auto Foley's own connection. A line spoken by someone on another engine is fitted to that engine before it is sent.
 
+## A model Lumiverse does not list
+
+### In short
+
+- A voice service can add a model before Lumiverse lists it. You can type its ID in Auto Foley.
+- Type it on the Settings tab for everyone on a connection, or on a person's card for that person.
+- Auto Foley sends the typed ID in place of the model saved in Lumiverse.
+- When the name does not say which engine it is, you pick it under **What this model runs**. Until then, nothing is spoken through it.
+- A model known not to act, such as Fish Audio S1, is never used.
+
+### Steps
+
+1. Open the **Settings** tab and pick the **TTS connection**.
+2. Under **Or type a model ID**, type the model's ID as the voice service writes it, such as `s3-pro` on Fish Audio. It is saved when you leave the box.
+3. Check the line under the box. It names the engine Auto Foley found, and what it can do.
+4. If **What this model runs** shows, pick the engine only if you know it. On a wrong pick, the voice reads the tags aloud.
+5. For one person only, open them in the **Cast** tab and type the ID under **Or type a model ID**, below **Model**.
+
+Empty the box to go back to the model saved in Lumiverse.
+
+### What it sends
+
+- The typed ID goes to Lumiverse as the model, with the line, the voice and the settings, as for any model.
+- A person's typed model comes before the connection's.
+- Lumiverse adds some settings only for the model names on its own list. Auto Foley works around the ones it can:
+  - **Fish Audio direction** is written at the start of each line as a tag, since Lumiverse does not pass it on.
+  - **Normalize loudness** on Fish Audio is not sent, since Lumiverse sends it only for the S2 models it lists.
+  - **Gemini style** is sent only for the Gemini 3.8 names Lumiverse knows. A new Gemini name gets no style.
+
+### An example
+
+Corin Ashdale's connection is Fish Audio, with S2.1 Pro saved in Lumiverse. Fish Audio has S3 Pro, and Lumiverse does not list it yet.
+
+1. On the Settings tab, Corin types `s3-pro` under **Or type a model ID**.
+2. The line under it reads **Engine: Fish Audio S2, S3 or Drama 3**.
+3. A person in the cast, Wren Halloway, has the **Fish Audio direction** "even and unhurried".
+4. Wren says: "The ferry leaves at six."
+5. Auto Foley sends the model `s3-pro`, with the text `[even and unhurried] The ferry leaves at six.`
+
+### What to know
+
+- Auto Foley finds the engine from the typed name, the same way it does for a listed model. A Fish Audio name is read as Fish Audio, unless it is S1.
+- **What this model runs** is saved for each provider and model name. It lists only the engines that provider can run.
+- **Debug info** says when a connection's model was typed in Auto Foley, and which model Lumiverse has.
+- **Chatterbox server (direct)** has no box. The server picks which model runs.
+
 ## Each engine
 
 ### ElevenLabs
@@ -153,7 +199,7 @@ A person can speak through a connection of their own. Open them in the **Cast** 
 
 ### Fish Audio
 
-- Pick **S2.1 Pro**, **S2 Pro** or **Drama 3** on the connection for voice tags.
+- Pick **S2.1 Pro**, **S2 Pro** or **Drama 3** on the connection for voice tags. For **S3 Pro**, which Lumiverse does not list yet, type `s3-pro`. See [A model Lumiverse does not list](#a-model-lumiverse-does-not-list).
 - Fish reads free tags in square brackets, such as `[out of breath]`.
 - Fish Audio's guide says a tag for how the words are said works best at the start of the sentence it is for, with one main feeling for each sentence.
 - So on a line of several sentences, Auto Foley puts that tag again at the start of each sentence that has none of its own. `[half asleep] The lantern is out. Stay close.` is sent as `[half asleep] The lantern is out. [half asleep] Stay close.`

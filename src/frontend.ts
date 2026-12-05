@@ -268,6 +268,41 @@ const NO_TAGS: Engine = { id: 'none', label: 'A model with no tags', tags: 'none
 // The providers Auto Foley lists. Chatterbox runs behind an OpenAI-style
 // connection.
 const USABLE_PROVIDERS = ['elevenlabs', 'fish_audio', 'google_tts', 'google_vertex_tts', 'openrouter_tts', 'openvox_tts', 'cartesia', 'openai_tts'];
+// The engines a typed model can be said to run, under What this model runs,
+// by the connection's provider: the engines that provider serves. An
+// OpenAI-style connection has What this connection runs instead.
+// A Fish Audio connection needs none: every model on it but S1 is read as
+// Fish Audio already.
+const MODEL_RUNS: Record<string, string[]> = {
+  elevenlabs: ['eleven_v3'],
+  google_tts: ['gemini'],
+  google_vertex_tts: ['gemini'],
+  openrouter_tts: ['eleven_v3', 'fish', 'gemini'],
+  cartesia: ['cartesia'],
+  openvox_tts: ['omnivoice', 'chatterbox_turbo'],
+};
+// Models known not to act, which What this model runs is never offered for:
+// Fish Audio S1, ElevenLabs models older than v3, and the Gemini models
+// Google shuts down.
+const KNOWN_NO_TAGS = /(^|\/)s1$|eleven[_-](multilingual|monolingual|flash|turbo|english)|gemini-(2\.5|3\.1)-/i;
+// The key a typed model's engine is kept under: the provider and the model.
+function runsKey(conn: any, model: string): string {
+  return String((conn && conn.provider) || '').toLowerCase() + ' ' + String(model || '').trim().toLowerCase();
+}
+// An example model to type, for each provider, shown in gray in the box.
+const MODEL_EXAMPLES: Record<string, string> = {
+  elevenlabs: 'eleven_v4',
+  fish_audio: 's3-pro',
+  google_tts: 'gemini-3.8-flash-tts',
+  google_vertex_tts: 'gemini-3.8-flash-tts',
+  openrouter_tts: 'fish-audio/s3-pro',
+  cartesia: 'sonic-3.6',
+  openvox_tts: 'omnivoice',
+  openai_tts: 'chatterbox-turbo',
+};
+// Lumiverse sends a Fish Audio direction only with these models. With any
+// other, Auto Foley writes the direction at the start of the line.
+const FISH_DIRECTION_MODELS = ['s2-pro', 's2.1-pro', 's2.1-pro-free'];
 
 // Each hosted service's own domain, and its name in the panel. A connection
 // whose address is on another host goes through a proxy.
@@ -2872,6 +2907,8 @@ const DEFAULTS: any = {
   applauseForUser: false,
   applauseWhen: 'message',
   engines: {},
+  connModels: {},
+  modelRuns: {},
   engineNotes: {},
   groups: [],
   castSort: 'kind',
@@ -3474,6 +3511,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       ttsSeen = all.filter((c: any) => c && c.id).map((c: any) => ({ name: String(c.name || 'Unnamed'), provider: String(c.provider || ''), model: String(c.model || '') }));
       ttsListed = all.length;
       withChatterbox();
+      applyConnModels();
       if (S.chatterboxUrl && !cbxInfo) await readChatterbox();
       ttsWhy = ttsConnections.length ? '' : noConnectionWhy(ttsSeen);
     } catch (e) {
@@ -3495,7 +3533,21 @@ export function setup(ctx: Ctx, overrides?: any) {
     } catch (_) {}
   }
 
+  // A model typed in for a connection, under Or type a model ID in the
+  // Settings tab, is used in place of the one saved in Lumiverse. It is put
+  // on the connection, so everything that reads its model reads it.
+  // lumiModel keeps the model Lumiverse has.
+  function applyConnModels() {
+    for (const c of ttsConnections) {
+      if (!c || c.id === CBX_ID) continue;
+      if (c.lumiModel === undefined) c.lumiModel = String(c.model || '');
+      const typed = S.connModels && typeof S.connModels[c.id] === 'string' ? S.connModels[c.id].trim() : '';
+      c.model = typed || c.lumiModel;
+    }
+  }
+
   function activeConnection(): any {
+    applyConnModels();
     if (S.ttsConnection) return ttsConnections.find((c) => c.id === S.ttsConnection) || null;
     const hostPick = hostVoice && hostVoice.ttsConnectionId ? ttsConnections.find((c) => c.id === hostVoice.ttsConnectionId) : null;
     return hostPick || ttsConnections.find((c) => c.is_default) || ttsConnections[0] || null;
@@ -3508,6 +3560,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // The connection a person speaks through: their own, when one is picked
   // and still there, or Auto Foley's.
   function connOf(m: Member | null): any {
+    applyConnModels();
     const own = m && m.connection ? connById(m.connection) : null;
     return own || activeConnection();
   }
@@ -3556,7 +3609,13 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   // The engine a connection runs, with the model a person uses on it.
   function engineFor(conn: any, model?: string): Engine {
-    return engineOf(conn, model, conn && S.engines ? S.engines[conn.id] : '');
+    const found = engineOf(conn, model, conn && S.engines ? S.engines[conn.id] : '');
+    if (found.supported || !conn) return found;
+    // A typed model whose name does not say its engine, picked under What
+    // this model runs.
+    const said = S.modelRuns ? S.modelRuns[runsKey(conn, String(model || conn.model || ''))] : '';
+    const ok = !!said && !KNOWN_NO_TAGS.test(String(model || conn.model || '')) && (MODEL_RUNS[String(conn.provider || '').toLowerCase()] || []).indexOf(said) >= 0;
+    return ok ? ENGINES[said] : found;
   }
 
   // The engine for the connection Auto Foley speaks through, which the
@@ -3937,7 +3996,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // found by. Someone the AI added gets a voice first.
   // peek only looks: no voice is given to someone who has none, and their
   // lines give no fingerprint.
-  async function voiceRequest(line: Line, peek = false, lines?: Line[]): Promise<{ body?: any; sig?: string; conn?: any; why?: string }> {
+  async function voiceRequest(line: Line, peek = false, lines?: Line[]): Promise<{ body?: any; sig?: string; conn?: any; why?: string; dir?: string }> {
     const isNarr = line.kind === 'narration';
     const m = isNarr ? narratorMember() : memberFor(line.speaker);
     const conn = connOf(m);
@@ -4028,6 +4087,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     // the names on its own list, so for Drama 3 the direction goes at the
     // start of the text here, in the same form Lumiverse uses.
     const fishDrama = provider === 'fish_audio' && /^drama-3(-preview)?$/i.test(model.trim());
+    // Fish Audio uses S2.1 when no model is sent.
+    const fishInText = provider === 'fish_audio' && FISH_DIRECTION_MODELS.indexOf(fishDrama ? 'drama-3' : model.trim().toLowerCase() || 's2.1-pro') < 0;
     if (provider === 'fish_audio') {
       // Every Fish Audio setting is the person's own, or empty. Lumiverse
       // reads an empty one as not set and leaves it out, so Fish Audio uses
@@ -4051,7 +4112,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       for (const k of ['format', 'sample_rate', 'mp3_bitrate', 'opus_bitrate']) over(k, '');
       // A direction saved on the connection would be put at the start of
       // every line, so only the person's own is used.
-      if (has('direction') && !fishDrama) params.voice_direction = own.direction;
+      if (has('direction') && !fishInText) params.voice_direction = own.direction;
       else over('voice_direction', '');
       // Fish Audio makes its best audio at latency normal, and uses balanced
       // when none is sent. Lumiverse lists normal as the default but sends a
@@ -4081,12 +4142,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (told) params.speech_style = told;
     else if (eng.style) over('speech_style', '');
     let said = text;
+    let dirInText = '';
     // OpenRouter sends Fish Audio only the text, so the direction goes at the
-    // start of it there too, the same as for Drama 3.
+    // start of it there too, the same as for Drama 3 and a Fish Audio model
+    // Lumiverse does not list.
     const fishOpenRouter = provider === 'openrouter_tts' && eng.id === 'fish';
-    if ((fishDrama || fishOpenRouter) && has('direction')) {
+    if ((fishInText || fishOpenRouter) && has('direction')) {
       const dir = String(own.direction).replace(/[\[\]]/g, '').replace(/\s+/g, ' ').trim();
-      if (dir) said = '[' + dir + '] ' + text;
+      if (dir) {
+        said = '[' + dir + '] ' + text;
+        dirInText = dir;
+      }
     }
     const body: any = { connectionId: conn.id, text: said, parameters: params };
     // WAV keeps the audio as the voice made it. A Chatterbox server makes
@@ -4098,11 +4164,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (wav) body.outputFormat = 'wav';
     if (pick.voice) body.voice = pick.voice;
     if (pick.model) body.model = pick.model;
+    else if (conn.lumiModel !== undefined && conn.model && conn.model !== conn.lumiModel) body.model = conn.model;
     if (fishDrama) body.model = 'drama-3';
     const kept = auto.length || wav ? Object.assign({}, body, { parameters: Object.fromEntries(Object.entries(params).filter(([k]) => auto.indexOf(k) < 0)) }) : body;
     if (wav) delete kept.outputFormat;
     const sig = fingerprint(JSON.stringify([conn.id, conn.model || '', conn.voice || '', kept]));
-    return { body, sig, conn };
+    return { body, sig, conn, dir: dirInText };
   }
 
   // A spoken line, with how many characters were sent for it when it was
@@ -4123,7 +4190,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (dir) {
         got.sent = '[' + dir + '] ' + got.sent;
         got.dir = dir;
-      }
+      } else if (req.dir) got.dir = req.dir;
     }
     if (got && got.blob && line.kind === 'speech' && Array.isArray(line.together) && line.together.length) return await saidTogether(line, got, signal, onWait, lines);
     return got;
@@ -13924,6 +13991,38 @@ export function setup(ctx: Ctx, overrides?: any) {
     return wrap;
   }
 
+  // A box to type a model Lumiverse does not list. It is saved when the box
+  // is left, so a half-typed name is never used.
+  function modelBox(value: string, help: string, example: string, onSave: (v: string) => void, attr: string): HTMLElement {
+    const f = text('Or type a model ID', value, () => {}, example, help);
+    f.setAttribute(attr, '');
+    const box = f.querySelector('input') as HTMLInputElement;
+    box.maxLength = 120;
+    box.setAttribute('spellcheck', 'false');
+    box.setAttribute('autocapitalize', 'off');
+    box.addEventListener('change', () => onSave(box.value.trim()));
+    return f;
+  }
+
+  // What this model runs, for a typed model whose name does not say its
+  // engine. Until one is picked, nothing is spoken through it, since a model
+  // that does not act reads the tags aloud.
+  function modelRunsRow(conn: any, model: string, redraw: () => void): HTMLElement | null {
+    const can = MODEL_RUNS[String((conn && conn.provider) || '').toLowerCase()];
+    if (!can || !model || KNOWN_NO_TAGS.test(model) || engineOf(conn, model).supported) return null;
+    const key = runsKey(conn, model);
+    const now = S.modelRuns && can.indexOf(S.modelRuns[key]) >= 0 ? S.modelRuns[key] : '';
+    const row = select('What this model runs', [{ id: '', label: 'Not known, so nothing is spoken through it' }].concat(can.map((id) => ({ id, label: ENGINES[id].label }))), now, (v) => {
+      const next = Object.assign({}, S.modelRuns || {});
+      if (v) next[key] = v;
+      else delete next[key];
+      set({ modelRuns: next });
+      redraw();
+    }, 'Auto Foley cannot tell the engine from this name. Pick it only if you know it. On a wrong pick, the voice reads the tags aloud.');
+    row.setAttribute('data-af-modelruns', '');
+    return row;
+  }
+
   function text(label: string, value: string, onChange: (v: string) => void, placeholder?: string, help?: string, max?: number): HTMLElement {
     const id = rid('tx');
     const f = el('<div class="af-col"></div>');
@@ -18258,6 +18357,21 @@ export function setup(ctx: Ctx, overrides?: any) {
       modelField.appendChild(hint(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
       if (!eng.supported) modelField.appendChild(notice('bad', noTagsWhy(cn, pick.model || cn.model)));
       voiceBox.appendChild(modelField);
+      // A model Lumiverse does not list, for this person alone. A Chatterbox
+      // server reached directly says its own model.
+      const cprov = String(cn.provider || '').toLowerCase();
+      if (cprov !== 'chatterbox_direct') {
+        voiceBox.appendChild(
+          modelBox('', 'For a model Lumiverse does not list yet. It replaces the model picked above, for this person.', MODEL_EXAMPLES[cprov] || '', (v) => {
+            if (!v) return;
+            setPick(m, cn, { model: v });
+            save();
+            drawVoice();
+          }, 'data-af-modelid'),
+        );
+        const runs = modelRunsRow(cn, pick.model || '', drawVoice);
+        if (runs) voiceBox.appendChild(runs);
+      }
       // The same for the model: the pick shows at once, under the same words.
       const fillModels = (list: { id: string; label: string }[]) => {
         // Only models that act are offered. One picked before that does not
@@ -18265,7 +18379,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         // The connection's own model is named in the first choice and never
         // listed a second time.
         const opts = list.filter((o) => modelActs(cn, o.id) && o.id !== cn.model).map((o) => (o.id === shownModel ? { id: o.id, label: shownModel } : o));
-        if (shownModel && !opts.some((o) => o.id === shownModel)) opts.push({ id: shownModel, label: shownModel + (modelActs(cn, shownModel) ? '' : ' (no tags)') });
+        if (shownModel && !opts.some((o) => o.id === shownModel)) opts.push({ id: shownModel, label: shownModel + (engineFor(cn, shownModel).supported ? '' : ' (no tags)') });
         ms.innerHTML = '<option value="">' + connModel + '</option>' + opts.map((o) => '<option value="' + esc(o.id) + '"' + (o.id === shownModel ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('');
       };
       if (modelCache[cn.id]) fillModels(modelCache[cn.id]);
@@ -30515,6 +30629,24 @@ export function setup(ctx: Ctx, overrides?: any) {
             connBox.appendChild(old);
           }
         }
+        // A model Lumiverse does not list, typed in for everyone on this
+        // connection. A Chatterbox server reached directly says its own model.
+        const prov = String(conn.provider || '').toLowerCase();
+        if (prov !== 'chatterbox_direct') {
+          const typed = S.connModels && typeof S.connModels[conn.id] === 'string' ? S.connModels[conn.id] : '';
+          connBox.appendChild(
+            modelBox(typed, 'For a model Lumiverse does not list yet. Everyone on this connection uses it in place of ' + (conn.lumiModel ? conn.lumiModel : 'the model saved in Lumiverse') + '. Empty uses that one.', MODEL_EXAMPLES[prov] || '', (v) => {
+              const next = Object.assign({}, S.connModels || {});
+              if (v) next[conn.id] = v;
+              else delete next[conn.id];
+              set({ connModels: next });
+              applyConnModels();
+              drawConn();
+            }, 'data-af-connmodel'),
+          );
+          const runs = modelRunsRow(conn, typed, drawConn);
+          if (runs) connBox.appendChild(runs);
+        }
         const eng = engineFor(conn, conn.model);
         connBox.appendChild(hint(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
         for (const w of engineWarnings(eng, conn, conn.model)) connBox.appendChild(notice(eng.supported ? 'warn' : 'bad', w));
@@ -31702,7 +31834,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (debugPicked.cast) {
       lines.push('');
       const conn = activeConnection();
-      lines.push('tts connection: ' + (conn ? 'found, provider ' + (conn.provider || 'not set') + ', model ' + (conn.model || 'not set') + ', engine ' + engineFor(conn, conn.model).id + ', key ' + (conn.has_api_key === false ? 'MISSING' : 'saved') : ttsWhy || 'none picked'));
+      lines.push('tts connection: ' + (conn ? 'found, provider ' + (conn.provider || 'not set') + ', model ' + (conn.model || 'not set') + (conn.lumiModel !== undefined && conn.model !== conn.lumiModel ? ' (typed in Auto Foley, Lumiverse has ' + (conn.lumiModel || 'none') + ')' : '') + ', engine ' + engineFor(conn, conn.model).id + ', key ' + (conn.has_api_key === false ? 'MISSING' : 'saved') : ttsWhy || 'none picked'));
       if (conn && voiceCache[conn.id]) lines.push('voices on it: ' + voiceCache[conn.id].voices.length);
       lines.push('sound keys: freesound ' + (hasFsKey ? 'saved' : 'none') + ', elevenlabs ' + (hasKey ? 'saved' : 'none') + ', from: ' + (S.soundFrom || 'both') + ', library: ' + sounds.length + ' sounds');
       lines.push('cast (' + (S.cast || []).length + '):');

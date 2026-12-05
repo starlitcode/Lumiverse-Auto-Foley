@@ -58,6 +58,8 @@ const DEFAULT_SETTINGS = {
     autoplayDelay: 0,
     extraThinkTags: [],
     engines: {},
+    connModels: {},
+    modelRuns: {},
     engineNotes: {},
     keepAudio: 100,
     logShow: {},
@@ -787,6 +789,20 @@ function cleanEngineChoices(v) {
     }
     return out;
 }
+// A typed model for each connection: the connection's id and the model's
+// name, each held to a length, with nothing empty kept.
+function cleanConnModels(v) {
+    const out = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v))
+        return out;
+    for (const k of Object.keys(v).slice(0, 40)) {
+        const id = str(k, 80);
+        const model = typeof v[k] === 'string' ? v[k].trim().slice(0, 120) : '';
+        if (id && model)
+            out[id] = model;
+    }
+    return out;
+}
 function cleanEngineNotes(v) {
     const out = {};
     if (!v || typeof v !== 'object' || Array.isArray(v))
@@ -959,6 +975,8 @@ function cleanSettings(raw) {
         autoplayDelay: num(r.autoplayDelay, 0, 30, d.autoplayDelay),
         extraThinkTags: Array.isArray(r.extraThinkTags) ? r.extraThinkTags.map((x) => str(x, 40).trim()).filter(Boolean).slice(0, 20) : [],
         engines: cleanEngineChoices(r.engines),
+        connModels: cleanConnModels(r.connModels),
+        modelRuns: cleanEngineChoices(r.modelRuns),
         engineNotes: cleanEngineNotes(r.engineNotes),
         logShow: cleanLogShow(r.logShow),
         builtInSeen: str(r.builtInSeen, 40).replace(/[^a-z0-9]/g, ''),
