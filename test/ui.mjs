@@ -2434,10 +2434,21 @@ if (section("sample line")) {
     await page.waitForTimeout(500);
     const playing = await page.evaluate(() => window.__Audio.all.filter((a) => !a.paused).length);
     check(playing === 1 && !(await stop.isDisabled()), where + ": while the sample plays, Stop can be pressed (" + playing + " playing)");
+    // A press elsewhere in the block leaves the line up while it plays.
+    const heading = page.locator(".af-person [data-af-test] .af-quickh").first();
+    const saidNow = () => page.locator(".af-person [data-af-samplesaid]").first().textContent();
+    await heading.click();
+    await page.waitForTimeout(600);
+    check(/^Sent \d+ characters/.test(await saidNow()), where + ": while the sample plays, a press in the block leaves the line under the buttons up");
     await stop.click();
     await page.waitForTimeout(100);
     const after = await page.evaluate(() => window.__Audio.all.filter((a) => !a.paused).length);
     check(after === 0 && (await stop.isDisabled()), where + ": Stop stops it, and goes gray (" + after + " playing)");
+    check(/^Sent \d+ characters/.test(await saidNow()), where + ": after Stop, the line is still there");
+    await page.waitForTimeout(400);
+    await heading.click();
+    await page.waitForTimeout(900);
+    check((await saidNow()) === "", where + ": once it has stopped, the next press takes the line away");
     // While it is being made, the button cannot pay for it twice, a count
     // of seconds moves, and Stop calls it off.
     await page.evaluate(() => { window.__clipMs = 40; window.__synthMs = 2500; window.__synth = []; window.__played = 0; });

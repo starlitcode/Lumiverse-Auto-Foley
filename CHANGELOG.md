@@ -25,7 +25,7 @@ _2026-12-05_
 
 ### Changed
 
-- **Hear a sample says what was sent.** The line under the buttons says the text sent, word for word, the note on Gemini 3.8, and how many characters. On Fish Audio, the direction shows at the start of the text, where Lumiverse puts it. With a voice price set, it also says about how much the sample cost. While it waits, it counts the seconds.
+- **Hear a sample says what was sent.** The line under the buttons says the text sent, word for word, the note on Gemini 3.8, and how many characters. On Fish Audio, the direction shows at the start of the text, where Lumiverse puts it. With a voice price set, it also says about how much the sample cost. While it waits, it counts the seconds. The line stays while the sample is made and while it plays, and goes at your next press once it ends or is stopped.
 - **Hear a sample is apart from Remove.** It is in the **Test their voice** block, and **Remove** has its own row under it.
 - **How sounds are made shows only on Eleven v3 and v4.** Only those engines make a sound inside a line. On every other engine, each sound is played as a sound effect, so the choice and its warning are no longer shown there.
 - **The docs say to write tags in square brackets on Gemini 3.8 too.** Auto Foley turns them into Gemini's angle brackets when it sends a line. Angle brackets you type yourself are taken out, and the word inside is read aloud. See [Voice engines](docs/engines.md).
