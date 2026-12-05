@@ -100,7 +100,7 @@ All on the Director tab:
 - **How much acting.** Subtle, Natural or Dramatic. At most 1, 2 or 4 tags in a line.
 - **Voice tags.** Delivery and emotion.
 - **Breaths, sighs and laughs.** Sounds a voice makes. Off takes them out of every line.
-- **Sounds**, and under it **How sounds are made**, **Intimate sounds** and **Only sounds the text shows**. See [Sounds](sounds.md).
+- **Sounds**, and under it **How sounds are made** (on Eleven v3 and v4 only), **Intimate sounds** and **Only sounds the text shows**. See [Sounds](sounds.md).
 - **Find new speakers.** Someone new who speaks is added to the cast. See [The cast](cast.md).
 - **Big moments.** The Director can mark an emotional peak. On ElevenLabs, that line gets a looser voice: one step toward Creative on Eleven v3, or 0.25 lower stability on Eleven v4. The audience can cheer on it.
 
@@ -185,7 +185,8 @@ The Director tab has a note for each engine. It says how that engine reads tags,
   - **In the rules**, the default: inside the rules sent with each message, as `engine_note`, beside the other rules the Director follows, such as whether sounds are on.
   - **System**, **User** or **Assistant**: as a message of its own, with that role. Most people can leave it on In the rules.
 - **Where the engine notes go** shows only for a note sent as a message of its own: **After the prompt** (the default), **Before the prompt**, or **After the message**.
-- The engine your connection runs is shown first, open, under **In use now**. Every other engine has its own fold, in the same order as the table in [Voice engines](engines.md).
+- The engine your connection runs is shown first, open, under **In use now**. Its note is the only one sent.
+- The other engines are in one fold, **Other engines**. Each has its own fold in it, in the same order as the table in [Voice engines](engines.md).
 - **Back to built-in** puts the built-in note back. It asks first.
 
 ## How speakers are found

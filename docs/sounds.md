@@ -11,7 +11,9 @@
 
 ## How sounds are made
 
-On the Director tab, under **Sounds**, pick **How sounds are made**. **Both** is the default, so sounds work with every engine.
+On the Director tab, under **Sounds**, pick **How sounds are made**. **Both** is the default.
+
+It shows only while Auto Foley's connection runs Eleven v3 or v4, the engines that make a sound inside a line. On every other engine, each sound is played as a sound effect.
 
 | Choice | What happens | Needs |
 | --- | --- | --- |
@@ -147,7 +149,7 @@ ElevenLabs may refuse to make some of these, and Freesound may have none. When t
 
 The Log on the Stage tab says why. The usual reasons:
 
-- **No sound fits, and there is no key.** Save a Freesound or ElevenLabs key, upload a clip, or use **In the voice**.
+- **No sound fits, and there is no key.** Save a Freesound or ElevenLabs key, upload a clip, or, on Eleven v3 or v4, use **In the voice**.
 - **Freesound or ElevenLabs refused the key.** Check it with **Test** on its card in the Sounds tab.
 - **Freesound found nothing.** Upload a clip for it, with a trigger word, or let ElevenLabs make it.
 - **Freesound's daily limit is reached.** It allows 2000 searches a day.
