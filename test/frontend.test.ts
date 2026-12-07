@@ -393,6 +393,18 @@ describe("word timing from the sound", () => {
     at.forEach((t: number, i: number) => expect(Math.abs(t - begins[i])).toBeLessThan(0.08));
   });
 
+  // Three words of one syllable each by their vowels, the middle one ten
+  // letters long. The voice says the long word in two syllables. The extra
+  // syllable goes to the long word, so the last word is not lit early.
+  test("a syllable more than the words weigh goes to the longest word", () => {
+    const { syllablesOf } = __testing;
+    const wave2 = voice([0.15, 0.25, 0.25, 0.15]);
+    const v = voicedFrames(wave2, 16000);
+    const at = partTimes([1, 1, 1], v, wave2.length / 16000, [0, 0, 2], syllablesOf(wave2, 16000, v), [2, 10, 2]);
+    const begins = [0.3, 0.45, 0.95];
+    at.forEach((t: number, i: number) => expect(Math.abs(t - begins[i])).toBeLessThan(0.08));
+  });
+
   // One long swell under ten words is not speech, such as a held note, so
   // the words are spread over the voiced time as before.
   test("a clip with far fewer syllables than words is spread by length", () => {

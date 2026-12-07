@@ -982,6 +982,12 @@ function wordWeight(word: string): number {
   return letters ? Math.max(1, Math.round(letters / 2)) : 0;
 }
 
+// How long a word takes to say, by its letters and digits. Letters follow
+// the length of a word more closely than its vowel groups do.
+function letterCount(word: string): number {
+  return (String(word || '').match(/[\p{L}\p{N}]/gu) || []).length;
+}
+
 // How a word ends a phrase, for where the voice pauses: 2 after the end of
 // a sentence, 1 after commas, semicolons, colons, dashes and closing
 // brackets, and 0 for none. A closing quote mark after it is skipped.
@@ -997,14 +1003,19 @@ function phraseEnd(word: string): number {
 // the first of them. The runs chosen are the ones that cost least:
 // - A part takes about as many syllables as its weight. Each one more or
 //   fewer costs SYL_COUNT, and a part with no syllable costs SYL_NONE more.
+// - A part takes about its share of the voiced time, by its size in letters.
+//   A tag has no letters, so its share is its weight at the line's letters
+//   for each unit of weight. Taking twice or half its share costs SYL_TIME
+//   times ln 2. Without this, a line with a syllable too few would light
+//   every word after the missing one early.
 // - A pause before a sentence end's next part gains SYL_AFTER_END for each
 //   second, and before a comma's next part SYL_AFTER_COMMA. A pause between
 //   two words of one phrase costs SYL_IN_PHRASE for each second.
 // - A pause inside one part costs SYL_IN_WORD for each second.
 // A pause counts up to one second. The numbers come from made-up readings by
 // several voices, some with stretched words, extra pauses or a laugh, timed
-// word by word with a forced aligner, and were checked on readings not used
-// to choose them. In those readings a line has between 0.6 and 1.4
+// word by word with a forced aligner, and were checked on readings by other
+// voices, of other lines, not used to choose them. In those readings a line has between 0.6 and 1.4
 // syllables found for each unit of weight. A clip outside half to twice
 // that, such as a hum or a held note, is not read as speech, so this gives
 // null, as it does for a clip with too many syllables to fit.
@@ -1014,10 +1025,14 @@ const SYL_AFTER_END = 5;
 const SYL_AFTER_COMMA = 3;
 const SYL_IN_PHRASE = 0.5;
 const SYL_IN_WORD = 2;
+const SYL_TIME = 0.5;
+// Added to both times before they are compared, in seconds, so a short word
+// a little off its share does not cost much.
+const SYL_TIME_PAD = 0.05;
 const SYL_MOST_CELLS = 1000000;
 const SYL_FEWEST_SHARE = 0.5;
 const SYL_MOST_SHARE = 2;
-function syllableTimes(weights: number[], voiced: boolean[], syllables: Syllables, ends: number[]): number[] | null {
+function syllableTimes(weights: number[], voiced: boolean[], syllables: Syllables, ends: number[], sizes?: number[]): number[] | null {
   const peaks = Array.isArray(syllables.peaks) ? syllables.peaks : [];
   const starts = Array.isArray(syllables.starts) ? syllables.starts : [];
   const w = weights.length;
@@ -1032,6 +1047,28 @@ function syllableTimes(weights: number[], voiced: boolean[], syllables: Syllable
     for (let f = Math.floor(peaks[j - 1] / FRAME_SECS); f < Math.floor(t / FRAME_SECS); f++) if (!voiced[f]) quiet += FRAME_SECS;
     return Math.min(1, quiet);
   });
+  // Each part's share of the voiced time, in seconds.
+  const size = weights.map((x, i) => (sizes && sizes.length === w ? Math.max(0, Number(sizes[i]) || 0) : 0));
+  let lettersSeen = 0;
+  let weightSeen = 0;
+  weights.forEach((x, i) => {
+    if (size[i] > 0 && x > 0) {
+      lettersSeen += size[i];
+      weightSeen += x;
+    }
+  });
+  const perWeight = weightSeen > 0 ? lettersSeen / weightSeen : 1;
+  const want = weights.map((x, i) => (!(x > 0) ? 0 : size[i] > 0 ? size[i] : x * perWeight));
+  const wantAll = want.reduce((a, b) => a + b, 0);
+  const voicedTo: number[] = [0];
+  let lastVoiced = 0;
+  for (let f = 0; f < voiced.length; f++) {
+    voicedTo.push(voicedTo[f] + (voiced[f] ? FRAME_SECS : 0));
+    if (voiced[f]) lastVoiced = (f + 1) * FRAME_SECS;
+  }
+  const voicedAt = (t: number) => voicedTo[Math.max(0, Math.min(voiced.length, Math.round(t / FRAME_SECS)))];
+  const edge = (j: number) => voicedAt(j < n ? starts[j] : Math.max(lastVoiced, starts[n - 1]));
+  const perSize = wantAll > 0 ? (edge(n) - edge(0)) / wantAll : 0;
   const best: Float64Array[] = [];
   const from: Int32Array[] = [];
   for (let i = 0; i <= w; i++) {
@@ -1051,9 +1088,10 @@ function syllableTimes(weights: number[], voiced: boolean[], syllables: Syllable
           cost += end === 2 ? -SYL_AFTER_END * gap[j] : end === 1 ? -SYL_AFTER_COMMA * gap[j] : SYL_IN_PHRASE * gap[j];
         }
         for (let q = j + 1; q < j + k; q++) cost += SYL_IN_WORD * gap[q];
-        const total = best[i][j] + cost;
-        if (total < best[i + 1][j + k]) {
-          best[i + 1][j + k] = total;
+        if (weight > 0 && perSize > 0) cost += SYL_TIME * Math.abs(Math.log((edge(j + k) - edge(j) + SYL_TIME_PAD) / (want[i] * perSize + SYL_TIME_PAD)));
+        const sum = best[i][j] + cost;
+        if (sum < best[i + 1][j + k]) {
+          best[i + 1][j + k] = sum;
           from[i + 1][j + k] = j;
         }
       }
@@ -1095,8 +1133,8 @@ function syllableTimes(weights: number[], voiced: boolean[], syllables: Syllable
 // commas and now and then inside a phrase.
 const PAUSE_FRAMES = 8;
 const PAIR_REACH = 8;
-function partTimes(weights: number[], voiced: boolean[], duration: number, ends: number[] = [], syllables?: Syllables | null): number[] {
-  const bySyllable = syllables ? syllableTimes(weights, voiced, syllables, ends) : null;
+function partTimes(weights: number[], voiced: boolean[], duration: number, ends: number[] = [], syllables?: Syllables | null, sizes?: number[]): number[] {
+  const bySyllable = syllables ? syllableTimes(weights, voiced, syllables, ends, sizes) : null;
   if (bySyllable) return bySyllable;
   const at: number[] = new Array(weights.length).fill(0);
   const on: number[] = [];
@@ -5404,7 +5442,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const it = sh.items[k];
     if (!it || it.kind !== 'voice' || !it.line) return { words: [], times: [] };
     const lp = lineParts(it.line);
-    const all = partTimes(lp.weights, sh.voiced.get(k) || [], len, lp.ends, sh.syllables.get(k));
+    const all = partTimes(lp.weights, sh.voiced.get(k) || [], len, lp.ends, sh.syllables.get(k), lp.sizes);
     const words: string[] = [];
     const times: number[] = [];
     lp.parts.forEach((pt: Part, n: number) => {
@@ -16657,12 +16695,13 @@ export function setup(ctx: Ctx, overrides?: any) {
   // A word part with face set is one of your own faces: its text is the
   // face, as the chat shows it, and its weight is the words the voice says.
   type Part = { kind: 'word' | 'tag' | 'sound'; text: string; face?: boolean };
-  function lineParts(line: Line): { parts: Part[]; weights: number[]; ends: number[] } {
+  function lineParts(line: Line): { parts: Part[]; weights: number[]; ends: number[]; sizes: number[] } {
     const m = line.kind === 'narration' ? narratorMember() : memberFor(line.speaker);
     const cn = connOf(m);
     const eng = engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
     const parts: Part[] = [];
     const weights: number[] = [];
+    const sizes: number[] = [];
     // A word with a pronunciation is timed by the words the voice says.
     const say = sayListsFor(m);
     for (const p of String(line.text || '').split(/(\[[^\]]*\])/g)) {
@@ -16675,27 +16714,30 @@ export function setup(ctx: Ctx, overrides?: any) {
         const heard = kept && (isSound || (!!tagSound(inner) && !TAG_MANNER.has(tagSound(inner))));
         parts.push({ kind: isSound ? 'sound' : 'tag', text: inner });
         weights.push(heard ? (isSound ? 4 : 2) : 0);
+        sizes.push(0);
       } else {
         for (const w of p.split(/\s+/)) {
           if (!w) continue;
           parts.push({ kind: 'word', text: w });
           const said = sayWith(w, say);
           weights.push(said === w ? wordWeight(w) : said.split(/\s+/).reduce((n, x) => n + wordWeight(x), 0));
+          sizes.push(letterCount(said));
         }
       }
     }
     const ends = parts.map((p) => (p.kind === 'word' ? phraseEnd(p.text) : 0));
     const groups = faceGroups(parts, line.faces);
-    if (!groups.length) return { parts, weights, ends };
+    if (!groups.length) return { parts, weights, ends, sizes };
     // The words put in for one of your own faces become one part showing
     // the face, timed by the words, and ending a phrase as its last word does.
-    const out: { parts: Part[]; weights: number[]; ends: number[] } = { parts: [], weights: [], ends: [] };
+    const out: { parts: Part[]; weights: number[]; ends: number[]; sizes: number[] } = { parts: [], weights: [], ends: [], sizes: [] };
     let g = 0;
     for (let k = 0; k < parts.length; k++) {
       const grp = groups[g];
       if (grp && k === grp.from) {
         out.parts.push({ kind: 'word', text: grp.face, face: true });
         out.weights.push(weights.slice(grp.from, grp.to).reduce((a, b) => a + b, 0));
+        out.sizes.push(sizes.slice(grp.from, grp.to).reduce((a, b) => a + b, 0));
         out.ends.push(ends[grp.to - 1]);
         k = grp.to - 1;
         g++;
@@ -16703,6 +16745,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       out.parts.push(parts[k]);
       out.weights.push(weights[k]);
+      out.sizes.push(sizes[k]);
       out.ends.push(ends[k]);
     }
     return out;
@@ -16817,7 +16860,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const mark = show.startedAt + ':' + show.index + ':' + (voiced ? 'v' : 'n') + ':' + Math.round(dur * 100);
     if (!syncCache || syncCache.mark !== mark) {
       const lp = lineParts(it.line);
-      syncCache = { mark, parts: lp.parts, starts: partTimes(lp.weights, voiced || [], dur, lp.ends, show.syllables.get(show.index)) };
+      syncCache = { mark, parts: lp.parts, starts: partTimes(lp.weights, voiced || [], dur, lp.ends, show.syllables.get(show.index), lp.sizes) };
     }
     // A word is lit when it is heard. The browser's clock for the audio
     // already allows for the time the device takes to play it, Bluetooth
@@ -32600,7 +32643,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
+export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
