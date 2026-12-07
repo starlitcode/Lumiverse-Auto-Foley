@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.18.0';
+const VERSION = '1.18.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -578,9 +578,10 @@ function fitTag(tag: string, list: string[]): string {
 // The words of the line playing are lit as they are spoken. The time is read
 // from the clip's own sound: it is cut into 20 ms frames, and a frame counts
 // as voiced when it is at least a quarter as loud as the loud part, about
-// 12 dB down. A breath, or a soft sound in a pause, is quieter than that. Words move on
-// only while the voice sounds, so the silence at each end, a pause at a comma
-// and a held breath do not push them ahead.
+// 12 dB down. A breath, or a soft sound in a pause, is quieter than that.
+// Each word then takes the syllables heard in the voiced parts, so the
+// silence at each end, a pause at a comma and a word said slowly do not push
+// the words ahead or hold them back.
 const FRAME_SECS = 0.02;
 function voicedFrames(samples: ArrayLike<number>, rate: number): boolean[] {
   const per = Math.max(1, Math.round(rate * FRAME_SECS));
@@ -608,6 +609,106 @@ function voicedFrames(samples: ArrayLike<number>, rate: number): boolean[] {
     k = e;
   }
   return out;
+}
+
+// The syllables of a clip, found from how loud it is where vowels are loud.
+// Each vowel is a peak of sound between 300 and 2500 Hz, and the consonants
+// around it are dips. A peak counts when the sound falls by at least
+// SYLLABLE_DIP dB on each side of it, or when a pause comes between it and
+// the last one. `peaks` holds when each peak is, and `starts` when each
+// syllable starts, a quarter of the way from the dip before it to its peak,
+// both in seconds.
+type Syllables = { peaks: number[]; starts: number[] };
+const SYLLABLE_SECS = 0.01;
+const SYLLABLE_DIP = 1;
+function syllablesOf(samples: ArrayLike<number>, rate: number, voiced: boolean[]): Syllables {
+  const peaks: number[] = [];
+  const starts: number[] = [];
+  if (!(rate > 0) || !samples.length) return { peaks, starts };
+  // Two high passes near 300 Hz and two low passes near 2500 Hz, one pole each.
+  const x = new Float32Array(samples.length);
+  for (let k = 0; k < samples.length; k++) x[k] = Number(samples[k]) || 0;
+  const highPass = (fc: number) => {
+    const rc = 1 / (2 * Math.PI * fc);
+    const a = rc / (rc + 1 / rate);
+    let y = 0;
+    let prev = 0;
+    for (let k = 0; k < x.length; k++) {
+      y = a * (y + x[k] - prev);
+      prev = x[k];
+      x[k] = y;
+    }
+  };
+  const lowPass = (fc: number) => {
+    const rc = 1 / (2 * Math.PI * fc);
+    const a = 1 / rate / (rc + 1 / rate);
+    let y = 0;
+    for (let k = 0; k < x.length; k++) {
+      y += a * (x[k] - y);
+      x[k] = y;
+    }
+  };
+  highPass(300);
+  highPass(300);
+  lowPass(2500);
+  lowPass(2500);
+  // The level of each 10 ms, in dB, then averaged with the two on each side.
+  const per = Math.max(1, Math.round(rate * SYLLABLE_SECS));
+  const db: number[] = [];
+  for (let at = 0; at < x.length; at += per) {
+    let sum = 0;
+    const end = Math.min(x.length, at + per);
+    for (let k = at; k < end; k++) sum += x[k] * x[k];
+    db.push(10 * Math.log10(sum / Math.max(1, end - at) + 1e-10));
+  }
+  const level = db.map((_, k) => {
+    let sum = 0;
+    let n = 0;
+    for (let j = Math.max(0, k - 2); j <= Math.min(db.length - 1, k + 2); j++) {
+      sum += db[j];
+      n++;
+    }
+    return sum / n;
+  });
+  const step = Math.round(FRAME_SECS / SYLLABLE_SECS);
+  const isVoiced = (k: number) => !!voiced[Math.floor(k / step)];
+  const kept: number[] = [];
+  for (let k = 1; k < level.length - 1; k++) {
+    if (!(level[k] >= level[k - 1] && level[k] > level[k + 1] && isVoiced(k))) continue;
+    if (!kept.length) {
+      kept.push(k);
+      continue;
+    }
+    const p = kept[kept.length - 1];
+    let low = Infinity;
+    let paused = false;
+    for (let j = p; j <= k; j++) {
+      low = Math.min(low, level[j]);
+      if (!isVoiced(j)) paused = true;
+    }
+    if (paused || (level[p] - low >= SYLLABLE_DIP && level[k] - low >= SYLLABLE_DIP)) kept.push(k);
+    // Two peaks with no dip between them are one syllable, at the louder.
+    else if (level[k] > level[p]) kept[kept.length - 1] = k;
+  }
+  kept.forEach((k, i) => {
+    // The dip before it: the lowest point since the last peak, or where the
+    // voice starts after a pause.
+    let dip = k;
+    let low = Infinity;
+    for (let j = k; j > (i ? kept[i - 1] : 0); j--) {
+      if (!isVoiced(j)) {
+        dip = j + 1;
+        break;
+      }
+      if (level[j] < low) {
+        low = level[j];
+        dip = j;
+      }
+    }
+    peaks.push(k * SYLLABLE_SECS);
+    starts.push((dip + 0.25 * (k - dip)) * SYLLABLE_SECS);
+  });
+  return { peaks, starts };
 }
 
 // A line whose audio has far too little voice for its words, such as one a
@@ -891,8 +992,86 @@ function phraseEnd(word: string): number {
   return 0;
 }
 
+// The time each part of a line starts, in seconds, from the syllables heard
+// in its clip. Each part takes a run of syllables, in order, and starts with
+// the first of them. The runs chosen are the ones that cost least:
+// - A part takes about as many syllables as its weight. Each one more or
+//   fewer costs SYL_COUNT, and a part with no syllable costs SYL_NONE more.
+// - A pause before a sentence end's next part gains SYL_AFTER_END for each
+//   second, and before a comma's next part SYL_AFTER_COMMA. A pause between
+//   two words of one phrase costs SYL_IN_PHRASE for each second.
+// - A pause inside one part costs SYL_IN_WORD for each second.
+// A pause counts up to one second. The numbers come from made-up readings by
+// several voices, some with stretched words, extra pauses or a laugh, timed
+// word by word with a forced aligner, and were checked on readings not used
+// to choose them. In those readings a line has between 0.6 and 1.4
+// syllables found for each unit of weight. A clip outside half to twice
+// that, such as a hum or a held note, is not read as speech, so this gives
+// null, as it does for a clip with too many syllables to fit.
+const SYL_COUNT = 0.3;
+const SYL_NONE = 0.5;
+const SYL_AFTER_END = 5;
+const SYL_AFTER_COMMA = 3;
+const SYL_IN_PHRASE = 0.5;
+const SYL_IN_WORD = 2;
+const SYL_MOST_CELLS = 1000000;
+const SYL_FEWEST_SHARE = 0.5;
+const SYL_MOST_SHARE = 2;
+function syllableTimes(weights: number[], voiced: boolean[], syllables: Syllables, ends: number[]): number[] | null {
+  const peaks = Array.isArray(syllables.peaks) ? syllables.peaks : [];
+  const starts = Array.isArray(syllables.starts) ? syllables.starts : [];
+  const w = weights.length;
+  const n = Math.min(peaks.length, starts.length);
+  const total = weights.reduce((a, b) => a + Math.max(0, Number(b) || 0), 0);
+  if (!w || !n || !(total > 0) || (w + 1) * (n + 1) > SYL_MOST_CELLS) return null;
+  if (n < total * SYL_FEWEST_SHARE || n > total * SYL_MOST_SHARE) return null;
+  // The silence before each syllable, since the one before it, in seconds.
+  const gap: number[] = peaks.slice(0, n).map((t, j) => {
+    if (!j) return 0;
+    let quiet = 0;
+    for (let f = Math.floor(peaks[j - 1] / FRAME_SECS); f < Math.floor(t / FRAME_SECS); f++) if (!voiced[f]) quiet += FRAME_SECS;
+    return Math.min(1, quiet);
+  });
+  const best: Float64Array[] = [];
+  const from: Int32Array[] = [];
+  for (let i = 0; i <= w; i++) {
+    best.push(new Float64Array(n + 1).fill(Infinity));
+    from.push(new Int32Array(n + 1).fill(-1));
+  }
+  best[0][0] = 0;
+  for (let i = 0; i < w; i++) {
+    const weight = Math.max(0, Number(weights[i]) || 0);
+    const most = weight === 0 ? 0 : Math.ceil(weight * 2) + 2;
+    for (let j = 0; j <= n; j++) {
+      if (best[i][j] === Infinity) continue;
+      for (let k = 0; k <= most && j + k <= n; k++) {
+        let cost = weight === 0 ? 0 : SYL_COUNT * Math.abs(k - weight) + (k === 0 ? SYL_NONE : 0);
+        if (k > 0 && i > 0) {
+          const end = ends[i - 1];
+          cost += end === 2 ? -SYL_AFTER_END * gap[j] : end === 1 ? -SYL_AFTER_COMMA * gap[j] : SYL_IN_PHRASE * gap[j];
+        }
+        for (let q = j + 1; q < j + k; q++) cost += SYL_IN_WORD * gap[q];
+        const total = best[i][j] + cost;
+        if (total < best[i + 1][j + k]) {
+          best[i + 1][j + k] = total;
+          from[i + 1][j + k] = j;
+        }
+      }
+    }
+  }
+  if (best[w][n] === Infinity) return null;
+  const at: number[] = new Array(w).fill(0);
+  let j = n;
+  for (let i = w; i > 0; i--) {
+    const j0 = from[i][j];
+    at[i - 1] = j0 < n ? starts[j0] : peaks[n - 1];
+    j = j0;
+  }
+  return at;
+}
+
 // The time each part of a line starts, in seconds, from how heavy each part
-// is and which frames are voiced. With no voiced frames, the parts are
+// is and which frames are voiced, for a clip whose syllables are not known. With no voiced frames, the parts are
 // spread over the whole clip.
 //
 // A voice pauses where the text has a comma or a full stop. So with `ends`,
@@ -916,7 +1095,9 @@ function phraseEnd(word: string): number {
 // commas and now and then inside a phrase.
 const PAUSE_FRAMES = 8;
 const PAIR_REACH = 8;
-function partTimes(weights: number[], voiced: boolean[], duration: number, ends: number[] = []): number[] {
+function partTimes(weights: number[], voiced: boolean[], duration: number, ends: number[] = [], syllables?: Syllables | null): number[] {
+  const bySyllable = syllables ? syllableTimes(weights, voiced, syllables, ends) : null;
+  if (bySyllable) return bySyllable;
   const at: number[] = new Array(weights.length).fill(0);
   const on: number[] = [];
   voiced.forEach((v, k) => {
@@ -3925,6 +4106,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     failed: number[];
     // The voiced 20 ms frames of each voice clip, by part, for the words.
     voiced: Map<number, boolean[]>;
+    // The syllables heard in each voice clip, by part, for the words.
+    syllables: Map<number, Syllables>;
     // Which voice says each voice clip, by part, once its level is known.
     voiceKeys: Map<number, string>;
     // The voice parts played from saved audio, so the panel can say so.
@@ -4624,6 +4807,7 @@ export function setup(ctx: Ctx, overrides?: any) {
               sh.voiced.set(k, []);
               return;
             }
+            sh.syllables.set(k, v.syllables);
             sh.voiced.set(k, v.voiced);
             if (v.level == null || sh.voiceKeys.has(k)) return;
             const key = voiceKeyOf(it.line);
@@ -4643,8 +4827,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   // words spread over the clip by length.
   // Read once for each clip: the check for too little voice and the lit
   // words both need it.
-  const voicedRead = new WeakMap<Blob, Promise<{ voiced: boolean[]; level: number | null } | null>>();
-  function voicedOf(blob: Blob): Promise<{ voiced: boolean[]; level: number | null } | null> {
+  const voicedRead = new WeakMap<Blob, Promise<{ voiced: boolean[]; syllables: Syllables; level: number | null } | null>>();
+  function voicedOf(blob: Blob): Promise<{ voiced: boolean[]; syllables: Syllables; level: number | null } | null> {
     if (!blob || typeof blob !== 'object') return Promise.resolve(null);
     const had = voicedRead.get(blob);
     if (had) return had;
@@ -4652,7 +4836,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     voicedRead.set(blob, p);
     return p;
   }
-  async function readVoiced(blob: Blob): Promise<{ voiced: boolean[]; level: number | null } | null> {
+  async function readVoiced(blob: Blob): Promise<{ voiced: boolean[]; syllables: Syllables; level: number | null } | null> {
     try {
       const w: any = window as any;
       const Off = w.OfflineAudioContext || w.webkitOfflineAudioContext;
@@ -4666,7 +4850,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (!buf || !buf.length) return null;
       const samples = buf.getChannelData(0);
       const voiced = voicedFrames(samples, buf.sampleRate);
-      return { voiced, level: clipLevel(samples, buf.sampleRate, voiced) };
+      return { voiced, syllables: syllablesOf(samples, buf.sampleRate, voiced), level: clipLevel(samples, buf.sampleRate, voiced) };
     } catch (_) {
       return null;
     }
@@ -5220,7 +5404,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const it = sh.items[k];
     if (!it || it.kind !== 'voice' || !it.line) return { words: [], times: [] };
     const lp = lineParts(it.line);
-    const all = partTimes(lp.weights, sh.voiced.get(k) || [], len, lp.ends);
+    const all = partTimes(lp.weights, sh.voiced.get(k) || [], len, lp.ends, sh.syllables.get(k));
     const words: string[] = [];
     const times: number[] = [];
     lp.parts.forEach((pt: Part, n: number) => {
@@ -10835,6 +11019,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       startedAt: Date.now(),
       waiting: new Map(),
       voiced: new Map(),
+      syllables: new Map(),
       voiceKeys: new Map(),
       saved: new Set(),
       chars: 0,
@@ -11656,6 +11841,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       waiting: new Map(),
       failed: [],
       voiced: new Map(),
+      syllables: new Map(),
       voiceKeys: new Map(),
       saved: new Set(),
       chars: 0,
@@ -11706,6 +11892,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         const v = await voicedOf(blob);
         if (!v) sh.voiced.set(k, []);
         if (v) {
+          sh.syllables.set(k, v.syllables);
           sh.voiced.set(k, v.voiced);
           if (v.level != null) {
             const key = voiceKeyOf(it.line);
@@ -16630,7 +16817,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const mark = show.startedAt + ':' + show.index + ':' + (voiced ? 'v' : 'n') + ':' + Math.round(dur * 100);
     if (!syncCache || syncCache.mark !== mark) {
       const lp = lineParts(it.line);
-      syncCache = { mark, parts: lp.parts, starts: partTimes(lp.weights, voiced || [], dur, lp.ends) };
+      syncCache = { mark, parts: lp.parts, starts: partTimes(lp.weights, voiced || [], dur, lp.ends, show.syllables.get(show.index)) };
     }
     // A word is lit when it is heard. The browser's clock for the audio
     // already allows for the time the device takes to play it, Bluetooth
@@ -32413,7 +32600,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
+export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
