@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.18.2
+
+_2026-12-07_
+
+### Fixed
+
+- **A shared setup file can no longer add to a picture's tag.** A cast picture in a file from **Import from file** was checked only at its start, and then put in the page as it was written. A picture with more after its data could add script to the page. Pictures are now checked whole and escaped, and the settings from an imported file are taken from the backend's checked copy once it has saved them.
+- **An edit while the Director works is read with the new text.** When a reply was changed while the Director was still directing it, such as by Auto Refine, the script for the old text was played, and later edits to that message were not seen. The message is now directed again with its new text.
+- **A saved sound or line that cannot be read just now is kept.** A read that failed for a moment took the sound off your library, with its credit and trigger words, and could spend credits on a new one. A kept line was taken off the list the same way. Only a file that your account says is gone is taken off now. A sound that cannot be read is said in the Log, and nothing new is found or made for it.
+- **The pause key cannot take keys Lumiverse uses.** Ctrl or Cmd with K or L, and Ctrl+Shift+U, could be picked under **Which keys**, and then did not reach Lumiverse. They are now refused, and a saved setting with one of them goes back to Alt+P. See [Keys to pause and play](docs/settings.md#keys-to-pause-and-play).
+- **Patterns to leave out that read "constructor" work.** **Patterns to leave out** holding only that text stopped the Director. It is now read like any other pattern.
+
+---
+
 ## 1.18.1
 
 _2026-12-07_

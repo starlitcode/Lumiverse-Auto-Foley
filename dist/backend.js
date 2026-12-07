@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.18.1';
+const VERSION = '1.18.2';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -1150,7 +1150,9 @@ function cleanSettings(raw) {
         pauseKeyOn: bool(r.pauseKeyOn, d.pauseKeyOn),
         // Keys joined with + and ending in one key, such as Ctrl+Shift+K. Anything
         // else is put back to the default.
-        pauseKey: /^(?=.*(?:Ctrl|Alt|Cmd)\+)(Ctrl\+)?(Alt\+)?(Shift\+)?(Cmd\+)?[A-Za-z0-9]+$/.test(String(r.pauseKey || '')) ? String(r.pauseKey).slice(0, 40) : d.pauseKey,
+        // Ctrl or Cmd with K or L, and Ctrl+Shift+U, are Lumiverse's and the
+        // browser's, and are never taken.
+        pauseKey: /^(?=.*(?:Ctrl|Alt|Cmd)\+)(Ctrl\+)?(Alt\+)?(Shift\+)?(Cmd\+)?[A-Za-z0-9]+$/.test(String(r.pauseKey || '')) && !/(?:Ctrl|Cmd)\+(?:.*\+)?[KL]$|^Ctrl\+(?:Alt\+)?Shift\+(?:Cmd\+)?U$/i.test(String(r.pauseKey)) ? String(r.pauseKey).slice(0, 40) : d.pauseKey,
         retryDirector: Math.round(num(r.retryDirector, 0, 3, d.retryDirector)),
         messageButton: bool(r.messageButton, d.messageButton),
         barButton: bool(r.barButton, d.barButton),
@@ -1841,12 +1843,19 @@ function makePatterns(raw) {
     }
     return { list, bad };
 }
-const skipCache = {};
+// A Map, so a text such as "constructor" is a key like any other, and kept
+// to the last 50 texts, since each account can have its own.
+const skipCache = new Map();
 function skipsFor(raw) {
     const key = raw || BUILT_IN_SKIPS;
-    if (!skipCache[key])
-        skipCache[key] = makePatterns(key);
-    return skipCache[key];
+    let got = skipCache.get(key);
+    if (!got) {
+        got = makePatterns(key);
+        skipCache.set(key, got);
+        while (skipCache.size > 50)
+            skipCache.delete(skipCache.keys().next().value);
+    }
+    return got;
 }
 function leaveOut(text, patterns) {
     let t = text;
@@ -4824,6 +4833,31 @@ const READ_FAILED = 'Auto Foley could not read your settings from your account. 
 // Reads a file that something is written back over. A missing file is
 // null; a file that is there but cannot be read or is not JSON throws
 // ReadFailed, so the caller writes nothing.
+// A stored file's bytes, or why there are none: gone, when the store says it
+// is not there, or failed, when the read went wrong and the file may still be
+// there. Only gone lets an entry pointing at it be dropped.
+async function readBinaryOrGone(path, userId) {
+    const us = spindle.userStorage;
+    try {
+        if (us && typeof us.exists === 'function' && !(await us.exists(path, userId)))
+            return { gone: true };
+    }
+    catch (e) {
+        logWarn('could not check ' + path + ': ' + String((e && e.message) || e));
+        return { failed: true };
+    }
+    try {
+        const bytes = await us.readBinary(path, userId);
+        return bytes && bytes.length ? { bytes } : { gone: true };
+    }
+    catch (e) {
+        const why = String((e && e.message) || e);
+        if (typeof (us && us.exists) !== 'function' && /not found|no such|enoent/i.test(why))
+            return { gone: true };
+        logWarn('could not read ' + path + ': ' + why);
+        return { failed: true };
+    }
+}
 async function readJsonStrict(path, userId, what = READ_FAILED) {
     if (!spindle.userStorage || typeof spindle.userStorage.read !== 'function')
         return null;
@@ -5734,18 +5768,20 @@ async function soundFor(userId, description, again) {
         return { id: hit.id, url: hit.url, name: hit.name };
     }
     if (hit) {
-        try {
-            const bytes = await spindle.userStorage.readBinary('sounds/' + hit.id, userId);
+        const read = await readBinaryOrGone('sounds/' + hit.id, userId);
+        if (read.bytes) {
             hit.uses++;
             await saveSounds(userId, list);
-            return { id: hit.id, base64: toBase64(bytes), mime: hit.mime, name: hit.name, credit: hit.credit };
+            return { id: hit.id, base64: toBase64(read.bytes), mime: hit.mime, name: hit.name, credit: hit.credit };
         }
-        catch (_) {
-            // The file is gone while its entry stayed. The entry goes, and a new
-            // sound is made below.
-            list.splice(list.indexOf(hit), 1);
-            await saveSounds(userId, list);
-        }
+        // A read that failed keeps the sound and its entry, and no new sound is
+        // found or made in its place.
+        if (read.failed)
+            return { error: 'The sound "' + hit.name + '" in your library could not be read just now. It was kept. It is tried again next time.' };
+        // The file is gone while its entry stayed. The entry goes, and a new
+        // sound is made below.
+        list.splice(list.indexOf(hit), 1);
+        await saveSounds(userId, list);
     }
     const s = await loadSettings(userId);
     if (!s.makeSounds)
@@ -6293,14 +6329,13 @@ async function panelRequest(p, userId) {
                 const e = list.find((x) => x.sig === sig);
                 if (!e)
                     return answer({ type: 'clip', found: false });
-                let bytes = null;
-                try {
-                    bytes = await spindle.userStorage.readBinary('clips/' + sig, userId);
-                }
-                catch (_) {
-                    bytes = null;
-                }
-                if (!bytes || !bytes.length) {
+                // A read that failed keeps the line on the list. Only a file the
+                // store says is gone takes it off.
+                const read = await readBinaryOrGone('clips/' + sig, userId);
+                if (read.failed)
+                    return answer({ type: 'clip', found: false });
+                const bytes = read.bytes;
+                if (!bytes) {
                     await saveClips(userId, list.filter((x) => x.sig !== sig));
                     return answer({ type: 'clip', found: false });
                 }
@@ -6855,6 +6890,11 @@ async function panelRequest(p, userId) {
                     }
                     for (const [key, pic] of Object.entries(f.moods || {})) {
                         const [member, feeling] = String(key).split(':');
+                        // A key with no person or no feeling names no picture anyone could use.
+                        if (!memberId(member) || !moodId(feeling)) {
+                            add(skip, 'moods');
+                            continue;
+                        }
                         const had = await there(async () => {
                             const v = await readJsonStrict(moodPicFile(memberId(member), moodId(feeling)), userId);
                             return !!(v && v.picture);
@@ -6875,7 +6915,14 @@ async function panelRequest(p, userId) {
                             add(skip, 'fonts');
                             continue;
                         }
-                        await spindle.userStorage.writeBinary('fonts/' + id, bytes, userId);
+                        // A font that cannot be written is skipped, and the rest go on.
+                        try {
+                            await spindle.userStorage.writeBinary('fonts/' + id, bytes, userId);
+                        }
+                        catch (_) {
+                            add(skip, 'fonts');
+                            continue;
+                        }
                         fonts = fonts.concat([{ id, name: str(ft.name, 60).trim() || 'My font', bytes: bytes.length }]);
                         await writeJson(FONTS_FILE, fonts, userId);
                         add(done, 'fonts');

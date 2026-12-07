@@ -74,6 +74,7 @@ On a computer with a keyboard, a message can be paused and played again with key
 What to know:
 
 - The keys need Ctrl, Alt or Cmd, so a key on its own still types as usual. On a Mac, Option is Alt.
+- Ctrl or Cmd with K or L, and Ctrl+Shift+U, cannot be picked. Lumiverse and the browser use them. A saved setting with one of them goes back to Alt+P.
 - They do nothing while you type in a box, such as the chat's message box.
 - They do nothing inside another extension's part of the page.
 - They only pause and play what is already playing. They never start a new message, so they never cost anything.

@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.18.1';
+const VERSION = '1.18.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -152,6 +152,16 @@ function keyCombo(e: any): string {
   if (!name) return '';
   if (!e.ctrlKey && !e.altKey && !e.metaKey) return '';
   return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + (e.metaKey ? 'Cmd+' : '') + name;
+}
+
+// Keys Lumiverse and the browser already use, which the pause key never
+// takes: Ctrl or Cmd with K or L, and Ctrl+Shift+U. The Studio's shortcuts
+// leave them alone too.
+function keyTaken(combo: string): boolean {
+  const parts = String(combo || '').split('+');
+  const key = (parts[parts.length - 1] || '').toUpperCase();
+  const ctrlOrCmd = parts.indexOf('Ctrl') >= 0 || parts.indexOf('Cmd') >= 0;
+  return (ctrlOrCmd && (key === 'K' || key === 'L')) || (parts.indexOf('Ctrl') >= 0 && parts.indexOf('Shift') >= 0 && key === 'U');
 }
 
 // The ways the Cast tab can list people. Each sort keeps people who tie in
@@ -1675,10 +1685,12 @@ function firstLetter(name: string): string {
   return m ? m[0].toUpperCase() : '?';
 }
 
-// A person's picture, or the first letter of their name.
+// A person's picture, or the first letter of their name. The whole value is
+// checked, the same way the backend checks it, and escaped as well: a picture
+// can come from a file someone shared, and a quote in it would end the src.
 function faceHtml(m: { picture?: string } | null, name: string): string {
-  const pic = m && typeof m.picture === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(m.picture) ? m.picture : '';
-  return pic ? '<img src="' + pic + '" alt="">' : esc(firstLetter(name));
+  const pic = m && typeof m.picture === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(m.picture) ? m.picture : '';
+  return pic ? '<img src="' + esc(pic) + '" alt="">' : esc(firstLetter(name));
 }
 
 // The credit for a sound found on Freesound: its name, linked to its page,
@@ -3479,6 +3491,10 @@ export function setup(ctx: Ctx, overrides?: any) {
   // sent with each save, so the backend keeps their files. Set once the
   // Studio's Undo is defined.
   let heldPics: () => { backs: string[]; marks: string[]; stickers: string[] } = () => ({ backs: [], marks: [], stickers: [] });
+  // The settings an import just set, taken back from the backend's cleaned
+  // copy once it answers, so a hand-edited file is used as the backend reads
+  // it and not as it was written.
+  let fromFile: string[] | null = null;
   function sendSave() {
     // A save that did not reach the account is said once: nothing else
     // on screen shows it. The backend warns itself when it answers no.
@@ -3489,11 +3505,19 @@ export function setup(ctx: Ctx, overrides?: any) {
         notify('warning', why);
       }
     };
+    const took = fromFile;
+    fromFile = null;
     rpc({ type: 'save', settings: keptS(), hold: heldPics() }, 15000).then(
       (r: any) => {
         if (r && r.type === 'failed') lost(String(r.error || 'Your settings could not be saved to your account.'));
         else if (!r || !r.ok) log('Your settings could not be saved to your account.', 'bad');
         else saveWarned = false;
+        if (took && r && r.settings && typeof r.settings === 'object') {
+          for (const k of took) if (k in r.settings) S[k] = r.settings[k];
+          keepLocal();
+          syncSlots();
+          renderTab();
+        }
       },
       () => lost('Auto Foley could not save your settings to your account: the backend did not answer. Changes are kept in this browser only until you reload.'),
     );
@@ -11173,7 +11197,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // by the reader or by another extension, can be noticed.
   const directedText = new Map<string, string>();
 
-  async function getScript(chatId: string, messageId: string, fresh: boolean): Promise<{ script?: Script; meta?: any; why?: string }> {
+  async function getScript(chatId: string, messageId: string, fresh: boolean, again = 0): Promise<{ script?: Script; meta?: any; why?: string }> {
     const got = await readMessage(chatId, messageId);
     if (!got.msg) return { why: got.why };
     const m = got.msg;
@@ -11209,6 +11233,14 @@ export function setup(ctx: Ctx, overrides?: any) {
     try {
       const r = await p;
       if (!r || r.type !== 'script' || !r.script) return { why: (r && r.error) || 'The backend sent back no script.' };
+      // An edit while the Director worked, such as another extension
+      // rewriting the reply, takes the message's text off directedText. The
+      // script is for the old text, so the message is read and directed
+      // again. Twice at most, for a message that keeps changing.
+      if (directedText.get(messageId) !== String(m.content || '') && again < 2) {
+        log('This message was edited while it was directed, so it is directed again.', '', 'director');
+        return getScript(chatId, messageId, fresh, again + 1);
+      }
       return { script: r.script, meta: { chatId, messageId, swipeId } };
     } catch (e: any) {
       return { why: String((e && e.message) || 'The message could not be directed.') };
@@ -14592,6 +14624,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (!combo) return;
       e.preventDefault();
       e.stopPropagation();
+      if (keyTaken(combo)) {
+        b.textContent = combo + ' is used by Lumiverse. Press other keys.';
+        return;
+      }
       set({ pauseKey: combo });
       said();
     });
@@ -31776,7 +31812,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
 
   // Reads a file back. Every value is checked again by the backend when it is
-  // saved, so a hand-edited file cannot leave the panel in a broken state.
+  // saved, and the checked values are then used here, so a hand-edited file
+  // cannot leave the panel in a broken state.
   function applyImport(raw: string): string {
     let body: any = null;
     try {
@@ -31791,6 +31828,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     const want: string[] = S.importParts || [];
     const took: string[] = [];
+    const before: Record<string, any> = Object.assign({}, S);
     if (want.indexOf('settings') >= 0 && body.settings && typeof body.settings === 'object') {
       for (const k of settingKeys()) if (k in body.settings) S[k] = body.settings[k];
       took.push('settings');
@@ -31833,6 +31871,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       return 'Nothing was taken. The file holds none of the parts switched on under What to take from a file.';
     }
     if (took.length) {
+      fromFile = Object.keys(S).filter((k) => S[k] !== before[k]);
       save();
       syncSlots();
     }
@@ -32643,7 +32682,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
+export const __testing = { faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
