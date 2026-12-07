@@ -142,9 +142,10 @@ In the player:
 **Light up words in the chat**, in the Settings tab, is on by default.
 
 - The word being spoken is lit in the message itself, as it is said.
-- The timing comes from the audio itself: a word moves on only while the voice sounds. A breath or a soft sound in a pause does not count as voice.
-- A voice pauses at a full stop, and sometimes at a comma. Each of those in the text is paired with a pause in the audio where the words around it fit, at a believable speed. The next words then start when the voice starts again. A comma said with no pause is left unpaired, so it does not move the rest of the line.
-- A longer pause counts more when pairing. A short sentence said fast, such as "She nodded.", then still gets its own pause, and the words after it do not fall one sentence behind.
+- The timing comes from the audio itself. Each line's audio is read for its syllables. A vowel is a peak in how loud the voice is, and the sounds between two vowels are a dip.
+- Each word takes about as many syllables as it has, in order. A word said slowly or held keeps the next word dark until it ends. A breath or a soft sound in a pause is not a syllable.
+- A voice pauses at a full stop, and often at a comma. A pause there moves the next word to where the voice starts again. A pause in the middle of a phrase or of a word counts against that fit.
+- When the syllables found do not fit the words at all, such as for a held note, the words are spread over the time the voice sounds instead. Each full stop or comma is then paired with a pause where the words around it fit, at a believable speed. A longer pause counts more, so a short sentence said fast, such as "She nodded.", still gets its own pause.
 - Each line's audio is read before its first word is lit.
 - Some devices move the audio's clock on only every few frames. Between those steps, the time since the last one is counted, so the words still light one at a time. A lit word does not go dark again while its line plays.
 - The browser's clock for the audio already allows for the delay of the phone or of Bluetooth headphones. Each word is lit when you hear it.

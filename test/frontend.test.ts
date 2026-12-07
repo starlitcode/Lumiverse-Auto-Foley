@@ -352,6 +352,59 @@ describe("word timing from the sound", () => {
     expect(partTimes([1, 1], [], 2)).toEqual([0, 1]);
   });
 
+  // A made-up voice: a tone with its loud part between 300 and 2500 Hz, at
+  // 16000 samples a second, that swells once for each syllable: it rises
+  // over 0.1 seconds, holds, and falls over 0.1 seconds. Between two
+  // syllables it falls to a third as loud, which is still voiced.
+  const voice = (syllables: number[]) => {
+    const r = 16000;
+    const out: number[] = [];
+    for (let k = 0; k < 0.3 * r; k++) out.push(0);
+    for (const secs of syllables) {
+      const n = Math.round(secs * r);
+      for (let k = 0; k < n; k++) {
+        const swell = 0.35 + 0.65 * Math.sin((Math.PI / 2) * Math.min(1, k / 1600, (n - k) / 1600)) ** 2;
+        const t = out.length / r;
+        out.push(0.3 * swell * (Math.sin(2 * Math.PI * 450 * t) + Math.sin(2 * Math.PI * 900 * t) + Math.sin(2 * Math.PI * 1350 * t)) / 3);
+      }
+    }
+    for (let k = 0; k < 0.3 * r; k++) out.push(0);
+    return out;
+  };
+
+  test("each syllable of a voice is found once, where it starts", () => {
+    const { syllablesOf } = __testing;
+    const wave2 = voice([0.2, 0.25, 0.2, 0.3, 0.2, 0.25]);
+    const s = syllablesOf(wave2, 16000, voicedFrames(wave2, 16000));
+    expect(s.peaks.length).toBe(6);
+    const begins = [0.3, 0.5, 0.75, 0.95, 1.25, 1.45];
+    s.starts.forEach((t: number, i: number) => expect(Math.abs(t - begins[i])).toBeLessThan(0.08));
+  });
+
+  // Five words of one syllable each, with the third held for a second. The
+  // voice never stops, so spreading the words over the voiced time would
+  // light the fourth word while the third is still being said.
+  test("a word held long keeps the words after it from lighting early", () => {
+    const { syllablesOf } = __testing;
+    const wave2 = voice([0.2, 0.2, 1, 0.2, 0.2]);
+    const v = voicedFrames(wave2, 16000);
+    const at = partTimes([1, 1, 1, 1, 1], v, wave2.length / 16000, [0, 0, 0, 0, 2], syllablesOf(wave2, 16000, v));
+    const begins = [0.3, 0.5, 0.7, 1.7, 1.9];
+    at.forEach((t: number, i: number) => expect(Math.abs(t - begins[i])).toBeLessThan(0.08));
+  });
+
+  // One long swell under ten words is not speech, such as a held note, so
+  // the words are spread over the voiced time as before.
+  test("a clip with far fewer syllables than words is spread by length", () => {
+    const { syllablesOf } = __testing;
+    const wave2 = voice([2]);
+    const v = voicedFrames(wave2, 16000);
+    const weights = new Array(10).fill(1);
+    const s = syllablesOf(wave2, 16000, v);
+    expect(s.peaks.length).toBeLessThan(5);
+    expect(partTimes(weights, v, wave2.length / 16000, [], s)).toEqual(partTimes(weights, v, wave2.length / 16000));
+  });
+
   test("a word weighs about its syllables", () => {
     expect(wordWeight("go")).toBe(1);
     expect(wordWeight("tomorrow")).toBe(3);
