@@ -1145,3 +1145,23 @@ describe("a sample saved to a file", () => {
     expect(builtInSample({ tags: "none" })).not.toContain("[");
   });
 });
+
+describe("a person's picture", () => {
+  const { faceHtml } = __testing;
+  test("a picture is drawn, escaped", () => {
+    expect(faceHtml({ picture: "data:image/png;base64,iVBORw0KGgo=" }, "Wren")).toBe('<img src="data:image/png;base64,iVBORw0KGgo=" alt="">');
+  });
+  test("a picture with anything after its data is not drawn, so a shared file cannot add to the tag", () => {
+    const html = faceHtml({ picture: 'data:image/png;base64,AA" onerror="alert(1)' }, "Wren");
+    expect(html).toBe("W");
+    expect(html.indexOf("onerror")).toBe(-1);
+  });
+});
+
+describe("the pause key", () => {
+  const { keyTaken } = __testing as any;
+  test("keys Lumiverse and the browser use are never taken", () => {
+    for (const k of ["Ctrl+K", "Cmd+K", "Ctrl+L", "Ctrl+Shift+L", "Cmd+Shift+K", "Ctrl+Shift+U", "Ctrl+Alt+Shift+U"]) expect(keyTaken(k)).toBe(true);
+    for (const k of ["Alt+P", "Alt+K", "Ctrl+U", "Alt+Shift+U", "Ctrl+Shift+P"]) expect(keyTaken(k)).toBe(false);
+  });
+});

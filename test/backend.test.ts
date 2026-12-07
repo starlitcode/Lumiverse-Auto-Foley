@@ -34,6 +34,7 @@ function host(opts: {
   tokens?: boolean;
   // A read of a matching path fails, as on a busy or broken disk.
   failRead?: (path: string) => boolean;
+  failBinary?: (path: string) => boolean;
   // Each read takes this many milliseconds, as on a slow disk, and
   // answers with the file as it was when the read started.
   readMs?: number;
@@ -93,6 +94,7 @@ function host(opts: {
         return files.has(k(path, userId));
       },
       async readBinary(path: string, userId?: string) {
+        if (opts.failBinary && opts.failBinary(path)) throw new Error("EIO: the disk is busy");
         if (!files.has(k(path, userId))) throw new Error("ENOENT");
         return files.get(k(path, userId));
       },
@@ -380,6 +382,9 @@ describe("writing styles and text not meant to be heard", () => {
   for (const [n, t] of trackerLines) test("a tracker line is not read: " + n, () => expect(heard(t)).toEqual([]));
   for (const [n, t] of proseLines) test("prose close to a tracker is read: " + n, () => expect(heard(t).length).toBeGreaterThan(0));
   test("every built-in pattern is one Auto Foley accepts", () => expect(h.box.skipsFor("").bad).toEqual([]));
+  test("a pattern text that names an object's own key is read like any other", () => {
+    for (const raw of ["constructor", "__proto__", "toString"]) expect(Array.isArray(h.box.skipsFor(raw).list)).toBe(true);
+  });
 
   // A tracker can sit at the start, in the middle or at the end, and each line
   // can be in backticks after a divider. It is left out whatever Text in
@@ -707,11 +712,11 @@ describe("keys to pause and play are saved", () => {
     expect([d.pauseKeyOn, d.pauseKey]).toEqual([false, "Alt+P"]);
   });
   test("keys the panel writes are kept", () => {
-    expect(h.box.cleanSettings({ pauseKey: "Ctrl+Shift+K" }).pauseKey).toBe("Ctrl+Shift+K");
+    expect(h.box.cleanSettings({ pauseKey: "Ctrl+Shift+J" }).pauseKey).toBe("Ctrl+Shift+J");
     expect(h.box.cleanSettings({ pauseKey: "Cmd+F8" }).pauseKey).toBe("Cmd+F8");
   });
   test("a key on its own, or anything else, goes back to Alt+P", () => {
-    for (const bad of ["P", "Shift+P", "Alt+", "<b>Alt+P</b>", 7, null]) expect(h.box.cleanSettings({ pauseKey: bad }).pauseKey).toBe("Alt+P");
+    for (const bad of ["P", "Shift+P", "Alt+", "<b>Alt+P</b>", 7, null, "Ctrl+K", "Cmd+L", "Ctrl+Shift+K", "Ctrl+Shift+U"]) expect(h.box.cleanSettings({ pauseKey: bad }).pauseKey).toBe("Alt+P");
   });
 });
 
@@ -1135,6 +1140,21 @@ describe("keeping made audio", () => {
     const big = Buffer.from(new Uint8Array(2 * 1024 * 1024 + 1)).toString("base64");
     const r = await h.ask({ type: "clip_part", sig: "toobig001", mime: "audio/wav", upload: "big00001", i: 0, n: 2, base64: big });
     expect(r.find((m) => m.type === "clip_kept").ok).toBe(false);
+  });
+
+  test("a line that cannot be read just now stays kept, and one whose file is gone comes off", async () => {
+    const fail = { on: false };
+    const h = host({ failBinary: (p: string) => fail.on && p.includes("clips/") });
+    await h.ask({ type: "clip_put", sig: "kept00001", mime: "audio/mpeg", base64: b64(300) }, "alice");
+    const has = async () => (await h.ask({ type: "clip_has", sigs: ["kept00001"] }, "alice")).find((m) => m.type === "clip_has").found;
+    fail.on = true;
+    expect((await h.ask({ type: "clip_get", sig: "kept00001" }, "alice")).find((m) => m.type === "clip").found).toBe(false);
+    expect(await has()).toEqual(["kept00001"]);
+    fail.on = false;
+    expect((await h.ask({ type: "clip_get", sig: "kept00001" }, "alice")).find((m) => m.type === "clip").found).toBe(true);
+    for (const key of [...h.files.keys()]) if (key.includes("clips/kept00001")) h.files.delete(key);
+    expect((await h.ask({ type: "clip_get", sig: "kept00001" }, "alice")).find((m) => m.type === "clip").found).toBe(false);
+    expect(await has()).toEqual([]);
   });
 
   test("nothing is kept or found with Keep made audio off", async () => {

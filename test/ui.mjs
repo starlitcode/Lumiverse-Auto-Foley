@@ -3614,10 +3614,13 @@ if (section("pause keys")) {
     await page.keyboard.press("Escape");
     check((await page.evaluate(() => document.querySelector("[data-af-pausekey]").textContent)) === "Alt+P", where + ": Escape keeps Alt+P");
     await page.click("[data-af-pausekey]");
-    await page.keyboard.press("Control+Shift+KeyK");
+    await page.keyboard.press("Control+KeyK");
     await page.waitForTimeout(150);
-    check((await page.evaluate(() => document.querySelector("[data-af-pausekey]").textContent)) === "Ctrl+Shift+K", where + ": pressed keys are shown");
-    check((await page.evaluate(() => window.__settings.pauseKey)) === "Ctrl+Shift+K", where + ": and saved");
+    check(/used by Lumiverse/.test(await page.evaluate(() => document.querySelector("[data-af-pausekey]").textContent)) && (await page.evaluate(() => window.__settings.pauseKey)) !== "Ctrl+K", where + ": Ctrl+K is refused, since Lumiverse uses it");
+    await page.keyboard.press("Control+Shift+KeyY");
+    await page.waitForTimeout(150);
+    check((await page.evaluate(() => document.querySelector("[data-af-pausekey]").textContent)) === "Ctrl+Shift+Y", where + ": pressed keys are shown");
+    check((await page.evaluate(() => window.__settings.pauseKey)) === "Ctrl+Shift+Y", where + ": and saved");
 
     // While a message plays, the keys pause it and play it again.
     await pressMessage(page);
@@ -3625,10 +3628,10 @@ if (section("pause keys")) {
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     const playing = () => page.evaluate(() => { const a = FakeAudio.all[FakeAudio.all.length - 1]; return !!a && !a.paused; });
     check(await playing(), where + ": a message is playing");
-    await page.keyboard.press("Control+Shift+KeyK");
+    await page.keyboard.press("Control+Shift+KeyY");
     await page.waitForTimeout(100);
     check(!(await playing()), where + ": the keys pause it");
-    await page.keyboard.press("Control+Shift+KeyK");
+    await page.keyboard.press("Control+Shift+KeyY");
     await page.waitForTimeout(100);
     check(await playing(), where + ": pressed again, it plays");
 
@@ -3643,17 +3646,17 @@ if (section("pause keys")) {
       document.body.appendChild(other);
     });
     await page.focus("#typing");
-    await page.keyboard.press("Control+Shift+KeyK");
+    await page.keyboard.press("Control+Shift+KeyY");
     await page.waitForTimeout(100);
     check(await playing(), where + ": typing in a box does not pause it");
     // Back to playing first, so this step is read on its own.
     if (!(await playing())) {
       await page.evaluate(() => document.activeElement && document.activeElement.blur());
-      await page.keyboard.press("Control+Shift+KeyK");
+      await page.keyboard.press("Control+Shift+KeyY");
       await page.waitForTimeout(100);
     }
     await page.focus("#otherbtn");
-    await page.keyboard.press("Control+Shift+KeyK");
+    await page.keyboard.press("Control+Shift+KeyY");
     await page.waitForTimeout(100);
     check(await playing(), where + ": inside another extension's part it does not pause");
 
@@ -3661,16 +3664,16 @@ if (section("pause keys")) {
     // the keys still work there.
     await page.evaluate(() => document.querySelector(".af").parentElement.setAttribute("data-spindle-extension-root", "auto_foley"));
     await page.focus('.af-tab[data-tab="settings"]');
-    await page.keyboard.press("Control+Shift+KeyK");
+    await page.keyboard.press("Control+Shift+KeyY");
     await page.waitForTimeout(100);
     check(!(await playing()), where + ": in Auto Foley's own tab the keys still pause");
-    await page.keyboard.press("Control+Shift+KeyK");
+    await page.keyboard.press("Control+Shift+KeyY");
     await page.waitForTimeout(100);
 
         // Switched off, the keys do nothing.
     await page.evaluate(() => document.querySelector('[data-af-row="pauseKeyOn"] .af-box').click());
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
-    await page.keyboard.press("Control+Shift+KeyK");
+    await page.keyboard.press("Control+Shift+KeyY");
     await page.waitForTimeout(100);
     check(await playing(), where + ": switched off, the keys do nothing");
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
@@ -7045,6 +7048,34 @@ if (section("review fixes")) {
     });
     check(out.early === 0 && out.mid === 0 && out.late === 1, "a reply changed just after it ends is directed once, after the changes stop (" + JSON.stringify(out) + ")");
     check(!errors.length, "settle: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // An edit that lands while the Director is still working, such as another
+  // extension's rewrite, is directed again, so the new text is what is read.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => {
+      window.__settings.autoplay = false;
+      window.__settings.prepareAhead = true;
+      window.__settings.autoplayDelay = 0;
+      window.__moreMessages = [{ id: "m2", name: "Bram", is_user: false, content: "Bram counted the lanterns twice.", swipe_id: 0 }];
+    });
+    await page.waitForTimeout(400);
+    const out = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const asks = () => window.__sent.filter((m) => m.type === "direct" && m.messageId === "m2");
+      window.__directHold = 900;
+      window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m2" });
+      for (let k = 0; k < 60 && !asks().length; k++) await wait(50);
+      const first = asks().length;
+      await wait(200);
+      window.__moreMessages = [{ id: "m2", name: "Bram", is_user: false, content: "Bram counted the lanterns again.", swipe_id: 0 }];
+      window.__emit("MESSAGE_EDITED", { chatId: "chat1", message: { id: "m2", content: "Bram counted the lanterns again." } });
+      await wait(2500);
+      window.__directHold = 0;
+      return { first, all: asks().map((m) => m.text) };
+    });
+    check(out.first === 1 && out.all.length === 2 && out.all[1] === "Bram counted the lanterns again.", "an edit while the Director works directs the new text (" + JSON.stringify(out) + ")");
+    check(!errors.length, "edit while directing: no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
 }
