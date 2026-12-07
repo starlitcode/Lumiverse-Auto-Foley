@@ -12,7 +12,7 @@ _2026-12-07_
 
 ### Fixed
 
-- **Lit words keep pace with the voice.** The lit words could run ahead of the voice, then stop and wait for it. They were spread evenly over the time the voice sounded, so a word said slowly made the next words light early. Now each line's audio is read for its syllables, and each word is lit with its own. This covers the chat, the Stage and videos. On test lines read by several voices, a word now lights within 0.1 seconds of being said 66% of the time, up from 55%. See [Lit words in the chat](docs/stage.md#lit-words-in-the-chat).
+- **Lit words keep pace with the voice.** The lit words could run ahead of the voice, then stop and wait for it. They were spread evenly over the time the voice sounded, so a word said slowly made the next words light early. Now each line's audio is read for its syllables, and each word is lit with its own, for about its share of the time by its letters. This covers the chat, the Stage and videos. On test lines read by nine voices, a word now lights within 0.1 seconds of being said 70% of the time, up from 54%. See [Lit words in the chat](docs/stage.md#lit-words-in-the-chat).
 
 ---
 
