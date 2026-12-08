@@ -1020,6 +1020,31 @@ if (section("tabs held at the top")) {
       check(room > 300, size.name + ", " + pattern + ": the tab is long enough to scroll (" + room + ")");
       check(held.stuck && !/blur/.test(held.blur), size.name + ", " + pattern + ": held at the top, the strip has no blur (" + JSON.stringify(held) + ")");
       check(shown.every((p) => near(p, rest)), size.name + ", " + pattern + ": held over the rows, the strip is drawn in its rest color (" + JSON.stringify({ rest, shown }) + ")");
+      // Lumiverse shows one drawer tab at a time in the same box, and keeps
+      // that box's scroll when another tab is picked. Scrolled down on
+      // another tab, such as Extensions to update, and back on this one, the
+      // drawer is shown scrolled down with no scroll event. The strip is
+      // held at the top there, and has to be drawn solid from the start.
+      await page.evaluate(() => { document.getElementById("drawer").scrollTop = 0; });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => {
+        const d = document.getElementById("drawer");
+        window.__foleyRoot = d.firstElementChild;
+        const other = document.createElement("div");
+        other.style.height = "6000px";
+        d.replaceChildren(other);
+      });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => { document.getElementById("drawer").scrollTop = 1200; });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => { document.getElementById("drawer").replaceChildren(window.__foleyRoot); });
+      await page.waitForTimeout(400);
+      const back = await page.evaluate(() => document.getElementById("drawer").scrollTop);
+      const backLook = await look();
+      const backShown = await spot();
+      const heldColor = shown[shown.length - 1];
+      const close = backShown.every((v, i) => Math.abs(v - heldColor[i]) <= 3);
+      check(back === 1200 && backLook.stuck && close, size.name + ", " + pattern + ": back from another drawer tab, scrolled down, the strip is drawn as held (" + JSON.stringify({ back, backLook, backShown, heldColor }) + ")");
       check(!errors.length, "no errors. " + errors.slice(0, 2).join("; "));
       await context.close();
     }

@@ -14905,6 +14905,14 @@ export function setup(ctx: Ctx, overrides?: any) {
   const PAT_RAISED = 'var(--lumiverse-bg-elevated,rgba(35,30,48,.96))';
   const PAT_MIX = 'color-mix(in srgb,' + PAT_RAISED + ' var(--af-box-layer,37%),transparent)';
   const STRIP_UNDER = 'var(--lumiverse-bg-deep,rgb(10,8,18))';
+  const STRIP_HELD =
+    'box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4));' +
+    'background-color:' + STRIP_UNDER + ';background-image:linear-gradient(var(--af-fill-subtle),var(--af-fill-subtle));';
+  const PAT_HELD =
+    'box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4));' +
+    'background-color:' + STRIP_UNDER + ';' +
+    'background-image:linear-gradient(' + PAT_RAISED + ',' + PAT_RAISED + ');' +
+    'background-image:linear-gradient(' + PAT_MIX + ',' + PAT_MIX + '),linear-gradient(' + PAT_MIX + ',' + PAT_MIX + ');';
   const PAT_SOLID =
     'background-color:' + PAT_RAISED + ';background-image:linear-gradient(' + PAT_RAISED + ',' + PAT_RAISED + ');' +
     'background-color:' + PAT_MIX + ';background-image:linear-gradient(' + PAT_MIX + ',' + PAT_MIX + ');';
@@ -14927,13 +14935,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     // over the drawer's color. No blur is used: a phone browser can stop
     // drawing a sticky box with a backdrop-filter, and the tabs then go
     // missing.
-    '.af-stick{position:sticky;top:0;z-index:4}' +
+    // A browser that can tell by itself that the strip is held does it here,
+    // in the same frame as the scroll. The first line is for an engine that
+    // does not know scroll-state, which drops the second line whole.
+    '.af-stick{position:sticky;top:0;z-index:4;container-type:normal;container-type:scroll-state}' +
     '.af-stick .af-tabs{transition:box-shadow .18s ease}' +
-    '.af-stick.af-stuck .af-tabs{box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4));' +
-    'background-color:' + STRIP_UNDER + ';background-image:linear-gradient(var(--af-fill-subtle),var(--af-fill-subtle))}' +
-    '.af[data-af-pattern] .af-stick.af-stuck .af-tabs{background-color:' + STRIP_UNDER + ';' +
-    'background-image:linear-gradient(' + PAT_RAISED + ',' + PAT_RAISED + ');' +
-    'background-image:linear-gradient(' + PAT_MIX + ',' + PAT_MIX + '),linear-gradient(' + PAT_MIX + ',' + PAT_MIX + ')}' +
+    '.af-stick.af-stuck .af-tabs{' + STRIP_HELD + '}' +
+    '.af[data-af-pattern] .af-stick.af-stuck .af-tabs{' + PAT_HELD + '}' +
+    '@container scroll-state(stuck: top){.af-stick .af-tabs{' + STRIP_HELD + '}' +
+    '.af[data-af-pattern] .af-stick .af-tabs{' + PAT_HELD + '}}' +
     // The floating player. Closed, it is a round button with a ring that
     // fills as a message plays. Open, it is a small card: who is speaking and
     // the line they are saying, a strip with every part of the message, the
@@ -15156,7 +15166,6 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (wallSeen && wallBox) wallSeen.unobserve(wallBox);
       wallBox = box;
       if (wallSeen && box) wallSeen.observe(box);
-      if (box) box.addEventListener('scroll', onDrawerScroll, { passive: true });
     }
     if (!box || box.clientHeight <= 0) return;
     const cs = getComputedStyle(box);
@@ -15171,7 +15180,6 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   disposers.push(() => {
     if (wallSeen) wallSeen.disconnect();
-    if (wallBox) wallBox.removeEventListener('scroll', onDrawerScroll);
     wallSeen = null;
     wallBox = null;
   });
@@ -15184,20 +15192,58 @@ export function setup(ctx: Ctx, overrides?: any) {
     sizeWallpaper();
   }
 
-  // Whether the tabs are held at the top, for the shadow under them.
+  // Whether the tabs are held at the top, for the shadow and the solid color
+  // under them. Where the browser can tell on its own that the strip is held,
+  // the stylesheet does this in the same frame as the scroll, and this is the
+  // fallback.
   let stuckSoon = 0;
-  function onDrawerScroll() {
+  function markStuck() {
+    const stick = root.querySelector('[data-af-stick]') as HTMLElement | null;
+    // A strip that is not drawn, while another drawer tab is open, measures
+    // as nothing. It is marked once it is shown again.
+    if (!stick || !stick.isConnected || !stick.offsetHeight) return;
+    const above = stick.previousElementSibling as HTMLElement | null;
+    const gap = parseFloat(getComputedStyle(root).rowGap) || 0;
+    const held = !!above && stick.getBoundingClientRect().top - above.getBoundingClientRect().bottom > gap + 1;
+    stick.classList.toggle('af-stuck', held);
+  }
+  // Scroll does not bubble, so it is caught on the way down, from whichever
+  // box scrolls the drawer, including a box the drawer is moved into later.
+  // One check per frame at most.
+  function onDrawerScroll(e?: Event) {
+    const t = e && (e.target as Node | null);
+    if (t && t !== document && !(t as Node).contains(root)) return;
+    if (!wallBox || !wallBox.contains(root)) sizeWallpaper();
     if (stuckSoon) return;
     stuckSoon = requestAnimationFrame(() => {
       stuckSoon = 0;
-      const stick = root.querySelector('[data-af-stick]') as HTMLElement | null;
-      if (!stick || !stick.offsetHeight) return;
-      const above = stick.previousElementSibling as HTMLElement | null;
-      const gap = parseFloat(getComputedStyle(root).rowGap) || 0;
-      const held = !!above && stick.getBoundingClientRect().top - above.getBoundingClientRect().bottom > gap + 1;
-      stick.classList.toggle('af-stuck', held);
+      markStuck();
     });
   }
+  try {
+    document.addEventListener('scroll', onDrawerScroll, { capture: true, passive: true });
+    disposers.push(() => {
+      document.removeEventListener('scroll', onDrawerScroll, { capture: true } as any);
+      if (stuckSoon) cancelAnimationFrame(stuckSoon);
+      stuckSoon = 0;
+    });
+  } catch (_) {}
+  // Scrolling is not the only way the strip comes to be held at the top.
+  // Lumiverse shows every drawer tab in the same box and keeps its scroll, so
+  // coming back from another tab can show the drawer scrolled down with no
+  // scroll event. Watching the strip and the box above it come into and out
+  // of view covers that.
+  try {
+    if (typeof IntersectionObserver === 'function') {
+      const stickEl = root.querySelector('[data-af-stick]') as HTMLElement | null;
+      if (stickEl) {
+        const stuckEye = new IntersectionObserver(() => onDrawerScroll(), { threshold: [0, 1] });
+        stuckEye.observe(stickEl);
+        if (stickEl.previousElementSibling) stuckEye.observe(stickEl.previousElementSibling);
+        disposers.push(() => stuckEye.disconnect());
+      }
+    }
+  } catch (_) {}
 
   // ---------- The floating player ----------
   // Closed, a round button over the chat. A tap opens the player: who is
