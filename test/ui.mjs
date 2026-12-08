@@ -14580,6 +14580,35 @@ if (section("start here")) {
     check(/Press Play under Now playing/.test(text) && /off by default/.test(text), where + ": it says Play performs a message, and that the other buttons start off");
     const m = await page.evaluate(MEASURE, size.touch);
     check(!m.overflow.length && !m.small.length, where + ": its steps and buttons fit. " + m.overflow.concat(m.small).slice(0, 3).join("; "));
+    // Lumiverse's page-wide CSS takes the markers off every list. The number
+    // of each step is read from what is drawn in the space left of its text.
+    const gap = await page.evaluate(() => {
+      const ol = document.querySelector('[data-af-card="Start here"] ol.af-steps');
+      const li = ol && ol.querySelector("li");
+      if (!li) return null;
+      const a = ol.getBoundingClientRect(), b = li.getBoundingClientRect();
+      return { x: Math.floor(a.left), y: Math.floor(b.top), width: Math.max(1, Math.floor(b.left - a.left)), height: 16 };
+    });
+    let marked = -1;
+    if (gap) {
+      const shot = await page.screenshot({ clip: gap });
+      marked = await page.evaluate(async (b64) => {
+        const im = new Image();
+        im.src = "data:image/png;base64," + b64;
+        await im.decode();
+        const c = document.createElement("canvas");
+        c.width = im.width;
+        c.height = im.height;
+        const g = c.getContext("2d");
+        g.drawImage(im, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        const base = [d[0], d[1], d[2]];
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - base[0]) + Math.abs(d[i + 1] - base[1]) + Math.abs(d[i + 2] - base[2]) > 60) n++;
+        return n;
+      }, shot.toString("base64"));
+    }
+    check(marked > 4, where + ": each step shows its number (" + marked + " pixels drawn left of the first step)");
     await card.locator(".af-btn", { hasText: "Open the Cast tab" }).click();
     await page.waitForTimeout(300);
     check(await page.evaluate(() => document.querySelector('.af-tab[data-tab="cast"]').getAttribute("aria-selected") === "true"), where + ": Open the Cast tab goes there");

@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.18.3';
+const VERSION = '1.18.4';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -2374,6 +2374,10 @@ textarea.af-tall { min-height: 260px; }
 .af-log-line b { color: var(--af-muted); font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 6px; }
 .af-log-line[data-kind="bad"] { color: var(--af-text); }
 .af-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+/* Lumiverse's page-wide CSS sets list-style: none on every list, which took
+   the numbers off the steps and left an empty indent. */
+ol.af-steps { list-style: decimal; }
+ul.af-steps { list-style: disc; }
 .af-steps li { padding-left: 2px; }
 .af-steps li > .af-row { margin-top: 6px; }
 .af-steps svg { width: 14px; height: 14px; vertical-align: -2px; }
