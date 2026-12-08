@@ -5313,9 +5313,13 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   script.inScene = scene.inScene;
 
   if (!s.directorOn) {
-    const plain = applyDirection(segs, null, s.cast, author, fixed, rules);
+    // With no Director to weigh them, a likely clue is used as it is. A sure
+    // clue, or the Decision model's pick, wins over it.
+    const used = Object.keys(scene.likely).filter((k) => !fixed[Number(k)]).length;
+    const plain = applyDirection(segs, null, s.cast, author, Object.assign({}, scene.likely, fixed), rules);
     script.lines = plain.lines;
     script.log.push('The Director is off, so the message is read as written.');
+    if (used) script.log.push('A clue in the text points at the speaker of ' + used + (used === 1 ? ' more quoted line.' : ' more quoted lines.'));
     keepScript(uid, script);
     return script;
   }

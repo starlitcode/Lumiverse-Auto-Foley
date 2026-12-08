@@ -213,6 +213,8 @@ Before the Director is asked, Auto Foley reads the message for clues. A sure clu
 
 Then the Decision model, when it is on, picks speakers for the quotes still open. The Director picks the rest.
 
+With the Director off, no model weighs the likely clues, so each one is used as it is. A sure clue, or a pick of the Decision model, wins over it. A quote with no clue at all goes to the character the message is posted under. None of this costs anything except the Decision model, when it is on.
+
 ## The Decision model
 
 A Decision model answers questions with a choice or a chance. It writes no text. Lumiverse keeps its address and key, under **Decision models** in the **Connections** panel.
