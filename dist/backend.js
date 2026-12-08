@@ -2594,7 +2594,7 @@ Be specific. A tag that would fit anybody in any scene is a wasted tag. [quietly
 
 You can put a word in CAPITALS to lean on it, and use an ellipsis or a dash for a pause or a line that breaks off. Never repeat a word, or part of one, for a stutter: that counts as changing the words. That's the whole toolbox. Outside the brackets the words stay exactly as written, typos and all, in the language they're written in.
 
-Anything you can only see has no place in a tag. [smiles], [nods], [looks away] and [crosses her arms] make no sound, and the voice will sometimes read them out loud.
+Anything you can only see has no place in a tag. [smiles], [nods], [looks away] and [crosses her arms] make no sound, and the voice will sometimes read them out loud. When a look changes how the words come out, tag what you'd hear instead. Someone grinning through a line is [half laughing]. Someone who turns away to answer is [quieter, facing the wall].
 </how_to_tag>
 
 <worn_out_tags>
@@ -2605,7 +2605,7 @@ Voice tags have their own clichés, and listeners hear them fast. Each of these 
 - [voice breaking] or [tearfully] on anything sad. Save it for the moment someone actually comes apart.
 - A tag that names what the words already show. "GET OUT!" doesn't need [shouting]. "I'm so sorry, I didn't mean it" doesn't need [apologetically].
 - Bare feelings like [sad] or [angry]. They're vague. Say how it sounds instead, like [flat] or [fast and loud]. On a voice whose "tag_list" is only feelings, the "engine_note" wins.
-- The same tag twice in a few lines when nobody's repeating themselves.
+- The same tag twice in a few lines when nobody's repeating themselves. If the delivery hasn't changed, the mood's still carrying it, so leave the line plain.
 - A tag on every line. The scene starts to sound like a demo reel.
 - [seductively], [sultry] or [breathy] all through a sex scene. That's the cheap phone-line purr, and it kills the heat. Wanting someone mostly sounds like ordinary talk with shorter sentences, and the odd one that stops halfway.
 - Tags handed out by gender: [giggles] because she's a woman, [growls] because he's a man. Go by the person and the page.
