@@ -974,6 +974,17 @@ describe("directing a message, end to end", () => {
     expect(line.text).toBe("Keep the lantern low.");
   });
 
+  test("with the Director off, a likely clue picks the speaker, and a sure one wins over it", async () => {
+    const h = host();
+    await h.ask({ type: "save", settings: { directorOn: false, decisionsOn: false, cast: [{ name: "Odile Marr", kind: "character", aliases: ["Odile"] }, { name: "Bastien Loy", kind: "character", aliases: ["Bastien"] }] } });
+    const text = 'Odile set the cup down. "Not tonight." Bastien shrugged. "Then tomorrow," Odile said.';
+    const out = await h.ask({ type: "direct", chatId: "c1", messageId: "m6", swipeId: 0, name: "Bastien Loy", text: text });
+    const script = out.find((m) => m.type === "script").script;
+    const said = script.lines.filter((l: any) => l.kind === "speech").map((l: any) => l.speaker);
+    expect(said).toEqual(["Odile Marr", "Odile Marr"]);
+    expect(script.log.join(" ")).toContain("A clue in the text points at the speaker of 1 more quoted line.");
+  });
+
   test("{{user}} and {{char}} are filled in, with nothing changed by it", async () => {
     const h = host();
     await h.ask({ type: "save", settings: { directorOn: false } });

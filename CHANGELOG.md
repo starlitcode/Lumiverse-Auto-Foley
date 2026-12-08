@@ -14,6 +14,7 @@ _2026-12-08_
 
 - **The steps in Start here are numbered again.** Lumiverse's own page style takes the numbers off every list, so the steps on the Stage tab showed an empty space where each number goes. The numbers are back. The list under **How Auto Foley works with Lumiverse’s own voice settings** has its bullet points back the same way.
 - **The tab bar stays solid after coming back from another drawer tab.** Lumiverse keeps the drawer scrolled where it was when you pick another drawer tab, such as Extensions to update. Back on Auto Foley, the tab bar was held at the top, but it was only marked as held on the next scroll. Until then it had no background, so the rows under it showed through and only the buttons and borders could be seen. It is now marked as soon as it is shown.
+- **With the Director off, the clues in the text pick the speaker.** Auto Foley reads a message for clues to who says each quote. A likely clue, such as an action just before the quote, is passed to the Director as a hint. With the Director off, those clues were not used, so the quote went to the character the message is posted under. Now each one is used as it is, and a sure clue or the Decision model's pick still wins over it. See [How speakers are found](docs/director.md#how-speakers-are-found).
 
 ---
 
