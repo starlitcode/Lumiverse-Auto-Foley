@@ -12,6 +12,7 @@ _2026-12-07_
 
 ### Fixed
 
+- **The tabs no longer go missing.** On some phones the row of tabs at the top of the panel was not drawn, and an empty gap was left in its place. The row blurred what was behind it, and some phone browsers stop drawing a box that blurs while it stays at the top. It no longer blurs. While it is held at the top, it has the drawer's own solid color under it, so the rows still do not show through.
 - **A shared setup file can no longer add to a picture's tag.** A cast picture in a file from **Import from file** was checked only at its start, and then put in the page as it was written. A picture with more after its data could add script to the page. Pictures are now checked whole and escaped, and the settings from an imported file are taken from the backend's checked copy once it has saved them.
 - **An edit while the Director works is read with the new text.** When a reply was changed while the Director was still directing it, such as by Auto Refine, the script for the old text was played, and later edits to that message were not seen. The message is now directed again with its new text.
 - **A saved sound or line that cannot be read just now is kept.** A read that failed for a moment took the sound off your library, with its credit and trigger words, and could spend credits on a new one. A kept line was taken off the list the same way. Only a file that your account says is gone is taken off now. A sound that cannot be read is said in the Log, and nothing new is found or made for it.

@@ -15436,6 +15436,7 @@ export function setup(ctx, overrides) {
     }
     const PAT_RAISED = 'var(--lumiverse-bg-elevated,rgba(35,30,48,.96))';
     const PAT_MIX = 'color-mix(in srgb,' + PAT_RAISED + ' var(--af-box-layer,37%),transparent)';
+    const STRIP_UNDER = 'var(--lumiverse-bg-deep,rgb(10,8,18))';
     const PAT_SOLID = 'background-color:' + PAT_RAISED + ';background-image:linear-gradient(' + PAT_RAISED + ',' + PAT_RAISED + ');' +
         'background-color:' + PAT_MIX + ';background-image:linear-gradient(' + PAT_MIX + ',' + PAT_MIX + ');';
     const PATTERN_CSS = '.af[data-af-pattern]{min-height:100%;position:relative;isolation:isolate}' +
@@ -15448,11 +15449,21 @@ export function setup(ctx, overrides) {
         ['hearts', 'stars']
             .map((k) => '.af[data-af-pattern="' + k + '"]::before{background-color:' + PAT_INK + ';-webkit-mask:' + shapeTile(k) + ' 0 0/36px 36px repeat;mask:' + shapeTile(k) + ' 0 0/36px 36px repeat}')
             .join('') +
-        // The tabs stay at the top of the drawer while it scrolls, with a shadow
-        // once they are held there.
+        // The tabs stay at the top of the drawer while it scrolls. Held there,
+        // they have a shadow, and the drawer's own color under their own, so the
+        // rows scrolling under them cannot be read through them. Lumiverse draws
+        // the drawer in --lumiverse-bg-deep, so the held strip looks as it does
+        // at rest. With a pattern, the two layers of the raised color are laid
+        // over the drawer's color. No blur is used: a phone browser can stop
+        // drawing a sticky box with a backdrop-filter, and the tabs then go
+        // missing.
         '.af-stick{position:sticky;top:0;z-index:4}' +
-        '.af-stick .af-tabs{-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);transition:box-shadow .18s ease}' +
-        '.af-stick.af-stuck .af-tabs{box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4))}' +
+        '.af-stick .af-tabs{transition:box-shadow .18s ease}' +
+        '.af-stick.af-stuck .af-tabs{box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4));' +
+        'background-color:' + STRIP_UNDER + ';background-image:linear-gradient(var(--af-fill-subtle),var(--af-fill-subtle))}' +
+        '.af[data-af-pattern] .af-stick.af-stuck .af-tabs{background-color:' + STRIP_UNDER + ';' +
+        'background-image:linear-gradient(' + PAT_RAISED + ',' + PAT_RAISED + ');' +
+        'background-image:linear-gradient(' + PAT_MIX + ',' + PAT_MIX + '),linear-gradient(' + PAT_MIX + ',' + PAT_MIX + ')}' +
         // The floating player. Closed, it is a round button with a ring that
         // fills as a message plays. Open, it is a small card: who is speaking and
         // the line they are saying, a strip with every part of the message, the
