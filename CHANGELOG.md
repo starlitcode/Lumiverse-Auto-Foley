@@ -19,6 +19,10 @@ _2026-12-07_
 - **The pause key cannot take keys Lumiverse uses.** Ctrl or Cmd with K or L, and Ctrl+Shift+U, could be picked under **Which keys**, and then did not reach Lumiverse. They are now refused, and a saved setting with one of them goes back to Alt+P. See [Keys to pause and play](docs/settings.md#keys-to-pause-and-play).
 - **Patterns to leave out that read "constructor" work.** **Patterns to leave out** holding only that text stopped the Director. It is now read like any other pattern.
 
+### Changed
+
+- **The built-in Director prompt says what to write in place of two kinds of tag.** It already told the Director to leave out tags for things a listener cannot hear, such as a smile. It now also says to tag how a smile or a turned head changes the voice. It already told the Director not to use the same tag twice in a few lines. It now says to leave the line plain when the delivery has not changed. If you use your own Director prompt, the panel tells you the built-in one has changed.
+
 ---
 
 ## 1.18.1
