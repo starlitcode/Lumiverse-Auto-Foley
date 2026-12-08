@@ -974,6 +974,16 @@ describe("directing a message, end to end", () => {
     expect(line.text).toBe("Keep the lantern low.");
   });
 
+  test("a Director that does not answer in time is not asked again as if it were busy", async () => {
+    const h = host({ hold: true });
+    await h.ask({ type: "save", settings: { timeoutSecs: 1, waitFit: false, rateWaits: 2, retryDirector: 2 } });
+    const out = await h.ask(msg);
+    expect(h.calls.generate.length).toBe(1);
+    const log = out.find((m) => m.type === "script").script.log.join(" ");
+    expect(log).toContain("The Director did not answer within 1 second, so it was not asked again.");
+    expect(log).not.toContain("busy");
+  }, 60000);
+
   test("with the Director off, a likely clue picks the speaker, and a sure one wins over it", async () => {
     const h = host();
     await h.ask({ type: "save", settings: { directorOn: false, decisionsOn: false, cast: [{ name: "Odile Marr", kind: "character", aliases: ["Odile"] }, { name: "Bastien Loy", kind: "character", aliases: ["Bastien"] }] } });

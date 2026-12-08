@@ -1307,7 +1307,7 @@ function isLocalUrl(u) {
 // A wait in words, such as "10 minutes" or "90 seconds".
 function minutesText(secs) {
     if (secs < 120)
-        return secs + ' seconds';
+        return secs + (secs === 1 ? ' second' : ' seconds');
     const m = Math.round(secs / 60);
     return m + ' minutes';
 }
@@ -3184,8 +3184,14 @@ async function withTimeout(req, secs, run) {
     catch (e) {
         if (run && run.stopped)
             throw new Error('Stopped');
-        if (ctl.signal.aborted)
-            throw new Error('The Director timed out after ' + secs + ' seconds');
+        if (ctl.signal.aborted) {
+            // Marked as the reader's own limit, so it is never read as a busy
+            // provider and asked again. The model may have been writing, and paid
+            // for, until the call was canceled.
+            const late = new Error('The Director timed out after ' + secs + ' seconds');
+            late.late = true;
+            throw late;
+        }
         throw e;
     }
     finally {
@@ -4442,6 +4448,8 @@ async function askDirector(userId, s, payload, connection, script, run) {
         }
         let content = '';
         let failed = '';
+        // The reader's own limit was reached. See withTimeout.
+        let late = false;
         // Why the answer stopped, as the provider says. "length" is the token
         // limit, which asking again cannot get past.
         let stopped = '';
@@ -4471,13 +4479,18 @@ async function askDirector(userId, s, payload, connection, script, run) {
         }
         catch (e) {
             failed = String((e && e.message) || e || '');
+            late = !!(e && e.late);
         }
         let why = '';
         let kind = '';
         if (run.stopped)
             continue;
         if (failed) {
-            if (REFUSAL_ERROR.test(failed)) {
+            if (late) {
+                script.log.push('The Director did not answer within ' + minutesText(waitSecs) + ', so it was not asked again. Raise Give up waiting after on the Director tab, or pick a faster connection.');
+                return { answer: null };
+            }
+            else if (REFUSAL_ERROR.test(failed)) {
                 why = 'The Director\'s provider refused this message';
                 kind = 'refused';
             }
