@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.18.4
+
+_2026-12-08_
+
+### Fixed
+
+- **The steps in Start here are numbered again.** Lumiverse's own page style takes the numbers off every list, so the steps on the Stage tab showed an empty space where each number goes. The numbers are back. The list under **How Auto Foley works with Lumiverse’s own voice settings** has its bullet points back the same way.
+
+---
+
 ## 1.18.3
 
 _2026-12-08_
