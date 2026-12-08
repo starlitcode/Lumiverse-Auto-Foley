@@ -674,6 +674,11 @@ describe("tags", () => {
     expect(got.tags).toEqual(["out of breath"]);
     expect([h.box.cleanStyle("a low whisper"), h.box.cleanStyle("barely audible"), h.box.cleanStyle("trying not to laugh")]).toEqual(["", "", "trying not to laugh"]);
   });
+  test("a style note keeps its words when it ends with a period or holds other punctuation", () => {
+    const got = ["picking each word, slow.", "can\u2019t stop grinning", "flat; voice cracking", "dry (tired)", "loud \u2014 almost shouting", "eyes on the clock at 2:40", "\u201cquick and low\u201d"].map((x) => h.box.cleanStyle(x));
+    expect(got).toEqual(["picking each word, slow", "can't stop grinning", "flat, voice cracking", "dry, tired", "loud, almost shouting", "eyes on the clock at 2:40", "quick and low"]);
+    expect(h.box.cleanTags("[can\u2019t stop laughing] Fine.", plainRules).tags).toEqual(["can't stop laughing"]);
+  });
   test("a tag that is too long is dropped", () => {
     expect(h.box.cleanTags("[speaking slowly and carefully while she counts the coins] Hi.", plainRules).text).toBe("Hi.");
   });

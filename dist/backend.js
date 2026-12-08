@@ -2469,10 +2469,21 @@ function cleanBackground(list) {
 }
 // A note on how a line is said, for an engine that takes it beside the line.
 function cleanStyle(v) {
-    const t = str(v, 120).replace(/\s+/g, ' ').trim();
+    // Models end a note with a period, and write curly apostrophes, dashes,
+    // semicolons and brackets. Those become plain apostrophes and commas, or
+    // are taken off the end, so the note itself is kept.
+    const t = str(v, 160)
+        .replace(/[\u2018\u2019\u02bc]/g, "'")
+        .replace(/["\u201c\u201d]/g, '')
+        .replace(/\s*(?:[;()[\]{}\/\u2013\u2014]|:(?!\d))\s*/g, ', ')
+        .replace(/\s+/g, ' ')
+        .replace(/(?:\s*,)+/g, ',')
+        .replace(/,(?=\S)/g, ', ')
+        .replace(/^[\s,.!?\u2026]+|[\s,.!?\u2026]+$/g, '')
+        .trim();
     if (!t || t.length > 80 || t.split(' ').length > 12)
         return '';
-    if (!/^[\p{L}][\p{L} ,'-]*$/u.test(t))
+    if (!/^[\p{L}][\p{L}\p{N} ,.:'-]*$/u.test(t))
         return '';
     if (WORN_TAG.test(t))
         return '';
@@ -2494,7 +2505,8 @@ function cleanTags(text, rules) {
     const tags = [];
     const sounds = [];
     let out = String(text || '').replace(/\[([^\]]*)\]/g, (_m, innerRaw) => {
-        const inner = String(innerRaw).replace(/\s+/g, ' ').trim();
+        // A curly apostrophe is read as a plain one.
+        const inner = String(innerRaw).replace(/[\u2018\u2019\u02bc]/g, "'").replace(/\s+/g, ' ').trim();
         if (SOUND_TAG.test(inner)) {
             if (!rules.soundTags || sounds.length >= SOUND_TAGS_PER_LINE)
                 return ' ';
@@ -2800,6 +2812,7 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
     }
     let changed = 0;
     let missing = 0;
+    let styleOut = 0;
     const lines = segs.map((seg) => {
         const d = byIndex[seg.i];
         const line = {
@@ -2856,8 +2869,11 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
         line.big = rules.bigMoments && d.big === true;
         if (d.sung === true)
             line.sung = true;
-        if (rules.lineStyle)
+        if (rules.lineStyle) {
             line.style = cleanStyle(d.style);
+            if (!line.style && typeof d.style === 'string' && d.style.trim())
+                styleOut++;
+        }
         if (rules.music || rules.scenes) {
             const mood = sceneMoodOf(rules.moods || BUILT_IN_SCENE_MOODS, d.mood);
             if (mood)
@@ -2895,6 +2911,8 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
         log.push(changed + (changed === 1 ? ' line was' : ' lines were') + ' read as written, because the Director changed the words.');
     if (missing)
         log.push(missing + (missing === 1 ? ' line was' : ' lines were') + ' left out by the Director and read as written.');
+    if (styleOut)
+        log.push(styleOut + (styleOut === 1 ? ' note on how a line is said was' : ' notes on how a line is said were') + ' left out. A note can be 12 words at most, and a note to whisper is taken out.');
     return { lines, newSpeakers, log };
 }
 // ---- Sounds that make sense where they are ----
@@ -4801,7 +4819,10 @@ async function direct(userId, p) {
     if (answer) {
         const tagged = done.lines.filter((l) => l.tags.length).length;
         const sounds = done.lines.reduce((n, l) => n + l.inSounds.length + (l.before ? 1 : 0) + (l.after ? 1 : 0), 0);
-        script.log.push('The Director tagged ' + tagged + ' of ' + done.lines.length + ' lines and added ' + sounds + (sounds === 1 ? ' sound.' : ' sounds.'));
+        // On a voice that takes a note on how a line is said, such as Gemini,
+        // that note carries most of the direction, so it is counted too.
+        const styled = rules.lineStyle ? done.lines.filter((l) => l.style).length : -1;
+        script.log.push('The Director tagged ' + tagged + ' of ' + done.lines.length + ' lines' + (styled >= 0 ? ', wrote how ' + styled + ' of them ' + (styled === 1 ? 'is' : 'are') + ' said,' : '') + ' and added ' + sounds + (sounds === 1 ? ' sound.' : ' sounds.'));
     }
     const added = await addSpeakers(userId, done.newSpeakers);
     if (added.length) {
