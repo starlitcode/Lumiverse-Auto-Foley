@@ -956,6 +956,73 @@ if (section("perform")) {
 }
 
 
+if (section("tabs held at the top")) {
+  // The drawer scrolls, as it does in Lumiverse, and draws itself in
+  // --lumiverse-bg-deep. The tab strip stays at the top. It uses no blur,
+  // which a phone browser can stop drawing on a sticky box. Held at the
+  // top, it is drawn in its rest color, so the rows under it do not show
+  // through. What is drawn is read from a screenshot.
+  const SCROLLS = `(() => { const st = document.createElement("style"); st.textContent = ":root{--lumiverse-bg-deep:rgb(26,22,38)} #drawer{height:520px;overflow-y:auto;background:var(--lumiverse-bg-deep)!important}"; document.head.appendChild(st); })()`;
+  for (const size of SIZES) {
+    for (const pattern of ["none", "dots"]) {
+      console.log("The tab strip held at the top: " + size.name + ", pattern " + pattern);
+      const { context, page, errors } = await open(THEMES[0], size, 1, SCROLLS);
+      if (pattern !== "none") {
+        await toTab(page, "settings");
+        await page.waitForTimeout(200);
+        await page.evaluate((v) => {
+          const s = Array.from(document.querySelectorAll(".af-col")).find((c) => c.textContent.startsWith("Pattern behind the panel"));
+          const sel = s.querySelector("select");
+          sel.value = v;
+          sel.dispatchEvent(new Event("change"));
+        }, pattern);
+      }
+      await toTab(page, "director");
+      await page.waitForTimeout(300);
+      const spot = async () => {
+        const at = await page.evaluate(() => {
+          const r = document.querySelector("[data-af-stick] .af-tabs").getBoundingClientRect();
+          return { x: Math.floor(r.left) + 2, y: Math.round(r.top + r.height / 2) };
+        });
+        const shot = await page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } });
+        return page.evaluate(async (b64) => {
+          const im = new Image();
+          im.src = "data:image/png;base64," + b64;
+          await im.decode();
+          const c = document.createElement("canvas");
+          c.width = c.height = 1;
+          const g = c.getContext("2d");
+          g.drawImage(im, 0, 0);
+          const d = g.getImageData(0, 0, 1, 1).data;
+          return [d[0], d[1], d[2]];
+        }, shot.toString("base64"));
+      };
+      const look = () => page.evaluate(() => {
+        const cs = getComputedStyle(document.querySelector("[data-af-stick] .af-tabs"));
+        return { blur: (cs.backdropFilter || "") + (cs.webkitBackdropFilter || ""), stuck: document.querySelector("[data-af-stick]").classList.contains("af-stuck") };
+      });
+      await page.evaluate(() => { document.getElementById("drawer").scrollTop = 0; });
+      await page.waitForTimeout(300);
+      const rest = await spot();
+      const room = await page.evaluate(() => { const d = document.getElementById("drawer"); return d.scrollHeight - d.clientHeight; });
+      const shown = [];
+      let held = null;
+      for (const part of [0.25, 0.5, 1]) {
+        await page.evaluate((part) => { const d = document.getElementById("drawer"); d.scrollTop = (d.scrollHeight - d.clientHeight) * part; }, part);
+        await page.waitForTimeout(300);
+        shown.push(await spot());
+        held = await look();
+      }
+      const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 2);
+      check(room > 300, size.name + ", " + pattern + ": the tab is long enough to scroll (" + room + ")");
+      check(held.stuck && !/blur/.test(held.blur), size.name + ", " + pattern + ": held at the top, the strip has no blur (" + JSON.stringify(held) + ")");
+      check(shown.every((p) => near(p, rest)), size.name + ", " + pattern + ": held over the rows, the strip is drawn in its rest color (" + JSON.stringify({ rest, shown }) + ")");
+      check(!errors.length, "no errors. " + errors.slice(0, 2).join("; "));
+      await context.close();
+    }
+  }
+}
+
 if (section("no stuck hover")) {
   console.log("On a phone, a button tapped off is not left lit");
   const size = SIZES[0];
