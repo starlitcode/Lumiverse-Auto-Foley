@@ -327,7 +327,10 @@ window.__fetch = async (url, init) => {
   // window.__charExpr: the expressions saved on the character in Lumiverse.
   if (u.includes('/characters/c')) return json(Object.assign({ id: 'c', name: 'Ysolde Marrow-Kestrel of the Lower Quays' }, window.__charExpr ? { extensions: { expressions: window.__charExpr } } : {}));
   if (u.includes('/settings/voiceSettings')) return json({ key: 'voiceSettings', value: { ttsEnabled: true, ttsAutoPlay: true, ttsConnectionId: 't1' } });
-  if (u.includes('/messages')) return json({ data: [{ id: 'm1', name: 'Ysolde Marrow-Kestrel of the Lower Quays', is_user: false, content: 'text', swipe_id: 0 }].concat(window.__moreMessages || []), total: 1 + (window.__moreMessages || []).length });
+  // window.__msgAudio: audio Lumiverse saved on m1. A DELETE of an
+  // attachment is kept in window.__attachDropped.
+  if (u.includes('/attachments/')) { (window.__attachDropped = window.__attachDropped || []).push({ url: u, method: (init && init.method) || 'GET' }); return json({}); }
+  if (u.includes('/messages')) return json({ data: [{ id: 'm1', name: 'Ysolde Marrow-Kestrel of the Lower Quays', is_user: false, content: 'text', swipe_id: 0, extra: { attachments: window.__msgAudio || [] } }].concat(window.__moreMessages || []), total: 1 + (window.__moreMessages || []).length });
   // window.__quota429: that many lines come back with Google's rate limit
   // answer, as Lumiverse passes it on.
   if (u.includes('/tts/synthesize') && window.__quota429) { window.__quota429--; window.__limitAt = (window.__limitAt || []).concat(Date.now()); return new Response(JSON.stringify({ error: 'Google AI Studio TTS tts synthesize failed (429): You exceeded your current quota, please check your plan and billing details. Please retry in 1.5s.' }), { status: 429, headers: { 'Content-Type': 'application/json' } }); }
@@ -2142,6 +2145,7 @@ if (section("saved audio")) {
       window.__keptList = [{ key: "k1", messageId: "m1", chatId: "chat1", author: "Ysolde", keptAt: Date.UTC(2026, 10, 20, 15), lines: 3, first: "The quay was empty but for the ferry." }];
       window.__clipMs = 300;
       window.__wav = [0.05, 0.25];
+      window.__msgAudio = [{ type: "image", image_id: "pic1" }, { type: "audio", image_id: "aud1", swipe_id: 0 }];
     });
     await pressMessage(page);
     await page.waitForFunction(() => document.querySelector('#mount [data-af-slot="message"]').getAttribute("aria-busy") === null && (window.__synth || []).length > 0, null, { timeout: 10000 });
@@ -2265,6 +2269,9 @@ if (section("saved audio")) {
     await page.waitForTimeout(600);
     const dropped = await page.evaluate(() => window.__dropped || []);
     check((await page.locator("[data-af-saved-row]").count()) === 0 && dropped.length === 1 && dropped[0].sigs.length > 0, size.name + ": Yes deletes it, with its saved audio");
+    // The audio Lumiverse saved on the message goes too, and nothing else.
+    const att = await page.evaluate(() => window.__attachDropped || []);
+    check(att.length === 1 && att[0].method === "DELETE" && /\/chats\/chat1\/messages\/m1\/attachments\/aud1$/.test(att[0].url), size.name + ": the audio saved on the message is removed with it (" + JSON.stringify(att) + ")");
     check(!errors.length, size.name + ": no console errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
@@ -4407,6 +4414,9 @@ if (section("rate limit")) {
   const day = await open(THEMES[0], SIZES[1], 1, () => {
     window.__ttsList = [{ id: "t1", name: "Gemini here", provider: "google_tts", model: "gemini-3.8-flash-tts", is_default: true, has_api_key: true }];
     window.__settings.ttsConnection = "t1";
+    window.__settings.autoplay = true;
+    window.__settings.autoplayDelay = 0;
+    window.__moreMessages = [{ id: "m2", name: "Bram", is_user: false, content: "Bram counted the lanterns twice.", swipe_id: 0 }];
   });
   await day.page.evaluate(() => { window.__clipMs = 200; window.__quotaDay = true; });
   await toTab(day.page, "stage");
@@ -4418,6 +4428,23 @@ if (section("rate limit")) {
   check(/limit of 100 lines a day/.test(daySaid) && /midnight Pacific/.test(daySaid), "the Log names the daily limit and when it resets (" + daySaid.slice(-300) + ")");
   check(!/Trying again/.test(daySaid) && !/out of credits/.test(daySaid), "a daily limit is not waited out, nor called being out of credits");
   check(asks <= 3, "each line asks once (" + asks + " asks)");
+  // The lines after the one that met the limit are not asked for, so the
+  // message does not play with gaps, and the status line says why it stopped.
+  const dayLines = await day.page.evaluate(() => Array.from(document.querySelectorAll(".af-log-line")).filter((n) => /reached its limit of 100 lines a day/.test(n.textContent)).length);
+  const dayStage = await day.page.evaluate(() => document.body.textContent);
+  check(dayLines === 1 && asks <= 3, "after the daily limit, only the lines already asked for went out, and the Log says it once (" + asks + " asks, " + dayLines + " in the Log)");
+  check(/Stopped at line 1: Gemini[^.]* reached its limit for the day/.test(dayStage), "the status line says the performance stopped at the daily limit");
+  // A reply that comes in afterwards is not directed or spoken.
+  const directsBefore = await day.page.evaluate(() => window.__sent.filter((m) => m.type === "direct").length);
+  await day.page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m2" }));
+  await day.page.waitForTimeout(2500);
+  const after = await day.page.evaluate(() => ({ asks: window.__dayAsks || 0, directs: window.__sent.filter((m) => m.type === "direct").length, log: Array.from(document.querySelectorAll(".af-log-line")).map((n) => n.textContent).join(" | ") }));
+  check(after.asks === asks && after.directs === directsBefore && /A new reply was not played: Gemini[^.]* reached its limit for the day/.test(after.log), "a reply after the daily limit is not played, and the Log says why (" + JSON.stringify({ asks: after.asks, directs: after.directs - directsBefore }) + ")");
+  // Play on the message still asks.
+  await pressMessage(day.page);
+  await day.page.waitForTimeout(1500);
+  const pressed = await day.page.evaluate(() => window.__dayAsks || 0);
+  check(pressed > after.asks, "a press of Play still asks the voice service (" + (pressed - after.asks) + " new asks)");
   check(!day.errors.length, "no page errors. " + day.errors.slice(0, 2).join(" | "));
   await day.context.close();
 

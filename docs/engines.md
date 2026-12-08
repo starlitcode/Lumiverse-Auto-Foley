@@ -374,16 +374,27 @@ Auto Foley says so in the Settings tab, the Director tab, the Cast tab and **Che
 A voice service can limit how many lines your account asks for in a minute or in a day. Google calls this a quota, and answers with error 429. It is not about the money in your account.
 
 - Google's answer names the limit, such as "per day, limit: 100". Auto Foley reads it.
-- A limit per day cannot be waited out. Auto Foley says so at once, with the limit, and that Gemini's resets at midnight Pacific time.
+- A limit per day cannot be waited out. Auto Foley says so at once, with the limit, and that Gemini's resets at midnight Pacific time. The performance stops there. See [When a limit stops a performance](#when-a-limit-stops-a-performance).
 - A limit per minute, or one that is not named, is waited out. Auto Foley waits for the time the service names, up to about a minute, then asks again. Every other line on the same connection waits too, and the player says it is waiting.
 - **Wait out a provider that will not take the call**, on the Settings tab, says how many times it waits. It is 2 by default.
-- If a limit that is not named is still there after that, the Log says the limit may be for the day. The lines after it on that connection then stop at once for five minutes, rather than wait again. A line that comes back ends this early.
+- If a limit that is not named is still there after that, the Log says the limit may be for the day, and the performance stops there. For five minutes after, a line on that connection that meets the limit again stops at once, rather than wait again. A line that comes back ends this early.
 - A voice service that was asked for more lines at the same time than your plan allows, such as ElevenLabs or Cartesia, is waited out. It clears as soon as a line is done, so the other lines do not wait for it.
 - The Director and the Decision model say the same about credits and limits.
 - On Google's lowest paid level, a Gemini voice model can allow as few as 10 lines a minute and 100 a day. Google AI Studio shows yours on its **Rate limit** page. Each line Auto Foley speaks is one request.
 - An answer that names credits, a balance or a payment is read as an account that is out of credits. Auto Foley says so at once and does not wait.
 - Some services, such as OpenAI, answer an account with no money in Google's words, "You exceeded your current quota", with no limit named. That is read as out of credits too. An answer from Google is always read as a limit.
 - A limit that names a day or a minute is read as a limit, even when it also says to add credits, such as OpenRouter's free limit per day.
+
+#### When a limit stops a performance
+
+Waiting cannot fix three things: a limit per day, an account out of credits, and a limit still there after the waits. When a line meets one of them, the performance stops at that line.
+
+- The lines after it are not asked for, so the message does not play with gaps.
+- The Log says why once. The status line says which line it stopped at.
+- **Try the failed parts again** on the Stage tab has every part that did not play.
+- A new reply that comes in after that is not played, and the Log says why. The Director is not asked either.
+- This lasts until midnight Pacific time for a Gemini limit per day. It lasts one hour for another limit per day or an account out of credits, and five minutes for a limit that is not named.
+- **Play** on a message still asks the voice service, so you can try again at any time.
 
 ### When a line comes back with too little voice
 
