@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.18.2';
+const VERSION = '1.18.3';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -1558,6 +1558,18 @@ function limitSpan(said: string): 'day' | 'minute' | '' {
   if (/per[ _-]?(?:model[ _]?per[ _]?)?day|perday|daily/i.test(said)) return 'day';
   if (/per[ _-]?minute|perminute/i.test(said)) return 'minute';
   return '';
+}
+// How long until midnight Pacific time, when Google resets Gemini's limits
+// for the day. A time the browser cannot work out counts as one hour.
+function untilPacificMidnight(now = Date.now()): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(now));
+    const n = (t: string) => Number((parts.find((x) => x.type === t) || { value: '0' }).value) || 0;
+    const left = 86400 - (n('hour') * 3600 + n('minute') * 60 + n('second'));
+    return Math.max(60, left) * 1000;
+  } catch (_) {
+    return 3600000;
+  }
 }
 // The number Google gives for the limit on requests. It can list a limit on
 // tokens first, so the one whose metric names requests is used.
@@ -4155,7 +4167,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     swipeId: number;
     items: Item[];
     index: number;
-    clips: Map<number, Promise<{ blob?: Blob | string; why?: string }>>;
+    clips: Map<number, Promise<{ blob?: Blob | string; why?: string; halt?: string }>>;
     // The clips heard, in order, with the part each one was.
     played: { blob: Blob; k: number }[];
     complete: boolean;
@@ -4509,10 +4521,10 @@ export function setup(ctx: Ctx, overrides?: any) {
   // sent and how are the text and the speech style the voice service is
   // sent, or was sent when the audio was saved. A Fish Audio direction is
   // written at the start of the text by Lumiverse, so sent shows it there.
-  async function makeVoiceClip(line: Line, signal: AbortSignal, onWait?: (ms: number, n: number) => void, lines?: Line[]): Promise<{ blob?: Blob | string; why?: string; saved?: boolean; chars?: number; sent?: string; how?: string; dir?: string }> {
+  async function makeVoiceClip(line: Line, signal: AbortSignal, onWait?: (ms: number, n: number) => void, lines?: Line[]): Promise<{ blob?: Blob | string; why?: string; saved?: boolean; chars?: number; sent?: string; how?: string; dir?: string; halt?: string }> {
     const req = await voiceRequest(line, false, lines);
     if (!req.body) return { why: req.why };
-    const got: { blob?: Blob | string; why?: string; saved?: boolean; chars?: number; sent?: string; how?: string; dir?: string } = await madeVoiceClip(line, signal, onWait, req);
+    const got: { blob?: Blob | string; why?: string; saved?: boolean; chars?: number; sent?: string; how?: string; dir?: string; halt?: string } = await madeVoiceClip(line, signal, onWait, req);
     if (got && got.blob && !got.saved) got.chars = Array.from(String(req.body.text || '')).length;
     if (got && got.blob) {
       got.sent = String(req.body.text || '');
@@ -4596,7 +4608,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       return null;
     }
   }
-  async function madeVoiceClip(line: Line, signal: AbortSignal, onWait: ((ms: number, n: number) => void) | undefined, req: any): Promise<{ blob?: Blob | string; why?: string; saved?: boolean }> {
+  async function madeVoiceClip(line: Line, signal: AbortSignal, onWait: ((ms: number, n: number) => void) | undefined, req: any): Promise<{ blob?: Blob | string; why?: string; saved?: boolean; halt?: string }> {
     const body = req.body;
     const conn = req.conn;
     const who = serviceName(conn);
@@ -4633,6 +4645,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     // empty account is said at once, since waiting cannot change it.
     let madeAgain = false;
     const limitKey = String((conn && conn.id) || body.connection_id || '');
+    // Once a line of this performance met a limit that waiting cannot
+    // clear, the lines after it are not asked for, so the service is not
+    // asked again and again, and the message does not play with gaps.
+    const halted = voiceHalted.get(limitKey);
+    if (halted && halted.signal === signal && Date.now() < halted.until) return { why: halted.why, halt: halted.short };
     for (let wait = 0; ; wait++) {
       let raw = '';
       let why = '';
@@ -4716,8 +4733,16 @@ export function setup(ctx: Ctx, overrides?: any) {
       const stuck = limited && kind === 'wait' && Date.now() - (rateGaveUp.get(limitKey) || 0) < 300000;
       if (kind !== 'wait' || stuck || wait >= (Number(S.rateWaits) || 0)) {
         if (limited && kind === 'wait' && span !== 'minute') rateGaveUp.set(limitKey, Date.now());
-        if (limited && kind === 'wait' && !span)
-          return { why: why + ' If it keeps happening, the limit may be for the day.' + (/gemini/i.test(who) ? ' Gemini\u2019s resets at midnight Pacific time.' : '') };
+        if (limited && kind === 'wait' && !span) why += ' If it keeps happening, the limit may be for the day.' + (/gemini/i.test(who) ? ' Gemini\u2019s resets at midnight Pacific time.' : '');
+        // An empty account, a limit for the day, or a limit still there
+        // after waiting stops the rest of the performance, and replies that
+        // come in after it are not played until the limit should be gone.
+        const halt = broke ? 'your account with ' + who + ' is out of credits' : span === 'day' ? who + ' reached its limit for the day' : limited && kind === 'wait' && span !== 'minute' ? who + ' is still at its limit after waiting' : '';
+        if (halt) {
+          const ms = span === 'day' ? (/gemini/i.test(who) ? untilPacificMidnight() : 3600000) : broke ? 3600000 : 300000;
+          voiceHalted.set(limitKey, { until: Date.now() + ms, why, short: halt, signal });
+          return { why, halt };
+        }
         return { why };
       }
       // An answer with no audio in it, which Gemini's preview models send now
@@ -4746,6 +4771,16 @@ export function setup(ctx: Ctx, overrides?: any) {
   // When a line on each connection last gave up on a rate limit after
   // waiting it out. A line that comes back clears it.
   const rateGaveUp = new Map<string, number>();
+  // The connections that met a limit waiting cannot clear, by connection
+  // id: until when, what the service said, a short form for the status
+  // line, and the performance it stopped. A reply that comes in before then
+  // is not played. A press of Play still asks.
+  const voiceHalted = new Map<string, { until: number; why: string; short: string; signal: AbortSignal }>();
+  function haltedNow(): { why: string; short: string } | null {
+    const c = activeConnection();
+    const h = c ? voiceHalted.get(String(c.id)) : undefined;
+    return h && Date.now() < h.until ? h : null;
+  }
 
   // The sounds already said to have nothing to play.
   const soundMissSaid = new Set<string>();
@@ -4828,7 +4863,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
   }
 
-  function clipFor(sh: Show, k: number): Promise<{ blob?: Blob | string; why?: string }> {
+  function clipFor(sh: Show, k: number): Promise<{ blob?: Blob | string; why?: string; halt?: string }> {
     let p = sh.clips.get(k);
     if (!p) {
       const it = sh.items[k];
@@ -10804,6 +10839,20 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       if (sh.index !== at) continue;
       paintPlayers();
+      if (!got.blob && got.halt) {
+        // A limit waiting cannot clear stops the performance here. The parts
+        // not played are kept for Try the failed parts again.
+        sh.failed.push(at);
+        log(String(got.why || ''), 'bad');
+        if (!drawerOpen() && !warnedHidden) {
+          warnedHidden = true;
+          notify('warning', 'Auto Foley stopped: ' + got.halt + '. See the Log.');
+        }
+        const rest = sh.items.slice(at + 1).filter((x) => x.kind !== 'applause');
+        lastFailed = { script: sh.script, meta: { chatId: sh.chatId, messageId: sh.messageId, swipeId: sh.swipeId }, items: sh.failed.map((n) => sh.items[n]).concat(rest) };
+        stop('Stopped at line ' + (at + 1) + ': ' + got.halt + '. See the Log.');
+        return;
+      }
       if (!got.blob) {
         sh.failed.push(at);
         // A sound with nothing to play is said once, not on every play of
@@ -10858,9 +10907,24 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
   }
 
+  // A reply that comes in while the voice service is at a limit waiting
+  // cannot clear is not played, so the Director and the service are not
+  // asked for nothing. Play on the message still asks.
+  function heldByLimit(): boolean {
+    const h = haltedNow();
+    if (!h) return false;
+    log('A new reply was not played: ' + h.short + '. Press Play on the message to try anyway.', 'bad');
+    phase = 'Not played: ' + h.short + '.';
+    paintButtons();
+    if (tab === 'stage') renderTab();
+    return true;
+  }
+
   // A reply that ends while another plays waits its turn.
   function autoPlay(messageId: string) {
     if (!alive) return;
+    // A reply pressed while it was written is a press, and still asks.
+    if (!afterWriting.has(messageId) && heldByLimit()) return;
     if (show || busyMessage) {
       if ((show && show.messageId === messageId) || busyMessage === messageId || waiting.indexOf(messageId) >= 0) return;
       waiting.push(messageId);
@@ -10871,6 +10935,10 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   function playWaiting() {
     if (!alive || show || busyMessage || !waiting.length) return;
+    if (heldByLimit()) {
+      waiting.length = 0;
+      return;
+    }
     if (!S.autoplay) {
       waiting.length = 0;
       return;
@@ -12201,6 +12269,48 @@ export function setup(ctx: Ctx, overrides?: any) {
     savedDraw();
     paintQuick();
   }
+  // Takes the audio Lumiverse saved on a message, with Save audio to the
+  // message, off it, so its own player goes too. Gives back what went wrong,
+  // or '' when it is gone or there was none.
+  // After a saved script is deleted. Another saved script for the same
+  // message keeps the message's audio.
+  async function dropAudioOf(e: any) {
+    const mid = String((e && e.messageId) || '');
+    if (!mid || (savedList || []).some((x) => String(x.messageId || '') === mid)) return;
+    const why = await dropMessageAudio(String(e.chatId || ''), mid);
+    // The row is gone by now, so the warning is a notification.
+    if (why) {
+      log(why, 'bad');
+      notify('warning', why);
+    }
+  }
+  async function dropMessageAudio(chatId: string, messageId: string): Promise<string> {
+    const fail = 'The audio player Lumiverse shows on the message could not be removed';
+    if (!chatId) return '';
+    let msg: any = null;
+    try {
+      // Lumiverse has no way to read one message, so the last 1000 are read.
+      const res = await api('/chats/' + encodeURIComponent(chatId) + '/messages?tail=true&limit=1000');
+      if (res.status === 404) return '';
+      if (!res.ok) return fail + ': Lumiverse did not give the message (' + res.status + '). Remove it from the message in Lumiverse.';
+      const j = await res.json();
+      const list = Array.isArray(j && j.data) ? j.data : Array.isArray(j) ? j : [];
+      msg = list.find((m: any) => m && String(m.id) === messageId) || null;
+    } catch (_) {
+      return fail + ': Lumiverse did not answer. Remove it from the message in Lumiverse.';
+    }
+    const atts: any[] = msg && msg.extra && Array.isArray(msg.extra.attachments) ? msg.extra.attachments : [];
+    const audio = atts.filter((a) => a && a.type === 'audio' && a.image_id);
+    for (const a of audio) {
+      try {
+        const res = await api('/chats/' + encodeURIComponent(chatId) + '/messages/' + encodeURIComponent(messageId) + '/attachments/' + encodeURIComponent(String(a.image_id)), { method: 'DELETE' });
+        if (!res.ok && res.status !== 404) return fail + ' (' + res.status + '). Remove it from the message in Lumiverse.';
+      } catch (_) {
+        return fail + ': Lumiverse did not answer. Remove it from the message in Lumiverse.';
+      }
+    }
+    return '';
+  }
   // Entries whose audio is gone, found when the gallery is drawn: each
   // shows so, with a way to make it again or to remove it.
   const savedGone = new Set<string>();
@@ -12351,6 +12461,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           if (r && r.ok) {
             await leave(live());
             savedForget([e.key]);
+            await dropAudioOf(e);
           }
           else say(String((r && r.error) || 'It could not be removed.'));
         } catch (_) {
@@ -12555,7 +12666,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     // Delete asks first, in the same confirmation as the rest of the panel.
     const del = button('Delete', async () => {
-      if (!(await askSure('Delete this saved script', 'Its saved audio is deleted too. There is no undo.', 'Delete', true))) return;
+      if (!(await askSure('Delete this saved script', 'Its saved audio is deleted too, with the audio player Lumiverse shows on its message. There is no undo.', 'Delete', true))) return;
       if (savedPlaying === e.key) stopSavedPlay();
       // The message's player closes now. If it is the message playing, it
       // stops, since its audio is going.
@@ -12588,6 +12699,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         savedForget([e.key]);
         if (mid) playerDropping.delete(mid);
         log('A saved script and its saved audio were deleted.', '', 'setting');
+        await dropAudioOf(e);
       } catch (_) {
         back();
         say('It could not be deleted: the backend did not answer.');
@@ -13151,6 +13263,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         const m = p && p.message;
         if (!onIn(p && (p.chatId || (m && m.chat_id)))) return;
         if (!m || !m.is_user || !m.id) return;
+        if (heldByLimit()) return;
         perform(String(m.id));
       }),
     );

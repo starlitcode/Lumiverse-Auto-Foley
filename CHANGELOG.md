@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.18.3
+
+_2026-12-08_
+
+### Fixed
+
+- **A daily limit stops the performance.** When a voice service such as Gemini reached its limit for the day, each line after it still asked again, so the Log and the warnings said the same error over and over. Some lines still came back, so the message played with gaps. Now the performance stops at the first line that meets the limit, says why once, and the status line says which line it stopped at. The same goes for an account out of credits, and a limit still there after waiting. A new reply that comes in after it is not played until the limit should be gone, such as midnight Pacific time for Gemini. **Play** on a message still tries. See [When a limit stops a performance](docs/engines.md#when-a-limit-stops-a-performance).
+- **Deleting saved audio takes Lumiverse's player off the message.** With **Save the performance to the message** on, Lumiverse keeps its own copy of the audio on the message and shows its own player. **Delete** in Saved audio deleted Auto Foley's copy, and Lumiverse's player stayed. That audio is now taken off the message too.
+
+---
+
 ## 1.18.2
 
 _2026-12-07_
