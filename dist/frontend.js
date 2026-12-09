@@ -1035,6 +1035,12 @@ function phraseEnd(word) {
 //   second, and before a comma's next part SYL_AFTER_COMMA. A pause between
 //   two words of one phrase costs SYL_IN_PHRASE for each second.
 // - A pause inside one part costs SYL_IN_WORD for each second.
+// - A heard tag, such as a laugh, is the one part with weight and no
+//   letters. How long a laugh or a breath goes on is not known from its
+//   tag, so its count of syllables and its share of the time cost nothing.
+//   A voice nearly always stops around one, so the pause before it and the
+//   pause after it are counted as a comma's. Without this, the word after a
+//   laugh took the laugh's last syllable and lit a quarter second early.
 // A pause counts up to one second. The numbers come from made-up readings by
 // several voices, some with stretched words, extra pauses or a laugh, timed
 // word by word with a forced aligner, and were checked on readings by other
@@ -1105,21 +1111,23 @@ function syllableTimes(weights, voiced, syllables, ends, sizes) {
         from.push(new Int32Array(n + 1).fill(-1));
     }
     best[0][0] = 0;
+    const heard = (i) => i >= 0 && i < w && size[i] === 0 && (Number(weights[i]) || 0) > 0 && !!sizes && sizes.length === w;
     for (let i = 0; i < w; i++) {
         const weight = Math.max(0, Number(weights[i]) || 0);
+        const tag = heard(i);
         const most = weight === 0 ? 0 : Math.ceil(weight * 2) + 2;
         for (let j = 0; j <= n; j++) {
             if (best[i][j] === Infinity)
                 continue;
             for (let k = 0; k <= most && j + k <= n; k++) {
-                let cost = weight === 0 ? 0 : SYL_COUNT * Math.abs(k - weight) + (k === 0 ? SYL_NONE : 0);
+                let cost = weight === 0 ? 0 : (tag ? 0 : SYL_COUNT * Math.abs(k - weight)) + (k === 0 ? SYL_NONE : 0);
                 if (k > 0 && i > 0) {
-                    const end = ends[i - 1];
+                    const end = tag || heard(i - 1) ? Math.max(1, ends[i - 1]) : ends[i - 1];
                     cost += end === 2 ? -SYL_AFTER_END * gap[j] : end === 1 ? -SYL_AFTER_COMMA * gap[j] : SYL_IN_PHRASE * gap[j];
                 }
                 for (let q = j + 1; q < j + k; q++)
                     cost += SYL_IN_WORD * gap[q];
-                if (weight > 0 && perSize > 0)
+                if (weight > 0 && perSize > 0 && !tag)
                     cost += SYL_TIME * Math.abs(Math.log((edge(j + k) - edge(j) + SYL_TIME_PAD) / (want[i] * perSize + SYL_TIME_PAD)));
                 const sum = best[i][j] + cost;
                 if (sum < best[i + 1][j + k]) {

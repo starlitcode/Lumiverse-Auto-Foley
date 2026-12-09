@@ -405,6 +405,22 @@ describe("word timing from the sound", () => {
     at.forEach((t: number, i: number) => expect(Math.abs(t - begins[i])).toBeLessThan(0.08));
   });
 
+  // "Fine. [laughs] So then we go." The laugh is three short syllables,
+  // then a pause. A tag's weight says nothing of how long a laugh goes on,
+  // so the word after it starts after the pause, not on the laugh's last
+  // syllable.
+  test("the word after a laugh starts after the laugh", () => {
+    const { syllableTimes } = __testing;
+    const peaks = [0.05, 0.55, 0.75, 0.95, 1.45, 1.65, 1.85, 2.05];
+    const v: boolean[] = [];
+    for (let f = 0; f < 120; f++) v.push(peaks.some((p) => f * 0.02 >= p - 0.04 && f * 0.02 < p + 0.14));
+    const starts = peaks.map((p) => p - 0.03);
+    const at = syllableTimes([1, 2, 1, 1, 1, 1], v, { peaks, starts }, [2, 0, 0, 0, 0, 2], [4, 0, 2, 4, 2, 2]);
+    expect(at[1]).toBeCloseTo(0.52, 5);
+    expect(at[2]).toBeCloseTo(1.42, 5);
+    expect(at[5]).toBeCloseTo(2.02, 5);
+  });
+
   // One long swell under ten words is not speech, such as a held note, so
   // the words are spread over the voiced time as before.
   test("a clip with far fewer syllables than words is spread by length", () => {
