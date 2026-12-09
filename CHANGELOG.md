@@ -13,6 +13,7 @@ _2026-12-09_
 ### Fixed
 
 - **A color swatch no longer turns white for a moment.** A color row with no color of your own, such as **Player text and icons**, shows your theme's color in its swatch. Coming back to the Auto Foley tab from another drawer tab, the swatch could show white until the tab was drawn again. It now shows the theme's color the whole time.
+- **No false warning that your settings could not be read.** After an update, or after the page was in the background, Auto Foley could warn that it could not read your settings from your account, though it read them 10 seconds later. Lumiverse drops the question while Auto Foley restarts or the page is away, with no error. A question with no answer is now asked again without a warning, and the question is sent again when the page comes back. The warning shows when your account says the read failed, or after three questions in a row get no answer.
 - **The word after a laugh is lit on time.** With **Light up words in the chat** on, the word after a sound the voice makes, such as a laugh or a sigh, could light during the end of that sound, about a quarter of a second early. The sound's syllables are no longer counted, and the pause after it is read as the end of a phrase, so the next word lights when it is said.
 
 ---
