@@ -5123,10 +5123,50 @@ if (section("big moments warning")) {
     return (await page.locator(".af-warn", { hasText: "Big moments do nothing" }).count()) > 0;
   };
   check(await shown(), "on Fish Audio, with the audience not cheering on big moments, it says Big moments do nothing");
-  // Turned off, the warning goes at once.
+  // It sits straight under the Big moments switch, the one it is about.
+  check(await page.evaluate(() => {
+    const row = document.querySelector('[data-af-row="bigMoments"]');
+    const next = row && row.nextElementSibling;
+    return !!next && next.hasAttribute("data-af-big-warn") && /Big moments do nothing/.test(next.textContent);
+  }), "the warning sits under the Big moments switch");
+  // Its height over the frames after a press. A box that opens or closes
+  // smoothly passes through heights between its two ends.
+  const heights = () =>
+    page.evaluate(
+      () =>
+        new Promise((done) => {
+          const box = document.querySelector("[data-af-big-warn]");
+          const out = [];
+          let n = 0;
+          const step = () => {
+            out.push(!box || box.hidden ? 0 : Math.round(box.getBoundingClientRect().height));
+            if (++n < 30) requestAnimationFrame(step);
+            else done(out);
+          };
+          requestAnimationFrame(step);
+        }),
+    );
+  const between = (hs) => {
+    const top = Math.max(...hs);
+    return hs.filter((h) => h > 2 && h < top - 2).length;
+  };
+  // Turned off, the warning closes over several frames, then is gone.
   await page.locator('[data-af-row="bigMoments"] .af-box').first().click();
+  const closing = await heights();
   await page.waitForTimeout(300);
-  check((await page.locator(".af-warn", { hasText: "Big moments do nothing" }).count()) === 0, "turning Big moments off takes the warning away at once");
+  check(between(closing) >= 3, "turning Big moments off closes the warning smoothly (" + closing.join(",") + ")");
+  check((await page.locator(".af-warn:visible", { hasText: "Big moments do nothing" }).count()) === 0, "turning Big moments off takes the warning away");
+  // Turned on again, it opens the same way.
+  await page.locator('[data-af-row="bigMoments"] .af-box').first().click();
+  const opening = await heights();
+  await page.waitForTimeout(300);
+  check(between(opening) >= 3 && (await page.locator(".af-warn:visible", { hasText: "Big moments do nothing" }).count()) === 1, "turning Big moments on opens the warning smoothly (" + opening.join(",") + ")");
+  // Another switch that paints the warnings again leaves it as it is.
+  await page.locator('[data-af-row="tagsOn"] .af-box').first().click();
+  const still = await heights();
+  check(new Set(still).size === 1 && still[0] > 0, "a switch that changes no warning does not move it (" + still.join(",") + ")");
+  await page.locator('[data-af-row="tagsOn"] .af-box').first().click();
+  await page.waitForTimeout(300);
   // With the audience cheering on big moments, they do something, so no warning.
   await page.evaluate(() => {
     window.__teardown();
@@ -6532,7 +6572,7 @@ if (section("omnivoice server")) {
     await page.waitForTimeout(400);
     const saved = await page.evaluate(() => window.__settings.engines);
     check(!!saved && saved.t2 === "omnivoice", size.name + ": picking OmniVoice is saved for that connection (" + JSON.stringify(saved) + ")");
-    check((await page.locator(".af-note", { hasText: "Engine: OmniVoice" }).count()) === 1 && (await page.locator("[data-af-oldcbx]").count()) === 0, size.name + ": the engine is OmniVoice now, and the flag is gone");
+    check((await page.locator(".af-note", { hasText: "Engine: OmniVoice" }).count()) === 1 && (await page.locator("[data-af-oldcbx]:visible").count()) === 0, size.name + ": the engine is OmniVoice now, and the flag is gone");
     const ms = await page.evaluate(MEASURE, size.touch);
     check(!ms.overflow.length && !ms.small.length, size.name + ": the Settings tab fits. " + ms.overflow.concat(ms.small).slice(0, 2).join("; "));
     // A line is fitted to OmniVoice's own sounds before it is sent.
@@ -10443,19 +10483,23 @@ if (section("effects that flash")) {
     const off = await page.evaluate(async () => {
       const sw = document.querySelector("[data-af-flashswitch]");
       const warn = document.querySelector("[data-af-flashwarn]");
+      const note = document.querySelector("[data-af-flashnote]");
       sw.click();
       const ops = [];
       const hs = [];
+      const notes = [];
       for (let i = 0; i < 30; i++) {
         await new Promise((r) => requestAnimationFrame(r));
         ops.push(Math.round(parseFloat(getComputedStyle(warn).opacity) * 100) / 100);
         hs.push(Math.round(warn.getBoundingClientRect().height));
+        notes.push(note.hidden ? 0 : Math.round(parseFloat(getComputedStyle(note).opacity) * 100) / 100);
       }
       await new Promise((r) => setTimeout(r, 300));
-      return { same: document.querySelector("[data-af-flashswitch]") === sw, off: !sw.checked, mid: ops.filter((o) => o > 0.05 && o < 0.95).length, hMid: hs.filter((h, i) => h > 0 && h < hs[0]).length, gone: warn.hidden || !warn.isConnected };
+      return { same: document.querySelector("[data-af-flashswitch]") === sw, off: !sw.checked, mid: ops.filter((o) => o > 0.05 && o < 0.95).length, hMid: hs.filter((h, i) => h > 0 && h < hs[0]).length, gone: warn.hidden || !warn.isConnected, noteMid: notes.filter((o) => o > 0.05 && o < 0.95).length, noteGone: note.hidden };
     });
     check(off.same && off.off, size.name + ": turning it off keeps the switch in place, so it slides like the others (" + JSON.stringify(off) + ")");
     check(off.mid >= 3 && off.hMid >= 3 && off.gone, size.name + ": the warning fades and its space closes over several frames (" + JSON.stringify(off) + ")");
+    check(off.noteMid >= 3 && off.noteGone, size.name + ": the note on the preview fades out too (" + JSON.stringify(off) + ")");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
