@@ -12,6 +12,7 @@ _2026-12-08_
 
 ### Fixed
 
+- **Each Extras entry has a mark of its own.** Every Auto Foley entry in the Extras menu showed the same headphones, the same mark as the tab, so they were hard to tell apart from each other. **Perform the latest reply** now shows a play mark, **Perform my latest message** a speech bubble with a play mark, **Open the Studio** a camera, and **Stop Auto Foley** a stop mark.
 - **Warnings open and close smoothly.** Some warnings appeared and went between two frames, so the rows under them jumped. They now open and close the way a row under a switch does, and a warning added beside another fades in. This covers:
   - the warnings on the Director tab, such as **Big moments do nothing here**;
   - the warnings under **TTS connection** on the Settings tab, and under a person's model on the Cast tab;

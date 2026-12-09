@@ -444,7 +444,7 @@ window.__ctx = {
     registerInputBarAction: (o) => {
       const fns = [];
       window.__actions = window.__actions || {};
-      window.__actions[o.id] = { label: o.label, press: () => fns.forEach((f) => f()) };
+      window.__actions[o.id] = { label: o.label, icon: o.iconSvg, press: () => fns.forEach((f) => f()) };
       return { onClick(f) { fns.push(f); return () => {}; }, destroy() { delete window.__actions[o.id]; } };
     },
     createFloatWidget: (o) => {
@@ -7715,6 +7715,23 @@ if (section("seek bar")) {
       check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
       await context.close();
     }
+  }
+}
+
+if (section("extras marks")) {
+  console.log("extras marks: each Extras entry has a mark of its own");
+  // Auto Retry and Auto Refine put entries in the same Extras menu. Each of
+  // Auto Foley's has its own mark, and none is the headphones of the tab.
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => { Object.assign(window.__settings, { extrasMenu: true }); });
+    await page.waitForTimeout(300);
+    const got = await page.evaluate(() => Object.fromEntries(Object.entries(window.__actions || {}).map(([k, v]) => [k, v.icon])));
+    const ids = Object.keys(got);
+    check(["auto-foley-latest", "auto-foley-studio", "auto-foley-mine"].every((k) => ids.includes(k)), size.name + ": the entries to compare are up (" + ids.join(",") + ")");
+    check(new Set(ids.map((k) => got[k])).size === ids.length && ids.every((k) => /^<svg/.test(got[k] || "")), size.name + ": no two entries share a mark");
+    check(ids.every((k) => !/M4 15v-3a8 8 0 0 1 16 0v3/.test(got[k])), size.name + ": none of them is the headphones of the tab");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
   }
 }
 
