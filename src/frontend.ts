@@ -2038,7 +2038,8 @@ const PANEL_CSS = `
 .af-colorswatch { flex: none; width: 44px; height: 28px; padding: 0; cursor: pointer; border: 1px solid var(--af-line); border-radius: 8px; }
 .af-colorswatch:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--af-accent-soft); }
 .af-coloredit { gap: 10px; padding-top: 4px; }
-.af-colorcode { width: 110px; flex: none; }
+/* .af-field comes later and sets width 100%, so this needs both classes. */
+.af-field.af-colorcode { width: 110px; flex: none; }
 .af-numbox { width: 120px; max-width: 100%; }
 .af-colorline { display: grid; grid-template-columns: 76px minmax(0, 1fr) 40px; align-items: center; gap: 8px; }
 .af-colorname, .af-colorvalue { font-size: 12px; color: var(--af-muted); }
@@ -14388,7 +14389,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   // A color with its own editor rather than the browser's color input, which
   // on a phone often has no way to type a code. The swatch opens the editor
   // under the row: a box for a code such as #ff0040, and sliders for hue,
-  // saturation and lightness. Use the theme's color clears it.
+  // saturation and lightness. Use the theme's color, beside the code,
+  // clears it. It sits in the editor so the row stays one line on a phone.
   // bind, when given, reads and writes the color somewhere other than the
   // setting named key, such as a shape in a design. key then only names the
   // row for the page.
@@ -14407,10 +14409,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (onChange) onChange();
     });
     back.setAttribute('data-af-colorback', key);
-    const tools = el('<div class="af-row"></div>');
-    tools.appendChild(back);
-    tools.appendChild(swatch);
-    const row = labelRow(label, help, undefined, tools);
+    const row = labelRow(label, help, undefined, swatch);
     const lab = row.querySelector('.af-lab') as HTMLElement;
     lab.id = rid('cl');
     swatch.setAttribute('aria-labelledby', lab.id);
@@ -14428,6 +14427,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     code.setAttribute('data-af-colorcode', key);
     const bad = el('<span class="af-colorbad" aria-live="polite"></span>');
     codeRow.appendChild(code);
+    codeRow.appendChild(back);
     codeRow.appendChild(bad);
     inner.appendChild(codeRow);
 

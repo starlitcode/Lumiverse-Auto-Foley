@@ -4816,6 +4816,11 @@ if (section("kind colors")) {
     await page.waitForTimeout(400);
     const back = await page.evaluate(() => { const b = document.querySelector('[data-af-row="colorNpc"] [data-af-colorback]'); return b ? b.textContent.trim() : ""; });
     check(back === "Use the built-in color", where + ": its button says Use the built-in color (" + back + ")");
+    // The button is in the editor, which the swatch opens.
+    if ((await page.getAttribute(row + " [data-af-colorswatch]", "aria-expanded")) !== "true") {
+      await page.click(row + " [data-af-colorswatch]");
+      await page.waitForTimeout(400);
+    }
     await page.click(row + " [data-af-colorback]");
     await page.waitForTimeout(500);
     await toTab(page, "cast");
@@ -5489,6 +5494,22 @@ if (section("colors")) {
     await page.waitForTimeout(300);
     const after = await page.inputValue(row + " [data-af-colorcode]");
     check(before !== after && /^#[0-9a-f]{6}$/.test(after), where + ": the hue slider changes the color (" + before + " to " + after + ")");
+    // Use the theme's color sits in the editor, on the line of the code box,
+    // so the row itself holds only the label, its ? and the swatch.
+    const place = await page.evaluate((row) => {
+      const r = document.querySelector(row);
+      const back = r.querySelector("[data-af-colorback]");
+      const code = r.querySelector("[data-af-colorcode]");
+      const head = r.querySelector(".af-between");
+      return {
+        shown: !!back && !back.hidden && back.getClientRects().length > 0,
+        inEditor: !!back && !!back.closest(".af-coloredit"),
+        sameLine: !!back && Math.abs(back.getBoundingClientRect().top - code.getBoundingClientRect().top) < 24,
+        others: Array.from(head.querySelectorAll("button")).filter((b) => !b.classList.contains("af-q") && !b.hasAttribute("data-af-colorswatch") && b.getClientRects().length > 0).length,
+      };
+    }, row);
+    check(place.shown && place.inEditor && place.sameLine, where + ": Use the theme's color is in the editor, beside the code box (" + JSON.stringify(place) + ")");
+    check(place.others === 0, where + ": the color row holds only its ? and the swatch (" + JSON.stringify(place) + ")");
     await page.click(row + " [data-af-colorback]");
     await page.waitForTimeout(400);
     check(await page.evaluate(() => !document.documentElement.style.getPropertyValue("--af-mp-accent") && window.__settings.playerAccent === ""), where + ": Use the theme's color clears it");

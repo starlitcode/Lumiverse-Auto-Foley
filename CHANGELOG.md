@@ -19,6 +19,7 @@ _2026-12-08_
 
 ### Changed
 
+- **Use the theme's color is in the color editor.** A color row now shows only its swatch. Tap the swatch, and the button to go back, such as **Use the theme's color** or **Use the built-in color**, is beside the color code. The color code box is narrower, so the two fit on one line. The button still shows only while a color of your own is set.
 - **A page on what costs money, on GitHub.** It says what is free, what is paid for and who bills it, how many times a call can be asked again, and how to spend less. The cost list in [Getting started](docs/getting-started.md#what-it-costs) now links to it. See [What costs money](docs/costs.md).
 
 ---
