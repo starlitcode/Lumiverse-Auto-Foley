@@ -116,6 +116,18 @@ Two skills are available. Load them before starting work.
 - A failed read of the account is not the same as nothing saved. A read that
   fails never leads to a write. A list or setting counts as read only after a
   read that worked. The panel warns once and tries the read again.
+- Lumiverse can drop a message from the panel to the backend with no error:
+  while the backend restarts for an update, while the page has no
+  connection, and in a tab that is not the active one. So:
+  - a save or a removal carries an id, and the backend answers once it is
+    kept;
+  - until then the panel keeps it in the browser and sends it again;
+  - at the next load, a change that never reached the account is sent up,
+    unless another device saved since;
+  - a request the panel waits on has a time limit, and says when it gives up.
+- Never swap `dist` for an old copy while a long suite runs on it. The suite
+  reads `dist` as it goes, and reports the old copy's failures as real. Run
+  a failure from a full run again on its own before treating it as a bug.
 
 ## Voice engines
 
@@ -257,7 +269,7 @@ Two skills are available. Load them before starting work.
 
 ## Thinking formats
 
-- All three extensions recognize the same thinking formats. A new one goes into both,
+- All three extensions recognize the same thinking formats. A new one goes into all three,
   with a test for it closed and a test for it opened with no closer, and a row
   in the docs tables of Auto Retry (`docs/detection.md`) and Auto Refine
   (`docs/prompt.md`). Auto Foley takes thinking out of a message before it
