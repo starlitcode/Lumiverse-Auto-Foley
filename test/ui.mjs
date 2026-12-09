@@ -393,7 +393,7 @@ window.__ctx = {
     registerDrawerTab(spec) {
       window.__tabSpec = spec;
       const r = document.getElementById('drawer');
-      return { root: r, setBadge() {}, activate() {}, destroy() { window.__tabDestroyed = true; }, onActivate() { return () => {}; } };
+      return { root: r, setBadge() {}, activate() {}, destroy() { window.__tabDestroyed = true; }, onActivate(cb) { window.__onActivate = cb; return () => {}; } };
     },
     // The full-screen place, as Lumiverse gives it with App manipulation.
     // window.__noApp stands for the permission refused.
@@ -1341,6 +1341,45 @@ if (section("voice call")) {
     const m = await page.evaluate(MEASURE, size.touch);
     check(!m.overflow.length, where + ": the list fits. " + m.overflow.slice(0, 2).join("; "));
     check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
+// Lumiverse takes the drawer off the page while another drawer tab shows,
+// and can say the tab is shown again before the drawer is back on the page.
+// A color row with no color of its own shows the theme's color, and it has
+// to show it even when it was drawn off the page.
+if (section("theme color swatches")) {
+  console.log("A swatch for the theme's color keeps that color when the tab comes back");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => document.documentElement.style.setProperty("--lumiverse-text", "#b98cf0"));
+    await toTab(page, "settings");
+    await page.waitForTimeout(400);
+    const look = () => page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--lumiverse-text)";
+      document.body.appendChild(probe);
+      const want = getComputedStyle(probe).color;
+      probe.remove();
+      const sw = document.querySelector('[data-af-colorswatch="playerInk"]');
+      return { want, got: sw ? getComputedStyle(sw).backgroundColor : null };
+    });
+    const first = await look();
+    check(first.got === first.want, size.name + ": the swatch shows the theme's text color (" + JSON.stringify(first) + ")");
+    // Read as soon as the drawer is back, before any later redraw.
+    await page.evaluate(() => {
+      const d = document.getElementById("drawer");
+      const at = d.parentNode;
+      const next = d.nextSibling;
+      d.remove();
+      window.__onActivate();
+      at.insertBefore(d, next);
+      window.__swatchBack = getComputedStyle(document.querySelector('[data-af-colorswatch="playerInk"]')).backgroundColor;
+    });
+    const back = await look();
+    back.got = await page.evaluate(() => window.__swatchBack);
+    check(back.got === back.want, size.name + ": drawn off the page, it still shows the theme's text color (" + JSON.stringify(back) + ")");
+    check(!errors.length, size.name + ": no errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
 }

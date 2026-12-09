@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.19.0';
+const VERSION = '1.19.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -13567,11 +13567,14 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   // A theme color, read off the page as #rrggbb, from a probe inside the
   // panel so nothing is added to the chat.
+  // The probe goes in the panel, or on the page while Lumiverse has taken
+  // the panel off it, such as while another drawer tab shows. Off the page,
+  // nothing has a color, and the backup would be read instead.
   function themeHex(name: string, backup: string): string {
     try {
       const probe = document.createElement('span');
       probe.style.color = 'var(' + name + ',' + backup + ')';
-      root.appendChild(probe);
+      (root.isConnected ? root : document.body || document.documentElement).appendChild(probe);
       const c = computedHex(getComputedStyle(probe).color);
       probe.remove();
       return c || backup;
@@ -14655,9 +14658,11 @@ export function setup(ctx: Ctx, overrides?: any) {
         shown[part].textContent = String(hsl[part]) + (part === 'h' ? '' : '%');
       }
     };
+    // With no color of its own, the swatch shows the theme's color through
+    // the variable, so it follows the theme as it is drawn.
     const paint = (fromSliders?: boolean) => {
       const hex = now();
-      swatch.style.background = hex;
+      swatch.style.background = own() ? hex : 'var(' + themeVar + ',' + fallback + ')';
       back.hidden = !own();
       if (document.activeElement !== code) code.value = hex;
       if (!fromSliders) hsl = hexHsl(hex);
