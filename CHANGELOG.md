@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.19.1
+
+_2026-12-09_
+
+### Fixed
+
+- **A color swatch no longer turns white for a moment.** A color row with no color of your own, such as **Player text and icons**, shows your theme's color in its swatch. Coming back to the Auto Foley tab from another drawer tab, the swatch could show white until the tab was drawn again. It now shows the theme's color the whole time.
+
+---
+
 ## 1.19.0
 
 _2026-12-09_
