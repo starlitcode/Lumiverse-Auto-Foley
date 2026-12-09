@@ -32993,13 +32993,22 @@ export function setup(ctx: Ctx, overrides?: any) {
     },
     () => {},
   );
-  // The account's settings. A read that failed, or no answer, is said once,
-  // and asked again after 10 seconds. Until the account answers, nothing is
-  // saved to it, so a failed read never costs what is there.
+  // The account's settings, asked again after 10 seconds until they come.
+  // Until the account answers, nothing is saved to it, so a failed read
+  // never costs what is there. Lumiverse drops the question with no error
+  // while the backend restarts for an update, while the page has no
+  // connection and while the page is put away, so a missing answer is only
+  // a warning after LOAD_QUIET_MISSES in a row. A read the account says
+  // failed is a warning at once. Each is said once.
+  const LOAD_QUIET_MISSES = 3;
+  const LOAD_FAILED = 'Auto Foley could not read your settings from your account. Changes are kept in this browser only for now, and your account is asked again every 10 seconds.';
   let loadWarned = false;
-  const loadAgain = (why: string) => {
-    log(why, 'bad');
-    if (!loadWarned) {
+  let loadMisses = 0;
+  const loadAgain = (why: string, failed: boolean) => {
+    loadMisses++;
+    const warn = failed || loadMisses >= LOAD_QUIET_MISSES;
+    log(warn ? why : 'Your account did not answer yet, so your settings are asked for again in 10 seconds.', warn ? 'bad' : '', 'setting');
+    if (warn && !loadWarned) {
       loadWarned = true;
       notify('warning', why);
     }
@@ -33009,10 +33018,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     }, 10000);
     timers.add(t);
   };
-  const loadAccount = () => rpc({ type: 'load' }, 20000).then(
+  const loadAccount = () => rpc({ type: 'load' }, 20000, true).then(
     (r: any) => {
       if (!alive || !r) return;
-      if (r.type === 'failed') return loadAgain(r.readFailed && r.error ? String(r.error) : 'Auto Foley could not read your settings from your account. Changes are kept in this browser only until you reload.');
+      if (r.type === 'failed') return loadAgain(LOAD_FAILED, true);
       if (r.type !== 'state') return;
       accountAnswered = true;
       // A change made here that never reached the account, over the copy
@@ -33069,7 +33078,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       syncWidget();
       syncExtras();
     },
-    () => loadAgain('Auto Foley could not read your settings from your account. Changes are kept in this browser only until you reload.'),
+    () => loadAgain(LOAD_FAILED, false),
   );
   loadAccount();
 

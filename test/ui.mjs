@@ -145,6 +145,9 @@ function answer(msg) {
   const reply = (m) => setTimeout(() => backendFns.forEach((fn) => fn(Object.assign({ requestId: msg.requestId }, m))), 5);
   switch (msg.type) {
     case 'load':
+      // A question Lumiverse drops with no error, as while the backend
+      // restarts for an update, for as many tries as set.
+      if (window.__loadSilent > 0) { window.__loadSilent--; window.__loadAsks = (window.__loadAsks || 0) + 1; return; }
       // An account whose settings cannot be read, for as many tries as set.
       if (window.__loadFails > 0) { window.__loadFails--; window.__loadAsks = (window.__loadAsks || 0) + 1; return reply({ type: 'failed', of: 'load', readFailed: true, error: 'Auto Foley could not read your settings from your account. Nothing was changed. Reload the page to try again.' }); }
       window.__loadAsks = (window.__loadAsks || 0) + 1;
@@ -8293,6 +8296,23 @@ if (section("account read fails")) {
   check(early.told === 1, "the reader is told once (" + early.told + ")");
   await page.waitForTimeout(10500);
   check((await page.evaluate(() => window.__loadAsks || 0)) >= 2, "it asks again after 10 seconds");
+  check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+  await context.close();
+}
+
+if (section("account does not answer")) {
+  console.log("A load Lumiverse dropped, as while the backend restarts for an update, is asked again without a warning");
+  const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => { window.__loadSilent = 1; });
+  await page.waitForFunction(() => (window.__loadAsks || 0) >= 2, null, { timeout: 40000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  const r = await page.evaluate(() => ({ asks: window.__loadAsks || 0, told: (window.__sent || []).filter((m) => m.type === "notify" && /could not read your settings/.test(m.text)).length }));
+  check(r.asks >= 2, "it asks again (" + r.asks + " asks)");
+  check(r.told === 0, "no warning for one question with no answer (" + r.told + ")");
+  await page.click('.af-tab[data-tab="settings"]');
+  await page.waitForTimeout(200);
+  await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+  await page.waitForTimeout(1500);
+  check((await page.evaluate(() => window.__saves || 0)) > 0, "a change after the answer is saved to the account");
   check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
   await context.close();
 }

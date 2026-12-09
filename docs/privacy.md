@@ -60,6 +60,8 @@ Five things are kept in your browser:
 - A mark of the copy last seen on your account, so Auto Foley can tell whether a change made here reached it.
 - The Studio's **Undo** and **Redo** steps, up to 60, so they last after the Studio closes. Each step holds the Studio settings it changed, before and after. See [Undo and Redo](studio.md#undo-and-redo).
 
+Until your account answers, nothing is written to it, and Auto Foley asks again every 10 seconds. Lumiverse drops the question with no error while Auto Foley restarts for an update and while the page is in the background. So a warning shows only when your account says your settings could not be read, or after three questions in a row get no answer.
+
 A script is also kept in memory on the server, up to 40 for each account, so playing one again asks nothing. With **Keep saved audio** off, it is gone when Lumiverse restarts.
 
 When you download a file, such as a video, the audio or a backup, it is uploaded to your own Lumiverse and offered back to you as a download, which the Lumiverse app on a phone takes. Lumiverse deletes it 30 minutes after it was last read, and Auto Foley deletes older ones once it has offered four. A Lumiverse too old to offer downloads to extensions gets the browser's own download instead.
