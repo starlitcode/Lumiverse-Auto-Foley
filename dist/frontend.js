@@ -1931,6 +1931,9 @@ const ICON_FOCUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 const ICON_CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>';
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>';
 const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>';
+// Perform my latest message: a speech bubble with its tail on the right, the
+// side a chat puts your own messages on, with a play mark in it.
+const ICON_MINE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15a2 2 0 0 0 2 2h9l5 4V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2Z"/><path d="M10 7.2v6.6l5-3.3Z" fill="currentColor"/></svg>';
 const ICON_STOP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>';
 const ICON_SKIP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6.5v11a1 1 0 0 0 1.55.83L15 13.2V17a1 1 0 0 0 2 0V7a1 1 0 0 0-2 0v3.8L7.55 5.67A1 1 0 0 0 6 6.5Z"/></svg>';
 const ICON_DOWNLOAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>';
@@ -17229,12 +17232,14 @@ export function setup(ctx, overrides) {
     // match the settings. Registered by id, so Lumiverse is never handed two of
     // the same one.
     const extras = new Map();
-    function extra(id, label, want, run) {
+    // Each entry has a mark of its own, so it is not taken for another entry in
+    // the same menu, Auto Retry's and Auto Refine's among them.
+    function extra(id, label, want, run, art) {
         const had = extras.get(id);
         if (want && !had) {
             try {
                 if (ctx.ui && typeof ctx.ui.registerInputBarAction === 'function') {
-                    const made = ctx.ui.registerInputBarAction({ id, label, iconSvg: ICON });
+                    const made = ctx.ui.registerInputBarAction({ id, label, iconSvg: art });
                     if (made && typeof made.onClick === 'function')
                         made.onClick(run);
                     extras.set(id, made);
@@ -17258,8 +17263,8 @@ export function setup(ctx, overrides) {
         extra('auto-foley-latest', 'Perform the latest reply', on, () => {
             stop();
             pressBar();
-        });
-        extra('auto-foley-studio', 'Open the Studio', on, () => openStudio());
+        }, ICON_PLAY);
+        extra('auto-foley-studio', 'Open the Studio', on, () => openStudio(), ICON_VIDEO);
         extra('auto-foley-mine', 'Perform my latest message', on, async () => {
             stop();
             const id = await latestId(true);
@@ -17271,12 +17276,12 @@ export function setup(ctx, overrides) {
                 if (!drawerOpen())
                     notify(latestWhy ? 'warning' : 'info', latestWhy || 'Auto Foley found no message of yours in this chat to perform.');
             }
-        });
+        }, ICON_MINE);
         extra('auto-foley-stop', 'Stop Auto Foley', on && (!!show || !!busyMessage), () => {
             if (busyMessage)
                 stopDirecting();
             stop('Stopped');
-        });
+        }, ICON_STOP);
     }
     disposers.push(() => {
         extras.forEach((one) => {
