@@ -93,7 +93,7 @@ To pick a color:
 
 1. Tap the swatch beside the name. The editor opens under it.
 2. Type a color code such as `#ff0040`, or move the **Hue**, **Saturation** and **Lightness** sliders.
-3. **Use the theme's color** goes back to your theme.
+3. **Use the theme's color**, beside the color code, goes back to your theme. It shows only while a color of your own is set. Some colors name a different color to go back to, such as **Use the built-in color**.
 
 The colors are saved with your settings, under your account.
 
