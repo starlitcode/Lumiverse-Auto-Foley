@@ -145,6 +145,7 @@ In the player:
 - The timing comes from the audio itself. Each line's audio is read for its syllables. A vowel is a peak in how loud the voice is, and the sounds between two vowels are a dip.
 - Each word takes about as many syllables as it has, in order. It also takes about its share of the time, by its number of letters, so a long word gets more time than a short one. A word said slowly or held keeps the next word dark until it ends. A breath or a soft sound in a pause is not a syllable.
 - A voice pauses at a full stop, and often at a comma. A pause there moves the next word to where the voice starts again. A pause in the middle of a phrase or of a word counts against that fit.
+- A laugh, a sigh or another sound the voice makes from a tag can go on for any number of syllables. Its syllables are not counted, and the pause before and after it counts as a comma's. So the word after a laugh starts when the voice starts again.
 - When the syllables found do not fit the words at all, such as for a held note, the words are spread over the time the voice sounds instead. Each full stop or comma is then paired with a pause where the words around it fit, at a believable speed. A longer pause counts more, so a short sentence said fast, such as "She nodded.", still gets its own pause.
 - Each line's audio is read before its first word is lit.
 - Some devices move the audio's clock on only every few frames. Between those steps, the time since the last one is counted, so the words still light one at a time. A lit word does not go dark again while its line plays.
