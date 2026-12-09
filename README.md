@@ -56,6 +56,7 @@ Once a message has been performed, a small player sits under its text, with Back
 - [A tour of the Studio](docs/studio-tour.md): make a video of a performance, on a laptop or a phone
 - [The Stage tab](docs/stage.md): now playing, the Mixer, the Log, the players and the lit words
 - [The Settings tab](docs/settings.md): how messages are read, when they play, colors, and turning it off in one chat
+- [What costs money](docs/costs.md): what is free, what is paid for, and how to spend less
 
 **Going further**
 

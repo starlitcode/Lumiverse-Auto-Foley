@@ -30,10 +30,7 @@ The Stage tab shows each step, with a time that counts up while it waits. See [T
 
 ## What it costs
 
-- **Voice credits** for every line spoken, the same as Lumiverse's own TTS. A local engine, such as Chatterbox, costs nothing.
-- **One call to the Director** for each message. A fast, low-cost model works well. A message played again uses the copy already directed, and asks nothing.
-- **One call to the Decision model** for each message, when it is on.
-- **Nothing for a sound found on Freesound.** ElevenLabs credits for each sound it makes. A new sound is saved, so the same sound is free the next time.
+The voice and the Director can cost money. Playing a message again, and sounds from Freesound, are free. See [What costs money](costs.md).
 
 ## Each tab
 

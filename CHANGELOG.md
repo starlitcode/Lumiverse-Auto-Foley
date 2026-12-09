@@ -17,6 +17,10 @@ _2026-12-08_
 - **A Director that does not answer in time is not asked again.** When the Director took longer than **Give up waiting after**, Auto Foley read it as a busy provider and asked again, up to the number of waits for a busy provider, 2 by default. Each ask waited the full time again, and the model may have been writing, and paid for, the whole time. The Log said the provider was busy. Now it stops at the first time limit, and the Log says the Director did not answer in time and how to give it longer.
 - **With the Director off, the clues in the text pick the speaker.** Auto Foley reads a message for clues to who says each quote. A likely clue, such as an action just before the quote, is passed to the Director as a hint. With the Director off, those clues were not used, so the quote went to the character the message is posted under. Now each one is used as it is, and a sure clue or the Decision model's pick still wins over it. See [How speakers are found](docs/director.md#how-speakers-are-found).
 
+### Changed
+
+- **A page on what costs money, on GitHub.** It says what is free, what is paid for and who bills it, how many times a call can be asked again, and how to spend less. The cost list in [Getting started](docs/getting-started.md#what-it-costs) now links to it. See [What costs money](docs/costs.md).
+
 ---
 
 ## 1.18.3

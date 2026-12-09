@@ -1,0 +1,77 @@
+# What costs money
+
+## In short
+
+- Auto Foley itself is free. It charges nothing, and it has no account or server of its own.
+- Two things can cost money for each message: the Director, which is a call to a model, and the voice, which your voice service bills by length.
+- Sounds from Freesound are free. Sounds made by ElevenLabs cost credits.
+- Playing something again that was already made is free.
+- A local model and a local voice engine, on your own computer, cost nothing per message.
+- **Autoplay** is off by default, so nothing is spent until you press Play.
+
+## What is free
+
+- Reading the message, splitting it into lines, and finding speakers from the clues in the text. See [How speakers are found](director.md#how-speakers-are-found).
+- **Use the Director** switched off. The message is read as written, and no model is asked. The voice still costs.
+- Playing a message again. It uses the script and the audio already made.
+- Sounds, music and background loops from your library, and new ones found on Freesound. **Find another** on a Freesound sound is free too.
+- Pronunciations, the Mixer, the Log and the keys to pause and play.
+- Everything in the Studio. Videos, audio and ZIP files are made on your device. See [The Studio](studio.md).
+
+## What costs money
+
+| What | When | Who bills you |
+| --- | --- | --- |
+| The Director | Once for each new message, with **Use the Director** on, as it starts | The provider of the Director's connection |
+| The voice | Each line spoken that has no saved audio. A line said together is sent once for each voice. See [Lines said together](director.md#lines-said-together). | Your voice service |
+| The Decision model | Once for each new message, with **Use a Decision model** on. Off by default. | The provider of the Decision connection |
+| A sound made by ElevenLabs | With **Where they come from** on its default, only when Freesound has nothing or no Freesound key is saved | ElevenLabs |
+| **Direct again** | You press it | The Director's provider |
+| **Hear a sample** | You press it, on a cast member | Your voice service |
+| **Make it again** | You press it, on a sound made by ElevenLabs | ElevenLabs |
+
+**Which connection** on the Director tab starts on your default connection in Lumiverse. That is often the model you chat with. A fast, low-cost model works well for the Director.
+
+## How big one Director call is
+
+Each call sends:
+
+- the built-in prompt, about 4,300 tokens;
+- the note for your voice engine;
+- the cast, with each person's **Acting notes**;
+- the message, split into lines.
+
+The Director does not see earlier messages. It sends back the message again, with tags and sounds added, so its answer is a little longer than the message.
+
+## When it asks again
+
+A call a provider turns away, such as for a rate limit, usually costs nothing. An answer that comes back costs a call, even when it cannot be used.
+
+- **Ask again when the Director's answer fails**, 1 by default. An answer that is empty, in the wrong shape, a refusal, or one that changed the words is asked again this many times. Each ask is another call.
+- **Second Director**, off by default. When the first one fails every ask, a second connection is asked the same number of times. See [A second Director](director.md#a-second-director).
+- **Wait out a provider that will not take the call**, 2 by default. A busy voice service or Director's provider is asked again after a wait.
+- A voice service that sends back no audio is asked again in the same way. Whether a line with no audio is charged depends on the service.
+- A Director that does not answer within **Give up waiting after** is not asked again.
+
+So with the settings it starts with, the Director costs at most 2 calls for one message.
+
+## Seeing what you spent
+
+- **Input price, per million tokens** and **Output price, per million tokens**, on the Director tab, show the cost of each script on Now playing. See [What it costs](director.md#what-it-costs).
+- **Voice price, per million characters**, on the Settings tab, shows the cost of the voice on Now playing. See [What the voice costs](engines.md#what-the-voice-costs).
+- At 0, which is the default, no cost is worked out.
+
+## Spending less
+
+- Pick a cheaper connection for the Director under **Which connection**.
+- Keep **Autoplay** off, and press Play only on the messages you want to hear.
+- Keep **Use a Decision model** and **Second Director** off, as they start.
+- Set **Ask again when the Director's answer fails** to **Do not ask again**. A failed answer is then read as written.
+- Turn off **Use the Director** to pay for the voice only.
+- Short **Acting notes** make each call smaller.
+- Pick **Freesound only** under **Where they come from**, on the Sounds tab. See [Where new sounds come from](sounds.md#where-new-sounds-come-from).
+- A local voice engine, such as Chatterbox or OpenVox, costs nothing per line. See [Voice engines](engines.md).
+
+---
+
+[Back to the README](../README.md)
