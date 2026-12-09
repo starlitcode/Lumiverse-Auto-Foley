@@ -3396,6 +3396,66 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
+    // ---- saves the account has not confirmed ----
+    // Lumiverse drops a message to the backend, and says nothing, while the
+    // page has lost its connection, while the backend restarts for an update,
+    // and in a tab that is not the active one. A save sent then gets no answer
+    // and is sent again. A change that still has not reached the account is
+    // kept in this browser, and the account's older copy would replace it at
+    // the next load.
+    //
+    // So at the next load, the account's copy is compared with the one this
+    // browser last saw there. When they match, nobody has saved since, and the
+    // change made here goes up. When they differ, another device saved after,
+    // and the account's copy is used.
+    const UNSENT_KEY = 'lv-auto-foley:unsent:v1';
+    const UNSENT_AGAIN_MS = 10000;
+    // Sent again this many times, then left for the next load to decide.
+    const UNSENT_TRIES = 6;
+    // The account's copy as this browser last saw it, and, while a change made
+    // here has not reached the account, the copy that change was made over.
+    let seenOnAccount = '';
+    let unsentBase = null;
+    try {
+        const got = JSON.parse(localStorage.getItem(UNSENT_KEY) || '{}');
+        if (got && typeof got.seen === 'string')
+            seenOnAccount = got.seen;
+        if (got && typeof got.base === 'string')
+            unsentBase = got.base;
+    }
+    catch (_) { }
+    function keepUnsent() {
+        try {
+            localStorage.setItem(UNSENT_KEY, JSON.stringify(unsentBase === null ? { seen: seenOnAccount } : { seen: seenOnAccount, base: unsentBase }));
+        }
+        catch (_) { }
+    }
+    // A short stand-in for a saved copy, to tell two apart.
+    function copyMark(v) {
+        if (v == null)
+            return '';
+        let text = '';
+        try {
+            text = JSON.stringify(v);
+        }
+        catch (_) {
+            return '';
+        }
+        let h = 0x811c9dc5;
+        for (let i = 0; i < text.length; i++) {
+            h ^= text.charCodeAt(i);
+            h = Math.imul(h, 0x01000193) >>> 0;
+        }
+        return text.length.toString(36) + '.' + h.toString(36);
+    }
+    // The account's copy, as just read or just written. Nothing is waiting.
+    function sawOnAccount(settings) {
+        seenOnAccount = copyMark(settings);
+        unsentBase = null;
+        keepUnsent();
+    }
+    let saveCount = 0;
+    let unsentTries = 0;
     let saveWarned = false;
     // The pictures Undo or Redo in the Studio can still bring back. They are
     // sent with each save, so the backend keeps their files. Set once the
@@ -3417,13 +3477,35 @@ export function setup(ctx, overrides) {
         };
         const took = fromFile;
         fromFile = null;
+        const n = ++saveCount;
+        // Sent again after a while, while it is still the newest save.
+        const again = () => {
+            if (!alive || n !== saveCount || saveTimer || ++unsentTries > UNSENT_TRIES)
+                return;
+            const t = setTimeout(() => {
+                timers.delete(t);
+                if (alive && n === saveCount && !saveTimer) {
+                    log('Your settings had no answer from your account, so they were sent again.', '', 'setting');
+                    sendSave();
+                }
+            }, UNSENT_AGAIN_MS);
+            timers.add(t);
+        };
         rpc({ type: 'save', settings: keptS(), hold: heldPics() }, 15000).then((r) => {
-            if (r && r.type === 'failed')
+            if (r && r.type === 'failed') {
                 lost(String(r.error || 'Your settings could not be saved to your account.'));
-            else if (!r || !r.ok)
+                again();
+            }
+            else if (!r || !r.ok) {
                 log('Your settings could not be saved to your account.', 'bad');
-            else
+                again();
+            }
+            else {
                 saveWarned = false;
+                unsentTries = 0;
+                if (n === saveCount && !saveTimer)
+                    sawOnAccount(r.settings);
+            }
             if (took && r && r.settings && typeof r.settings === 'object') {
                 for (const k of took)
                     if (k in r.settings)
@@ -3432,10 +3514,18 @@ export function setup(ctx, overrides) {
                 syncSlots();
                 renderTab();
             }
-        }, () => lost('Auto Foley could not save your settings to your account: the backend did not answer. Changes are kept in this browser only until you reload.'));
+        }, () => {
+            lost('Auto Foley could not save your settings to your account: the backend did not answer. They are kept in this browser, sent again, and sent up the next time Lumiverse loads.');
+            again();
+        });
     }
     function save() {
         keepLocal();
+        // Waiting for the account from here until a save is answered.
+        if (unsentBase === null) {
+            unsentBase = seenOnAccount;
+            keepUnsent();
+        }
         // Once Auto Foley is turned off, the backend is not asked again.
         if (!accountAnswered || !alive)
             return;
@@ -3692,6 +3782,7 @@ export function setup(ctx, overrides) {
         else if (msg.type === 'state_changed' && msg.settings) {
             // The backend added someone to the cast. Its copy is the newer one.
             S = Object.assign({}, DEFAULTS, msg.settings);
+            sawOnAccount(msg.settings);
             keepLocal();
             if (tab === 'cast') {
                 const came = arriveNew('.af-person[data-person]', 'data-person');
@@ -34423,7 +34514,14 @@ export function setup(ctx, overrides) {
         if (r.type !== 'state')
             return;
         accountAnswered = true;
-        S = Object.assign({}, DEFAULTS, r.settings || {});
+        // A change made here that never reached the account, over the copy
+        // that is still there, is kept and sent up. Otherwise the account's
+        // copy replaces this browser's.
+        const ours = unsentBase !== null && copyMark(r.settings) === unsentBase;
+        if (!ours) {
+            S = Object.assign({}, DEFAULTS, r.settings || {});
+            sawOnAccount(r.settings);
+        }
         // Undo steps made before the account answered may not fit its copy.
         if (ws && !historyFits()) {
             undoStart();
@@ -34465,6 +34563,10 @@ export function setup(ctx, overrides) {
             told.builtInSeen = mark;
         if (Object.keys(told).length)
             set(told);
+        if (ours) {
+            log('A change made here had not reached your account, so it was sent up.', '', 'setting');
+            save();
+        }
         keepLocal();
         renderTab();
         syncSlots();

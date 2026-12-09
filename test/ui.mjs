@@ -11079,6 +11079,46 @@ if (section("background blur")) {
   }
 }
 
+if (section("save the account never got")) {
+  console.log("A save the account never got is sent up at the next load; a copy another device saved since wins");
+  // A browser store kept between the two pages, as one browser would.
+  const store = {};
+  const withStore = (dropSaves) => `(() => {
+    const m = ${JSON.stringify(store)};
+    window.__store = m;
+    Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } } });
+    const send = window.__ctx.sendToBackend;
+    window.__ctx.sendToBackend = (msg) => {
+      if (${dropSaves} && msg && msg.type === "save") { window.__dropped = (window.__dropped || 0) + 1; return; }
+      return send(msg);
+    };
+  })()`;
+  // The first page: the account answers, then a change is made while
+  // Lumiverse drops every save.
+  {
+    const { context, page } = await open(THEMES[0], SIZES[1], 1, withStore(true));
+    await toTab(page, "settings");
+    await page.waitForTimeout(250);
+    await page.evaluate(() => document.querySelector('[data-af-row="autoplay"] .af-box').click());
+    await page.waitForTimeout(700);
+    const dropped = await page.evaluate(() => window.__dropped || 0);
+    check(dropped > 0, "the change was sent and dropped");
+    Object.assign(store, await page.evaluate(() => Object.assign({}, window.__store)));
+    await context.close();
+  }
+  const reload = async (account) => {
+    const { context, page } = await open(THEMES[0], SIZES[1], 1, withStore(false) + ";" + (account ? `Object.assign(window.__settings, ${JSON.stringify(account)});` : ""));
+    await page.waitForTimeout(900);
+    const got = await page.evaluate(() => ({ saves: window.__saves || 0, autoplay: window.__settings.autoplay, here: JSON.parse(window.__store["lv-auto-foley:settings:v1"] || "{}").autoplay }));
+    await context.close();
+    return got;
+  };
+  const notArrived = await reload(null);
+  check(notArrived.saves > 0 && notArrived.autoplay === true && notArrived.here === true, "a change that never reached the account is sent up at the next load, not replaced: " + JSON.stringify(notArrived));
+  const elsewhere = await reload({ voiceVolume: 0.5 });
+  check(elsewhere.autoplay === false && elsewhere.here === false, "a copy saved by another device since then is used instead: " + JSON.stringify(elsewhere));
+}
+
 if (section("leaving while trying")) {
   console.log("Leaving the Studio while a template is tried puts the look back, and nothing tried is kept; Escape in a box only leaves the box");
   const STORE = "lv-auto-foley:settings:v1";
