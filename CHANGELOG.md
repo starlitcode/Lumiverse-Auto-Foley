@@ -12,6 +12,12 @@ _2026-12-08_
 
 ### Fixed
 
+- **Warnings open and close smoothly.** Some warnings appeared and went between two frames, so the rows under them jumped. They now open and close the way a row under a switch does, and a warning added beside another fades in. This covers:
+  - the warnings on the Director tab, such as **Big moments do nothing here**;
+  - the warnings under **TTS connection** on the Settings tab, and under a person's model on the Cast tab;
+  - the warning that a pattern is not used, under **Patterns to leave out**;
+  - the note on the Studio's preview that the video uses an effect that flashes.
+- **The Big moments warning is under Big moments.** It was under **Sounds**, three rows above the switch it is about.
 - **The steps in Start here are numbered again.** Lumiverse's own page style takes the numbers off every list, so the steps on the Stage tab showed an empty space where each number goes. The numbers are back. The list under **How Auto Foley works with Lumiverse’s own voice settings** has its bullet points back the same way.
 - **The tab bar stays solid after coming back from another drawer tab.** Lumiverse keeps the drawer scrolled where it was when you pick another drawer tab, such as Extensions to update. Back on Auto Foley, the tab bar was held at the top, but it was only marked as held on the next scroll. Until then it had no background, so the rows under it showed through and only the buttons and borders could be seen. It is now marked as soon as it is shown.
 - **A Director that does not answer in time is not asked again.** When the Director took longer than **Give up waiting after**, Auto Foley read it as a busy provider and asked again, up to the number of waits for a busy provider, 2 by default. Each ask waited the full time again, and the model may have been writing, and paid for, the whole time. The Log said the provider was busy. Now it stops at the first time limit, and the Log says the Director did not answer in time and how to give it longer.

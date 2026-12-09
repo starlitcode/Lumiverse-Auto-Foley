@@ -3569,13 +3569,10 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Lumiverse's own auto-play reads a new reply too. Said under Autoplay, the
   // switch it clashes with.
   function bothAutoplayWarning(): HTMLElement[] {
-    const box = el('<div class="af-col"></div>');
-    const paint = () => {
-      box.innerHTML = '';
-      if (hostVoice && hostVoice.ttsEnabled && hostVoice.ttsAutoPlay)
-        box.appendChild(notice('warn', 'Lumiverse’s own Auto-play responses is on too, so new replies would be read twice. Turn it off in Lumiverse’s Settings, on the Voice tab.'));
-      box.hidden = !box.childElementCount;
-    };
+    const area = noticeArea();
+    const box = area.box;
+    const paint = () =>
+      area.show(hostVoice && hostVoice.ttsEnabled && hostVoice.ttsAutoPlay ? [{ kind: 'warn', text: 'Lumiverse’s own Auto-play responses is on too, so new replies would be read twice. Turn it off in Lumiverse’s Settings, on the Voice tab.' }] : []);
     paint();
     loadHostVoice().then(() => {
       if (box.isConnected) paint();
@@ -3619,6 +3616,12 @@ export function setup(ctx: Ctx, overrides?: any) {
   function engineLimits(eng: Engine): string[] {
     const out: string[] = [];
     if (!eng.supported || !S.directorOn) return out;
+    if (!eng.singTag && !eng.singStyle) out.push('This engine cannot sing, so a sung line is spoken.');
+    return out;
+  }
+  // Said under Big moments, the switch it is about.
+  function bigMomentsLimit(eng: Engine): string {
+    if (!eng.supported || !S.directorOn) return '';
     // Off a direct ElevenLabs connection, a big moment only lets the audience
     // cheer, since Stability cannot be sent through OpenRouter. It does that
     // when the audience is set to cheer on big moments. Otherwise it does
@@ -3626,9 +3629,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     const conn = activeConnection();
     const direct = eng.eleven && !!conn && String(conn.provider || '').toLowerCase() === 'elevenlabs';
     if (S.bigMoments && !direct && !(S.applauseOn && S.applauseWhen === 'big'))
-      out.push('Big moments do nothing here. Only a direct ElevenLabs connection makes the voice stronger on a big moment. You can turn Big moments off.');
-    if (!eng.singTag && !eng.singStyle) out.push('This engine cannot sing, so a sung line is spoken.');
-    return out;
+      return 'Big moments do nothing here. Only a direct ElevenLabs connection makes the voice stronger on a big moment. You can turn Big moments off.';
+    return '';
   }
 
   // ---- talking to the backend ----
@@ -14277,6 +14279,59 @@ export function setup(ctx: Ctx, overrides?: any) {
     setTimeout(() => end(), 500);
   }
 
+  // Warnings that come and go as settings change. The box opens and closes
+  // the way a row under a switch does, and a warning added while it is open
+  // fades in. The first paint, as the tab is built, shows it as it is, with
+  // no motion. The same warnings painted again change nothing.
+  type Say = { kind: 'warn' | 'bad' | 'hint'; text: string; mark?: string };
+  function noticeArea(): { box: HTMLElement; show: (list: Say[]) => void } {
+    const box = el('<div class="af-col"></div>');
+    box.hidden = true;
+    let was: string | null = null;
+    const show = (list: Say[]) => {
+      const key = list.map((w) => w.kind + ':' + w.text).join('\n');
+      if (key === was) return;
+      const first = was === null;
+      was = key;
+      const make = (w: Say) => {
+        const n = w.kind === 'hint' ? hint(esc(w.text)) : notice(w.kind, w.text);
+        if (w.mark) n.setAttribute(w.mark, '');
+        n.setAttribute('data-af-say', w.kind + ':' + w.text);
+        return n;
+      };
+      if (first) {
+        for (const w of list) box.appendChild(make(w));
+        box.hidden = !list.length;
+        return;
+      }
+      if (!list.length) {
+        reveal(box, false);
+        // Emptied once it has closed, unless something was put in it since.
+        setTimeout(() => {
+          if (was === '' && box.hidden) box.replaceChildren();
+        }, 600);
+        return;
+      }
+      const open = !box.hidden;
+      const before = new Set(Array.from(box.children).map((n) => (n as HTMLElement).getAttribute('data-af-say') || ''));
+      // Held at the height it has now, so reveal moves it from there to
+      // the height of the new warnings.
+      if (open && !calm()) box.style.height = box.offsetHeight + 'px';
+      box.innerHTML = '';
+      for (const w of list) {
+        const n = make(w);
+        box.appendChild(n);
+        if (open && !calm() && !before.has(w.kind + ':' + w.text)) {
+          try {
+            n.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: 60, easing: 'ease-out', fill: 'backwards' });
+          } catch (_) {}
+        }
+      }
+      reveal(box, true);
+    };
+    return { box, show };
+  }
+
   // A dropdown. Options with a group are sorted under that heading, in the
   // order the groups first come, the same as Auto Refine's lists.
   function optionsHtml(options: { id: string; label: string; group?: string }[], value: string): string {
@@ -18912,6 +18967,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     // engine has its own.
     const voiceBox = el('<div class="af-col af-voicebox"></div>');
     inner.appendChild(voiceBox);
+    // Kept from one drawing to the next, so it opens and closes smoothly as
+    // the connection or the model changes.
+    const tagsArea = noticeArea();
     const drawVoice = () => {
       voiceBox.innerHTML = '';
       const cn = connOf(m);
@@ -19039,7 +19097,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       const ms = mwrap.firstElementChild as HTMLSelectElement;
       modelField.appendChild(mwrap);
       modelField.appendChild(hint(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
-      if (!eng.supported) modelField.appendChild(notice('bad', noTagsWhy(cn, pick.model || cn.model)));
+      modelField.appendChild(tagsArea.box);
+      tagsArea.show(eng.supported ? [] : [{ kind: 'bad', text: noTagsWhy(cn, pick.model || cn.model) }]);
       voiceBox.appendChild(modelField);
       // A model Lumiverse does not list, for this person alone. A Chatterbox
       // server reached directly says its own model.
@@ -19645,12 +19704,19 @@ export function setup(ctx: Ctx, overrides?: any) {
         );
         // What the engine in use cannot do of what is on, painted again as
         // the switches change.
-        const warnBox = el('<div class="af-col" data-af-engine-warn></div>');
+        const warn = noticeArea();
+        const warnBox = warn.box;
+        warnBox.setAttribute('data-af-engine-warn', '');
+        const big = noticeArea();
+        big.box.setAttribute('data-af-big-warn', '');
         const paintWarn = () => {
-          warnBox.innerHTML = '';
-          for (const w of engineWarnings(mainEngine())) warnBox.appendChild(notice(mainEngine().supported ? 'warn' : 'bad', w));
-          for (const w of engineLimits(mainEngine())) warnBox.appendChild(notice('warn', w));
-          warnBox.hidden = !warnBox.childElementCount;
+          const eng = mainEngine();
+          warn.show([
+            ...engineWarnings(eng).map((text): Say => ({ kind: eng.supported ? 'warn' : 'bad', text })),
+            ...engineLimits(eng).map((text): Say => ({ kind: 'warn', text })),
+          ]);
+          const b = bigMomentsLimit(eng);
+          big.show(b ? [{ kind: 'warn', text: b }] : []);
         };
         paintWarn();
         const soundStyleRow = () => {
@@ -19679,6 +19745,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         rows.push(warnBox);
         rows.push(toggle('Find new speakers', 'On by default. Someone who speaks and is not in the cast is added to it, and given a voice nobody else uses.', 'findSpeakers'));
         rows.push(toggle('Big moments', 'On by default. The Director can mark an emotional peak, such as a scream. On ElevenLabs, that line gets a looser, more expressive voice. The audience can cheer on it.', 'bigMoments', () => paintWarn()));
+        rows.push(big.box);
         return rows;
       }),
     );
@@ -23333,9 +23400,23 @@ export function setup(ctx: Ctx, overrides?: any) {
     const u = animFor(p.id);
     return !!(u && u.def.flash);
   });
+  // It fades and slides in or out, and its space opens or closes, as the
+  // warning beside the switch does.
   function paintFlashNote() {
     const n = ws ? (ws.box.querySelector('[data-af-flashnote]') as HTMLElement | null) : null;
-    if (n) n.hidden = !flashUsed();
+    if (!n) return;
+    const shown = !n.hidden;
+    if (shown && !flashUsed()) {
+      void leave(n).then(() => {
+        n.removeAttribute('style');
+        // Picked again while it went: it stays.
+        if (flashUsed()) return;
+        n.hidden = true;
+      });
+    } else if (!shown && flashUsed()) {
+      n.hidden = false;
+      arrive(n);
+    }
   }
   function paintAnimPlaces(box: HTMLElement, changed: () => void) {
     box.replaceChildren();
@@ -31332,6 +31413,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     }));
     a.appendChild(chatSwitchRow());
     const connBox = el('<div></div>');
+    // The warnings are kept from one drawing to the next, so a warning that
+    // comes or goes with a pick opens or closes smoothly.
+    const whyArea = noticeArea();
+    const oldArea = noticeArea();
+    const engArea = noticeArea();
     const drawConn = () => {
       connBox.innerHTML = '';
       // The first choice follows Lumiverse's Voice settings. It names the
@@ -31348,8 +31434,10 @@ export function setup(ctx: Ctx, overrides?: any) {
         set({ ttsConnection: v });
         drawConn();
       }, 'The connection Auto Foley speaks through. The first choice follows the connection picked in Lumiverse’s Voice settings. A person in the Cast tab can use another one.'));
-      if (ttsWhy) connBox.appendChild(notice('warn', ttsWhy));
+      connBox.appendChild(whyArea.box);
+      whyArea.show(ttsWhy ? [{ kind: 'warn', text: ttsWhy }] : []);
       const conn = activeConnection();
+      let oldCbx = false;
       if (conn) {
         // An OpenAI-style connection may be a Chatterbox or OmniVoice server
         // whose name does not say so.
@@ -31369,12 +31457,9 @@ export function setup(ctx: Ctx, overrides?: any) {
               drawConn();
             }, 'Found by the word Chatterbox or OmniVoice in the connection’s name, model or address. Pick the engine here when the name does not say it.'),
           );
-          if (maybeOldChatterbox(conn, conn.model, chosen)) {
-            const old = hint('The name does not say Turbo. Only Chatterbox-Turbo reads tags. If the server runs another Chatterbox model, its tags are read aloud, so load Chatterbox-Turbo on it.');
-            old.setAttribute('data-af-oldcbx', '');
-            connBox.appendChild(old);
-          }
+          oldCbx = maybeOldChatterbox(conn, conn.model, chosen);
         }
+        connBox.appendChild(oldArea.box);
         // A model Lumiverse does not list, typed in for everyone on this
         // connection. A Chatterbox server reached directly says its own model.
         const prov = String(conn.provider || '').toLowerCase();
@@ -31395,15 +31480,20 @@ export function setup(ctx: Ctx, overrides?: any) {
         }
         const eng = engineFor(conn, conn.model);
         connBox.appendChild(hint(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
-        for (const w of engineWarnings(eng, conn, conn.model)) connBox.appendChild(notice(eng.supported ? 'warn' : 'bad', w));
+        connBox.appendChild(engArea.box);
+        engArea.show(engineWarnings(eng, conn, conn.model).map((text): Say => ({ kind: eng.supported ? 'warn' : 'bad', text })));
         const proxied = proxyNote(conn);
         if (proxied) {
           const p = hint(esc(proxied));
           p.setAttribute('data-af-proxy', '');
           connBox.appendChild(p);
         }
+      } else {
+        connBox.appendChild(oldArea.box);
+        connBox.appendChild(engArea.box);
+        engArea.show([]);
       }
-
+      oldArea.show(oldCbx ? [{ kind: 'hint', mark: 'data-af-oldcbx', text: 'The name does not say Turbo. Only Chatterbox-Turbo reads tags. If the server runs another Chatterbox model, its tags are read aloud, so load Chatterbox-Turbo on it.' }] : []);
     };
     drawConn();
     // Drawn from what is already known, and drawn again only if the fresh
@@ -32235,14 +32325,21 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   // Says which lines of the pattern box cannot be used.
   let skipAsk = 0;
+  const skipAreas = new WeakMap<HTMLElement, { box: HTMLElement; show: (list: Say[]) => void }>();
   function checkSkips(text: string, box: HTMLElement) {
     const ask = ++skipAsk;
     rpc({ type: 'skip_check', text }, 15000).then(
       (r: any) => {
         if (ask !== skipAsk || !box.isConnected) return;
-        box.innerHTML = '';
+        // The warnings open and close smoothly as the patterns are typed.
+        let area = skipAreas.get(box);
+        if (!area) {
+          area = noticeArea();
+          skipAreas.set(box, area);
+          box.replaceChildren(area.box);
+        }
         const bad: string[] = (r && Array.isArray(r.bad) ? r.bad : []).slice(0, 5);
-        for (const b of bad) box.appendChild(notice('warn', 'This pattern is not used: ' + b + '.'));
+        area.show(bad.map((b): Say => ({ kind: 'warn', text: 'This pattern is not used: ' + b + '.' })));
       },
       () => {},
     );
