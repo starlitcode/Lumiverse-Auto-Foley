@@ -4927,8 +4927,11 @@ export function setup(ctx, overrides) {
                 return { blob: String(r.url) };
             if (r && r.base64) {
                 const credit = r.credit && typeof r.credit === 'object' ? r.credit : undefined;
+                const got = credit ? 'Found a new sound on Freesound: ' + description + ', “' + credit.title + '” by ' + credit.by + '.' : 'Made a new sound: ' + description + '.';
                 if (r.made)
-                    log((credit ? 'Found a new sound on Freesound: ' + description + ', “' + credit.title + '” by ' + credit.by + '.' : 'Made a new sound: ' + description + '.') + ' It is saved in the Sounds tab.', '', 'sound');
+                    log(got + ' It is saved in the Sounds tab.', '', 'sound');
+                else if (r.notKept)
+                    log(got + ' It could not be saved to the Sounds tab, so it will be found or made again next time: ' + String(r.notKept), 'bad');
                 return { blob: base64ToBlob(r.base64, r.mime), credit };
             }
             return { why: (r && r.error) || 'No sound came back for "' + description + '".' };
@@ -6318,10 +6321,34 @@ export function setup(ctx, overrides) {
     // the settings.
     const videoBgs = new Map();
     const videoBgAsked = new Map();
+    // A picture on the account that could not be read. Said once for each
+    // reason, since the stage asks again on every frame it is drawn.
+    const pictureSaid = new Set();
+    // The failed ask is held for 10 seconds before it is let go, so a stage
+    // drawn many times a second does not ask the backend on every frame.
+    function askAgainLater(asked, id) {
+        const t = setTimeout(() => {
+            timers.delete(t);
+            asked.delete(id);
+        }, 10000);
+        timers.add(t);
+    }
+    function pictureTrouble(why) {
+        if (pictureSaid.has(why))
+            return;
+        pictureSaid.add(why);
+        log(why + ' It is tried again the next time it is needed.', 'bad');
+    }
     function loadVideoBg(id) {
         let ask = videoBgAsked.get(id);
         if (!ask) {
             ask = rpc({ type: 'video_bg_get', id }, 15000).then((r) => {
+                // Not kept as no picture, so it is asked for again next time.
+                if (r && r.error) {
+                    askAgainLater(videoBgAsked, id);
+                    pictureTrouble(String(r.error));
+                    return;
+                }
                 videoBgs.set(id, r && typeof r.picture === 'string' ? r.picture : '');
             }, (e) => {
                 // Asked again next time.
@@ -9013,6 +9040,11 @@ export function setup(ctx, overrides) {
         let ask = markPicAsked.get(id);
         if (!ask) {
             ask = rpc({ type: 'mark_pic_get', id }, 15000).then(async (r) => {
+                if (r && r.error) {
+                    askAgainLater(markPicAsked, id);
+                    pictureTrouble(String(r.error));
+                    return;
+                }
                 markPics.set(id, r && r.picture ? await loadImage(r.picture) : null);
             }, () => {
                 markPicAsked.delete(id);
@@ -9063,6 +9095,11 @@ export function setup(ctx, overrides) {
         let ask = stickerAsked.get(id);
         if (!ask) {
             ask = rpc({ type: 'sticker_get', id }, 15000).then(async (r) => {
+                if (r && r.error) {
+                    askAgainLater(stickerAsked, id);
+                    pictureTrouble(String(r.error));
+                    return;
+                }
                 stickerPics.set(id, r && r.picture ? await loadImage(r.picture) : null);
             }, () => {
                 stickerAsked.delete(id);
@@ -10928,6 +10965,10 @@ export function setup(ctx, overrides) {
             }
             return;
         }
+        if (got.notKept && !musicSaid.has('notKept')) {
+            musicSaid.add('notKept');
+            log('Music found on Freesound could not be saved to the Sounds tab, so it will be found again next time: ' + String(got.notKept), 'bad');
+        }
         if (!AudioCtor)
             return;
         if (got.id) {
@@ -10948,6 +10989,9 @@ export function setup(ctx, overrides) {
         el.volume = 0;
         if (el.dataset)
             el.dataset.kind = 'music';
+        // A file the browser cannot play fails here, with no other sign.
+        if (typeof el.addEventListener === 'function')
+            el.addEventListener('error', () => log('The music ' + String(got.name || 'track') + ' could not be played. The file may be damaged, or in a format this browser cannot play.', 'bad', 'sound'), { once: true });
         if (musicNow) {
             musicNow.leaving = true;
             musicGoing.push(musicNow);
@@ -11158,6 +11202,8 @@ export function setup(ctx, overrides) {
         el.volume = 0;
         if (el.dataset)
             el.dataset.kind = 'ambience';
+        if (typeof el.addEventListener === 'function')
+            el.addEventListener('error', () => log('The background sound ' + String(got.name || 'recording') + ' could not be played. The file may be damaged, or in a format this browser cannot play.', 'bad', 'sound'), { once: true });
         // A sound fading out under the same name makes room for this one.
         for (const t of ambNow.filter((x) => x.key === key)) {
             ambNow = ambNow.filter((x) => x !== t);

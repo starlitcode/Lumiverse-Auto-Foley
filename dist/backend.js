@@ -1271,7 +1271,13 @@ async function boundPairs(userId) {
                 break;
         }
     }
-    catch (_) { }
+    catch (e) {
+        // Read again in 10 seconds instead of a minute, so one slow answer does
+        // not leave thinking in a message unread for long.
+        logWarn('could not list your connections, so a thinking Prefix and Suffix saved on one is not used this time: ' + String((e && e.message) || e));
+        boundCache[key] = { at: Date.now() - BOUND_EVERY_MS + 10000, pairs, models, conns };
+        return pairs;
+    }
     boundCache[key] = { at: Date.now(), pairs, models, conns };
     return pairs;
 }
@@ -3893,8 +3899,21 @@ function keepScript(userId, script) {
         entry.scenes = was.scenes;
     list.push(entry);
     trimKept(list);
-    void saveKeptScripts(userId);
+    // Nothing else on screen says a save failed, so it is said once for each
+    // account until a save works again.
+    void saveKeptScripts(userId).then((bad) => {
+        if (!bad) {
+            keptSaveSaid.delete(userId);
+            return;
+        }
+        logWarn(bad);
+        if (keptSaveSaid.has(userId))
+            return;
+        keptSaveSaid.add(userId);
+        notify('warning', bad + ' Saved audio may not keep this message after a reload.', userId);
+    });
 }
+const keptSaveSaid = new Set();
 // Scripts, the directed messages, are kept in the account too, with Keep made audio on, so
 // a message played again after Lumiverse restarts asks the Director nothing.
 const SCRIPTS_FILE = 'scripts.json';
@@ -4190,8 +4209,8 @@ async function addSpeakers(userId, found, by = 'ai') {
         s.cast.push(m);
         added.push(f.name);
     }
-    if (added.length)
-        await saveSettings(userId, s);
+    if (added.length && !(await saveSettings(userId, s)))
+        logWarn('the new cast members ' + added.join(', ') + ' could not be saved to your account, so they are found again next time');
     return added;
 }
 // ---------------------------------------------------------------------------
@@ -4608,7 +4627,8 @@ async function direct(userId, p) {
         m.addedBy = 'chat';
         m.note = '';
         s.cast.push(m);
-        await saveSettings(userId, s);
+        if (!(await saveSettings(userId, s)))
+            logWarn('the new cast member ' + author + ' could not be saved to your account, so they are found again next time');
     }
     await readKeptScripts(uid, s);
     const skip = s.skipOn ? skipsFor(s.skipPatterns) : { list: [], bad: [] };
@@ -6012,7 +6032,7 @@ async function ambienceFor(userId, scene) {
     if (got.none || !got.bytes || !got.credit)
         return { error: none + ' Freesound found nothing for it either.' };
     const kept = await keepSound(userId, list, null, got.credit.title, got.bytes, got.b64 || '', 'found', got.credit, undefined, { loop: true, triggers: [place] });
-    return Object.assign({}, kept, { why: 'Found on Freesound, searched for "' + got.query + '", and kept in your library.' });
+    return Object.assign({}, kept, { why: 'Found on Freesound, searched for "' + got.query + '", ' + (kept.notKept ? 'but it could not be kept in your library: ' + kept.notKept : 'and kept in your library.') });
 }
 // Saves a new sound to the library, or a new take over an old one.
 async function keepSound(userId, list, old, desc, bytes, b64, source, credit, mood, extra) {
@@ -6055,7 +6075,14 @@ async function keepSound(userId, list, old, desc, bytes, b64, source, credit, mo
         await saveSounds(userId, list);
     }
     catch (e) {
-        logWarn('could not keep a new sound: ' + String((e && e.message) || e));
+        // It still plays this time. It is not in the library, so the answer
+        // carries no id, and says so: the next ask for it finds or makes it again.
+        const at = list.indexOf(entry);
+        if (at >= 0)
+            list.splice(at, 1);
+        const why = String((e && e.message) || e);
+        logWarn('could not keep a new sound: ' + why);
+        return { base64: b64, mime: entry.mime, name: entry.name, credit: entry.credit, notKept: why };
     }
     return { id: entry.id, base64: b64, mime: entry.mime, name: entry.name, credit: entry.credit, made: true };
 }
@@ -6557,7 +6584,14 @@ async function panelRequest(p, userId) {
             }
             case 'video_bg_get': {
                 const id = backId(p.id);
-                return answer({ type: 'video_bg', id, picture: await readVideoBg(id, userId) });
+                // A file that is there but cannot be read is said, so the panel asks
+                // again later instead of taking it for no picture.
+                try {
+                    return answer({ type: 'video_bg', id, picture: await readVideoBgStrict(id, userId) });
+                }
+                catch (e) {
+                    return answer({ type: 'video_bg', id, error: String((e && e.message) || e) });
+                }
             }
             case 'video_bg_put': {
                 const id = backId(p.id);
@@ -6600,8 +6634,13 @@ async function panelRequest(p, userId) {
             }
             case 'mark_pic_get': {
                 const id = backId(p.id);
-                const v = await readJson(markFile(id), userId);
-                return answer({ type: 'mark_pic', id, picture: cleanVideoBg(v && v.picture) });
+                try {
+                    const v = await readJsonStrict(markFile(id), userId, 'A watermark picture could not be read from your account.');
+                    return answer({ type: 'mark_pic', id, picture: cleanVideoBg(v && v.picture) });
+                }
+                catch (e) {
+                    return answer({ type: 'mark_pic', id, error: String((e && e.message) || e) });
+                }
             }
             case 'mark_pic_put': {
                 const id = backId(p.id);
@@ -6621,8 +6660,13 @@ async function panelRequest(p, userId) {
             }
             case 'sticker_get': {
                 const id = backId(p.id);
-                const v = await readJson(stickerFile(id), userId);
-                return answer({ type: 'sticker', id, picture: cleanVideoBg(v && v.picture) });
+                try {
+                    const v = await readJsonStrict(stickerFile(id), userId, 'A sticker\u2019s picture could not be read from your account.');
+                    return answer({ type: 'sticker', id, picture: cleanVideoBg(v && v.picture) });
+                }
+                catch (e) {
+                    return answer({ type: 'sticker', id, error: String((e && e.message) || e) });
+                }
             }
             case 'sticker_put': {
                 // A sticker's picture, or empty to delete it.

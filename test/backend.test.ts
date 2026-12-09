@@ -35,6 +35,8 @@ function host(opts: {
   // A read of a matching path fails, as on a busy or broken disk.
   failRead?: (path: string) => boolean;
   failBinary?: (path: string) => boolean;
+  // A write of a matching file fails, as on a full disk.
+  failWriteBinary?: (path: string) => boolean;
   // Each read takes this many milliseconds, as on a slow disk, and
   // answers with the file as it was when the read started.
   readMs?: number;
@@ -99,6 +101,7 @@ function host(opts: {
         return files.get(k(path, userId));
       },
       async writeBinary(path: string, data: Uint8Array, userId?: string) {
+        if (opts.failWriteBinary && opts.failWriteBinary(path)) throw new Error("ENOSPC: the disk is full");
         files.set(k(path, userId), data);
       },
       async delete(path: string, userId?: string) {
@@ -1325,6 +1328,21 @@ describe("Freesound", () => {
     expect(search.init.headers.Authorization).toBe("Token fs_key_123");
     for (const c of h.calls.cors) if (!c.url.startsWith("https://freesound.org/")) expect(JSON.stringify(c.init)).not.toContain("fs_key_123");
     expect(h.calls.cors.some((c) => c.url.includes("elevenlabs"))).toBe(false);
+  });
+
+  // A sound that could not be kept still plays. It is not called saved, and
+  // no id is given for a library entry that is not there.
+  test("a new sound that cannot be saved says so, and is not called kept", async () => {
+    const h = host({ cors: fsCors, failWriteBinary: (p: string) => p.startsWith("sounds/") });
+    await h.ask({ type: "save", settings: { freesoundLicense: "any" } });
+    await h.ask({ type: "key_save", which: "freesound", key: "fs_key_123" });
+    const got = (await h.ask({ type: "sound", description: "an old door creaking open" })).find((m) => m.type === "sound");
+    expect(got.base64).toBeTruthy();
+    expect(got.made).toBeFalsy();
+    expect(got.id).toBeUndefined();
+    expect(String(got.notKept)).toContain("disk is full");
+    const list = (await h.ask({ type: "load" })).find((m) => m.type === "state").sounds;
+    expect(list.length).toBe(0);
   });
 
   test("scene music is searched for with the mood's own search words, and a mood not in the list finds nothing", async () => {
@@ -3125,6 +3143,20 @@ describe("a backup and a restore after a failed read", () => {
       expect(got.error).toContain("could not be read from your account");
     });
   }
+  // A picture that is there but cannot be read is not answered as no
+  // picture, so the panel asks for it again instead of drawing nothing.
+  test("a picture that cannot be read is answered with why, not as no picture", async () => {
+    let broken = false;
+    const h = host({ failRead: (p) => broken && /^video-(backgrounds|stickers|marks)\//.test(p) });
+    await setUp(h);
+    broken = true;
+    for (const [type, back] of [["video_bg_get", "video_bg"], ["sticker_get", "sticker"], ["mark_pic_get", "mark_pic"]]) {
+      const id = type === "video_bg_get" ? "main" : type === "sticker_get" ? "k1" : "w1";
+      const got = (await h.ask({ type, id }, "u1")).find((m: any) => m.type === back);
+      expect(got.picture).toBeUndefined();
+      expect(String(got.error)).toContain("could not be read from your account");
+    }
+  });
   test("a mood picture that cannot be read makes the backup fail", async () => {
     let broken = false;
     const h = host({ failRead: (p) => broken && p.startsWith("cast-moods/") });
