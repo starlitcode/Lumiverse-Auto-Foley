@@ -358,7 +358,7 @@ The preview draws the video with your choices. **Where** moves through it. **Pla
 
 **Full screen**, or a press on the preview where there is no shape or sticker, shows the preview over the whole page, in its own shape, with nothing else in view. It fades in and out. It has its own Back one part, play, Next part and Stop buttons, bar and close button. On a phone, the bar takes a line of its own above the buttons. Press **Close full screen** or Escape to go back. It does not switch your phone or browser into its own full screen, since that switch is a sudden cut to black. On another tab or app, the preview stops where it is, and **Play the preview** goes on from there.
 
-**Make a video**, at the top of the Studio, records it as it plays, silently, so it takes as long as the performance and a few seconds more.
+**Make a video**, at the top of the Studio, records it as it plays, with no sound out loud, so it takes as long as the performance and a few seconds more.
 
 - The line under the buttons counts the time.
 - On another tab or app, the video pauses, and it goes on when you come back.
@@ -376,7 +376,7 @@ A browser that can make MP4, such as a recent Chrome or Safari, saves MP4, which
 
 With no performance in the Studio, the preview shows an example clip, about 25 seconds long, so you can see the look and change it before playing anything.
 
-- It has no sound. **Play the preview** plays it silently, and it starts again at the end until you stop it.
+- It has no sound. **Play the preview** plays it with no sound, and it starts again at the end until you stop it.
 - It shows each part of the look, and each kind of change between parts: the title, narration, two sound captions in a row, the same person twice, two made-up people taking turns and then a third who speaks after them, a line whose voice tag picks a mood picture, quotation marks, a second scene, and the fade at the end. Notes and hidden words show when you have them.
 - Its people, Juniper, Ansel and Bram, have pictures drawn by Auto Foley: a darker tint of their kind's color with their initial, so the ring in the full color stands out. The mood picture is a lighter tint. It never uses a picture from your cast.
 - Its second scene is a calm morning in the shop. It takes a background the same way a real scene does: one whose **Use it for** has the mood calm or a place word such as morning or shop, or else the one for every other scene.

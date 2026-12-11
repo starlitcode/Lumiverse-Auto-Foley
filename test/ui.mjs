@@ -537,6 +537,8 @@ window.__counts = () => ({ backend: backendFns.size, listeners: Object.values(li
 window.__emit = (name, p) => (listeners[name] || []).forEach((fn) => fn(p));
 // Lumiverse changing a permission: the backend passes the new list on.
 window.__permChange = (list) => { window.__granted = list.slice(); backendFns.forEach((fn) => fn({ type: 'permissions', granted: list.slice() })); };
+// Any message from the backend, as it would send it on its own.
+window.__toPanel = (m) => backendFns.forEach((fn) => fn(m));
 `;
 
 // A message row as Lumiverse draws it: the host's own buttons, with an empty
@@ -889,6 +891,7 @@ if (section("perform")) {
   await page.waitForTimeout(150);
   const report = await page.locator('textarea[aria-label="Debug info"]').inputValue();
   check(report.startsWith("Auto Foley v"), "the report says which version it is from");
+  check(/\ntime: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(UTC[+-]\d+(:\d\d)?\)\n/.test(report), "its time is the reader's own, with the zone (" + (report.match(/\ntime: [^\n]*/) || [""])[0] + ")");
   check(report.includes("cors_proxy = MISSING"), "a missing permission is named");
   check(!/Ysolde|Ferryman|Wyn/.test(report), "no cast name is in the report");
   check(report.includes("[npc 1] now has the voice"), "a Log line that names someone uses their role instead");
@@ -3605,6 +3608,13 @@ if (section("widget fixes")) {
     await page.waitForTimeout(200);
     await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
     await page.waitForTimeout(250);
+    // Auto Refine's button starts at 16, 160 when it was never moved. This
+    // one starts clear of it.
+    const first = await page.evaluate(() => {
+      const r = window.__widget.getBoundingClientRect();
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom) };
+    });
+    check(first.top >= 160 + 44 + 8 || first.bottom <= 160 - 8, where + ": the button first shows clear of where Auto Refine's starts (" + JSON.stringify(first) + ")");
     await page.evaluate(() => window.__widget.querySelector(".af-float").click());
     await page.waitForTimeout(700);
     const got = await page.evaluate(async () => {
@@ -4501,7 +4511,7 @@ if (section("rate limit")) {
   const dayStage = await day.page.evaluate(() => document.body.textContent);
   check(dayLines === 1 && asks <= 3, "after the daily limit, only the lines already asked for went out, and the Log says it once (" + asks + " asks, " + dayLines + " in the Log)");
   check(/Stopped at line 1: Gemini[^.]* reached its limit for the day/.test(dayStage), "the status line says the performance stopped at the daily limit");
-  // A reply that comes in afterwards is not directed or spoken.
+  // A reply that comes in afterward is not directed or spoken.
   const directsBefore = await day.page.evaluate(() => window.__sent.filter((m) => m.type === "direct").length);
   await day.page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m2" }));
   await day.page.waitForTimeout(2500);
@@ -4572,9 +4582,9 @@ if (section("still working")) {
       await pressMessage(page);
       await page.waitForTimeout(3600);
       const got = await page.evaluate(() => ({ played: window.__played || 0, said: (document.querySelector(".af") || {}).innerText || "" }));
-      if (every) check(got.played > 0 && !/backend stopped/.test(got.said), where + ": a backend that says it is still working is waited for, and the message plays (" + got.played + " played)");
+      if (every) check(got.played > 0 && !/did not answer in time/.test(got.said), where + ": a backend that says it is still working is waited for, and the message plays (" + got.played + " played)");
       else {
-        check(got.played === 0 && /The backend stopped\. Reload the page\./.test(got.said), where + ": a backend that goes silent is given up on, with a plain reason");
+        check(got.played === 0 && /backend did not answer in time\. Try again in a moment\./.test(got.said), where + ": a backend that goes silent is given up on, with a plain reason");
         const said = await whole();
         check(said.every((x) => !x.cut), where + ": and the reason is shown whole (" + JSON.stringify(said) + ")");
       }
@@ -5098,6 +5108,59 @@ if (section("chat words")) {
   await page.waitForTimeout(150);
   check(await page.evaluate(() => !CSS.highlights.get("auto-foley-word")), "turning Light up words in the chat off clears it");
   check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+  await context.close();
+}
+
+if (section("group bar names")) {
+  console.log("In a group chat, the names in Lumiverse's group bar go with a message to direct");
+  const { context, page, errors } = await open(THEMES[0], SIZES[1]);
+  await page.evaluate(() => {
+    const bar = document.createElement("div");
+    bar.innerHTML = '<button class="_member_q1_3" title="Quill">Q</button><button class="_member_q1_3" title="Sorrel">S</button>';
+    document.body.appendChild(bar);
+    const theirs = document.createElement("div");
+    theirs.setAttribute("data-spindle-ext", "other_ext");
+    theirs.innerHTML = '<button class="_member_q1_3" title="Not In This Chat">N</button>';
+    document.body.appendChild(theirs);
+  });
+  await pressMessage(page);
+  await page.waitForTimeout(800);
+  const sent = await page.evaluate(() => (window.__sent.filter((m) => m.type === "direct").pop() || {}).members || null);
+  check(Array.isArray(sent) && sent.join(",") === "Quill,Sorrel", "the group bar's names are sent, and none from another extension (" + JSON.stringify(sent) + ")");
+  check(!errors.length, "group bar names: no page errors. " + errors.slice(0, 2).join(" | "));
+  await context.close();
+}
+
+if (section("chat words beside another chat")) {
+  console.log("Words are lit in Lumiverse's chat when another extension draws a copy of it first on the page");
+  const { context, page, errors } = await open(THEMES[0], SIZES[1]);
+  await page.evaluate(() => {
+    window.__wav = [0.2, 2.2];
+    window.__clipMs = 2400;
+    const real = document.querySelector('[data-message-id="m1"]');
+    real.querySelector("p").textContent = "Pell rowed out past the reef before the light went.";
+    const theirs = document.createElement("div");
+    theirs.setAttribute("data-spindle-ext", "other_ext");
+    theirs.innerHTML = '<div data-message-id="m1"><p>Pell rowed out past the reef before the light went.</p></div>';
+    document.body.insertBefore(theirs, document.body.firstChild);
+  });
+  await pressMessage(page);
+  const got = await page.evaluate(async () => {
+    let inReal = 0;
+    let inTheirs = 0;
+    for (let k = 0; k < 120; k++) {
+      const h = CSS.highlights.get("auto-foley-word");
+      if (h) for (const r of h) {
+        const el = r.startContainer.parentElement;
+        if (el && el.closest("[data-spindle-ext]")) inTheirs++;
+        else if (el) inReal++;
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    return { inReal, inTheirs };
+  });
+  check(got.inReal > 0 && got.inTheirs === 0, "words are lit in Lumiverse's message, never in the other extension's copy (" + JSON.stringify(got) + ")");
+  check(!errors.length, "beside another chat: no page errors. " + errors.slice(0, 2).join(" | "));
   await context.close();
 }
 
@@ -7334,6 +7397,54 @@ if (section("with Auto Retry")) {
     check(!errors.length, "with Auto Retry: no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
+  // In a group chat, the next character's reply starts and Auto Retry calls
+  // off the retry of the one before. The reply left for the retry plays.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, setup);
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent("auto-retry:judging", { detail: { chatId: "chat1" } }));
+      window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1" });
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("auto-retry:retrying", { detail: { chatId: "chat1" } }));
+        window.dispatchEvent(new CustomEvent("auto-retry:judged", { detail: { chatId: "chat1" } }));
+      }, 300);
+    });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => {
+      window.__emit("GENERATION_STARTED", { chatId: "chat1", generationId: "g2", targetMessageId: "m2" });
+      window.dispatchEvent(new CustomEvent("auto-retry:retry-off", { detail: { chatId: "chat1" } }));
+    });
+    await page.waitForTimeout(2600);
+    const got = await directed(page);
+    check(got.indexOf("m1") >= 0, "in a group, a retry called off as the next character starts still plays the reply it held (" + got.join(",") + ")");
+    check(!errors.length, "next character: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // A reply judged with no word back, as when it was stopped, is waited on
+  // once. The next reply in that chat is not waited on again.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, setup);
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent("auto-retry:judging", { detail: { chatId: "chat1" } }));
+      window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1" });
+    });
+    await page.waitForTimeout(7000);
+    const first = await directed(page);
+    const sentAt = Date.now();
+    await page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m2" }));
+    let next = [];
+    while (Date.now() - sentAt < 6000) {
+      next = await directed(page);
+      if (next.indexOf("m2") >= 0) break;
+      await page.waitForTimeout(100);
+    }
+    const took = Date.now() - sentAt;
+    check(first.indexOf("m1") >= 0 && next.indexOf("m2") >= 0 && took < 2800, "a reply after one that was never judged is not held 3 seconds (" + first.join(",") + " then " + next.join(",") + " after " + took + " ms)");
+    check(!errors.length, "never judged: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
   // A reroll added with Several tries at once raises no end event.
   {
     const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, setup);
@@ -9141,6 +9252,42 @@ if (section("still being written")) {
     check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
+}
+
+if (section("written again while it plays")) {
+  console.log("A reply written again while it plays stops, and its new version plays when it is done");
+  const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, () => { window.__settings.autoplay = true; window.__settings.prepareAhead = false; });
+  await page.evaluate(() => { window.__clipMs = 4000; window.__played = 0; });
+  const directs = () => page.evaluate(() => window.__sent.filter((m) => m.type === "direct" && m.messageId === "m1").length);
+  await page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1", generationId: "g1" }));
+  await page.waitForFunction(() => (window.__played || 0) > 0, null, { timeout: 8000 }).catch(() => {});
+  const first = await directs();
+  // A regenerate of the same reply, while its old version still plays.
+  await page.evaluate(() => window.__emit("GENERATION_STARTED", { chatId: "chat1", generationId: "g2", targetMessageId: "m1" }));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1", generationId: "g2" }));
+  await page.waitForTimeout(2500);
+  const second = await directs();
+  check(first === 1, "the reply plays once it ends (" + first + ")");
+  check(second === 2, "written again while it plays, its new version is read and played (" + second + ")");
+  check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+  await context.close();
+}
+
+if (section("moved to another chat before autoplay")) {
+  console.log("A reply waiting out the autoplay wait is not played after a move to another chat");
+  const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, () => { window.__settings.autoplay = true; window.__settings.autoplayDelay = 1; window.__settings.prepareAhead = false; });
+  await page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1", generationId: "g1" }));
+  await page.evaluate(() => { window.__ctx.getActiveChat = () => ({ chatId: "chat2", characterId: "c" }); });
+  await page.waitForTimeout(2000);
+  const got = await page.evaluate(() => ({
+    directs: window.__sent.filter((m) => m.type === "direct").map((m) => m.chatId + ":" + m.messageId),
+    told: window.__sent.filter((m) => m.type === "notify").map((m) => m.text),
+  }));
+  check(!got.directs.length, "nothing is read in the chat moved to (" + got.directs.join() + ")");
+  check(!got.told.some((t) => /could not perform/.test(t)), "and no warning says the reply could not be found (" + got.told.join(" | ") + ")");
+  check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+  await context.close();
 }
 
 if (section("undo kept")) {
@@ -11193,6 +11340,51 @@ if (section("save the account never got")) {
   check(notArrived.saves > 0 && notArrived.autoplay === true && notArrived.here === true, "a change that never reached the account is sent up at the next load, not replaced: " + JSON.stringify(notArrived));
   const elsewhere = await reload({ voiceVolume: 0.5 });
   check(elsewhere.autoplay === false && elsewhere.here === false, "a copy saved by another device since then is used instead: " + JSON.stringify(elsewhere));
+}
+
+if (section("cast member added while a change waits")) {
+  console.log("A cast member the backend adds while a change of yours waits to be saved is added, and your change is kept");
+  const store = {};
+  const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, `(() => {
+    const m = ${JSON.stringify(store)};
+    window.__store = m;
+    Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } } });
+    const send = window.__ctx.sendToBackend;
+    window.__ctx.sendToBackend = (msg) => { if (msg && msg.type === "save") return; return send(msg); };
+  })()`);
+  await toTab(page, "settings");
+  await page.waitForTimeout(250);
+  // Autoplay turned on, and its save never answered.
+  await page.evaluate(() => document.querySelector('[data-af-row="autoplay"] .af-box').click());
+  await page.waitForTimeout(700);
+  const got = await page.evaluate(async () => {
+    const kept = JSON.parse(window.__store["lv-auto-foley:settings:v1"] || "{}");
+    const cast = (kept.cast || []).concat([{ id: "npc-new", name: "Ferro", kind: "npc", addedBy: "found" }]);
+    window.__toPanel({ type: "state_changed", settings: Object.assign({}, kept, { autoplay: false, cast }) });
+    await new Promise((r) => setTimeout(r, 300));
+    const now = JSON.parse(window.__store["lv-auto-foley:settings:v1"] || "{}");
+    return { autoplay: now.autoplay, ferro: (now.cast || []).some((c) => c.name === "Ferro") };
+  });
+  check(got.ferro, "the new cast member is added (" + JSON.stringify(got) + ")");
+  check(got.autoplay === true, "and the change still waiting to be saved is kept (" + JSON.stringify(got) + ")");
+  check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+  await context.close();
+}
+
+if (section("backend started again")) {
+  console.log("A request still waiting when the backend starts again is sent to it again");
+  const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => { window.__directWait = 5000; });
+  await page.evaluate(() => { window.__directHold = 3000; window.__workingEvery = 0; });
+  await toTab(page, "stage");
+  await page.waitForTimeout(150);
+  await pressMessage(page);
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__toPanel({ type: "backend_ready" }));
+  await page.waitForTimeout(100);
+  const asks = await page.evaluate(() => window.__sent.filter((m) => m.type === "direct").map((m) => m.requestId));
+  check(asks.length === 2 && asks[0] === asks[1], "the script still waiting is asked for again, under the same id (" + JSON.stringify(asks) + ")");
+  check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+  await context.close();
 }
 
 if (section("leaving while trying")) {

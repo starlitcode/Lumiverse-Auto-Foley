@@ -6,6 +6,37 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.20.0
+
+_2026-12-11_
+
+### Added
+
+- **In a group chat, the Decision model is offered the group's members first.** Auto Foley reads the names in Lumiverse's group bar and sends them with each message it directs. With a cast longer than the list can hold, this chat's members are offered before cast members from other chats.
+
+### Fixed
+
+- **A regenerated reply plays its new version.** When a reply being played or directed was written again, by a regenerate, a swipe or Auto Retry, the old version kept playing and the new one was not played. The old one now stops, and the new one plays when it ends.
+- **Stop works while the Decision model is asked.** A Stop pressed then did not keep the Director from being asked after it.
+- **Autoplay plays the reply in the chat it came from.** After a wait, it read the chat on screen, which could be another chat, and warned that the reply was not in the last 200 messages. A message sent from another tab or device, in a chat not on screen here, is also no longer played.
+- **Sounds found or made at the same time are all kept.** Each was saved over its own older copy of the library, so only the last one stayed. A full library now takes out its oldest found or made sounds with their files, and keeps your uploads and links.
+- **A cast member the backend adds is not lost.** A save from the panel at the same moment could write over the new cast member.
+- **No false error after an update.** A request waiting on the backend when it restarted, such as for a saved line or a sound, got no answer and failed, and a sound could be made and paid for again. Each one still waiting is now sent again once the backend is back.
+- **A name ending in an accented letter is read in full.** A speaker such as Zoé was read as "Zo" and added to the cast under that name.
+- **A first name shared by two cast members picks neither.** In a group with Mira Lane and Mira Holt, a line said by "Mira" went to whichever came first.
+- **In a group chat, a reply Auto Retry let go still plays.** When the next character's reply started at the same moment Auto Retry called its retry off, the reply it held was dropped.
+- **No 3-second wait before every reply.** After a stopped reply, Auto Foley waited for Auto Retry's word on it, which never came, so every reply after it waited 3 seconds first.
+- **The floating button no longer starts on top of Auto Refine's.** Never moved, it now starts lower on the left.
+- **Words light up beside another extension's copy of the chat.** Another extension can draw its own copy of the chat with the same message ids. If it came first on the page, no word lit up.
+- **The time until Gemini's limits reset is right on the days the clocks change.** It was an hour off on those two days.
+- **File names keep accent marks.** A mark written after its letter, as Hindi, Thai and some keyboards do, was taken out of a file name.
+- **Debug info gives its time with the time zone.** So a report read later, or by someone else, says when it was taken.
+- **Counts read correctly for one.** Such as "played once" and "1 voice is available", not "played 1 times" or "1 voices".
+- **Each applause no longer leaves a timer behind.**
+- **The docs on what costs money.** The costs and settings pages now say that a reply Auto Refine rewrites is directed and voiced again.
+
+---
+
 ## 1.19.1
 
 _2026-12-09_

@@ -61,6 +61,12 @@ While a message gets ready, the status says **Getting the script**. It changes t
 
 A message edited after it was directed is directed again. If it was playing, it starts again with the new text, so what you hear matches what is on screen.
 
+A reply written again while it plays or gets ready, such as by a regenerate, a swipe or Auto Retry, stops. Its new version plays when it is done, with Autoplay on.
+
+A reply you continue with Lumiverse's **Continue** is directed again and played from the start, with its new ending. That is a second Director call.
+
+With Autoplay on, a reply plays only in the chat it came from. If you move to another chat while it waits, it is not played, and the Log says so.
+
 Your browser may block sound until you tap the page. Auto Foley then waits, and the Stage tab says so. Press Play, or the button on the message, to start.
 
 ## Keys to pause and play

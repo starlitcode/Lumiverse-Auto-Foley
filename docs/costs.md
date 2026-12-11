@@ -26,6 +26,7 @@
 | The voice | Each line spoken that has no saved audio. A line said together is sent once for each voice. See [Lines said together](director.md#lines-said-together). | Your voice service |
 | The Decision model | Once for each new message, with **Use a Decision model** on. Off by default. | The provider of the Decision connection |
 | A sound made by ElevenLabs | With **Where they come from** on its default, only when Freesound has nothing or no Freesound key is saved | ElevenLabs |
+| A message changed after it was directed | It changed, such as by Auto Refine's rewrite or your own edit, and plays again. It is directed again, and its changed lines are voiced again. See [Playing on its own](settings.md#playing-on-its-own). | The Director's provider and your voice service |
 | **Direct again** | You press it | The Director's provider |
 | **Hear a sample** | You press it, on a cast member | Your voice service |
 | **Make it again** | You press it, on a sound made by ElevenLabs | ElevenLabs |
@@ -65,6 +66,7 @@ So with the settings it starts with, the Director costs at most 2 calls for one 
 
 - Pick a cheaper connection for the Director under **Which connection**.
 - Keep **Autoplay** off, and press Play only on the messages you want to hear.
+- With Auto Refine on, set **Wait before autoplay** longer than your refines take, so each reply is directed once.
 - Keep **Use a Decision model** and **Second Director** off, as they start.
 - Set **Ask again when the Director's answer fails** to **Do not ask again**. A failed answer is then read as written.
 - Turn off **Use the Director** to pay for the voice only.
