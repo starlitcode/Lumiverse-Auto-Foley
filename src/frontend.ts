@@ -336,6 +336,31 @@ function runsKey(conn: any, model: string): string {
   return String((conn && conn.provider) || '').toLowerCase() + ' ' + String(model || '').trim().toLowerCase();
 }
 // An example model to type, for each provider, shown in gray in the box.
+// The formats ElevenLabs can send that a browser plays, best first. ElevenLabs'
+// own guide names a plan for two of them: MP3 at 192 kbps needs Creator or
+// above, and WAV at 44.1 kHz needs Pro or above. It names none for 48 kHz,
+// so that one is in a group of its own. Every other one is on the free plan.
+// PCM is WAV without the header a player needs, Opus does not play in every
+// browser, and μ-law and A-law are telephone sound, so those are left out.
+const FREE = 'Free on every plan';
+const PAID = 'Needs a paid plan';
+const UNSAID = 'ElevenLabs does not say which plan';
+const ELEVEN_FORMATS: { id: string; label: string; group: string }[] = [
+  { id: 'mp3_44100_128', label: 'MP3, 44.1 kHz, 128 kbps (free, the default)', group: FREE },
+  { id: 'wav_32000', label: 'WAV, 32 kHz (free)', group: FREE },
+  { id: 'wav_24000', label: 'WAV, 24 kHz (free)', group: FREE },
+  { id: 'wav_22050', label: 'WAV, 22 kHz (free)', group: FREE },
+  { id: 'wav_16000', label: 'WAV, 16 kHz (free)', group: FREE },
+  { id: 'mp3_44100_96', label: 'MP3, 44.1 kHz, 96 kbps (free, smaller)', group: FREE },
+  { id: 'mp3_44100_64', label: 'MP3, 44.1 kHz, 64 kbps (free, smaller)', group: FREE },
+  { id: 'mp3_24000_48', label: 'MP3, 24 kHz, 48 kbps (free, smaller)', group: FREE },
+  { id: 'mp3_44100_32', label: 'MP3, 44.1 kHz, 32 kbps (free, smallest)', group: FREE },
+  { id: 'mp3_22050_32', label: 'MP3, 22 kHz, 32 kbps (free, smallest)', group: FREE },
+  { id: 'mp3_44100_192', label: 'MP3, 44.1 kHz, 192 kbps (paid: Creator plan and up)', group: PAID },
+  { id: 'wav_44100', label: 'WAV, 44.1 kHz (paid: Pro plan and up)', group: PAID },
+  { id: 'wav_48000', label: 'WAV, 48 kHz (may need a paid plan)', group: UNSAID },
+];
+
 const MODEL_EXAMPLES: Record<string, string> = {
   elevenlabs: 'eleven_v4',
   fish_audio: 's3-pro',
@@ -3258,6 +3283,7 @@ const DEFAULTS: any = {
   applauseForUser: false,
   applauseWhen: 'message',
   engines: {},
+  elevenFormats: {},
   connModels: {},
   modelRuns: {},
   engineNotes: {},
@@ -4041,6 +4067,12 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   // The connection a person speaks through: their own, when one is picked
   // and still there, or Auto Foley's.
+  // The audio format for an ElevenLabs connection: the one picked in the
+  // Settings tab, or ElevenLabs' own default.
+  function elevenFormatFor(conn: any): string {
+    const picked = conn && S.elevenFormats ? S.elevenFormats[conn.id] : '';
+    return ELEVEN_FORMATS.some((f) => f.id === picked) ? picked : 'mp3_44100_128';
+  }
   function connOf(m: Member | null): any {
     applyConnModels();
     const own = m && m.connection ? connById(m.connection) : null;
@@ -4551,8 +4583,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       // A language saved on the connection would read every line in it.
       if (has('lang')) params.language_code = own.lang;
       else over('language_code', '');
-      // ElevenLabs' own default, the best MP3 every plan can ask for.
-      over('output_format', 'mp3_44100_128');
+      // The format picked for this connection, or ElevenLabs' own default,
+      // the best MP3 every plan can ask for.
+      over('output_format', elevenFormatFor(conn));
     } else if (provider !== 'google_tts' && provider !== 'google_vertex_tts' && provider !== 'chatterbox_direct') {
       // A speed saved on the connection would be used on every line.
       if (speed !== 1 && provider !== 'openrouter_tts') params.speed = eng.speed ? Math.min(eng.speed[1], Math.max(eng.speed[0], speed)) : speed;
@@ -4865,6 +4898,13 @@ export function setup(ctx: Ctx, overrides?: any) {
           raw = t.raw;
           const model = String(body.model || (conn && conn.model) || '');
           if (model && modelTrouble(raw)) why = modelTroubleWhy(what, who, model, raw);
+          // A format the ElevenLabs plan does not include. ElevenLabs names
+          // the format, the plan or the tier when it refuses one.
+          const fmt = body.parameters && body.parameters.output_format;
+          if (fmt && fmt !== 'mp3_44100_128' && /output.?format|\bformat\b|tier|subscription|plan\b/i.test(raw)) {
+            const f = ELEVEN_FORMATS.find((x) => x.id === fmt);
+            why = 'ElevenLabs refused the audio format ' + (f ? f.label.replace(/ \(.*$/, '') : fmt) + ', which your plan may not include. Pick another under ElevenLabs audio format in the Settings tab.';
+          }
         }
       } catch (e: any) {
         if (e && e.name === 'AbortError') return { why: netTrouble(e, what) };
@@ -31799,6 +31839,18 @@ export function setup(ctx: Ctx, overrides?: any) {
         }
         const eng = engineFor(conn, conn.model);
         connBox.appendChild(hint(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
+        // Lumiverse's OpenRouter connection sends no format, so this is for
+        // an ElevenLabs connection only.
+        if (prov === 'elevenlabs') {
+          const fmt = select('ElevenLabs audio format', ELEVEN_FORMATS, elevenFormatFor(conn), (v) => {
+            const next = Object.assign({}, S.elevenFormats || {});
+            if (v && v !== 'mp3_44100_128') next[conn.id] = v;
+            else delete next[conn.id];
+            set({ elevenFormats: next });
+          }, 'A format your ElevenLabs plan does not include fails with an error. Lines already saved keep the format they were made in.');
+          fmt.setAttribute('data-af-elevenfmt', '');
+          connBox.appendChild(fmt);
+        }
         connBox.appendChild(engArea.box);
         engArea.show(engineWarnings(eng, conn, conn.model).map((text): Say => ({ kind: eng.supported ? 'warn' : 'bad', text })));
         const proxied = proxyNote(conn);

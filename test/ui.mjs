@@ -2902,6 +2902,61 @@ if (section("sample line")) {
   }
 }
 
+if (section("ElevenLabs audio format")) {
+  console.log("ElevenLabs audio format shows for an ElevenLabs connection, and the format picked is the one Lumiverse is asked for");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => {
+      window.__ttsList = [
+        { id: "t1", name: "Eleven here", provider: "elevenlabs", model: "eleven_v3", is_default: true, has_api_key: true },
+        { id: "t2", name: "Fish there", provider: "fish_audio", model: "s2.1-pro", has_api_key: true },
+      ];
+      window.__settings.ttsConnection = "t1";
+    });
+    const where = size.name;
+    const hear = async (line) => {
+      await toTab(page, "cast");
+      await page.waitForTimeout(300);
+      const card = page.locator(".af-person").first();
+      if (!(await card.locator("[data-af-sample] textarea").isVisible())) {
+        await page.locator(".af-person-head").first().click();
+        await page.waitForTimeout(600);
+      }
+      await card.locator("[data-af-sample] textarea").fill(line);
+      await page.waitForTimeout(400);
+      await page.evaluate(() => { window.__synth = []; });
+      await card.locator("[data-af-hear]").click();
+      await page.waitForTimeout(800);
+      return page.evaluate(() => (window.__synth || []).map((b) => (b.parameters || {}).output_format));
+    };
+    const first = await hear("The kettle is on. Sit down.");
+    check(first.length === 1 && first[0] === "mp3_44100_128", where + ": with nothing picked, Lumiverse is asked for MP3 at 128 kbps (" + JSON.stringify(first) + ")");
+    await toTab(page, "settings");
+    await page.waitForTimeout(400);
+    const box = page.locator("[data-af-elevenfmt] select");
+    check((await box.count()) === 1, where + ": ElevenLabs audio format shows for an ElevenLabs connection");
+    const groups = await box.evaluate((s) => Array.from(s.querySelectorAll("optgroup")).map((g) => g.label + ": " + Array.from(g.querySelectorAll("option")).map((o) => o.value).join(" ")));
+    check(groups.length === 3 && /^Free on every plan: mp3_44100_128 /.test(groups[0]) && groups[1] === "Needs a paid plan: mp3_44100_192 wav_44100" && groups[2] === "ElevenLabs does not say which plan: wav_48000", where + ": the formats are grouped into free, paid, and not said (" + JSON.stringify(groups) + ")");
+    await box.selectOption("mp3_44100_192");
+    await page.waitForTimeout(400);
+    // A new line, since a line already kept plays from what was kept.
+    const picked = await hear("The bus left without us. We walk.");
+    check(picked.length === 1 && picked[0] === "mp3_44100_192", where + ": after picking 192 kbps, Lumiverse is asked for it (" + JSON.stringify(picked) + ")");
+    await toTab(page, "settings");
+    await page.waitForTimeout(400);
+    const wide = await page.evaluate(() => {
+      const row = document.querySelector("[data-af-elevenfmt]");
+      const r = row && row.getBoundingClientRect();
+      return r ? { right: Math.round(r.right), width: document.documentElement.clientWidth, h: Math.round(row.querySelector("select").getBoundingClientRect().height) } : null;
+    });
+    check(wide && wide.right <= wide.width && wide.h >= 32, where + ": the row fits the screen and its box is at least 32 pixels high (" + JSON.stringify(wide) + ")");
+    await page.locator("select").filter({ has: page.locator('option[value="t2"]') }).first().selectOption("t2");
+    await page.waitForTimeout(600);
+    check((await page.locator("[data-af-elevenfmt]").count()) === 0, where + ": it is hidden for a Fish Audio connection");
+    check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
 if (section("kept")) {
   console.log("Kept audio plays again without being made again");
   const { context, page, errors } = await open(THEMES[0], SIZES[0]);
