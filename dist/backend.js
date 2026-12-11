@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.20.0';
+const VERSION = '1.21.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -6378,6 +6378,33 @@ function directAsk(userId, requestId, p) {
     run.catch(() => directAsks.delete(key));
     return run;
 }
+// Which tab took each reply for autoplay, per account. Lumiverse shows a
+// reply in every tab and on every device that has its chat open, and each
+// would direct and voice it. The first tab to ask plays it, and the others
+// leave it, so one reply is paid for once. A key is the generation that wrote
+// the reply, so a regenerated version is a new key.
+const autoplayClaims = new Map();
+const CLAIM_KEEP_MS = 30 * 60 * 1000;
+const CLAIMS_MAX = 200;
+function claimReply(userId, key, tab) {
+    const who = String(userId == null ? '' : userId);
+    let mine = autoplayClaims.get(who);
+    if (!mine) {
+        mine = new Map();
+        autoplayClaims.set(who, mine);
+    }
+    const now = Date.now();
+    for (const [k, v] of mine)
+        if (now - v.at > CLAIM_KEEP_MS)
+            mine.delete(k);
+    const had = mine.get(key);
+    if (had && had.tab !== tab)
+        return { ok: false };
+    mine.set(key, { tab, at: now });
+    while (mine.size > CLAIMS_MAX)
+        mine.delete(mine.keys().next().value);
+    return { ok: true };
+}
 async function panelRequest(p, userId) {
     if (!p || typeof p !== 'object')
         return;
@@ -6497,6 +6524,13 @@ async function panelRequest(p, userId) {
                 // The lines of a pattern box that cannot be used, and why.
                 const got = makePatterns(str(p.text, 8000) || BUILT_IN_SKIPS);
                 return answer({ type: 'skip_check', bad: got.bad, count: got.list.length });
+            }
+            case 'claim_reply': {
+                const key = str(p.key, 200);
+                const tab = str(p.tab, 80);
+                if (!key || !tab)
+                    return answer({ type: 'claim_reply', ok: true });
+                return answer(Object.assign({ type: 'claim_reply' }, claimReply(userId, key, tab)));
             }
             case 'clip_get': {
                 const sig = str(p.sig, 40);

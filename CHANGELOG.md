@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.21.0
+
+_2026-12-11_
+
+### Added
+
+- **A reply plays in one tab.** With the same chat open in two tabs or on two devices, each one directed and voiced every new reply, so it was paid for twice. Now the first to finish its autoplay wait plays it, and a tab you are looking at goes before one in the background. The others leave it, and the Log says another tab or device is playing it. **Get replies ready ahead** works the same way.
+
+---
+
 ## 1.20.0
 
 _2026-12-11_

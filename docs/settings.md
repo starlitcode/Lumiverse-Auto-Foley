@@ -67,6 +67,8 @@ A reply you continue with Lumiverse's **Continue** is directed again and played 
 
 With Autoplay on, a reply plays only in the chat it came from. If you move to another chat while it waits, it is not played, and the Log says so.
 
+With the same chat open in two tabs, or on two devices, a reply plays in one of them. The first to finish its wait plays it, and a tab you are looking at goes before one in the background. The others leave it, and the Log says another tab or device is playing it. Press Play there to hear it, which uses the saved audio. **Get replies ready ahead** works the same way, apart from autoplay, so a tab that only gets replies ready never keeps another from playing.
+
 Your browser may block sound until you tap the page. Auto Foley then waits, and the Stage tab says so. Press Play, or the button on the message, to start.
 
 ## Keys to pause and play

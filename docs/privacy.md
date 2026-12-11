@@ -64,6 +64,8 @@ Until your account answers, nothing is written to it, and Auto Foley asks again 
 
 A script is also kept in memory on the server, up to 40 for each account, so playing one again asks nothing. With **Keep saved audio** off, it is gone when Lumiverse restarts.
 
+Which tab plays each reply is kept in memory on the server too, for 30 minutes and up to 200 for each account. It holds the reply's id and a random name for the tab, nothing else, and it is gone when Lumiverse restarts.
+
 When you download a file, such as a video, the audio or a backup, it is uploaded to your own Lumiverse and offered back to you as a download, which the Lumiverse app on a phone takes. Lumiverse deletes it 30 minutes after it was last read, and Auto Foley deletes older ones once it has offered four. A Lumiverse too old to offer downloads to extensions gets the browser's own download instead.
 
 With **Save the performance to the message** on, the finished audio is saved to the message, the same way Lumiverse's own TTS saves it.
