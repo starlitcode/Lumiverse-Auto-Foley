@@ -58,6 +58,7 @@ const DEFAULT_SETTINGS = {
     autoplayDelay: 0,
     extraThinkTags: [],
     engines: {},
+    elevenFormats: {},
     connModels: {},
     modelRuns: {},
     engineNotes: {},
@@ -790,6 +791,23 @@ function cleanEngineChoices(v) {
     }
     return out;
 }
+// The audio format picked for each ElevenLabs connection. Only the formats
+// the panel lists, which are the ones a browser can play.
+const ELEVEN_FORMAT_IDS = [
+    'mp3_44100_128', 'mp3_44100_192', 'mp3_44100_96', 'mp3_44100_64', 'mp3_44100_32', 'mp3_24000_48', 'mp3_22050_32',
+    'wav_48000', 'wav_44100', 'wav_32000', 'wav_24000', 'wav_22050', 'wav_16000',
+];
+function cleanElevenFormats(v) {
+    const out = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v))
+        return out;
+    for (const k of Object.keys(v).slice(0, 40)) {
+        const id = str(k, 80);
+        if (id && ELEVEN_FORMAT_IDS.indexOf(v[k]) >= 0)
+            out[id] = v[k];
+    }
+    return out;
+}
 // A typed model for each connection: the connection's id and the model's
 // name, each held to a length, with nothing empty kept.
 function cleanConnModels(v) {
@@ -976,6 +994,7 @@ function cleanSettings(raw) {
         autoplayDelay: num(r.autoplayDelay, 0, 30, d.autoplayDelay),
         extraThinkTags: Array.isArray(r.extraThinkTags) ? r.extraThinkTags.map((x) => str(x, 40).trim()).filter(Boolean).slice(0, 20) : [],
         engines: cleanEngineChoices(r.engines),
+        elevenFormats: cleanElevenFormats(r.elevenFormats),
         connModels: cleanConnModels(r.connModels),
         modelRuns: cleanEngineChoices(r.modelRuns),
         engineNotes: cleanEngineNotes(r.engineNotes),

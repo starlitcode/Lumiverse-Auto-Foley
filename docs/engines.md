@@ -55,7 +55,7 @@ Each line goes to Lumiverse's own TTS route, with:
 - Auto Foley replaces Lumiverse's TTS where the two overlap. It uses your TTS connections in Lumiverse, with its own player and its own settings.
 - It asks each voice service for its best quality, as the service's own docs describe it, and not a choice Lumiverse made on its own.
 - Auto Foley does not use the voice settings saved on a TTS connection in Lumiverse. It sends each person's own settings from the Cast tab, or the voice service's own defaults.
-- Most engines send WAV, which is not compressed, so the audio is exactly as the voice made it. ElevenLabs' best formats need a paid plan, so it sends MP3 at ElevenLabs' own default.
+- Most engines send WAV, which is not compressed, so the audio is exactly as the voice made it. ElevenLabs' best formats need a paid plan, so it sends MP3 at ElevenLabs' own default, unless you pick another format. See [ElevenLabs audio format](#elevenlabs-audio-format).
 - A few limits are in Lumiverse itself. Auto Foley cannot change them. They are listed below.
 - A proxy may drop some settings. See [Proxies](#proxies).
 
@@ -91,10 +91,37 @@ Auto Foley asks for audio as the voice made it, with no compression, wherever th
 | Cartesia | WAV, at the 22.05 kHz Lumiverse asks for |
 | Chatterbox, and OmniVoice through OpenVox | WAV, 24 kHz |
 | OmniVoice on a server of your own | MP3, which Lumiverse asks an OpenAI TTS connection for |
-| ElevenLabs | MP3, 44.1 kHz, 128 kbps, ElevenLabs' own default. Its uncompressed formats at full quality need a paid plan, so Auto Foley does not ask for them. |
+| ElevenLabs | MP3, 44.1 kHz, 128 kbps, ElevenLabs' own default, or the format picked under **ElevenLabs audio format**. Its best formats need a paid plan. |
 | Through OpenRouter | Gemini as WAV. ElevenLabs and Fish Audio as MP3. |
 
 WAV files are larger. A line of up to 16 MB is kept, about 3 minutes of Fish Audio's WAV. Lumiverse takes a message of up to 4 MB from the panel, so a longer line is sent to the backend in parts and put back together there.
+
+### ElevenLabs audio format
+
+**ElevenLabs audio format**, in the Settings tab, shows under an ElevenLabs connection. Each connection keeps its own pick. The list is in three groups:
+
+- **Free on every plan:** the default, MP3 at 128 kbps, and every format not named below.
+- **Needs a paid plan:** MP3 at 192 kbps needs the Creator plan or above. WAV at 44.1 kHz needs the Pro plan or above.
+- **ElevenLabs does not say which plan:** WAV at 48 kHz.
+
+These plans come from ElevenLabs' own guide. A format your plan does not include fails with an error, and the Log says to pick another.
+
+| Format | Plan | What it is for |
+| --- | --- | --- |
+| MP3, 44.1 kHz, 128 kbps | Free | The default |
+| WAV, 32, 24, 22 or 16 kHz | Free | No compression, at a lower sample rate |
+| MP3 at 96, 64, 48 or 32 kbps | Free | Smaller files, for less space on your account |
+| MP3, 44.1 kHz, 192 kbps | Paid: Creator and up | Better MP3 |
+| WAV, 44.1 kHz | Paid: Pro and up | No compression |
+| WAV, 48 kHz | Not said | No compression |
+
+Some formats ElevenLabs makes are not in the list:
+
+- PCM is the same sound as WAV, without the header a player needs.
+- Opus does not play in every browser.
+- μ-law and A-law are made for phone lines.
+
+WAV is larger than MP3, so saved audio takes more space. Lines already saved keep the format they were made in. Through OpenRouter, Lumiverse sends no format, so the setting does not show there.
 
 ### Audio you already kept
 

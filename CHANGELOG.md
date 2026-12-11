@@ -13,6 +13,7 @@ _2026-12-11_
 ### Added
 
 - **A reply plays in one tab.** With the same chat open in two tabs or on two devices, each one directed and voiced every new reply, so it was paid for twice. Now the first to finish its autoplay wait plays it, and a tab you are looking at goes before one in the background. The others leave it, and the Log says another tab or device is playing it. **Get replies ready ahead** works the same way.
+- **Pick the ElevenLabs audio format.** **ElevenLabs audio format**, in the Settings tab, lists each MP3 and WAV format ElevenLabs makes, in groups: free on every plan, needs a paid plan, and not said by ElevenLabs. Each paid one names the plan. MP3 at 128 kbps, which is free, stays the default. A format your plan does not include fails with an error that says so.
 
 ---
 
