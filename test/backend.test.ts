@@ -3778,3 +3778,21 @@ describe("background sound", () => {
     expect([out[0].sounds[0].loop, out[0].sounds[0].mood]).toEqual([undefined, undefined]);
   });
 });
+
+// With a chat open in two tabs or on two devices, the first tab to ask plays
+// a reply, so it is directed and voiced once.
+describe("which tab plays a reply", () => {
+  test("the first tab to ask plays it, and another tab is told no", async () => {
+    const h = host({});
+    const claim = async (key: string, tab: string, who = "alice") =>
+      (await h.ask({ type: "claim_reply", key, tab }, who)).find((m) => m.type === "claim_reply").ok;
+    expect(await claim("play:g1:m1", "tabA")).toBe(true);
+    expect(await claim("play:g1:m1", "tabB")).toBe(false);
+    // The tab that took it can ask again.
+    expect(await claim("play:g1:m1", "tabA")).toBe(true);
+    // A new version of the reply is a new generation.
+    expect(await claim("play:g2:m1", "tabB")).toBe(true);
+    // Another account has its own list.
+    expect(await claim("play:g1:m1", "tabC", "bryn")).toBe(true);
+  });
+});

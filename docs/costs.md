@@ -14,6 +14,7 @@
 - Reading the message, splitting it into lines, and finding speakers from the clues in the text. See [How speakers are found](director.md#how-speakers-are-found).
 - **Use the Director** switched off. The message is read as written, and no model is asked. The voice still costs.
 - Playing a message again. It uses the script and the audio already made.
+- The same chat open in two tabs or on two devices. Autoplay plays each reply in one of them, so it is paid for once. See [Playing on its own](settings.md#playing-on-its-own).
 - Sounds, music and background loops from your library, and new ones found on Freesound. **Find another** on a Freesound sound is free too.
 - Pronunciations, the Mixer, the Log and the keys to pause and play.
 - Everything in the Studio. Videos, audio and ZIP files are made on your device. See [The Studio](studio.md).

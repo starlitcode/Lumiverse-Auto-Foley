@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.20.0';
+const VERSION = '1.21.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -11750,6 +11750,53 @@ export function setup(ctx, overrides) {
     // the generation. Lumiverse makes a new reply as an empty message when it
     // starts, so a reply read before it is done has no text yet.
     const writing = new Map();
+    // The generation that wrote each reply, from its end event, which every tab
+    // with the chat open hears with the same id.
+    const genOf = new Map();
+    // This tab, for the backend's list of which tab plays which reply.
+    const TAB = rid('tab');
+    // Autoplay, and getting a reply ready ahead, ask the backend first. With
+    // the chat open in two tabs or on two devices, the first to ask plays the
+    // reply and the others leave it, so it is directed and voiced once. A
+    // backend that does not answer lets it play, since silence is the worse
+    // mistake. A reply with no known generation, such as a reroll Auto Retry
+    // added in this tab, is heard by this tab alone. Playing and getting ready
+    // are claimed apart, so a tab that only gets replies ready never keeps
+    // another from playing. A tab in the background asks a moment later, so
+    // the screen being looked at plays the reply.
+    const CLAIM_HIDDEN_WAIT_MS = 1500;
+    function claimThen(messageId, what, go) {
+        const gen = genOf.get(messageId);
+        if (!gen)
+            return go();
+        const ask = () => rpc({ type: 'claim_reply', key: what + ':' + gen + ':' + messageId, tab: TAB }, 8000).then((r) => {
+            if (!alive)
+                return;
+            if (r && r.ok === false) {
+                log(what === 'play'
+                    ? 'Another tab or device is playing this reply, so it was not played here. Press Play to hear it here.'
+                    : 'Another tab or device is getting this reply ready, so it was not made ready here.', '', 'play');
+                if (!show && !busyMessage) {
+                    phaseBase = '';
+                    phase = '';
+                    paintStage();
+                }
+                return;
+            }
+            go();
+        }, () => {
+            if (alive)
+                go();
+        });
+        if (!pageHidden())
+            return void ask();
+        const t = setTimeout(() => {
+            timers.delete(t);
+            if (alive)
+                void ask();
+        }, CLAIM_HIDDEN_WAIT_MS);
+        timers.add(t);
+    }
     // Replies pressed to play while still being written. Each plays once it is
     // done, and a second press lets it go.
     const afterWriting = new Set();
@@ -13845,7 +13892,7 @@ export function setup(ctx, overrides) {
                 }
                 whenQuiet(messageId, () => afterRetryVerdict(chatId, messageId, () => {
                     if (stillHere())
-                        autoPlay(messageId);
+                        claimThen(messageId, 'play', () => autoPlay(messageId));
                 }));
             }
             else {
@@ -13857,7 +13904,7 @@ export function setup(ctx, overrides) {
                     timers.delete(t);
                     afterRetryVerdict(chatId, messageId, () => {
                         if (stillHere())
-                            autoPlay(messageId);
+                            claimThen(messageId, 'play', () => autoPlay(messageId));
                     });
                 }, wait);
                 timers.add(t);
@@ -13866,7 +13913,10 @@ export function setup(ctx, overrides) {
         else if (S.prepareAhead)
             whenQuiet(messageId, () => afterRetryVerdict(chatId, messageId, () => {
                 if (alive && S.prepareAhead)
-                    prepare(messageId);
+                    claimThen(messageId, 'ready', () => {
+                        if (alive && S.prepareAhead)
+                            prepare(messageId);
+                    });
             }));
     }
     try {
@@ -13886,6 +13936,11 @@ export function setup(ctx, overrides) {
                 return;
             if (p.chatId && activeChatId() && String(p.chatId) !== activeChatId())
                 return;
+            if (p.generationId) {
+                genOf.set(messageId, String(p.generationId));
+                while (genOf.size > 50)
+                    genOf.delete(genOf.keys().next().value);
+            }
             replyEnded(String(p.chatId || activeChatId() || ''), messageId);
         }));
     }

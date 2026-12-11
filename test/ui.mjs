@@ -188,6 +188,9 @@ function answer(msg) {
     // The kept audio, as the backend keeps it: by fingerprint.
     case 'sound_link': window.__sounds = window.__sounds.concat([{ id: 'l9', name: msg.name || 'a linked sound', triggers: [], source: 'link', url: msg.url, mime: 'audio/mpeg', bytes: 0, added: 9, uses: 0 }]); reply({ type: 'uploaded', ok: true }); return reply({ type: 'sounds', sounds: window.__sounds });
     case 'skip_check': return reply({ type: 'skip_check', bad: /\(a\+\)\+/.test(msg.text) ? ['(a+)+ (a repeat inside a repeat)'] : [], count: 2 });
+    // Which tab plays a reply. A check sets __claimedElsewhere to play the
+    // other tab, which asked first.
+    case 'claim_reply': return reply({ type: 'claim_reply', ok: !(window.__claimedElsewhere || []).some((k) => String(msg.key).indexOf(k) >= 0) });
     case 'clip_get': {
       const c = (window.__clips || {})[msg.sig];
       const r = c ? { type: 'clip', found: true, base64: c.base64, mime: c.mime } : { type: 'clip', found: false };
@@ -9286,6 +9289,28 @@ if (section("moved to another chat before autoplay")) {
   }));
   check(!got.directs.length, "nothing is read in the chat moved to (" + got.directs.join() + ")");
   check(!got.told.some((t) => /could not perform/.test(t)), "and no warning says the reply could not be found (" + got.told.join(" | ") + ")");
+  check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+  await context.close();
+}
+
+if (section("autoplay in one tab")) {
+  console.log("With the chat open in two tabs, a reply another tab took is not played here");
+  const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, () => { window.__settings.autoplay = true; window.__settings.autoplayDelay = 1; window.__settings.prepareAhead = false; });
+  await page.evaluate(() => { window.__claimedElsewhere = ["g7:m1"]; window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1", generationId: "g7" }); });
+  await page.waitForTimeout(2500);
+  const a = await page.evaluate(() => ({
+    directs: window.__sent.filter((m) => m.type === "direct").map((m) => m.messageId),
+    claims: window.__sent.filter((m) => m.type === "claim_reply").map((m) => m.key),
+    said: Array.from(document.querySelectorAll("*")).some((e) => e.children.length === 0 && /Another tab or device is playing this reply/.test(e.textContent || "")),
+  }));
+  check(a.claims.length === 1 && /^play:g7:m1$/.test(a.claims[0]), "autoplay asks which tab plays the reply (" + a.claims.join() + ")");
+  check(!a.directs.length, "a reply another tab took is not directed here (" + a.directs.join() + ")");
+  // The same reply written again is a new generation, which no other tab
+  // took, so it plays here.
+  await page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1", generationId: "g8" }));
+  await page.waitForTimeout(2500);
+  const b = await page.evaluate(() => window.__sent.filter((m) => m.type === "direct").map((m) => m.messageId));
+  check(b.indexOf("m1") >= 0, "its next version, which no other tab took, plays here (" + b.join() + ")");
   check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
   await context.close();
 }
