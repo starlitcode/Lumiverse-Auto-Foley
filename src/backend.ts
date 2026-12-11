@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.19.1';
+const VERSION = '1.20.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -3402,11 +3402,13 @@ function findMember(cast: CastMember[], name: string): CastMember | null {
   if (!n) return null;
   for (const c of cast) if (c.name.toLowerCase() === n) return c;
   for (const c of cast) if (c.aliases.some((a) => a.toLowerCase() === n)) return c;
-  for (const c of cast) {
+  // A first name alone, such as Mira for Mira Lane, only when one member
+  // has it. In a group with Mira Lane and Mira Holt it says nothing.
+  const firsts = cast.filter((c) => {
     const first = c.name.split(/\s+/)[0].toLowerCase();
-    if (first.length >= 3 && first === n) return c;
-  }
-  return null;
+    return first.length >= 3 && first === n;
+  });
+  return firsts.length === 1 ? firsts[0] : null;
 }
 
 // A new speaker's voice type, in the words the prompt and the Cast tab use:
@@ -4120,7 +4122,6 @@ const REFUSAL_PHRASES = [
   "i can't provide instructions",
   "i can't provide guidance on that",
   "i can't fulfill that request",
-  "i can't fulfill that request",
   "i can't support that request",
   "i won't be able to help with that",
   "i can't generate a response to that",
@@ -4330,8 +4331,12 @@ function lineStart(text: string): string {
   return words.slice(0, 6).join(' ') + (words.length > 6 ? '…' : '');
 }
 
-function candidates(cast: CastMember[], text: string, author: string): CastMember[] {
+// members are the names in Lumiverse's group bar, sent by the panel in a
+// group chat. A member of this chat comes before a cast member from another
+// chat, when the cast is longer than the list can hold.
+function candidates(cast: CastMember[], text: string, author: string, members?: string[]): CastMember[] {
   const lower = text.toLowerCase();
+  const inGroup = new Set((members || []).map((n) => String(n || '').trim().toLowerCase()).filter(Boolean));
   const scored = cast
     .filter((c) => c.kind !== 'narrator' && !c.muted)
     .map((c) => {
@@ -4339,6 +4344,7 @@ function candidates(cast: CastMember[], text: string, author: string): CastMembe
       const names = [c.name].concat(c.aliases);
       if (names.some((n) => n && lower.indexOf(n.toLowerCase()) >= 0)) s += 3;
       if (c.name === author) s += 2;
+      if (names.some((n) => n && inGroup.has(n.toLowerCase()))) s += 2;
       if (c.kind === 'persona') s += 1;
       return { c, s };
     })
@@ -4352,6 +4358,7 @@ async function askDecisions(
   segs: Segment[],
   author: string,
   known?: Record<number, string>,
+  members?: string[],
 ): Promise<{ speakers: Record<number, string>; hints: Record<number, number>; log: string[]; decided: string[]; cost: number }> {
   const out = { speakers: {} as Record<number, string>, hints: {} as Record<number, number>, log: [] as string[], decided: [] as string[], cost: 0 };
   const sure = s.decisionSure / 100;
@@ -4366,7 +4373,7 @@ async function askDecisions(
     return out;
   }
   const passage = segs.map((g) => '#' + g.i + ' (' + g.kind + (g.by ? ', written by ' + g.by : '') + '): ' + g.text).join('\n');
-  const people = candidates(s.cast, passage, author);
+  const people = candidates(s.cast, passage, author, members);
   const questions: Record<string, any> = {};
   const speech = segs.filter((g) => g.kind === 'speech' && !(known && known[g.i]));
   if (people.length > 1) {
@@ -4817,7 +4824,12 @@ async function addSpeakers(userId: string | undefined, found: { name: string; ge
     s.cast.push(m);
     added.push(f.name);
   }
-  if (added.length && !(await saveSettings(userId, s))) logWarn('the new cast members ' + added.join(', ') + ' could not be saved to your account, so they are found again next time');
+  if (added.length) {
+    if (!(await saveSettings(userId, s))) logWarn('the new cast members ' + added.join(', ') + ' could not be saved to your account, so they are found again next time');
+    // The panel is told now, not when the message is done, so a save it
+    // sends meanwhile carries the new cast members.
+    else send(userId, { type: 'state_changed', settings: s });
+  }
   return added;
 }
 
@@ -4883,7 +4895,10 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
   const out: SceneRead = { named: {}, script: {}, likely: {}, inScene: [], found: [], handles: {} };
   const NAME = '(\\p{Lu}[\\p{L}\'’-]+(?:\\s\\p{Lu}[\\p{L}\'’-]+){0,2})';
   const AFTER_A = new RegExp('^\\s*' + NAME + '\\s+(?:' + SPEECH_VERBS + ')\\b', 'u');
-  const AFTER_B = new RegExp('^\\s*(?:' + SPEECH_VERBS + ')\\s+' + NAME + '\\b', 'u');
+  // JavaScript's \b only knows ASCII letters, so a name that ends in an
+  // accented letter, such as Zoé, would be cut before it. The look-ahead
+  // ends the name at the first character that is not a letter or a digit.
+  const AFTER_B = new RegExp('^\\s*(?:' + SPEECH_VERBS + ')\\s+' + NAME + '(?![\\p{L}\\p{N}])', 'u');
   const BEFORE = new RegExp(NAME + '\\s+(?:' + SPEECH_VERBS + ')(?:\\s+\\w+){0,3}\\s*[:,]?\\s*$', 'u');
   const take = (i: number, raw: string, sure: boolean) => {
     if (!looksLikeName(raw)) return;
@@ -5332,9 +5347,14 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
       script.log.push('Found in the text and added to the cast: ' + addedNow.join(', ') + '.');
     }
   }
+  // Held from here, so a Stop pressed while the Decision model is asked also
+  // keeps the Director from being asked after it.
+  const run: DirectRun = { stopped: false, ctl: null };
+  (directRuns[uid] = directRuns[uid] || new Set()).add(run);
   if (s.decisionsOn) {
     const left = segs.filter((g) => g.kind === 'narration' || !fixed[g.i]);
-    const d = await askDecisions(userId, s, left.length ? segs : [], author, fixed);
+    const members = Array.isArray(p.members) ? p.members.slice(0, 16).map((n: any) => str(n, 80)).filter(Boolean) : [];
+    const d = await askDecisions(userId, s, left.length ? segs : [], author, fixed, members);
     for (const k of Object.keys(d.speakers)) if (!fixed[Number(k)]) fixed[Number(k)] = d.speakers[Number(k)];
     hints = d.hints;
     script.log.push(...d.log);
@@ -5351,6 +5371,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     script.lines = plain.lines;
     script.log.push('The Director is off, so the message is read as written.');
     if (used) script.log.push('A clue in the text points at the speaker of ' + used + (used === 1 ? ' more quoted line.' : ' more quoted lines.'));
+    directRuns[uid].delete(run);
     keepScript(uid, script);
     return script;
   }
@@ -5405,12 +5426,13 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   // Whatever happens, the message is still read, as written if need be.
   // The panel says the Director is writing only from here, so a script
   // played from what was kept never shows it.
-  send(userId, { type: 'directing', messageId });
-  const run: DirectRun = { stopped: false, ctl: null };
-  (directRuns[uid] = directRuns[uid] || new Set()).add(run);
   let answer: any = null;
   try {
-    answer = (await askDirector(userId, s, payload, s.directorConnection, script, run)).answer;
+    if (run.stopped) script.log.push('Stopped before the Director was asked.');
+    else {
+      send(userId, { type: 'directing', messageId });
+      answer = (await askDirector(userId, s, payload, s.directorConnection, script, run)).answer;
+    }
     // The second Director, on another connection, gets the same request
     // with a fresh count of asks. When it also sends back nothing usable,
     // the message is read as written, so it still plays.
@@ -6027,6 +6049,72 @@ async function saveSounds(userId: string | undefined, list: SoundEntry[]): Promi
   return writeJson(SOUND_INDEX, { version: 1, sounds: list.slice(-MAX_SOUNDS) }, userId);
 }
 
+// One change to the library at a time, per account, each on a fresh read of
+// it. A sound is found or made over several seconds, and two of them kept at
+// once, each from its own older copy of the list, left only the last one
+// written.
+const soundTurns = new Map<string, Promise<void>>();
+async function soundTurn<T>(userId: string | undefined, work: () => Promise<T>): Promise<T> {
+  const k = String(userId || '');
+  const before = soundTurns.get(k) || Promise.resolve();
+  let done: () => void = () => {};
+  const mine = new Promise<void>((r) => (done = r));
+  const tail = before.then(() => mine);
+  soundTurns.set(k, tail);
+  await before;
+  try {
+    return await work();
+  } finally {
+    done();
+    if (soundTurns.get(k) === tail) soundTurns.delete(k);
+  }
+}
+// change returns false when there is nothing to write. A full library makes
+// room by taking out its oldest sounds found or made, with their files.
+// Your uploads and links stay.
+async function changeSounds(userId: string | undefined, change: (list: SoundEntry[]) => boolean | void): Promise<{ ok: boolean; list: SoundEntry[] }> {
+  return soundTurn(userId, async () => {
+    const list = await loadSounds(userId);
+    if (change(list) === false) return { ok: true, list };
+    const dropped: SoundEntry[] = [];
+    while (list.length > MAX_SOUNDS) {
+      let at = list.findIndex((e) => e.source === 'found' || e.source === 'made');
+      if (at < 0) at = 0;
+      dropped.push(...list.splice(at, 1));
+    }
+    const ok = await saveSounds(userId, list);
+    if (ok)
+      for (const e of dropped) {
+        if (e.source === 'link') continue;
+        try {
+          await spindle.userStorage.delete('sounds/' + e.id, userId);
+        } catch (_) {}
+      }
+    return { ok, list };
+  });
+}
+// How often a sound was used, for picking among sounds. Only a count, so a
+// write that fails is let go.
+async function countUse(userId: string | undefined, id: string): Promise<void> {
+  try {
+    await changeSounds(userId, (l) => {
+      const e = l.find((x) => x.id === id);
+      if (!e) return false;
+      e.uses++;
+    });
+  } catch (_) {}
+}
+// An entry whose file is gone.
+async function forgetSound(userId: string | undefined, id: string): Promise<void> {
+  try {
+    await changeSounds(userId, (l) => {
+      const at = l.findIndex((x) => x.id === id);
+      if (at < 0) return false;
+      l.splice(at, 1);
+    });
+  } catch (_) {}
+}
+
 // A description in a form two descriptions of the same sound share: lower
 // case, no punctuation, no filler words.
 const FILLER = /\b(a|an|the|of|on|in|into|onto|against|with|and|some|sound|sounds|noise|softly|loudly|gently|quietly)\b/g;
@@ -6371,15 +6459,13 @@ async function soundFor(userId: string | undefined, description: string, again?:
   const list = await loadSounds(userId);
   const hit = again ? null : matchSound(list, desc);
   if (hit && hit.source === 'link' && hit.url) {
-    hit.uses++;
-    await saveSounds(userId, list);
+    await countUse(userId, hit.id);
     return { id: hit.id, url: hit.url, name: hit.name };
   }
   if (hit) {
     const read = await readBinaryOrGone('sounds/' + hit.id, userId);
     if (read.bytes) {
-      hit.uses++;
-      await saveSounds(userId, list);
+      await countUse(userId, hit.id);
       return { id: hit.id, base64: toBase64(read.bytes), mime: hit.mime, name: hit.name, credit: hit.credit };
     }
     // A read that failed keeps the sound and its entry, and no new sound is
@@ -6388,7 +6474,7 @@ async function soundFor(userId: string | undefined, description: string, again?:
     // The file is gone while its entry stayed. The entry goes, and a new
     // sound is made below.
     list.splice(list.indexOf(hit), 1);
-    await saveSounds(userId, list);
+    await forgetSound(userId, hit.id);
   }
   const s = await loadSettings(userId);
   if (!s.makeSounds) return { error: 'No sound in your library fits "' + desc + '", and getting new sounds is off.' };
@@ -6453,14 +6539,12 @@ async function musicFor(userId: string | undefined, mood: string, skip: string[]
   const mine = all.slice().sort((a, b) => fresh(a) - fresh(b) || a.uses - b.uses);
   for (const hit of mine) {
     if (hit.source === 'link' && hit.url) {
-      hit.uses++;
-      await saveSounds(userId, list);
+      await countUse(userId, hit.id);
       return { id: hit.id, url: hit.url, name: hit.name };
     }
     try {
       const bytes = await spindle.userStorage.readBinary('sounds/' + hit.id, userId);
-      hit.uses++;
-      await saveSounds(userId, list);
+      await countUse(userId, hit.id);
       return { id: hit.id, base64: toBase64(bytes), mime: hit.mime, name: hit.name, credit: hit.credit };
     } catch (_) {
       // The file is gone while its entry stayed. The next track is tried.
@@ -6542,14 +6626,12 @@ async function ambienceFor(userId: string | undefined, scene: string): Promise<{
   if (hit) {
     const e = hit.e;
     if (e.source === 'link' && e.url) {
-      e.uses++;
-      await saveSounds(userId, list);
+      await countUse(userId, e.id);
       return { id: e.id, url: e.url, name: e.name, why: 'From your library: ' + hit.why + '.' };
     }
     try {
       const bytes = await spindle.userStorage.readBinary('sounds/' + e.id, userId);
-      e.uses++;
-      await saveSounds(userId, list);
+      await countUse(userId, e.id);
       return { id: e.id, base64: toBase64(bytes), mime: e.mime, name: e.name, credit: e.credit, why: 'From your library: ' + hit.why + '.' };
     } catch (_) {
       return { error: 'The background sound "' + e.name + '" in your library could not be read.' };
@@ -6590,7 +6672,15 @@ async function keepSound(
       old.mime = 'audio/mpeg';
       old.added = Date.now();
       if (credit) old.credit = credit;
-      await saveSounds(userId, list);
+      const kept = await changeSounds(userId, (l) => {
+        const e = l.find((x) => x.id === old.id);
+        if (!e) return false;
+        e.bytes = old.bytes;
+        e.mime = old.mime;
+        e.added = old.added;
+        if (credit) e.credit = credit;
+      });
+      if (!kept.ok) return { error: 'The new take was saved, but the library list could not be updated.' };
     } catch (e: any) {
       return { error: 'The new take could not be saved: ' + String((e && e.message) || e) };
     }
@@ -6613,7 +6703,15 @@ async function keepSound(
   try {
     await spindle.userStorage.writeBinary('sounds/' + entry.id, bytes, userId);
     list.push(entry);
-    await saveSounds(userId, list);
+    const kept = await changeSounds(userId, (l) => {
+      l.push(entry);
+    });
+    if (!kept.ok) {
+      try {
+        await spindle.userStorage.delete('sounds/' + entry.id, userId);
+      } catch (_) {}
+      throw new Error('the library list could not be updated');
+    }
   } catch (e: any) {
     // It still plays this time. It is not in the library, so the answer
     // carries no id, and says so: the next ask for it finds or makes it again.
@@ -7520,8 +7618,9 @@ async function panelRequest(p: any, userId: string | undefined) {
         } catch (e: any) {
           return answer({ type: 'uploaded', ok: false, error: 'The sound could not be saved: ' + String((e && e.message) || e) });
         }
-        list.push(entry);
-        const ok = await saveSounds(userId, list);
+        const ok = (await changeSounds(userId, (l) => {
+          l.push(entry);
+        })).ok;
         answer({ type: 'uploaded', ok, error: ok ? '' : 'The sound was saved, but the library list could not be updated.' });
         answer({ type: 'sounds', sounds: await loadSounds(userId) });
         return;
@@ -7538,21 +7637,21 @@ async function panelRequest(p: any, userId: string | undefined) {
         return;
       }
       case 'sound_edit': {
-        const list = await loadSounds(userId);
-        const e = list.find((x) => x.id === str(p.id, 64));
-        if (!e) return answer({ type: 'sounds', sounds: list });
-        if (typeof p.name === 'string') e.name = str(p.name, 160).trim() || e.name;
-        if (Array.isArray(p.triggers)) e.triggers = p.triggers.map((t: any) => str(t, 40).trim().toLowerCase()).filter(Boolean).slice(0, 12);
-        // '' makes a music track or a background sound a sound effect
-        // again. LOOP_PICK makes it a background sound.
-        if (typeof p.mood === 'string') {
-          const known = sceneMoodsOf(await loadSettings(userId)).some((m) => m.id === p.mood);
-          if (known) e.mood = p.mood;
-          else delete e.mood;
-          if (p.mood === LOOP_PICK) e.loop = true;
-          else delete e.loop;
-        }
-        const ok = await saveSounds(userId, list);
+        const known = typeof p.mood === 'string' && sceneMoodsOf(await loadSettings(userId)).some((m) => m.id === p.mood);
+        const { ok, list } = await changeSounds(userId, (l) => {
+          const e = l.find((x) => x.id === str(p.id, 64));
+          if (!e) return false;
+          if (typeof p.name === 'string') e.name = str(p.name, 160).trim() || e.name;
+          if (Array.isArray(p.triggers)) e.triggers = p.triggers.map((t: any) => str(t, 40).trim().toLowerCase()).filter(Boolean).slice(0, 12);
+          // '' makes a music track or a background sound a sound effect
+          // again. LOOP_PICK makes it a background sound.
+          if (typeof p.mood === 'string') {
+            if (known) e.mood = p.mood;
+            else delete e.mood;
+            if (p.mood === LOOP_PICK) e.loop = true;
+            else delete e.loop;
+          }
+        });
         if (!ok) notify('warning', 'The change to this sound could not be saved.', userId);
         answer({ type: 'sounds', sounds: list });
         return;
@@ -7581,24 +7680,25 @@ async function panelRequest(p: any, userId: string | undefined) {
           uses: 0,
           url,
         };
-        list.push(entry);
-        const ok = await saveSounds(userId, list);
+        const ok = (await changeSounds(userId, (l) => {
+          l.push(entry);
+        })).ok;
         answer({ type: 'uploaded', ok, error: ok ? '' : 'The link could not be saved to the library.' });
         answer({ type: 'sounds', sounds: await loadSounds(userId) });
         return;
       }
       case 'sound_delete': {
-        const list = await loadSounds(userId);
-        const at = list.findIndex((x) => x.id === str(p.id, 64));
-        if (at >= 0) {
-          const [gone] = list.splice(at, 1);
-          if (gone.source !== 'link') {
-            try {
-              await spindle.userStorage.delete('sounds/' + gone.id, userId);
-            } catch (_) {}
-          }
-          const ok = await saveSounds(userId, list);
-          if (!ok) notify('warning', 'The sound could not be removed from the library.', userId);
+        let gone: SoundEntry | null = null;
+        const { ok, list } = await changeSounds(userId, (l) => {
+          const at = l.findIndex((x) => x.id === str(p.id, 64));
+          if (at < 0) return false;
+          gone = l.splice(at, 1)[0];
+        });
+        if (!ok) notify('warning', 'The sound could not be removed from the library.', userId);
+        else if (gone && (gone as SoundEntry).source !== 'link') {
+          try {
+            await spindle.userStorage.delete('sounds/' + (gone as SoundEntry).id, userId);
+          } catch (_) {}
         }
         answer({ type: 'sounds', sounds: list });
         return;
@@ -7807,7 +7907,7 @@ async function panelRequest(p: any, userId: string | undefined) {
               await spindle.userStorage.delete('sounds/' + e.id, userId);
             } catch (_) {}
           }
-          ok = (await saveSounds(userId, [])) && ok;
+          ok = (await soundTurn(userId, () => saveSounds(userId, []))) && ok;
         }
         if (parts.indexOf('audio') >= 0) {
           const list = await loadClips(userId);
@@ -7885,6 +7985,12 @@ try {
 } catch (e: any) {
   logWarn('could not listen for permission changes: ' + String((e && e.message) || e));
 }
+
+// Open panels hear that this backend started, such as after an update, and
+// send again what they were still waiting on.
+try {
+  spindle.sendToFrontend({ type: 'backend_ready' });
+} catch (_) {}
 
 try {
   spindle.log.info('Auto Foley ' + VERSION + ' loaded.');

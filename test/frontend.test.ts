@@ -1181,3 +1181,32 @@ describe("the pause key", () => {
     for (const k of ["Alt+P", "Alt+K", "Ctrl+U", "Alt+Shift+U", "Ctrl+Shift+P"]) expect(keyTaken(k)).toBe(false);
   });
 });
+
+describe("time until Gemini's limits reset", () => {
+  const { untilPacificMidnight } = __testing as any;
+  test("an ordinary day: 9 pm Pacific is three hours from midnight", () => {
+    // July 15 2026, 21:00 in Los Angeles is 04:00 UTC on July 16.
+    expect(untilPacificMidnight(Date.UTC(2026, 6, 16, 4, 0, 0))).toBe(3 * 3600 * 1000);
+  });
+  test("the day the clocks go back has 25 hours", () => {
+    // November 1 2026, 00:30 in Los Angeles (PDT) is 07:30 UTC. Midnight on
+    // November 2 (PST) is 08:00 UTC, 24.5 hours later.
+    expect(untilPacificMidnight(Date.UTC(2026, 10, 1, 7, 30, 0))).toBe(24.5 * 3600 * 1000);
+  });
+  test("the day the clocks go forward has 23 hours", () => {
+    // March 8 2026, 00:30 in Los Angeles (PST) is 08:30 UTC. Midnight on
+    // March 9 (PDT) is 07:00 UTC, 22.5 hours later.
+    expect(untilPacificMidnight(Date.UTC(2026, 2, 8, 8, 30, 0))).toBe(22.5 * 3600 * 1000);
+  });
+});
+
+describe("file names", () => {
+  const { fileName } = __testing as any;
+  test("an accent written after its letter stays in the name", () => {
+    expect(fileName("Zoé at the pier")).toBe("Zoé at the pier");
+    expect(fileName("नमस्ते दोस्त")).toBe("नमस्ते दोस्त");
+  });
+  test("marks that are not letters still go", () => {
+    expect(fileName('Wren: "Hold on!"')).toBe("Wren Hold on");
+  });
+});

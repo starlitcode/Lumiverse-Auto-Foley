@@ -888,7 +888,10 @@ describe("directing a message, end to end", () => {
     const script = out.find((m) => m.type === "script").script;
     expect(script.lines[1].text).toBe("[flatly] Fine.");
     expect(script.directed).toBe(true);
-    expect(h.sent.every((s) => s.userId === "u7")).toBe(true);
+    // backend_ready goes to every panel when the backend starts, and carries
+    // nothing but its type.
+    const answers = h.sent.filter((s) => !(s.msg && s.msg.type === "backend_ready"));
+    expect(answers.every((s) => s.userId === "u7")).toBe(true);
   });
 
   test("the tokens the Director read and wrote are counted for the message", async () => {
@@ -1310,6 +1313,33 @@ describe("Freesound", () => {
     expect(h.box.cleanSettings({}).freesoundLicense).toBe("free");
     expect(h.box.cleanSettings({}).studioMusic).toBe(true);
     expect(h.box.cleanSettings({ studioMusic: false }).studioMusic).toBe(false);
+  });
+
+  test("two sounds found at the same time are both kept in the library", async () => {
+    const h = host({ cors: fsCors });
+    await h.ask({ type: "save", settings: { freesoundLicense: "any" } });
+    await h.ask({ type: "key_save", which: "freesound", key: "fs_key_123" });
+    await Promise.all([
+      h.ask({ type: "sound", description: "an old door creaking open" }),
+      h.ask({ type: "sound", description: "a kettle starting to whistle" }),
+    ]);
+    const list = (await h.ask({ type: "load" })).find((m) => m.type === "state").sounds;
+    expect(list.map((e: any) => e.name).sort()).toEqual(["a kettle starting to whistle", "an old door creaking open"]);
+  });
+
+  test("a full library makes room with its oldest made sound, and keeps your upload", async () => {
+    const sounds = [{ id: "u0", name: "my own bell", triggers: [], source: "upload", mime: "audio/mpeg", bytes: 4, added: 1, uses: 0 }];
+    for (let i = 1; i < 400; i++) sounds.push({ id: "f" + i, name: "made sound " + i, triggers: [], source: "made", mime: "audio/mpeg", bytes: 4, added: 1 + i, uses: 0 });
+    const files = new Map<string, any>([["u1/sounds/index.json", JSON.stringify({ sounds })]].concat(sounds.map((x) => ["u1/sounds/" + x.id, new Uint8Array([1, 2, 3, 4])])) as any);
+    const h = host({ cors: fsCors, files });
+    await h.ask({ type: "save", settings: { freesoundLicense: "any" } });
+    await h.ask({ type: "key_save", which: "freesound", key: "fs_key_123" });
+    await h.ask({ type: "sound", description: "a kettle starting to whistle" });
+    const list = (await h.ask({ type: "load" })).find((m) => m.type === "state").sounds;
+    expect(list.length).toBe(400);
+    expect(list.some((e: any) => e.id === "u0")).toBe(true);
+    expect(list.some((e: any) => e.id === "f1")).toBe(false);
+    expect(h.files.has("u1/sounds/f1")).toBe(false);
   });
 
   test("a sound is found, kept with its credit, and the key goes only to freesound.org", async () => {
@@ -2037,6 +2067,28 @@ describe("who is in the scene, read on this device", () => {
     expect(read('"Not tonight," said Wren.').named).toEqual({ 0: "Wren Halloway" });
   });
 
+  test("in a group chat, its members are offered before the rest of a long cast", () => {
+    const many = Array.from({ length: 14 }, (_, k) => ({ id: "c" + k, name: "Extra " + String.fromCharCode(65 + k), kind: "character" }));
+    many.push({ id: "q1", name: "Quill", kind: "character" } as any, { id: "q2", name: "Sorrel", kind: "character" } as any);
+    const cast = h.box.cleanSettings({ cast: many }).cast;
+    const picked = h.box.candidates(cast, '"Fine," came the answer from the dark.', "Somebody", ["Quill", "Sorrel"]).map((c: any) => c.name);
+    expect(picked).toContain("Quill");
+    expect(picked).toContain("Sorrel");
+  });
+
+  test("a first name two cast members share names neither", () => {
+    const two = h.box.cleanSettings({ cast: [{ id: "l", name: "Mira Lane", kind: "character" }, { id: "h", name: "Mira Holt", kind: "character" }] }).cast;
+    expect(h.box.findMember(two, "Mira")).toBeNull();
+    expect(h.box.findMember(two, "Mira Holt").name).toBe("Mira Holt");
+    const holt = two.filter((c: any) => c.name === "Mira Holt");
+    expect(h.box.findMember(holt, "Mira").name).toBe("Mira Holt");
+  });
+
+  test("the verb first with a name that ends in an accented letter", () => {
+    const accented = h.box.cleanSettings({ cast: [{ id: "z", name: "Zoé", kind: "character" }] }).cast;
+    expect(h.box.readScene(h.box.splitSegments('"Not tonight," said Zoé.'), accented, "Odile").named).toEqual({ 0: "Zoé" });
+  });
+
   test("a name with a speech verb before the quote", () => {
     expect(read('Odile whispered: "Keep walking."').named).toEqual({ 1: "Odile" });
   });
@@ -2135,6 +2187,17 @@ describe("who is in the scene, read on this device", () => {
     await h2.ask({ type: "direct", chatId: "c", messageId: "m", swipeId: 0, name: "Wren Halloway", text: '"Tickets," Barnaby said.' });
     const saved = JSON.parse(h2.files.get("u1/settings.json"));
     expect(saved.cast.find((c: any) => c.name === "Barnaby").addedBy).toBe("found");
+  });
+});
+
+describe("a cast member added while a message is directed", () => {
+  test("the panel is told before the Director is asked, so a save it sends meanwhile keeps them", async () => {
+    const h = host({ answers: [JSON.stringify({ lines: [{ i: 0, speaker: "Barnaby", text: "Tickets," }] })] });
+    const out = await h.ask({ type: "direct", chatId: "c", messageId: "m", swipeId: 0, name: "Wren Halloway", text: '"Tickets," Barnaby said.' });
+    const told = out.findIndex((m: any) => m.type === "state_changed" && m.settings.cast.some((c: any) => c.name === "Barnaby"));
+    const directing = out.findIndex((m: any) => m.type === "directing");
+    expect(told).toBeGreaterThan(-1);
+    expect(directing).toBeGreaterThan(told);
   });
 });
 
@@ -2410,6 +2473,20 @@ describe("Stop while the script is written", () => {
     const log = out.find((m: any) => m.type === "script").script.log.join(" ");
     expect(log).toContain("Stopped before the Director answered.");
     expect(h.files.has("u1/scripts.json")).toBe(false);
+  });
+});
+
+describe("Stop while the Decision model is asked", () => {
+  test("the Director is not asked after it", async () => {
+    const h = host({ answers: [JSON.stringify({ lines: [] })], decide: () => new Promise((r) => setTimeout(() => r({ answers: {} }), 120)) });
+    await h.ask({ type: "save", settings: { decisionsOn: true, cast: [{ id: "a", name: "Mara Vell", kind: "character" }, { id: "b", name: "Tobin", kind: "npc" }] } });
+    const going = h.ask({ type: "direct", chatId: "c1", messageId: "m2", swipeId: 0, name: "Mara Vell", text: 'Mara looked at Tobin. "Go." "No," he said.' });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(h.calls.decisions.length).toBe(1);
+    await h.ask({ type: "direct_stop" });
+    const out = await going;
+    expect(h.calls.generate.length).toBe(0);
+    expect(out.find((m: any) => m.type === "script").script.log.join(" ")).toContain("Stopped before the Director was asked.");
   });
 });
 

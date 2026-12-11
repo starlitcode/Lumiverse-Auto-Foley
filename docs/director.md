@@ -221,7 +221,7 @@ A Decision model answers questions with a choice or a chance. It writes no text.
 
 With **Use a Decision model** on:
 
-- It picks who says each quoted line, from up to 12 people in the cast. A pick it is less sure of than **How sure it must be** is left to the Director.
+- It picks who says each quoted line, from up to 12 people in the cast. People named in the message come first, then whoever posted it, then, in a group chat, the members shown in Lumiverse's group bar. A pick it is less sure of than **How sure it must be** is left to the Director.
 - With sounds on, it gives the chance that each narration line describes a sound. The Director is told these chances. With **Only sounds the text shows** on, a line at or over **How sure it must be** keeps its sounds.
 - **How sure it must be** is 50% by default, from 10% to 95%. It sits under **Use a Decision model**.
 - **How sure for your own characters** is 80% by default, under it. A reply is mostly the other characters speaking. So in a reply, a line goes to one of your personas only at this or higher, unless the text names them. Below it, the line is left to the Director. In your own message, **How sure it must be** applies.

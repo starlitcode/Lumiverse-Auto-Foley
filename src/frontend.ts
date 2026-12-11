@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.19.1';
+const VERSION = '1.20.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -978,8 +978,10 @@ function faceGroups(parts: { kind: string; text: string }[], faces?: FaceWords[]
 }
 
 // A name that is safe as a file name on every system.
+// Accent marks are kept, both those written into a letter and those written
+// after it, as Hindi and Thai and some keyboards do.
 function fileName(text: string): string {
-  return String(text || '').replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'performance';
+  return String(text || '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'performance';
 }
 
 // How long a word takes to say, roughly: its groups of vowels, at least one.
@@ -1568,12 +1570,21 @@ function limitSpan(said: string): 'day' | 'minute' | '' {
   return '';
 }
 // How long until midnight Pacific time, when Google resets Gemini's limits
-// for the day. A time the browser cannot work out counts as one hour.
+// for the day. A time the browser cannot work out counts as one hour. On the
+// two days a year the clocks change, the day has 23 or 25 hours, so the
+// guess is checked against the Pacific clock and moved by the hour it is off.
 function untilPacificMidnight(now = Date.now()): number {
   try {
-    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(now));
-    const n = (t: string) => Number((parts.find((x) => x.type === t) || { value: '0' }).value) || 0;
-    const left = 86400 - (n('hour') * 3600 + n('minute') * 60 + n('second'));
+    const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+    const secsIn = (at: number) => {
+      const parts = clock.formatToParts(new Date(at));
+      const n = (t: string) => Number((parts.find((x) => x.type === t) || { value: '0' }).value) || 0;
+      return n('hour') * 3600 + n('minute') * 60 + n('second');
+    };
+    let left = 86400 - secsIn(now);
+    const then = secsIn(now + left * 1000);
+    if (then >= 43200) left += 86400 - then;
+    else left -= then;
     return Math.max(60, left) * 1000;
   } catch (_) {
     return 3600000;
@@ -3729,7 +3740,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
 
   // ---- talking to the backend ----
-  type Pending = { resolve: (v: any) => void; reject: (e: any) => void; timer: any; arm?: () => void; again?: () => void; away?: boolean };
+  type Pending = { resolve: (v: any) => void; reject: (e: any) => void; timer: any; arm?: () => void; again?: () => void; resend?: () => void; away?: boolean };
   const pending = new Map<string, Pending>();
   // Each request already answered, by its id and the type of its answer. A
   // request asked again after the page was put away can be answered twice,
@@ -3812,7 +3823,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         }
         if (entry.away) return backAgain(entry);
         pending.delete(requestId);
-        reject(new Error('The backend stopped. Reload the page.'));
+        reject(new Error('Auto Foley\'s backend did not answer in time. Try again in a moment.'));
       };
       entry.timer = setTimeout(giveUp, timeoutMs);
       entry.arm = () => {
@@ -3825,6 +3836,14 @@ export function setup(ctx: Ctx, overrides?: any) {
             ctx.sendToBackend(Object.assign({ requestId }, msg));
           } catch (_) {}
         };
+      // A backend that started again, such as for an update, lost every
+      // request it had. Each one still waiting is sent to it again.
+      entry.resend = () => {
+        try {
+          ctx.sendToBackend(Object.assign({ requestId }, msg));
+        } catch (_) {}
+        if (entry.arm) entry.arm();
+      };
       pending.set(requestId, entry);
       try {
         ctx.sendToBackend(Object.assign({ requestId }, msg));
@@ -3837,6 +3856,12 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
 
   function onPush(msg: any) {
+    if (msg.type === 'backend_ready') {
+      const waiting = Array.from(pending.values()).filter((p) => p.resend);
+      if (waiting.length) log('Auto Foley\'s backend started again, so what it was asked is asked again.');
+      for (const p of waiting) (p.resend as () => void)();
+      return;
+    }
     if (msg.type === 'permissions' && Array.isArray(msg.granted)) {
       // Lumiverse changed a permission: every notice follows at once, and
       // the Log says which.
@@ -3864,9 +3889,21 @@ export function setup(ctx: Ctx, overrides?: any) {
         paintFloat();
       }
     } else if (msg.type === 'state_changed' && msg.settings) {
-      // The backend added someone to the cast. Its copy is the newer one.
-      S = Object.assign({}, DEFAULTS, msg.settings);
-      sawOnAccount(msg.settings);
+      // The backend added someone to the cast. With a change of yours still
+      // waiting to be saved, only the new cast members are taken, and that
+      // save carries them. Otherwise its copy is the newer one.
+      const waitingSave = !!saveTimer || unsentBase !== null;
+      if (waitingSave && Array.isArray(msg.settings.cast)) {
+        const have = new Set((S.cast || []).map((m: any) => m && m.id));
+        const fresh = msg.settings.cast.filter((m: any) => m && m.id && !have.has(m.id));
+        if (fresh.length) {
+          S.cast = (S.cast || []).concat(fresh);
+          save();
+        }
+      } else {
+        S = Object.assign({}, DEFAULTS, msg.settings);
+        sawOnAccount(msg.settings);
+      }
       keepLocal();
       if (tab === 'cast') {
         const came = arriveNew('.af-person[data-person]', 'data-person');
@@ -4140,6 +4177,22 @@ export function setup(ctx: Ctx, overrides?: any) {
   // so on any other page of the app, such as the home screen, no chat is open
   // even though the app still remembers the last one. Where there is no
   // address to read, the app's own answer is used.
+  // The names in Lumiverse's group bar, one button for each member with the
+  // name as its title. Empty outside a group chat. Sent with a message to
+  // direct, so the Decision model's list puts this chat's members first.
+  function groupMembers(): string[] {
+    const out: string[] = [];
+    try {
+      for (const b of Array.from(document.querySelectorAll('button[class*="_member_"][title]'))) {
+        if (b.closest(OTHER_UI)) continue;
+        const name = String(b.getAttribute('title') || '').trim();
+        if (name && out.indexOf(name) < 0) out.push(name);
+        if (out.length >= 16) break;
+      }
+    } catch (_) {}
+    return out.length >= 2 ? out : [];
+  }
+
   function activeChatId(): string {
     let path = '';
     let web = false;
@@ -10161,7 +10214,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     } else B(g, 1, 0, 0);
   }
 
-  // Makes the video, recorded as it plays, silently. It takes as long as the
+  // Makes the video, recorded as it plays, with no sound. It takes as long as the
   // performance, with the title and the fade at the end.
   // True while a video gets ready, before it records, so a second press
   // cannot start a second one.
@@ -11146,22 +11199,28 @@ export function setup(ctx: Ctx, overrides?: any) {
     const t = setTimeout(() => {
       timers.delete(t);
       const began = Date.now();
-      const step = setInterval(() => {
+      // Held with the timers, which teardown clears, and let go when done,
+      // so each applause adds nothing that stays.
+      const end = () => {
+        clearInterval(step);
+        timers.delete(step);
+      };
+      const step: any = setInterval(() => {
         if (!isLive() || (audio === el && paused)) {
-          if (!isLive()) clearInterval(step);
+          if (!isLive()) end();
           return;
         }
         const k = Math.min(1, (Date.now() - began) / FADE);
         el.volume = full * (1 - k);
         if (k >= 1) {
-          clearInterval(step);
+          end();
           try {
             el.pause();
           } catch (_) {}
           if (el.onended) el.onended();
         }
       }, 50);
-      disposers.push(() => clearInterval(step));
+      timers.add(step);
     }, holdMs);
     timers.add(t);
   }
@@ -11433,7 +11492,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     let p = preparing.get(key);
     if (!p) {
       p = rpc(
-        { type: 'direct', chatId, messageId, swipeId, text: String(m.content || ''), name: String(m.name || ''), isUser: !!m.is_user, fresh, engine },
+        { type: 'direct', chatId, messageId, swipeId, text: String(m.content || ''), name: String(m.name || ''), isUser: !!m.is_user, fresh, engine, members: chatId === activeChatId() ? groupMembers() : [] },
         // The backend says it is still working every 10 seconds, however
         // long the Director takes, so a minute with no word means it stopped.
         Number(opts.directWaitMs) > 0 ? Number(opts.directWaitMs) : 60000,
@@ -12327,7 +12386,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         grid.replaceChildren();
         const n = savedShown[key] || 20;
         for (const e of items.slice(0, n)) {
-          const row = savedRow(e, said);
+          const row = savedRow(e);
           entryOnce(row, seen, String(e.key || ''));
           grid.appendChild(row);
         }
@@ -12569,7 +12628,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     return wrap;
   }
 
-  function savedRow(e: any, said: HTMLElement): HTMLElement {
+  function savedRow(e: any): HTMLElement {
     const row = el('<div class="af-saved" data-af-saved-row></div>');
     row.setAttribute('data-af-key', String(e.key || ''));
     const when = e.keptAt ? new Date(e.keptAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
@@ -13180,9 +13239,13 @@ export function setup(ctx: Ctx, overrides?: any) {
   const retryHeld = new Map<string, number>();
   const RETRY_HOLD_MS = 600000;
   // A chat whose reply Auto Retry is judging, since when. Waited on for 3
-  // seconds at most, the same as Auto Refine.
+  // seconds at most, the same as Auto Refine. A wait that runs out forgets
+  // the chat, and so does a mark older than 30 minutes: a reply that was
+  // stopped never sends the word that it was judged, and every reply after
+  // it would wait the 3 seconds.
   const retryJudging = new Map<string, number>();
   const RETRY_JUDGE_WAIT_MS = 3000;
+  const RETRY_JUDGE_MAX_MS = 30 * 60 * 1000;
   // The reply left unplayed because a retry was coming, by chat, so it plays
   // after all if the retry is called off.
   const leftForRetry = new Map<string, string>();
@@ -13197,8 +13260,16 @@ export function setup(ctx: Ctx, overrides?: any) {
     const from = Date.now();
     const check = () => {
       if (!alive) return;
-      const since = retryJudging.get(chatId) || 0;
-      if (since && Date.now() - from < RETRY_JUDGE_WAIT_MS) {
+      let since = retryJudging.get(chatId) || 0;
+      if (since && Date.now() - since > RETRY_JUDGE_MAX_MS) {
+        retryJudging.delete(chatId);
+        since = 0;
+      }
+      if (since && Date.now() - from >= RETRY_JUDGE_WAIT_MS) {
+        retryJudging.delete(chatId);
+        since = 0;
+      }
+      if (since) {
         const t = setTimeout(() => {
           timers.delete(t);
           check();
@@ -13219,11 +13290,18 @@ export function setup(ctx: Ctx, overrides?: any) {
   // A reply that ended, from Lumiverse's end event or from a reroll Auto
   // Retry added itself, which raises no end event.
   function replyEnded(chatId: string, messageId: string) {
+    // Played only in the chat it came from. After a wait, the chat on screen
+    // can be another one, where the reply cannot be found.
+    const stillHere = (): boolean => {
+      if (!chatId || !activeChatId() || activeChatId() === chatId) return true;
+      log('You moved to another chat before the new reply played, so it was not played.');
+      return false;
+    };
     // A reply pressed while it was written plays now, as autoplay would.
     // Left for a retry, its player closes.
     if (afterWriting.has(messageId) && !S.autoplay) {
       whenQuiet(messageId, () => afterRetryVerdict(chatId, messageId, () => {
-        if (afterWriting.has(messageId)) autoPlay(messageId);
+        if (afterWriting.has(messageId) && stillHere()) autoPlay(messageId);
       }, () => dropWait(messageId)));
       return;
     }
@@ -13236,7 +13314,9 @@ export function setup(ctx: Ctx, overrides?: any) {
           timedPhase('Waiting a moment, in case the new reply is still being changed');
           paintStage();
         }
-        whenQuiet(messageId, () => afterRetryVerdict(chatId, messageId, () => autoPlay(messageId)));
+        whenQuiet(messageId, () => afterRetryVerdict(chatId, messageId, () => {
+          if (stillHere()) autoPlay(messageId);
+        }));
       } else {
         if (idle) {
           phase = 'Waiting ' + S.autoplayDelay + ' s before playing the new reply';
@@ -13244,7 +13324,9 @@ export function setup(ctx: Ctx, overrides?: any) {
         }
         const t = setTimeout(() => {
           timers.delete(t);
-          afterRetryVerdict(chatId, messageId, () => autoPlay(messageId));
+          afterRetryVerdict(chatId, messageId, () => {
+            if (stillHere()) autoPlay(messageId);
+          });
         }, wait);
         timers.add(t);
       }
@@ -13292,11 +13374,37 @@ export function setup(ctx: Ctx, overrides?: any) {
           writing.set(target, String((p && p.generationId) || ''));
           // A cap, for ends that never came, such as a page put away.
           while (writing.size > 20) writing.delete(writing.keys().next().value as string);
+          // The reply being played or directed is written again, by a
+          // regenerate, a swipe or Auto Retry. What is playing is the old
+          // version, so it stops, and the new one plays when it ends, as any
+          // reply does.
+          const i = waiting.indexOf(target);
+          if (i >= 0) waiting.splice(i, 1);
+          if (show && show.messageId === target) {
+            stop('The reply is being written again.');
+            log('The reply that was playing is being written again, so it stopped.');
+          } else if (busyMessage === target) {
+            const rest = waiting.slice();
+            stopDirecting();
+            waiting.push(...rest);
+            log('The reply being directed is being written again, so the Director was stopped.');
+          }
         }
         const chatId = String((p && p.chatId) || '');
         if (!chatId) return;
         retryHeld.delete(chatId);
-        leftForRetry.delete(chatId);
+        // A start for another message, as the next character's reply in a
+        // group chat, makes Auto Retry call its retry off, and the reply left
+        // for it then plays. That word can come just after this start, so
+        // the reply is kept for two seconds.
+        const left = leftForRetry.get(chatId);
+        if (left && target && target !== left) {
+          const t = setTimeout(() => {
+            timers.delete(t);
+            if (leftForRetry.get(chatId) === left) leftForRetry.delete(chatId);
+          }, 2000);
+          timers.add(t);
+        } else leftForRetry.delete(chatId);
       }),
     );
   } catch (_) {}
@@ -13408,8 +13516,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       ctx.events.on('MESSAGE_SENT', (p: any) => {
         if (!alive || !S.readOwnMessages || !S.autoplay) return;
         const m = p && p.message;
-        if (!onIn(p && (p.chatId || (m && m.chat_id)))) return;
+        const sentIn = String((p && (p.chatId || (m && m.chat_id))) || '');
+        if (!onIn(sentIn)) return;
         if (!m || !m.is_user || !m.id) return;
+        // Sent from another tab or device, in a chat not on screen here.
+        if (sentIn && activeChatId() && sentIn !== activeChatId()) return;
         if (heldByLimit()) return;
         perform(String(m.id));
       }),
@@ -16383,7 +16494,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const at = floatAt();
     playerOpen = !!(at && at.open);
     levelsOpen = !!(at && at.levels);
-    const start = at ? { x: Math.max(8, Math.min(at.x, vw - d - 8)), y: Math.max(8, Math.min(at.y, vh - d - 8)) } : { x: 16, y: Math.max(16, Math.min(160, vh - d - 8)) };
+    // Never moved, it starts lower on the left than Auto Refine's button,
+    // which starts at 160, so the two do not land on top of each other.
+    const start = at ? { x: Math.max(8, Math.min(at.x, vw - d - 8)), y: Math.max(8, Math.min(at.y, vh - d - 8)) } : { x: 16, y: Math.max(16, Math.min(240, vh - d - 8)) };
     // Saved open, the place kept is the button's, and the player opens from it.
     floatHome = playerOpen ? { x: start.x, y: start.y } : null;
     try {
@@ -17179,7 +17292,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const th = q('theater') as HTMLElement;
     // A performance starting or ending changes the box smoothly. A change
     // between two parts while one runs is put in when it lands.
-    const paint = () => paintTheaterNow(sh, it);
+    const paint = () => paintTheaterNow(it);
     const playing = /^\d+:/.test(String(was));
     if ((was === 'none' && key !== 'none') || (playing && key === 'none') || (th as any)._afSwap) {
       if (carried && !calm()) {
@@ -17193,7 +17306,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     } else paint();
   }
 
-  function paintTheaterNow(sh: any, it: any) {
+  function paintTheaterNow(it: any) {
     if (!stageRefs) return;
     const q = stageRefs.q;
     const who = q('who');
@@ -17418,10 +17531,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (!chatWords || chatWords.key !== key) {
       const ranges: (Range | null)[] = [];
       let msg: Element | null = null;
+      // The first one outside another extension's part of the page, which
+      // can draw its own copy of the chat with the same ids.
       try {
-        msg = document.querySelector('[data-message-id="' + String(show.messageId).replace(/["\\]/g, '') + '"]');
+        const all = document.querySelectorAll('[data-message-id="' + String(show.messageId).replace(/["\\]/g, '') + '"]');
+        for (const one of Array.from(all)) {
+          if (!one.closest(OTHER_UI)) {
+            msg = one;
+            break;
+          }
+        }
       } catch (_) {}
-      if (msg && msg.closest(OTHER_UI)) msg = null;
       // Only the message text, which Lumiverse marks in both chat modes. The
       // rest of the row holds the name and the time, and a name that starts
       // the text too would be lit in the wrong place.
@@ -20444,7 +20564,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       '<div class="af-sound" data-af-sound="' + esc(String(s.id)) + '"><button type="button" class="af-round" title="Play" aria-label="Play">' + ICON_PLAY + '</button>' +
         '<div class="af-sound-main"><div class="af-sound-name"></div><div class="af-sound-meta">' +
         (s.source === 'upload' ? 'Yours' : s.source === 'link' ? 'A link' : s.source === 'found' ? 'Found on Freesound' : 'Made by ElevenLabs') + ' · ' +
-        (s.source === 'link' ? '' : Math.max(1, Math.round((s.bytes || 0) / 1024)) + ' KB · ') + 'played ' + (s.uses || 0) + ' times</div>' +
+        (s.source === 'link' ? '' : Math.max(1, Math.round((s.bytes || 0) / 1024)) + ' KB · ') + 'played ' + (s.uses === 1 ? 'once' : (s.uses || 0) + ' times') + '</div>' +
         (s.source === 'found' && s.credit ? creditHtml(s.credit) : '') +
         '<input type="text" class="af-field" placeholder="Trigger words, with commas"></div>' +
         (s.source === 'made' ? '<button type="button" class="af-btn" data-again>Make it again</button>' : s.source === 'found' ? '<button type="button" class="af-btn" data-again>Find another</button>' : '') +
@@ -31951,7 +32071,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (eng.supported) add(true, 'Its engine is ' + eng.label + '. ' + engineAbility(eng));
         for (const w of engineWarnings(eng, conn, conn.model)) add(false, w);
         const v = await loadVoices(conn.id, conn.model);
-        add(!!v.voices.length, v.voices.length ? v.voices.length + ' voices are available.' : v.why || 'No voices came back from ' + serviceName(conn) + '.');
+        add(!!v.voices.length, v.voices.length ? v.voices.length + (v.voices.length === 1 ? ' voice is available.' : ' voices are available.') : v.why || 'No voices came back from ' + serviceName(conn) + '.');
       }
       // People who speak through a connection of their own.
       const own = (S.cast as Member[]).filter((x) => x.connection && x.connection !== (conn && conn.id));
@@ -32761,9 +32881,13 @@ export function setup(ctx: Ctx, overrides?: any) {
   ];
   const debugPicked: Record<string, boolean> = { settings: true, cast: true, environment: true, activity: true };
 
+  // The reader's own time, with the zone, so a report read later or by
+  // someone else says when it was taken.
   function stamp(d: Date): string {
     const p = (n: number) => String(n).padStart(2, '0');
-    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    const off = -d.getTimezoneOffset();
+    const zone = 'UTC' + (off >= 0 ? '+' : '-') + Math.floor(Math.abs(off) / 60) + (Math.abs(off) % 60 ? ':' + p(Math.abs(off) % 60) : '');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + ' (' + zone + ')';
   }
 
   function shown(v: any): string {
@@ -32826,11 +32950,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       // shown: the words to hide, a video's own title, its notes, the names
       // of groups and the ids of chats.
       const PRIVATE: Record<string, (v: any) => string> = {
-        censorWords: (v) => String(v || '').split(/\n/).filter((x) => x.trim()).length + ' entries',
+        censorWords: (v) => { const n = String(v || '').split(/\n/).filter((x) => x.trim()).length; return n + (n === 1 ? ' entry' : ' entries'); },
         videoTitleText: (v) => String(v || '').length + ' characters',
         videoNotes: (v) => (Array.isArray(v) ? v.length : 0) + ' notes',
         groups: (v) => (Array.isArray(v) ? v.length : 0) + ' groups',
-        chatsOff: (v) => (Array.isArray(v) ? v.length : 0) + ' chats',
+        chatsOff: (v) => { const n = Array.isArray(v) ? v.length : 0; return n + (n === 1 ? ' chat' : ' chats'); },
         savedFolders: (v) => (Array.isArray(v) ? v.length : 0) + ' folders',
         projectFolders: (v) => (Array.isArray(v) ? v.length : 0) + ' folders',
         videoLooks: (v) => (Array.isArray(v) ? v.length : 0) + ' looks',
@@ -33120,7 +33244,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
+export const __testing = { untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
