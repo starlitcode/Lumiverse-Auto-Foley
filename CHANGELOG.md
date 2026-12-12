@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.21.2
+
+_2026-12-12_
+
+### Fixed
+
+- **A group's editor closes smoothly.** On the Cast tab, Cancel or Save in a group's editor took the editor away at once. The editor now fades out, and the group fades back in where it was while the space eases to its height. Edit swaps them the same way. With Reduce motion it changes at once.
+
+---
+
 ## 1.21.1
 
 _2026-12-11_

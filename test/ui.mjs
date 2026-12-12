@@ -3075,6 +3075,27 @@ if (section("steady")) {
   }
 }
 
+// Presses a button that swaps one part for another in the same place, and
+// reads, on every frame, how faded the old part is while it is there, and how
+// faded and how tall the new part is once it is drawn.
+const GROUP_SWAP = async (c) => {
+  const b = [...document.querySelectorAll(c.sel)].find((x) => x.textContent.trim() === c.text && x.getBoundingClientRect().height > 0);
+  const oldEl = document.querySelector(c.from);
+  if (!b || !oldEl) return { error: "has nothing to press" };
+  b.click();
+  const out = [];
+  const inn = [];
+  const t0 = performance.now();
+  while (performance.now() - t0 < 900) {
+    if (oldEl.isConnected) out.push(Number(getComputedStyle(oldEl).opacity));
+    const n = document.querySelector(c.to);
+    if (n && n !== oldEl) inn.push({ o: Number(getComputedStyle(n).opacity), h: n.getBoundingClientRect().height });
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+  const n = document.querySelector(c.to);
+  return { out, inn, end: n ? n.getBoundingClientRect().height : -1, left: n ? n.style.cssText : "" };
+};
+
 if (section("groups")) {
   console.log("Groups in the Cast tab");
   for (const size of SIZES) {
@@ -3120,10 +3141,43 @@ if (section("groups")) {
     await ed2.locator(".af-btn", { hasText: "Cancel" }).click();
     await page.waitForTimeout(300);
     check((await page.locator(".af-group-count").textContent()).includes("1 person"), where + ": Cancel changes nothing");
+    // Edit and Cancel swap the group and its editor smoothly: the old one
+    // fades out, then the new one fades in while the space eases from one
+    // height to the other.
+    await page.waitForTimeout(400);
+    for (const step of [{ text: "Edit", sel: ".af-group-head .af-btn", from: ".af-group[data-group]", to: "[data-af-group-edit]" }, { text: "Cancel", sel: "[data-af-group-edit] .af-btn", from: "[data-af-group-edit]", to: ".af-group[data-group]" }]) {
+      const r = await page.evaluate(GROUP_SWAP, step);
+      const say = where + ": " + step.text + " ";
+      if (r.error) {
+        check(false, say + r.error);
+        continue;
+      }
+      const hs = r.inn.map((x) => Math.round(x.h));
+      const steps = r.inn.slice(1).map((x, i) => x.h - r.inn[i].h);
+      const travel = Math.abs(r.end - (r.inn[0] ? r.inn[0].h : r.end));
+      const biggest = Math.max(0, ...steps.map(Math.abs));
+      const detail = " (out " + r.out.map((x) => x.toFixed(2)).join(",") + "; in " + r.inn.slice(0, 4).map((x) => x.o.toFixed(2)).join(",") + "; heights " + hs.slice(0, 10).join(",") + " to " + Math.round(r.end) + ")";
+      check(r.out.length >= 3 && r.out[0] > 0.9 && r.out[r.out.length - 1] < 0.6, say + "fades the old part out over several frames" + detail);
+      check(r.inn.length > 0 && r.inn[0].o < 0.9 && r.inn[r.inn.length - 1].o > 0.99, say + "fades the new part in" + detail);
+      check(travel > 8 && biggest < travel * 0.6, say + "eases the space to the new height" + detail);
+      check(!/height|opacity|transform/.test(r.left), say + "takes its styles off once it settles (" + r.left + ")");
+    }
     await page.locator(".af-group-head .af-btn", { hasText: "Delete" }).click();
     await page.waitForTimeout(300);
     check((await page.locator(".af-group").count()) === 0 && (await page.locator(".af-page > .af-person").count()) >= 4, where + ": deleting the group keeps its people in the cast");
     check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // With Reduce motion, Edit and Cancel swap the group and its editor at once.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, "window.__settings.reduceMotion = true; window.__settings.groups = [{ id: 'fq1', name: 'Quay', open: true }];");
+    await toTab(page, "cast");
+    await page.waitForTimeout(250);
+    for (const step of [{ text: "Edit", sel: ".af-group-head .af-btn", from: ".af-group[data-group]", to: "[data-af-group-edit]" }, { text: "Cancel", sel: "[data-af-group-edit] .af-btn", from: "[data-af-group-edit]", to: ".af-group[data-group]" }]) {
+      const r = await page.evaluate(GROUP_SWAP, step);
+      check(!r.error && r.out.length <= 1 && r.inn.length > 0 && r.inn[0].o > 0.99 && Math.abs(r.inn[0].h - r.end) <= 1, "Reduce motion: " + step.text + " swaps at once (" + (r.error || "out " + r.out.length + " frames, first opacity " + (r.inn[0] ? r.inn[0].o : "none")) + ")");
+    }
+    check(!errors.length, "Reduce motion: no console errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
 }
