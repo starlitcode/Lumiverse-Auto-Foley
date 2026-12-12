@@ -3108,6 +3108,24 @@ function sampleHelp(eng) {
 // The file ending for audio as the voice service sent it, from its first
 // bytes, with its type as the fallback. Voice services differ, and some
 // send no type, so the bytes are read first.
+// The file with the type its name says. Android's file namer adds an
+// extension when the type and the name do not match, such as ".mp3" to a
+// sample named ".wav" that came back typed as MP3, or ".bin" for no type.
+const FILE_TYPES = {
+    wav: 'audio/wav',
+    mp3: 'audio/mpeg',
+    ogg: 'audio/ogg',
+    flac: 'audio/flac',
+    m4a: 'audio/mp4',
+    mp4: 'video/mp4',
+    zip: 'application/zip',
+    json: 'application/json',
+};
+function typedFor(blob, name) {
+    const ext = (/\.([a-z0-9]+)$/i.exec(name) || ['', ''])[1].toLowerCase();
+    const type = ext === 'webm' ? (/^audio\//.test(blob.type) ? 'audio/webm' : 'video/webm') : FILE_TYPES[ext] || '';
+    return !type || blob.type === type ? blob : new Blob([blob], { type });
+}
 function audioExt(head, type) {
     const at = (s) => s.split('').every((c, k) => head[k] === c.charCodeAt(0));
     if (at('RIFF'))
@@ -5497,7 +5515,7 @@ export function setup(ctx, overrides) {
     // file as "download" with an unknown type, so that app saved it as the
     // file's id with ".bin".
     async function saveFile(blob, name) {
-        return pageDownload(blob, name);
+        return pageDownload(typedFor(blob, name), name);
     }
     function pageDownload(blob, name) {
         try {
@@ -34882,7 +34900,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
-export const __testing = { untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, builtInSample, sampleHelp, sampleSends };
+export const __testing = { untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same
