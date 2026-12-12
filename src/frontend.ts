@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.21.1';
+const VERSION = '1.21.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -14263,6 +14263,62 @@ export function setup(ctx: Ctx, overrides?: any) {
     b._afSwap = out;
   }
 
+  // One part drawn in the place of another, such as a group's editor in the
+  // place of the group. The old part fades and slides 4 pixels up and out,
+  // keeping its space. Then draw puts the new part in and returns it, and
+  // the new part fades and slides in while its space eases from the old
+  // height to its own, so the rows under it move over several frames. With
+  // Reduce motion, or with the old part out of sight, draw runs at once.
+  function swapPlace(old: HTMLElement | null | undefined, draw: () => HTMLElement | null | undefined) {
+    if (!old || !old.isConnected || calm() || !old.getClientRects().length) {
+      draw();
+      return;
+    }
+    // offsetHeight is in CSS pixels, so UI Scale does not change it.
+    const h0 = old.offsetHeight;
+    // A swap that drew the old part and is still settling leaves its styles
+    // to this one, so it does not put the old part back in full view.
+    (old as any)._afSwapRun = ((old as any)._afSwapRun || 0) + 1;
+    old.style.pointerEvents = 'none';
+    old.style.transition = 'opacity 150ms ease-in, transform 150ms ease-in';
+    old.style.opacity = '0';
+    old.style.transform = 'translateY(-4px)';
+    const out = setTimeout(() => {
+      timers.delete(out);
+      const box = draw();
+      if (!box || !box.isConnected || calm()) return;
+      const st = box.style;
+      st.animation = 'none';
+      const how = getComputedStyle(box);
+      const goal = { opacity: how.opacity, transform: how.transform };
+      // A content-box box counts its padding and edge outside its height.
+      const edges = how.boxSizing === 'border-box' ? 0 : ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((n, k) => n + (parseFloat((how as any)[k]) || 0), 0);
+      const h1 = box.offsetHeight;
+      const ease = h0 > 0 && h1 > 0 && Math.abs(h1 - h0) > 1;
+      const was = { transition: st.transition, opacity: st.opacity, transform: st.transform, height: st.height, minHeight: st.minHeight, overflow: st.overflow };
+      st.transition = 'none';
+      st.opacity = '0';
+      st.transform = 'translateY(-4px)';
+      if (ease) {
+        st.overflow = 'hidden';
+        st.minHeight = '0px';
+        st.height = Math.max(0, h0 - edges) + 'px';
+      }
+      void box.offsetWidth;
+      st.transition = 'opacity 220ms ease-out, transform 220ms ease-out' + (ease ? ', height 240ms ease-out' : '');
+      st.opacity = goal.opacity;
+      st.transform = goal.transform;
+      if (ease) st.height = Math.max(0, h1 - edges) + 'px';
+      const run = ((box as any)._afSwapRun = ((box as any)._afSwapRun || 0) + 1);
+      const done = setTimeout(() => {
+        timers.delete(done);
+        if ((box as any)._afSwapRun === run) Object.assign(st, was);
+      }, 280);
+      timers.add(done);
+    }, 150);
+    timers.add(out);
+  }
+
   // CSS transitions, the same as Auto Retry and Auto Refine. Phones can draw
   // the whole tab blank for a frame when a box like this is moved with the
   // Web Animations API. The styles set here are taken off once it has
@@ -17855,7 +17911,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         const nm = d.name.trim().slice(0, 60);
         if (!nm) return alreadyLine(name, 'Type a name for the group first.', false);
         // A new group's editor goes the way it came, and the group arrives
-        // in the list.
+        // in the list. An existing group's editor fades out, and the group
+        // fades in where it was.
         if (isNew) await leave(c);
         let id = d.id;
         if (isNew) {
@@ -17868,30 +17925,47 @@ export function setup(ctx: Ctx, overrides?: any) {
           if (d.members.has(m.id)) m.group = id;
           else if (m.group === id) m.group = '';
         }
-        groupDraft = null;
         save();
-        renderTab();
-        if (isNew) arrive(page.querySelector('.af-group[data-group="' + CSS.escape(id) + '"]'));
+        const shown = () => page.querySelector('.af-group[data-group="' + CSS.escape(id) + '"]') as HTMLElement | null;
+        const draw = () => {
+          groupDraft = null;
+          renderTab();
+          return shown();
+        };
+        if (isNew) {
+          draw();
+          arrive(shown());
+        } else swapPlace(c, draw);
       }, 'af-primary'),
     );
     row.appendChild(
       button('Cancel', async () => {
-        if (isNew) await leave(c);
-        groupDraft = null;
-        renderTab();
+        const draw = () => {
+          groupDraft = null;
+          renderTab();
+          return isNew ? null : (page.querySelector('.af-group[data-group="' + CSS.escape(d.id) + '"]') as HTMLElement | null);
+        };
+        if (isNew) {
+          await leave(c);
+          draw();
+        } else swapPlace(c, draw);
       }),
     );
     c.appendChild(row);
     return c;
   }
   function editGroup(f: Group | null) {
-    groupDraft = f
-      ? { id: f.id, name: f.name, members: new Set((S.cast as Member[]).filter((m) => m.group === f.id).map((m) => m.id)) }
-      : { id: 'new', name: '', members: new Set() };
-    renderTab();
-    // A new group's editor opens its space. An existing group's editor is
-    // drawn where the group was, so it only fades in.
-    arrive(page.querySelector('[data-af-group-edit="' + CSS.escape(f ? f.id : 'new') + '"]'), !!f);
+    const draw = () => {
+      groupDraft = f
+        ? { id: f.id, name: f.name, members: new Set((S.cast as Member[]).filter((m) => m.group === f.id).map((m) => m.id)) }
+        : { id: 'new', name: '', members: new Set() };
+      renderTab();
+      return page.querySelector('[data-af-group-edit="' + CSS.escape(f ? f.id : 'new') + '"]') as HTMLElement | null;
+    };
+    // A new group's editor opens its space. An existing group's editor
+    // takes the group's place: the group fades out and the editor fades in.
+    if (!f) arrive(draw());
+    else swapPlace(page.querySelector('.af-group[data-group="' + CSS.escape(f.id) + '"]') as HTMLElement | null, draw);
   }
 
   // Picking several people at once, to put them in a group or remove them.
