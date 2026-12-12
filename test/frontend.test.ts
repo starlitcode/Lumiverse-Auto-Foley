@@ -6,7 +6,7 @@ import { join } from "node:path";
 import vm from "node:vm";
 import { __testing } from "../src/frontend";
 
-const { engineOf, noTagsWhy, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, builtInSample } = __testing;
+const { engineOf, noTagsWhy, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample } = __testing;
 
 describe("which engine a connection runs", () => {
   test("ElevenLabs: v3 and v4 act, and the older models are not used", () => {
@@ -1154,6 +1154,16 @@ describe("a sample saved to a file", () => {
     expect(audioExt(bytes(0, 0, 0, 0), "audio/mp4")).toBe("m4a");
     expect(audioExt(bytes(0, 0, 0, 0), "")).toBe("mp3");
     expect(audioExt(new Uint8Array(0), "")).toBe("mp3");
+  });
+  test("a file is saved with the type its name says", () => {
+    const t = (type: string, name: string) => typedFor(new Blob(["x"], { type }), name).type;
+    expect(t("audio/mpeg", "Tamsin sample.wav")).toBe("audio/wav");
+    expect(t("", "Harbor part 2.mp3")).toBe("audio/mpeg");
+    expect(t("video/webm", "Harbor.webm")).toBe("video/webm");
+    expect(t("audio/webm", "Harbor part 3.webm")).toBe("audio/webm");
+    expect(t("", "auto-foley-backup.json")).toMatch(/^application\/json/);
+    expect(t("", "Harbor.zip")).toBe("application/zip");
+    expect(t("image/png", "notes")).toBe("image/png");
   });
   test("each kind of engine has its own built-in line", () => {
     expect(builtInSample({ tags: "free" })).toContain("[softly]");
