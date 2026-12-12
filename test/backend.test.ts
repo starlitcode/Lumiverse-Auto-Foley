@@ -754,6 +754,99 @@ describe("how the cast is sorted is saved", () => {
   });
 });
 
+describe("a quote split by a speech tag is read as one line", () => {
+  const h = host();
+  const cast = h.box.cleanSettings({ cast: [{ id: "m", name: "Marisol", kind: "character" }] }).cast;
+  const lines = (text) => h.box.applyDirection(h.box.splitSegments(text), null, cast, "Marisol", {}, plainRules).lines;
+  const join = (text, change) => {
+    const segs = h.box.splitSegments(text);
+    const ls = h.box.applyDirection(segs, null, cast, "Marisol", {}, plainRules).lines;
+    if (change) change(ls);
+    return JSON.parse(JSON.stringify(h.box.joinSplitQuotes(ls, segs)));
+  };
+  const text = 'Marisol set down the cup. "This," she said, tapping the rim, "was my grandmother\'s."';
+
+  test("the two pieces become one line, and the tag is read after it", () => {
+    expect(lines(text).map((l) => l.kind)).toEqual(["narration", "speech", "narration", "speech"]);
+    const got = join(text);
+    expect(got.map((l) => l.kind)).toEqual(["narration", "speech", "narration"]);
+    expect(got[1].plain).toBe("This, was my grandmother's.");
+    expect(got[1].speaker).toBe("Marisol");
+    expect(got[1].resume).toBe(1);
+    expect(got[2].plain).toBe("she said, tapping the rim,");
+    expect(got[2].inside).toBe(true);
+    expect(got[0].resume).toBeUndefined();
+    expect(got[0].inside).toBeUndefined();
+  });
+
+  test("tags count as parts where the second piece starts", () => {
+    const got = join(text, (ls) => (ls[1].text = "[softly] This,"));
+    expect(got[1].text).toBe("[softly] This, was my grandmother's.");
+    expect(got[1].resume).toBe(2);
+  });
+
+  test("a first piece that ends a sentence, or a second that starts one, stays apart", () => {
+    expect(join('"Wait." She said it twice. "the boat is gone."').length).toBe(3);
+    expect(join('"Wait," she said, "The boat is gone."').length).toBe(3);
+    expect(join('"Wait!" she said, "the boat is gone."').length).toBe(3);
+    // Trailing off is not the end of the sentence.
+    expect(join('"I thought..." she said, "the boat was ours."').length).toBe(2);
+    expect(join('"I thought—" she said, "the boat was ours."').length).toBe(2);
+  });
+
+  test("pieces in two paragraphs, or by two people, stay apart", () => {
+    expect(join('"Wait," she said.\n\n"the boat is gone."').length).toBe(3);
+    expect(join(text, (ls) => (ls[3].speaker = "Narrator")).length).toBe(4);
+  });
+
+  test("something that belongs between the pieces keeps them apart", () => {
+    const apart = (change) => join(text, change).length;
+    expect(apart(() => {})).toBe(3);
+    expect(apart((ls) => (ls[1].after = "a cup clinks"))).toBe(4);
+    expect(apart((ls) => (ls[3].before = "a cup clinks"))).toBe(4);
+    expect(apart((ls) => (ls[3].scene = "the kitchen"))).toBe(4);
+    expect(apart((ls) => (ls[3].mood = "warm"))).toBe(4);
+    expect(apart((ls) => (ls[3].background = [{ sound: "rain", level: "faint" }]))).toBe(4);
+    expect(apart((ls) => (ls[3].sung = true))).toBe(4);
+    expect(apart((ls) => (ls[3].together = ["Odo"]))).toBe(4);
+    expect(apart((ls) => (ls[1].faces = [{ face: ":)", at: 0, words: 1 }]))).toBe(4);
+  });
+
+  test("what each piece carries goes with the line", () => {
+    const got = join(text, (ls) => {
+      ls[1].tags = ["softly"];
+      ls[3].tags = ["warmly"];
+      ls[3].inSounds = ["sound of a cup"];
+      ls[1].before = "a chair scrapes";
+      ls[3].after = "a door shuts";
+      ls[3].big = true;
+      ls[3].style = "fond";
+    });
+    expect(got[1].tags).toEqual(["softly", "warmly"]);
+    expect(got[1].inSounds).toEqual(["sound of a cup"]);
+    expect(got[1].before).toBe("a chair scrapes");
+    expect(got[1].after).toBe("a door shuts");
+    expect(got[1].big).toBe(true);
+    expect(got[1].style).toBe("fond");
+  });
+
+  test("the narration inside a quote is never joined to the paragraph after it", () => {
+    const t = text + "\n\nThe kettle began to whistle.";
+    const segs = h.box.splitSegments(t);
+    const ls = h.box.joinSplitQuotes(h.box.applyDirection(segs, null, cast, "Marisol", {}, plainRules).lines, segs);
+    const got = JSON.parse(JSON.stringify(h.box.joinNarration(ls)));
+    expect(got.map((l) => l.plain)).toEqual(["Marisol set down the cup.", "This, was my grandmother's.", "she said, tapping the rim,", "The kettle began to whistle."]);
+  });
+
+  test("the lines given are not changed", () => {
+    const segs = h.box.splitSegments(text);
+    const ls = h.box.applyDirection(segs, null, cast, "Marisol", {}, plainRules).lines;
+    const before = JSON.stringify(ls);
+    h.box.joinSplitQuotes(ls, segs);
+    expect(JSON.stringify(ls)).toBe(before);
+  });
+});
+
 describe("narration paragraphs in a row are read as one take", () => {
   const h = host();
   const text = 'The tide came in over the stones.\n\nGulls circled the empty pier.\n\n"Who left the lantern lit?" Odo asked.\n\nNobody answered.\n\nRain began on the tin roof.';

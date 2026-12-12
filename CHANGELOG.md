@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.22.1
+
+_2026-12-12_
+
+### Fixed
+
+- **A quote split by a speech tag is read as one line.** Each piece of a quote such as `"This," she said, "was my grandmother's."` was a line of its own. A voice engine could add a word to a piece that starts in the middle of a sentence, or make an odd sound after a lone word, and the lit words then ran ahead of the voice. Now the whole quote is read as one line, then the speech tag. The chat still lights each piece where it is written. See [A quote split by a speech tag](docs/settings.md#a-quote-split-by-a-speech-tag).
+
+---
+
 ## 1.22.0
 
 _2026-12-12_

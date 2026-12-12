@@ -230,6 +230,7 @@ Auto Foley sorts the text of a message into five kinds. Each kind has a choice u
 - **Skip** leaves the text out. The Director does not see it either.
 - Asterisks and parentheses inside quote marks stay part of what is said, as in `"I *mean* it."`.
 - A few quoted words inside a sentence, such as `the so-called "shortcut"`, are read with the narration. See [Quoted words inside a sentence](#quoted-words-inside-a-sentence).
+- A quote that a speech tag splits in the middle of a sentence is read as one line, then the tag. See [A quote split by a speech tag](#a-quote-split-by-a-speech-tag).
 - `((Double parentheses))` are always left out. See [What is not read aloud](#what-is-not-read-aloud).
 - Text between asterisks read as narration joins the narration beside it, so `She waited. *checks the latch* Nothing moved.` is one line.
 - For a story written as `*waves* Hello there.`, set **Undecorated text** to **Read as speech**.
@@ -273,6 +274,39 @@ Anything else in quote marks is speech, as before.
 
 - A short line of speech in the middle of a sentence with no speech verb, such as `a quiet "thanks" came from the back`, is read by the narrator. The word is still read, in the narrator's voice.
 - A message played before keeps the script it was given. Press **Direct again** on the Stage tab to read it with the new setting.
+
+### A quote split by a speech tag
+
+#### In short
+
+- A quote can be split by a speech tag in the middle of a sentence, as in `"This," she said, "was my grandmother's."`.
+- Auto Foley reads the whole quote as one line, then the speech tag.
+- A voice engine makes each line on its own. A line of one word, or a line that starts in the middle of a sentence, can come out wrong. Some engines add a word to finish the sentence, or make an odd sound after a lone word.
+
+#### When a quote is read as one line
+
+All of these have to be true:
+
+1. The first piece of the quote does not end a sentence. It ends with a comma, a dash or three dots, not with `.`, `!` or `?`.
+2. The second piece starts with a small letter.
+3. The same person says both pieces.
+4. The two pieces and the speech tag are in one paragraph.
+5. Nothing else belongs between the two pieces, such as a sound, a scene that starts there, someone else saying it too, or your own faces.
+
+#### An example
+
+> Marisol set down the cup. "This," she said, tapping the rim, "was my grandmother's."
+
+It is read as three lines:
+
+1. The narrator: "Marisol set down the cup."
+2. Marisol: "This, was my grandmother's."
+3. The narrator: "she said, tapping the rim,"
+
+#### What to know
+
+- In the chat, the words are lit where they are written. Line 2 lights "This," and then "was my grandmother's.", and line 3 lights the speech tag between them.
+- A message directed before 1.22.1 keeps its lines. **Direct again** reads it this way.
 
 ### Text messages in backticks
 
