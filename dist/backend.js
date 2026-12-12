@@ -4230,18 +4230,25 @@ async function dropClips(userId, gone) {
 }
 // A kept script is found by its key. A script kept under an older key, from
 // before an update, is found by the message it belongs to and the words of
-// its lines, the newest first, so what was made before is played again.
+// its lines, the newest first, so what was made before is played again. The
+// words are compared in any order and with any spaces between them, since
+// paragraphs read as one take, and a quote read before its speech tag, put
+// a line's words in another place than the message's.
+function wordsKey(text) {
+    return String(text || '').split(/\s+/).filter(Boolean).sort().join(' ');
+}
 function keptScript(userId, key, messageId, plain, engineId) {
     const list = scripts[userId] || [];
     const hit = list.find((x) => x.key === key);
     if (hit)
         return hit.script;
+    const want = wordsKey(plain);
     for (let k = list.length - 1; k >= 0; k--) {
         const sc = list[k].script;
         // A script that names its engine is only used for that engine.
         if (sc.engine && sc.engine !== engineId)
             continue;
-        if (sc.messageId === messageId && sc.lines.map((l) => l.plain).join('\n') === plain)
+        if (sc.messageId === messageId && wordsKey(sc.lines.map((l) => l.plain).join(' ')) === want)
             return sc;
     }
     return null;
