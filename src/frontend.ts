@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.21.0';
+const VERSION = '1.21.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -5471,64 +5471,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     saidLines.clear();
   });
 
-  // Lumiverse can offer a file from an extension as a download of its own,
-  // from a Lumiverse address. The Lumiverse app on a phone takes that kind
-  // of download, and not one of a file made in the page.
-  function hostDownloads(): boolean {
-    const host = ctx && ctx.host;
-    const caps = host && host.capabilities;
-    return !!(caps && caps['file-transfers-v1'] === 1 && ctx.files && typeof ctx.files.download === 'function');
-  }
-  // The file is sent to Lumiverse in parts, with the upload method Lumiverse
-  // takes from extensions. Returns the upload's id.
-  const UPLOAD_PART_BYTES = 8 * 1024 * 1024;
-  async function uploadFile(blob: Blob, name: string, said?: (text: string) => void): Promise<string> {
-    const b64 = (t: string) => btoa(unescape(encodeURIComponent(t)));
-    const made = await fetchImpl(API + '/spindle-uploads', {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Tus-Resumable': '1.0.0',
-        'Upload-Length': String(blob.size),
-        'Upload-Metadata': 'extension ' + b64(OWN_ID) + ',filename ' + b64(name) + ',spindle_read_mode ' + b64('chunked'),
-      },
-    });
-    if (made.status !== 201) throw new Error('Lumiverse did not take the file (' + made.status + ').');
-    const id = String(made.headers.get('Location') || '').split('/').filter(Boolean).pop() || '';
-    if (!id) throw new Error('Lumiverse did not say where the file went.');
-    let at = 0;
-    while (at < blob.size) {
-      const end = Math.min(blob.size, at + UPLOAD_PART_BYTES);
-      const r = await fetchImpl(API + '/spindle-uploads/' + encodeURIComponent(id), {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Tus-Resumable': '1.0.0', 'Upload-Offset': String(at), 'Content-Type': 'application/offset+octet-stream' },
-        body: blob.slice(at, end),
-      });
-      if (r.status !== 204) throw new Error('Lumiverse stopped taking the file (' + r.status + ').');
-      const next = Number(r.headers.get('Upload-Offset'));
-      at = Number.isFinite(next) && next > at ? next : end;
-      if (said && blob.size > UPLOAD_PART_BYTES) said('Handing the file to Lumiverse: ' + Math.round((at / blob.size) * 100) + '%.');
-    }
-    return id;
-  }
-  // Hands a file to the reader to save. Where Lumiverse can offer it as a
-  // download of its own, it does, and otherwise, or when that fails, the
-  // page's own download is used, as a browser takes it.
-  async function saveFile(blob: Blob, name: string, said?: (text: string) => void): Promise<boolean> {
-    if (hostDownloads()) {
-      try {
-        const id = await uploadFile(blob, name, said);
-        const r = await rpc({ type: 'file_ready', uploadId: id, name, mime: blob.type || '' }, 120000);
-        if (r && r.ok && r.fileId) {
-          ctx.files.download(String(r.fileId));
-          return true;
-        }
-        log('Lumiverse could not offer ' + name + ' as a download: ' + ((r && r.error) || 'no reason given') + ' The browser download was used instead.', 'bad');
-      } catch (e: any) {
-        log('Lumiverse could not offer ' + name + ' as a download: ' + String((e && e.message) || e) + ' The browser download was used instead.', 'bad');
-      }
-    }
+  // Hands a file to the reader to save, with the page's own download, as
+  // Lumiverse saves its own exports. The Lumiverse app on a phone keeps the
+  // name given here. Lumiverse's download route for extensions sends every
+  // file as "download" with an unknown type, so that app saved it as the
+  // file's id with ".bin".
+  async function saveFile(blob: Blob, name: string): Promise<boolean> {
     return pageDownload(blob, name);
   }
   function pageDownload(blob: Blob, name: string): boolean {
@@ -6038,7 +5986,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         blob = wavBlob(m.channels, m.rate);
         name = showName(sh) + '.wav';
       }
-      const ok = await saveFile(blob, name, keepSaid);
+      const ok = await saveFile(blob, name);
       const skipped = sh.played.length - (await decodeShow(sh)).length;
       keepSaid(!ok ? 'The browser would not save the file. Some private windows block downloads.' : skipped ? skipped + (skipped === 1 ? ' part' : ' parts') + ' could not be read by the browser, so the file does not have them.' : '');
       if (!ok) notify('warning', 'The audio could not be saved. Some private windows block downloads.');
@@ -10438,7 +10386,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           return;
         }
         const fileName = showName(sh) + (/mp4/.test(type) ? '.mp4' : '.webm');
-        const ok = await saveFile(blob, fileName, keepSaid);
+        const ok = await saveFile(blob, fileName);
         if (ok) void keepVideoMade(fileName, recipe);
         void decodeShow(sh).then(
           (got) => {

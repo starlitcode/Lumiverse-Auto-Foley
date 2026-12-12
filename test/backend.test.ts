@@ -3494,59 +3494,6 @@ describe("videos made", () => {
   });
 });
 
-describe("a file handed to Lumiverse to save", () => {
-  // 2.5 MiB of made-up bytes, so the copy takes three reads and three writes.
-  const bytes = new Uint8Array(2.5 * 1048576).map((_, i) => (i * 7) % 251);
-
-  test("an upload is copied into a file Lumiverse offers as a download, then the upload is taken out", async () => {
-    const h = host({ uploads: new Map([["0d7c1f3a-2b4e-4c6d-9e8f-0a1b2c3d4e5f", bytes]]) });
-    const got = (await h.ask({ type: "file_ready", uploadId: "0d7c1f3a-2b4e-4c6d-9e8f-0a1b2c3d4e5f", name: "Harbor at night.mp4", mime: "video/mp4" })).find((m) => m.type === "file_ready");
-    expect(got.ok).toBe(true);
-    const f = h.staged.get(got.fileId)!;
-    expect(f.done).toBe(true);
-    expect(f.name).toBe("Harbor at night.mp4");
-    expect(f.mime).toBe("video/mp4");
-    expect(f.userId).toBe("u1");
-    expect(f.parts.length).toBe(3);
-    expect(Buffer.concat(f.parts).equals(Buffer.from(bytes))).toBe(true);
-    expect(h.uploads.size).toBe(0);
-  });
-
-  test("a name cannot make a path, and an odd type is sent as plain bytes", async () => {
-    const h = host({ uploads: new Map([["11111111-2222-4333-8444-555555555555", bytes.subarray(0, 10)]]) });
-    const got = (await h.ask({ type: "file_ready", uploadId: "11111111-2222-4333-8444-555555555555", name: "../../keys/a:b.json", mime: "text/html<script>" })).find((m) => m.type === "file_ready");
-    const f = h.staged.get(got.fileId)!;
-    expect(f.name).not.toMatch(/[\\/:]/);
-    expect(f.mime).toBe("application/octet-stream");
-  });
-
-  test("an upload that is gone, or no room on disk, is said in plain words, and nothing is left behind", async () => {
-    const gone = host();
-    const a = (await gone.ask({ type: "file_ready", uploadId: "99999999-2222-4333-8444-555555555555", name: "x.wav", mime: "audio/wav" })).find((m) => m.type === "file_ready");
-    expect(a.ok).toBe(false);
-    expect(a.error).toMatch(/could not read the file Auto Foley sent/);
-    const full = host({ failCreate: true, uploads: new Map([["0d7c1f3a-2b4e-4c6d-9e8f-0a1b2c3d4e5f", bytes]]) });
-    const b = (await full.ask({ type: "file_ready", uploadId: "0d7c1f3a-2b4e-4c6d-9e8f-0a1b2c3d4e5f", name: "x.mp4", mime: "video/mp4" })).find((m) => m.type === "file_ready");
-    expect(b.ok).toBe(false);
-    expect(b.error).toMatch(/could not make room for the file: not enough disk space/);
-    expect(full.uploads.size).toBe(0);
-    expect(full.staged.size).toBe(0);
-  });
-
-  test("a bad upload id is refused before anything is read", async () => {
-    const h = host();
-    const got = (await h.ask({ type: "file_ready", uploadId: "../x", name: "x.wav" })).find((m) => m.type === "file_ready");
-    expect(got.ok).toBe(false);
-  });
-
-  test("only the newest few files are kept for an account", async () => {
-    const ids = Array.from({ length: 6 }, (_, i) => "0d7c1f3a-2b4e-4c6d-9e8f-0a1b2c3d4e5" + i);
-    const h = host({ uploads: new Map(ids.map((id) => [id, bytes.subarray(0, 100)])) });
-    for (const id of ids) await h.ask({ type: "file_ready", uploadId: id, name: "x.wav", mime: "audio/wav" });
-    expect([...h.staged.keys()]).toEqual(["file-3", "file-4", "file-5", "file-6"]);
-  });
-});
-
 describe("the Decision model and the reader's own characters", () => {
   // A reply by Mara, with a quoted line nothing in the text names a speaker
   // for. Wren is the reader's persona, and Tobin is in the scene.

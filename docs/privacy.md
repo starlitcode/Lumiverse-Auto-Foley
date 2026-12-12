@@ -66,7 +66,7 @@ A script is also kept in memory on the server, up to 40 for each account, so pla
 
 Which tab plays each reply is kept in memory on the server too, for 30 minutes and up to 200 for each account. It holds the reply's id and a random name for the tab, nothing else, and it is gone when Lumiverse restarts.
 
-When you download a file, such as a video, the audio or a backup, it is uploaded to your own Lumiverse and offered back to you as a download, which the Lumiverse app on a phone takes. Lumiverse deletes it 30 minutes after it was last read, and Auto Foley deletes older ones once it has offered four. A Lumiverse too old to offer downloads to extensions gets the browser's own download instead.
+When you download a file, such as a video, the audio or a backup, it is made in the page and saved by the browser's own download, as Lumiverse saves its own exports. It is not sent to your Lumiverse.
 
 With **Save the performance to the message** on, the finished audio is saved to the message, the same way Lumiverse's own TTS saves it.
 **Delete** on a saved script in Saved audio takes that audio off the message again. To find it, the last 1000 messages of that chat are read from Lumiverse. They are not sent anywhere, and not kept.
