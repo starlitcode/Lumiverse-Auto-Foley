@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.21.1
+
+_2026-12-11_
+
+### Fixed
+
+- **Downloads keep their names in the Lumiverse app.** On a phone, the Lumiverse app saved every download from Auto Foley as a code ending in ".bin", such as a sample, a performance, a video or a backup. The file inside was right, but it would not open until it was renamed. Each download is now saved by the page under its own name, the same way Lumiverse saves its own exports. Files are no longer uploaded to your Lumiverse to be downloaded. See [Privacy](docs/privacy.md#what-is-kept).
+
+---
+
 ## 1.21.0
 
 _2026-12-11_

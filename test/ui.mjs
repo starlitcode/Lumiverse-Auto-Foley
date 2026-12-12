@@ -212,8 +212,8 @@ function answer(msg) {
       window.__clips = Object.assign(window.__clips || {}, { [msg.sig]: { base64: btoa(up.join('')), mime: msg.mime } });
       return reply({ type: 'clip_kept', ok: true });
     }
-    // A file uploaded to Lumiverse, made ready to download, as the backend
-    // does. window.__fileReadyFail makes it fail.
+    // A file uploaded to Lumiverse and made ready to download, as an older
+    // Auto Foley asked for, so a check can tell when it is used.
     case 'file_ready': {
       window.__fileReady = (window.__fileReady || []).concat({ uploadId: msg.uploadId, name: msg.name, mime: msg.mime });
       if (window.__fileReadyFail) return reply({ type: 'file_ready', ok: false, error: 'not enough disk space' });
@@ -4196,35 +4196,18 @@ if (section("play in sight")) {
 }
 
 if (section("lumiverse downloads")) {
-  console.log("Where Lumiverse offers downloads for extensions, a file goes through it, which the Lumiverse app takes; otherwise the browser download is used");
+  console.log("A file is saved with the page's own download, with its name, even where Lumiverse offers downloads for extensions");
   for (const size of SIZES) {
     const where = size.name;
     const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__hostFiles = true; });
-    let pageDownloads = 0;
-    page.on("download", () => pageDownloads++);
     await page.click('.af-tab[data-tab="director"]');
     await page.waitForTimeout(400);
-    await page.evaluate(() => document.querySelector("[data-af-promptshare]").click());
-    await page.waitForTimeout(1200);
-    const got = await page.evaluate(() => ({ up: (window.__uploads || [])[0] || null, ready: (window.__fileReady || [])[0] || null, downloads: window.__downloads || [] }));
-    const up = got.up || { meta: {}, bytes: [] };
-    const text = new TextDecoder().decode(new Uint8Array(up.bytes));
-    check(up.tus === "1.0.0" && up.meta.extension === "auto_foley" && up.meta.filename === "auto-foley-director.json" && up.meta.spindle_read_mode === "chunked", where + ": the file is uploaded to Lumiverse, named, for this extension (" + JSON.stringify(up.meta) + ")");
-    check(up.length === up.bytes.length && JSON.parse(text || "{}").kind === "director", where + ": all of it arrives (" + up.bytes.length + " of " + up.length + " bytes)");
-    check(!!got.ready && got.ready.uploadId === up.id && got.ready.name === "auto-foley-director.json", where + ": the backend is asked to make it ready (" + JSON.stringify(got.ready) + ")");
-    check(got.downloads.length === 1 && got.downloads[0] === "file-1", where + ": Lumiverse's own download starts (" + got.downloads.join(",") + ")");
-    check(pageDownloads === 0, where + ": the browser download is not used as well (" + pageDownloads + ")");
-    // When Lumiverse cannot make it ready, the browser download is used, and
-    // the Log says why.
-    await page.evaluate(() => { window.__fileReadyFail = true; });
     const dl = page.waitForEvent("download", { timeout: 8000 }).catch(() => null);
     await page.evaluate(() => document.querySelector("[data-af-promptshare]").click());
     const d = await dl;
-    check(!!d && d.suggestedFilename() === "auto-foley-director.json", where + ": when that fails, the browser download is used (" + (d ? d.suggestedFilename() : "none") + ")");
-    await page.click('.af-tab[data-tab="stage"]');
-    await page.waitForTimeout(400);
-    const said = await page.evaluate(() => Array.from(document.querySelectorAll(".af-log-line")).map((n) => n.textContent).join(" | "));
-    check(/could not offer auto-foley-director\.json as a download: not enough disk space/.test(said), where + ": and the Log says why (" + said.slice(-200) + ")");
+    check(!!d && d.suggestedFilename() === "auto-foley-director.json", where + ": the page's own download saves it under its name (" + (d ? d.suggestedFilename() : "none") + ")");
+    const downloads = await page.evaluate(() => ({ ids: window.__downloads || [], up: (window.__uploads || []).length }));
+    check(downloads.ids.length === 0 && downloads.up === 0, where + ": nothing is uploaded to Lumiverse, and its download route is not used (" + JSON.stringify(downloads) + ")");
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
@@ -4236,10 +4219,12 @@ if (section("lumiverse downloads")) {
   await page.waitForTimeout(8000);
   await openWs(page);
   await page.waitForTimeout(1500);
+  const dl = page.waitForEvent("download", { timeout: 60000 }).catch(() => null);
   await page.locator('[data-af-ws-acts] [data-af-studio="video"]').click();
-  await page.waitForFunction(() => (window.__downloads || []).length > 0, null, { timeout: 60000 }).catch(() => {});
-  const vid = await page.evaluate(() => ({ ready: (window.__fileReady || [])[0] || null, downloads: window.__downloads || [], said: (document.querySelector('[data-af-ws-stage] [data-af-studio="said"]') || {}).textContent || "" }));
-  check(!!vid.ready && /\.(mp4|webm)$/.test(vid.ready.name) && /^video\//.test(vid.ready.mime) && vid.downloads.length === 1, size.name + ": a finished video is handed to Lumiverse's own download (" + JSON.stringify(vid.ready) + ")");
+  const d = await dl;
+  await page.waitForTimeout(500);
+  const vid = await page.evaluate(() => ({ downloads: window.__downloads || [], said: (document.querySelector('[data-af-ws-stage] [data-af-studio="said"]') || {}).textContent || "" }));
+  check(!!d && /\.(mp4|webm)$/.test(d.suggestedFilename()) && vid.downloads.length === 0, size.name + ": a finished video is saved by the page, under its name (" + (d ? d.suggestedFilename() : "none") + ")");
   check(/The video is saved/.test(vid.said), size.name + ": and the Studio says it is saved (" + vid.said + ")");
   check(!errors.length, size.name + ": video: no page errors. " + errors.slice(0, 2).join(" | "));
   await context.close();
