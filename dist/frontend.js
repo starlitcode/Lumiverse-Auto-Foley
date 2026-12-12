@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.21.2';
+const VERSION = '1.22.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -3154,10 +3154,12 @@ const DEFAULTS = {
     prepareAhead: false,
     readOwnMessages: false,
     narration: 'read',
+    joinNarration: true,
     saveAudio: false,
     messagePlayer: true,
     evenVoices: true,
     voiceVolume: 1,
+    voiceSpeed: 1,
     soundVolume: 0.8,
     reduceMotion: false,
     directorOn: true,
@@ -11471,6 +11473,19 @@ export function setup(ctx, overrides) {
         }
         perform(waiting.shift());
     }
+    // Voice speed, from the Mixer, on a voice clip. The pitch stays the same.
+    // The default rate is set too, since a browser can put the rate back to
+    // it when the clip loads. Sounds and music keep their own speed.
+    function setSpeed(el) {
+        const v = Math.min(2, Math.max(0.5, Number(S.voiceSpeed) || 1));
+        try {
+            el.preservesPitch = true;
+            el.webkitPreservesPitch = true;
+            el.defaultPlaybackRate = v;
+            el.playbackRate = v;
+        }
+        catch (_) { }
+    }
     function playBlob(blob, kind, gain = 1) {
         return new Promise((resolve) => {
             stopAudio();
@@ -11487,6 +11502,8 @@ export function setup(ctx, overrides) {
                 el.dataset.gain = String(gain);
             }
             el.volume = volumeFor(kind, gain);
+            if (kind === 'voice')
+                setSpeed(el);
             if (kind === 'applause')
                 fadeApplause(el);
             const finish = () => {
@@ -17696,7 +17713,7 @@ export function setup(ctx, overrides) {
                     startShow(sc, lastMeta, items[k].at);
             }
         });
-        const mix = card('Mixer', 'How loud the voices, the sounds and the music are, apart from each other. Mute is for this page only. Back to defaults sets voices to 100%, sounds to 80% and music to 35%, unmutes them, and turns on Even out voice levels.');
+        const mix = card('Mixer', 'How loud the voices, the sounds and the music are, apart from each other, and how fast the voices play. Mute is for this page only. Back to defaults sets voices to 100%, sounds to 80% and music to 35%, unmutes them, and turns on Even out voice levels.');
         const mixer = el('<div class="af-mixer"></div>');
         mixer.appendChild(strip('Voices', 'voice', 'voiceVolume'));
         mixer.appendChild(strip('Sounds', 'sound', 'soundVolume'));
@@ -17706,6 +17723,13 @@ export function setup(ctx, overrides) {
             mixer.appendChild(strip('Background', 'ambience', 'ambienceVolume'));
         mix.appendChild(mixer);
         mix.appendChild(toggle('Even out voice levels', 'On by default. A voice louder than the quietest one in the message is turned down, by 6 dB at most.', 'evenVoices'));
+        const speedRow = numberRow('Voice speed', Math.min(2, Math.max(0.5, Number(S.voiceSpeed) || 1)), 0.5, 2, 0.05, (v) => {
+            set({ voiceSpeed: v });
+            if (audio && audio.dataset && audio.dataset.kind === 'voice')
+                setSpeed(audio);
+        }, 'From 0.5 to 2. 1 by default. The pitch stays the same. Sounds and music keep their speed.');
+        speedRow.setAttribute('data-af-voicespeed', '');
+        mix.appendChild(speedRow);
         const mixRow = el('<div class="af-row"></div>');
         mixRow.appendChild(button('Back to defaults', () => {
             const same = Number(S.voiceVolume) === Number(DEFAULTS.voiceVolume) && Number(S.soundVolume) === Number(DEFAULTS.soundVolume) && Number(S.musicVolume) === Number(DEFAULTS.musicVolume) && !muted.voice && !muted.sound && !muted.music && S.evenVoices === DEFAULTS.evenVoices;
@@ -33668,7 +33692,15 @@ export function setup(ctx, overrides) {
             { id: 'read', label: 'Read aloud' },
             { id: 'sounds', label: 'Sounds only' },
             { id: 'skip', label: 'Skip' },
-        ], S.narration, (v) => set({ narration: v }), 'How text read as narration is played. Read aloud uses the Narrator’s voice, and is the default. Sounds only plays the sounds of what happens with no narrator. Skip leaves narration out.'));
+        ], S.narration, (v) => {
+            set({ narration: v });
+            showUnder(joinUnder, v === 'read');
+        }, 'How text read as narration is played. Read aloud uses the Narrator’s voice, and is the default. Sounds only plays the sounds of what happens with no narrator. Skip leaves narration out.'));
+        // Only matters while narration is read aloud, so it shows only then.
+        const joinUnder = el('<div class="af-sub" data-af-joinnarration></div>');
+        joinUnder.appendChild(toggle('Read narration paragraphs as one take', 'On by default. Paragraphs in a row are read together, so the voice stays the same. A message already directed changes on Direct again.', 'joinNarration'));
+        joinUnder.hidden = S.narration !== 'read';
+        r.appendChild(joinUnder);
         r.appendChild(toggle('Send emojis to the voice', 'Off by default, so emojis are left out. Some voice services read an emoji out by its name. Turn it on if yours acts them well.', 'emojisOn'));
         {
             const faces = area('Your own faces', S.ownFaces || '', (v) => set({ ownFaces: v.slice(0, OWN_FACES_TEXT_MAX) }), {

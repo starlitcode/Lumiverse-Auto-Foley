@@ -6,7 +6,7 @@ The Stage tab shows the message being performed. This page also covers the playe
 
 - **Start here**: the first steps, with a button for each one that happens on another tab. **Got it** hides it.
 - **Now playing**: **Play** performs the latest reply. **Latest reply** and **My latest message** choose which one. It shows each part as it plays. When a message starts, the first line fades in where the hint was. After the last line, it fades out and the hint comes back. See [Playing a message again](#playing-a-message-again) and [Downloads and videos](#downloads-and-videos).
-- **Mixer**: how loud the voices, the sounds and the music are, apart from each other. **Music** shows while [Scene music](music.md) is on, and **Background** while [Background sound](background-sound.md) is on. See [Even voice levels](#even-voice-levels).
+- **Mixer**: how loud the voices, the sounds and the music are, apart from each other, and how fast the voices play. **Music** shows while [Scene music](music.md) is on, and **Background** while [Background sound](background-sound.md) is on. See [Even voice levels](#even-voice-levels) and [Voice speed](#voice-speed).
 - **Log**: what happened, newest last. See [The Log](#the-log).
 
 ## The buttons of every player
@@ -51,11 +51,10 @@ For a file in one tap, **Quick shortcuts** on the **Studio** tab has **Download 
 
 ### A file named with a long code and .bin
 
-On the Lumiverse app for Android, a file you download can be saved under a long code of letters and numbers that ends in `.bin`.
+A file downloaded with Auto Foley 1.21.0 or older, on the Lumiverse app for Android, can be saved under a long code of letters and numbers that ends in `.bin`. Since 1.21.1, each file is saved under its own name.
 
 - The file is whole. Only its name is wrong.
 - Rename it with the ending it should have: `.wav` or `.mp3` for audio, `.webm` or `.mp4` for a video, and `.json` for a backup.
-- Auto Foley gives Lumiverse the right name. Lumiverse sends the name in a form the Android app does not read, so the app names the file by its download address instead. Only Lumiverse can change this.
 
 ## Even voice levels
 
@@ -67,6 +66,19 @@ Voices from different providers, or different voices on one provider, can be lou
 4. The Log says which voice was turned down, and by how much.
 
 A quiet voice is never turned up, since the browser cannot play a clip louder than it is. Sounds and the cheer are not changed. A clip is measured once it is made, which is usually before it plays. A clip that is not measured yet plays as it is.
+
+## Voice speed
+
+**Voice speed**, in the **Mixer** on the Stage tab, is how fast the voices play.
+
+- Type a number from 0.5 to 2. 1 is the speed the voice service made. 1.5 is half again as fast.
+- The pitch stays the same, so a faster voice does not sound higher.
+- A new speed reaches the voice playing at once.
+- It works with every engine, including those with no speed of their own, such as Gemini and ElevenLabs v3 and v4.
+- Sound effects, the cheer and the music keep their own speed.
+- Downloads and videos from the Studio are made at the speed the voice service made.
+
+**Speed** on a person in the Cast tab is different: it asks the voice service to make that person's voice faster or slower, on engines that have one. The two work together.
 
 ## The Log
 
