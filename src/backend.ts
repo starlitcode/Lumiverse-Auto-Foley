@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.22.0';
+const VERSION = '1.22.1';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -3340,6 +3340,12 @@ interface DirectedLine {
   together?: string[];
   // Your own faces read as words, so the panel lights the face in the chat.
   faces?: FaceWords[];
+  // A quote split by a speech tag, read as one line: the part where the
+  // second piece of the quote starts. The narration that came between the
+  // two pieces is the next line, marked `inside`.
+  resume?: number;
+  // Narration that is written inside the quote of the line before it.
+  inside?: boolean;
 }
 
 interface Script {
@@ -3449,9 +3455,95 @@ function voiceTypeOf(v: any): 'female' | 'male' | 'nonbinary' | 'unknown' {
   return 'unknown';
 }
 
-// Turns the Director's answer into the lines that are played. Every line of
-// the message is kept, in order, whatever the Director sent. A line it left
-// out, changed the words of, or gave a bad shape to is read as written.
+// A quote that a speech tag splits in the middle of a sentence, as in
+// "You," he stated, "were late.", is read as one line, then the tag. A voice
+// engine makes each take on its own, so a take of one word, or one that
+// starts in the middle of a sentence, comes out wrong: some engines add a
+// word to finish the sentence, or make a sound after a lone word. The quote
+// is split when its first piece does not end a sentence and its second
+// starts with a small letter, the same person says both, all three are in
+// one paragraph, and nothing else belongs between the two pieces, such as a
+// sound, a scene that starts or your own faces.
+function quoteBreaks(plain: string): boolean {
+  const t = String(plain || '').replace(/["”’'»)\]\s]+$/u, '');
+  if (!/[\p{L}\p{N}]/u.test(t)) return false;
+  return !/[.!?]$/.test(t) || /(\.\.\.|…)$/.test(t);
+}
+function quoteGoesOn(plain: string): boolean {
+  return /^\p{Ll}/u.test(String(plain || '').replace(/^["“‘'«\s.…\u2014\u2013-]+/u, ''));
+}
+// How many parts a line's text has in the panel: each tag in square
+// brackets is one, and each word.
+function partCount(text: string): number {
+  let n = 0;
+  for (const p of String(text || '').split(/(\[[^\]]*\])/g)) {
+    if (!p) continue;
+    if (/^\[[^\]]*\]$/.test(p)) n++;
+    else n += p.split(/\s+/).filter(Boolean).length;
+  }
+  return n;
+}
+function joinSplitQuotes(lines: DirectedLine[], segs: Segment[]): DirectedLine[] {
+  const paraOf = (l: DirectedLine) => {
+    const g = segs.find((x) => x.i === l.i);
+    return g ? g.para || 0 : -1;
+  };
+  const plainSeg = (l: DirectedLine) => {
+    const g = segs.find((x) => x.i === l.i);
+    return !!g && !g.ticked && !g.ooc;
+  };
+  const none = (x: unknown[] | undefined) => !x || !x.length;
+  const same = (x?: string[], y?: string[]) => (x || []).join('\n') === (y || []).join('\n');
+  const out: DirectedLine[] = [];
+  for (let k = 0; k < lines.length; k++) {
+    const a = lines[k];
+    const n = lines[k + 1];
+    const b = lines[k + 2];
+    const fits =
+      !!n &&
+      !!b &&
+      a.kind === 'speech' &&
+      n.kind === 'narration' &&
+      b.kind === 'speech' &&
+      a.speaker === b.speaker &&
+      plainSeg(a) &&
+      plainSeg(b) &&
+      paraOf(a) >= 0 &&
+      paraOf(a) === paraOf(n) &&
+      paraOf(n) === paraOf(b) &&
+      quoteBreaks(a.plain) &&
+      quoteGoesOn(b.plain) &&
+      !a.after &&
+      !b.before &&
+      !b.scene &&
+      !b.mood &&
+      none(b.background) &&
+      !!a.sung === !!b.sung &&
+      same(a.together, b.together) &&
+      none(a.faces) &&
+      none(b.faces) &&
+      a.resume == null;
+    if (!fits) {
+      out.push(a);
+      continue;
+    }
+    const one: DirectedLine = Object.assign({}, a, {
+      text: a.text + ' ' + b.text,
+      plain: a.plain + ' ' + b.plain,
+      tags: a.tags.concat(b.tags),
+      inSounds: a.inSounds.concat(b.inSounds),
+      big: a.big || b.big,
+      after: b.after,
+      style: a.style || b.style,
+      note: a.note || b.note,
+      resume: partCount(a.text),
+    });
+    out.push(one, Object.assign({}, n, { inside: true }));
+    k += 2;
+  }
+  return out;
+}
+
 // Narration paragraphs that follow each other are read as one take, so the
 // voice cannot change between them and no gap falls between them. Each
 // voice engine makes every take on its own, so two takes of one voice can
@@ -3486,6 +3578,8 @@ function joinNarration(lines: DirectedLine[]): DirectedLine[] {
       none(l.together) &&
       none(a.faces) &&
       none(l.faces) &&
+      !a.inside &&
+      !l.inside &&
       (a.style || '') === (l.style || '') &&
       (a.note || '') === (l.note || '') &&
       a.text.length + l.text.length + 2 <= JOIN_MAX;
@@ -3501,6 +3595,9 @@ function joinNarration(lines: DirectedLine[]): DirectedLine[] {
   return out;
 }
 
+// Turns the Director's answer into the lines that are played. Every line of
+// the message is kept, in order, whatever the Director sent. A line it left
+// out, changed the words of, or gave a bad shape to is read as written.
 function applyDirection(
   segs: Segment[],
   answer: any,
@@ -5358,7 +5455,8 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     // clue, or the Decision model's pick, wins over it.
     const used = Object.keys(scene.likely).filter((k) => !fixed[Number(k)]).length;
     const plain = applyDirection(segs, null, s.cast, author, Object.assign({}, scene.likely, fixed), rules);
-    script.lines = s.joinNarration ? joinNarration(plain.lines) : plain.lines;
+    const whole = joinSplitQuotes(plain.lines, segs);
+    script.lines = s.joinNarration ? joinNarration(whole) : whole;
     script.log.push('The Director is off, so the message is read as written.');
     if (used) script.log.push('A clue in the text points at the speaker of ' + used + (used === 1 ? ' more quoted line.' : ' more quoted lines.'));
     directRuns[uid].delete(run);
@@ -5454,6 +5552,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   }
   // Joined once the sounds are checked and the lines counted, so the Log
   // counts the lines the Director was asked about.
+  script.lines = joinSplitQuotes(script.lines, segs);
   if (s.joinNarration) script.lines = joinNarration(script.lines);
   const added = await addSpeakers(userId, done.newSpeakers);
   if (added.length) {

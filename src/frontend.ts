@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.22.0';
+const VERSION = '1.22.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -3120,6 +3120,11 @@ interface Line {
   // Your own faces the voice reads as words: the face, the place of its
   // first word among the line's words, and how many words it is read as.
   faces?: FaceWords[];
+  // A quote split by a speech tag, read as one line: the part where the
+  // second piece of the quote starts. The narration written between the two
+  // pieces is the next line, marked `inside`.
+  resume?: number;
+  inside?: boolean;
 }
 
 interface Script {
@@ -17643,19 +17648,62 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     return { at, end: cursor };
   }
-  // Where each voice part of the show starts in the message text, worked out
-  // once for each show and text, in order from the first.
+  // Where each voice part of the show is in the message text, worked out
+  // once for each show and text, in order from the first. A quote split by a
+  // speech tag is one line, read before the tag, so its second piece is
+  // found after the tag's words, and the tag's words between its two pieces.
   let lineStarts: { mark: string; starts: number[] } | null = null;
+  // The next voice line after `item`. A sound can be played between two.
+  function nextVoice(item: number): number {
+    if (!show) return -1;
+    for (let j = item + 1; j < show.items.length; j++) if (show.items[j].kind === 'voice' && show.items[j].line) return j;
+    return -1;
+  }
+  function placeLine(low: string, item: number, from: number): { at: ([number, number] | null)[]; end: number; mid: number } {
+    const it = show && show.items[item];
+    if (!it || it.kind !== 'voice' || !it.line) return { at: [], end: from, mid: from };
+    const parts = lineParts(it.line).parts;
+    const r = Number(it.line.resume);
+    if (!(r > 0 && r < parts.length)) {
+      const all = locateWords(parts, low, from);
+      return { at: all.at, end: all.end, mid: all.end };
+    }
+    const a = locateWords(parts.slice(0, r), low, from);
+    const n = nextVoice(item);
+    const next = n >= 0 && show ? show.items[n] : null;
+    const tagEnd = next && next.line.inside ? locateWords(lineParts(next.line).parts, low, a.end).end : a.end;
+    const b = locateWords(parts.slice(r), low, tagEnd);
+    return { at: a.at.concat(b.at), end: b.end, mid: a.end };
+  }
   function lineStartIn(low: string, item: number): number {
     if (!show) return 0;
     const mark = show.startedAt + ':' + low.length;
-    if (!lineStarts || lineStarts.mark !== mark) lineStarts = { mark, starts: [] };
-    const st = lineStarts.starts;
-    for (let j = st.length; j <= item && j < show.items.length; j++) {
-      const prev = j ? st[j - 1] : 0;
-      const before = j ? show.items[j - 1] : null;
-      st.push(before && before.kind === 'voice' && before.line ? locateWords(lineParts(before.line).parts, low, prev).end : prev);
+    if (!lineStarts || lineStarts.mark !== mark) {
+      const starts: number[] = [];
+      let cursor = 0;
+      // Where the tag inside a split quote starts, and where the quote ends.
+      let held: { mid: number; end: number } | null = null;
+      for (let j = 0; j < show.items.length; j++) {
+        const it = show.items[j];
+        if (it.kind !== 'voice' || !it.line) {
+          starts.push(cursor);
+          continue;
+        }
+        if (it.line.inside && held) {
+          starts.push(held.mid);
+          cursor = held.end;
+          held = null;
+          continue;
+        }
+        held = null;
+        starts.push(cursor);
+        const placed = placeLine(low, j, cursor);
+        cursor = placed.end;
+        if (Number(it.line.resume) > 0) held = { mid: placed.mid, end: placed.end };
+      }
+      lineStarts = { mark, starts };
     }
+    const st = lineStarts.starts;
     return st[Math.min(item, st.length - 1)] || 0;
   }
   function paintChatWords(v: { k: number; parts: Part[]; item: number } | null) {
@@ -17689,7 +17737,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       // place. Each part is found after the one before it, and a word that
       // comes earlier in the message is never taken for it.
       const from = flat ? lineStartIn(low, v.item) : 0;
-      const hits = locateWords(v.parts, low, from);
+      const hits = placeLine(low, v.item, from);
       for (const h of hits.at) ranges.push(flat && h ? rangeAt(flat.at, h[0], h[1]) : null);
       chatWords = { key, ranges, lit: -2 };
     }

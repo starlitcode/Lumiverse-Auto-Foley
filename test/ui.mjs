@@ -5307,6 +5307,55 @@ if (section("chat words jump")) {
   await context.close();
 }
 
+if (section("split quote words")) {
+  console.log("A quote split by a speech tag is read as one line, and the chat lights each piece and the tag in their own places");
+  const { context, page, errors } = await open(THEMES[0], SIZES[1]);
+  await toTab(page, "stage");
+  await page.waitForTimeout(200);
+  await page.evaluate(() => {
+    window.__wav = [0.1, 2.3];
+    window.__clipMs = 2400;
+    const line = (i, kind, speaker, text, more) => Object.assign({ i, kind, speaker, text, plain: text, tags: [], inSounds: [], big: false, before: '', after: '', note: '' }, more || {});
+    // The tag holds "was", the word that starts the quote's second piece,
+    // so a search from the wrong place lights it in the tag.
+    window.__script = { key: 'ksq', messageId: 'm1', author: 'Marisol', directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [
+      line(0, 'speech', 'Marisol', 'This cup, was my grandmother\'s, and she kept it on the shelf over the stove.', { resume: 2 }),
+      line(1, 'narration', 'Narrator', 'she said, as if it was nothing, while the kettle on the back burner began to tick and settle,', { inside: true }),
+      line(3, 'narration', 'Narrator', 'Outside, a gull landed on the rail.'),
+    ] };
+    document.querySelector('[data-message-id="m1"] p').innerHTML = '"<span id="q1">This cup,</span>" <span id="t">she said, as if it was nothing, while the kettle on the back burner began to tick and settle,</span> "<span id="q2">was my grandmother\'s, and she kept it on the shelf over the stove.</span>" <span id="n">Outside, a gull landed on the rail.</span>';
+  });
+  await pressMessage(page);
+  // Each word that is lit, with the part of the message it is in, for 2
+  // seconds of the 2.4 second clip, so the next line has not started.
+  const litIn = () => page.evaluate(async () => {
+    const out = [];
+    for (let k = 0; k < 80; k++) {
+      const h = CSS.highlights.get("auto-foley-word");
+      if (h) for (const r of h) {
+        const sp = r.startContainer.parentElement && r.startContainer.parentElement.closest("span[id]");
+        const w = (sp ? sp.id : "none") + ":" + r.toString();
+        if (out[out.length - 1] !== w) out.push(w);
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    return out;
+  });
+  const quote = await litIn();
+  await page.click('[data-af="parts"] [data-at="1"]');
+  await page.waitForTimeout(150);
+  const tag = await litIn();
+  await page.click('[data-af="parts"] [data-at="2"]');
+  await page.waitForTimeout(150);
+  const after = await litIn();
+  const places = (list) => Array.from(new Set(list.map((w) => w.split(":")[0]))).join(",");
+  check(places(quote) === "q1,q2" && quote.includes("q2:was"), "the quote lights its first piece, then its second piece after the tag (" + quote.slice(0, 6).join(" ") + ")");
+  check(places(tag) === "t", "the tag lights its own words, between the two pieces (" + tag.join(" ") + ")");
+  check(places(after) === "n", "the line after the quote lights its own words (" + after.slice(0, 6).join(" ") + ")");
+  check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+  await context.close();
+}
+
 if (section("big moments warning")) {
   console.log("The Big moments warning shows only when Big moments do nothing");
   const { context, page, errors } = await open(THEMES[0], SIZES[0]);
