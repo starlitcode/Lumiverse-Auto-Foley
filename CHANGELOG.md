@@ -6,6 +6,21 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.22.0
+
+_2026-12-12_
+
+### Added
+
+- **Voice speed.** A box in the Mixer on the Stage tab sets how fast the voices play, from 0.5 to 2, with the pitch kept the same. It works with every engine, including Gemini and ElevenLabs v3 and v4, which have no speed of their own. Sound effects, the cheer and the music keep their own speed, and downloads and videos are made at the speed the voice service made. See [Voice speed](docs/stage.md#voice-speed).
+- **Read narration paragraphs as one take.** A switch under Narration in the Settings tab, on by default. Paragraphs of narration that come one after another are sent to the voice as one line, so the voice stays the same and no gap falls between them. A paragraph with a sound, a different note, or a scene of its own stays apart. A message already directed changes on Direct again. See [Narration paragraphs as one take](docs/settings.md#narration-paragraphs-as-one-take).
+
+### Fixed
+
+- **The docs no longer say downloads on the Lumiverse app for Android can be named with a code ending in .bin.** Since 1.21.1, each file is saved under its own name. The Stage tab page still says how to rename a file downloaded with an older version.
+
+---
+
 ## 1.21.2
 
 _2026-12-12_

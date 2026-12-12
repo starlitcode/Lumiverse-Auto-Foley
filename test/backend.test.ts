@@ -754,6 +754,75 @@ describe("how the cast is sorted is saved", () => {
   });
 });
 
+describe("narration paragraphs in a row are read as one take", () => {
+  const h = host();
+  const text = 'The tide came in over the stones.\n\nGulls circled the empty pier.\n\n"Who left the lantern lit?" Odo asked.\n\nNobody answered.\n\nRain began on the tin roof.';
+  const cast = h.box.cleanSettings({ cast: [{ id: "o", name: "Odo", kind: "character" }] }).cast;
+  const lines = () => h.box.applyDirection(h.box.splitSegments(text), null, cast, "Odo", {}, plainRules).lines;
+  const join = (ls) => JSON.parse(JSON.stringify(h.box.joinNarration(ls)));
+
+  test("paragraphs next to each other become one line, and speech stays apart", () => {
+    const got = join(lines());
+    expect(got.map((l) => l.kind)).toEqual(["narration", "speech", "narration"]);
+    expect(got[0].plain).toBe("The tide came in over the stones.\n\nGulls circled the empty pier.");
+    expect(got[0].text).toBe("The tide came in over the stones.\n\nGulls circled the empty pier.");
+    expect(got[0].i).toBe(0);
+    expect(got[2].plain).toBe("Odo asked.\n\nNobody answered.\n\nRain began on the tin roof.");
+  });
+
+  test("the lines given are not changed", () => {
+    const ls = lines();
+    const before = JSON.stringify(ls);
+    h.box.joinNarration(ls);
+    expect(JSON.stringify(ls)).toBe(before);
+  });
+
+  test("a paragraph with something of its own stays a line of its own", () => {
+    const apart = (change) => {
+      const ls = lines();
+      change(ls[0], ls[1]);
+      return join(ls).length;
+    };
+    expect(apart(() => {})).toBe(3);
+    expect(apart((a) => (a.after = "a gull calls"))).toBe(4);
+    expect(apart((a, b) => (b.before = "a door creaks"))).toBe(4);
+    expect(apart((a, b) => (b.style = "slower"))).toBe(4);
+    expect(apart((a, b) => (b.scene = "the pier"))).toBe(4);
+    expect(apart((a, b) => (b.mood = "uneasy"))).toBe(4);
+    expect(apart((a, b) => (b.background = [{ sound: "surf", level: "faint" }]))).toBe(4);
+    expect(apart((a, b) => (b.sung = true))).toBe(4);
+    expect(apart((a, b) => (b.big = true))).toBe(4);
+    expect(apart((a, b) => (b.note = "Read as written."))).toBe(4);
+    expect(apart((a, b) => (b.faces = [{ face: ":)", at: 0, words: 1 }]))).toBe(4);
+    // The same note on how both are said still joins them.
+    expect(apart((a, b) => (a.style = b.style = "slower"))).toBe(3);
+  });
+
+  test("a take stays under 1000 characters", () => {
+    const ls = lines();
+    ls[1].text = ls[1].plain = "Gulls ".repeat(170).trim();
+    expect(join(ls).length).toBe(4);
+  });
+
+  test("tags and sounds inside the lines are kept", () => {
+    const ls = lines();
+    ls[0].tags = ["[sigh]"];
+    ls[1].inSounds = ["sound of waves"];
+    const got = join(ls);
+    expect(got[0].tags).toEqual(["[sigh]"]);
+    expect(got[0].inSounds).toEqual(["sound of waves"]);
+  });
+
+  test("the switch is on by default, and Voice speed is held to its range", () => {
+    expect(h.box.cleanSettings({}).joinNarration).toBe(true);
+    expect(h.box.cleanSettings({ joinNarration: false }).joinNarration).toBe(false);
+    expect(h.box.cleanSettings({}).voiceSpeed).toBe(1);
+    expect(h.box.cleanSettings({ voiceSpeed: 1.5 }).voiceSpeed).toBe(1.5);
+    expect(h.box.cleanSettings({ voiceSpeed: 9 }).voiceSpeed).toBe(2);
+    expect(h.box.cleanSettings({ voiceSpeed: 0.1 }).voiceSpeed).toBe(0.5);
+  });
+});
+
 describe("the Director's answer", () => {
   const h = host();
   const segs = () => h.box.splitSegments('Mara turned. "Not again." "Again," Tobin said.');

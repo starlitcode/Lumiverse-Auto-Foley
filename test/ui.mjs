@@ -9351,6 +9351,73 @@ if (section("still being written")) {
   }
 }
 
+if (section("voice speed")) {
+  console.log("Voice speed plays the voices faster or slower with the pitch kept, and leaves sounds as they are");
+  for (const size of SIZES) {
+    const where = size.name;
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__settings.voiceSpeed = 1.5; window.__settings.autoplay = true; window.__settings.prepareAhead = false; });
+    await page.evaluate(() => { window.__clipMs = 300; window.__played = 0; window.__Audio.all.length = 0; });
+    await page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1", generationId: "g1" }));
+    await page.waitForFunction(() => (window.__played || 0) >= 3, null, { timeout: 8000 }).catch(() => {});
+    const clips = await page.evaluate(() => window.__Audio.all.map((a) => ({ kind: a.dataset.kind, rate: a.playbackRate, def: a.defaultPlaybackRate, pitch: a.preservesPitch })));
+    const voices = clips.filter((c) => c.kind === "voice");
+    const sounds = clips.filter((c) => c.kind === "sound");
+    check(voices.length >= 2 && voices.every((c) => c.rate === 1.5 && c.def === 1.5 && c.pitch === true), where + ": each voice clip plays at 1.5 with the pitch kept (" + JSON.stringify(voices) + ")");
+    check(sounds.length >= 1 && sounds.every((c) => c.rate === undefined), where + ": a sound effect keeps its own speed (" + JSON.stringify(sounds) + ")");
+    await page.waitForTimeout(800);
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    const box = page.locator("[data-af-voicespeed] input");
+    check((await box.count()) === 1 && Number(await box.inputValue()) === 1.5, where + ": the Mixer shows Voice speed (" + ((await box.count()) ? await box.inputValue() : "none") + ")");
+    const m = await page.evaluate(MEASURE, size.touch);
+    check(!m.overflow.length && !m.small.length, where + ": the Mixer fits and its boxes are big enough. " + m.overflow.concat(m.small).slice(0, 3).join("; "));
+    // Changed while a voice plays, the voice playing changes speed too.
+    await page.evaluate(() => { window.__clipMs = 5000; window.__Audio.all.length = 0; });
+    await page.locator('[data-af="play"]').first().click();
+    await page.waitForFunction(() => window.__Audio.all.some((a) => a.dataset.kind === "voice" && !a.paused), null, { timeout: 8000 }).catch(() => {});
+    await box.fill("0.8");
+    await box.press("Tab");
+    await page.waitForTimeout(200);
+    const live = await page.evaluate(() => { const a = window.__Audio.all.filter((x) => x.dataset.kind === "voice" && !x.paused).pop(); return a ? a.playbackRate : null; });
+    check(live === 0.8, where + ": a new speed reaches the voice playing (" + live + ")");
+    check(await page.evaluate(() => window.__settings.voiceSpeed === 0.8), where + ": the new speed is saved");
+    await box.fill("5");
+    await box.press("Tab");
+    await page.waitForTimeout(200);
+    check(Number(await box.inputValue()) === 2 && (await page.evaluate(() => window.__settings.voiceSpeed)) === 2, where + ": a speed over 2 is held to 2 (" + (await box.inputValue()) + ")");
+    await page.locator('[data-af="stop"]').first().click();
+    check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
+if (section("narration as one take")) {
+  console.log("Read narration paragraphs as one take sits under Narration and shows only while narration is read aloud");
+  for (const size of SIZES) {
+    const where = size.name;
+    const { context, page, errors } = await open(THEMES[0], size);
+    await toTab(page, "settings");
+    await page.waitForTimeout(300);
+    const under = page.locator("[data-af-joinnarration]");
+    const sw = under.locator('input[type="checkbox"]');
+    check((await under.count()) === 1 && (await under.isVisible()) && (await sw.isChecked()), where + ": the switch shows under Narration, on by default");
+    const m = await page.evaluate(MEASURE, size.touch);
+    check(!m.overflow.length && !m.small.length, where + ": the Settings tab fits. " + m.overflow.concat(m.small).slice(0, 3).join("; "));
+    const seg = (label) => page.locator('.af-seg[aria-label="Narration"] button', { hasText: label });
+    await seg("Skip").click();
+    await page.waitForTimeout(600);
+    check(await under.evaluate((n) => n.hidden), where + ": with Skip it is hidden");
+    await seg("Read aloud").click();
+    await page.waitForTimeout(600);
+    check(await under.evaluate((n) => !n.hidden && n.getBoundingClientRect().height > 0), where + ": with Read aloud it shows again");
+    await sw.click();
+    await page.waitForTimeout(300);
+    check(await page.evaluate(() => window.__settings.joinNarration === false), where + ": turning it off is saved");
+    check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
 if (section("written again while it plays")) {
   console.log("A reply written again while it plays stops, and its new version plays when it is done");
   const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, () => { window.__settings.autoplay = true; window.__settings.prepareAhead = false; });

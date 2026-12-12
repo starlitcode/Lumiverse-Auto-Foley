@@ -140,6 +140,54 @@ Thinking a model writes in the message is never read aloud. The same nine format
 
 **Narration**, under **Reading messages** in the Settings tab, says how text read as narration is played: **Read aloud**, the default, **Sounds only**, or **Skip**. Which text is narration is set under [Quoted, asterisked and undecorated text](#quoted-asterisked-and-undecorated-text).
 
+#### Narration paragraphs as one take
+
+**Read narration paragraphs as one take** sits under **Narration**, and shows while it is **Read aloud**. It is on by default.
+
+In short:
+
+- Paragraphs of narration that come one after another are sent to the voice as one line.
+- A voice service makes each line on its own, so two lines in one voice can come out higher or lower than each other. One take keeps the voice the same, with no gap between the paragraphs.
+- It changes nothing in the message.
+
+The steps:
+
+1. The Director marks each line as usual, with sounds and notes for each paragraph.
+2. Narration lines next to each other are then joined into one line, with a blank line between paragraphs.
+3. The joined line is sent to the voice as one take, and shows as one line on the Stage.
+
+A paragraph stays a line of its own when something belongs to it alone:
+
+- a sound before it, or a sound after the paragraph before it;
+- a note on how it is said that is not the same as the paragraph before it;
+- a scene, a scene mood or background sound that starts there;
+- being sung, or a big moment;
+- someone saying it together with the narrator;
+- one of [your own faces](#your-own-faces);
+- a note on why it is read as written, where the Director's version was not used.
+
+A take is kept under 1000 characters, so a long stretch of narration still starts playing soon.
+
+An example. A message reads:
+
+> The tide came in over the stones.
+>
+> Gulls circled the empty pier.
+>
+> "Who left the lantern lit?" Odo asked.
+>
+> Nobody answered.
+>
+> Rain began on the tin roof.
+
+It is read as three takes:
+
+1. The narrator: "The tide came in over the stones." and "Gulls circled the empty pier.", as one take.
+2. Odo: "Who left the lantern lit?"
+3. The narrator: "Odo asked.", "Nobody answered." and "Rain began on the tin roof.", as one take.
+
+A message directed before the switch changed keeps its lines. **Direct again** reads it with the switch as it is now. Off, each paragraph is a line of its own.
+
 ### Trackers and status blocks
 
 **Leave out trackers and status blocks**, in the Settings tab, is on by default. These are not read:

@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.21.2';
+const VERSION = '1.22.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -19,9 +19,11 @@ const DEFAULT_SETTINGS = {
     prepareAhead: false,
     readOwnMessages: false,
     narration: 'read',
+    joinNarration: true,
     saveAudio: false,
     evenVoices: true,
     voiceVolume: 1,
+    voiceSpeed: 1,
     soundVolume: 0.8,
     reduceMotion: false,
     directorOn: true,
@@ -955,9 +957,11 @@ function cleanSettings(raw) {
         prepareAhead: bool(r.prepareAhead, d.prepareAhead),
         readOwnMessages: bool(r.readOwnMessages, d.readOwnMessages),
         narration: pick(r.narration, ['read', 'sounds', 'skip'], d.narration),
+        joinNarration: bool(r.joinNarration, d.joinNarration),
         saveAudio: bool(r.saveAudio, d.saveAudio),
         evenVoices: bool(r.evenVoices, d.evenVoices),
         voiceVolume: num(r.voiceVolume, 0, 1, d.voiceVolume),
+        voiceSpeed: num(r.voiceSpeed, 0.5, 2, d.voiceSpeed),
         soundVolume: num(r.soundVolume, 0, 1, d.soundVolume),
         reduceMotion: bool(r.reduceMotion, d.reduceMotion),
         directorOn: bool(r.directorOn, d.directorOn),
@@ -2811,6 +2815,53 @@ function voiceTypeOf(v) {
 // Turns the Director's answer into the lines that are played. Every line of
 // the message is kept, in order, whatever the Director sent. A line it left
 // out, changed the words of, or gave a bad shape to is read as written.
+// Narration paragraphs that follow each other are read as one take, so the
+// voice cannot change between them and no gap falls between them. Each
+// voice engine makes every take on its own, so two takes of one voice can
+// come out higher or lower than each other. A paragraph stays a line of its
+// own where something belongs to it alone: a sound before or after it, a
+// note on how it is said that differs from the one before, a scene, mood or
+// background that starts there, being sung or a big moment, someone saying
+// it together, your own faces in it, or a note on why it is read as written.
+// A take is held to JOIN_MAX characters, so a long stretch still starts
+// playing soon.
+const JOIN_MAX = 1000;
+function joinNarration(lines) {
+    const out = [];
+    const none = (x) => !x || !x.length;
+    for (const l of lines) {
+        const a = out[out.length - 1];
+        const fits = !!a &&
+            a.kind === 'narration' &&
+            l.kind === 'narration' &&
+            a.speaker === l.speaker &&
+            !a.after &&
+            !l.before &&
+            !l.scene &&
+            !l.mood &&
+            none(l.background) &&
+            !a.sung &&
+            !l.sung &&
+            !a.big &&
+            !l.big &&
+            none(a.together) &&
+            none(l.together) &&
+            none(a.faces) &&
+            none(l.faces) &&
+            (a.style || '') === (l.style || '') &&
+            (a.note || '') === (l.note || '') &&
+            a.text.length + l.text.length + 2 <= JOIN_MAX;
+        if (!fits) {
+            out.push(Object.assign({}, l, { tags: l.tags.slice(), inSounds: l.inSounds.slice() }));
+            continue;
+        }
+        a.text += '\n\n' + l.text;
+        a.plain += '\n\n' + l.plain;
+        a.tags.push(...l.tags);
+        a.inSounds.push(...l.inSounds);
+    }
+    return out;
+}
 function applyDirection(segs, answer, cast, author, fixed, rules) {
     const log = [];
     const byIndex = {};
@@ -4699,7 +4750,7 @@ async function direct(userId, p) {
         // clue, or the Decision model's pick, wins over it.
         const used = Object.keys(scene.likely).filter((k) => !fixed[Number(k)]).length;
         const plain = applyDirection(segs, null, s.cast, author, Object.assign({}, scene.likely, fixed), rules);
-        script.lines = plain.lines;
+        script.lines = s.joinNarration ? joinNarration(plain.lines) : plain.lines;
         script.log.push('The Director is off, so the message is read as written.');
         if (used)
             script.log.push('A clue in the text points at the speaker of ' + used + (used === 1 ? ' more quoted line.' : ' more quoted lines.'));
@@ -4805,6 +4856,10 @@ async function direct(userId, p) {
         const styled = rules.lineStyle ? done.lines.filter((l) => l.style).length : -1;
         script.log.push('The Director tagged ' + tagged + ' of ' + done.lines.length + ' lines' + (styled >= 0 ? ', wrote how ' + styled + ' of them ' + (styled === 1 ? 'is' : 'are') + ' said,' : '') + ' and added ' + sounds + (sounds === 1 ? ' sound.' : ' sounds.'));
     }
+    // Joined once the sounds are checked and the lines counted, so the Log
+    // counts the lines the Director was asked about.
+    if (s.joinNarration)
+        script.lines = joinNarration(script.lines);
     const added = await addSpeakers(userId, done.newSpeakers);
     if (added.length) {
         script.added.push(...added);
