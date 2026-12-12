@@ -2430,6 +2430,21 @@ describe("a message is directed once", () => {
     expect(h2.calls.generate.length).toBe(0);
     expect(said(again)).toContain("Played from the copy directed before.");
   });
+
+  test("a script with joined lines, kept under an older key, is found after a restart", async () => {
+    const h = host();
+    await h.ask({ type: "save", settings: { directorOn: false } });
+    const joined = Object.assign({}, msg, { messageId: "m8", text: 'The pier was empty.\n\nFog came in.\n\n"Tide," Pell said, "turns at six."' });
+    const first = await h.ask(joined);
+    const lines = first.find((m) => m.type === "script").script.lines;
+    expect(lines.map((l) => l.plain)).toEqual(["The pier was empty.\n\nFog came in.", "Tide, turns at six.", "Pell said,"]);
+    const file = JSON.parse(h.files.get("u1/scripts.json"));
+    for (const x of file) x.key = x.script.key = "older";
+    const h2 = host({ files: new Map([...h.files, ["u1/scripts.json", JSON.stringify(file)]]) });
+    await h2.ask({ type: "save", settings: { directorOn: false } });
+    const again = await h2.ask(joined);
+    expect(said(again)).toContain("Played from the copy directed before.");
+  });
 });
 
 describe("counting the Director's tokens", () => {
