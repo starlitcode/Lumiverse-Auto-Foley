@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.22.1';
+const VERSION = '1.22.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -15384,7 +15384,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     // A browser that can tell by itself that the strip is held does it here,
     // in the same frame as the scroll. The first line is for an engine that
     // does not know scroll-state, which drops the second line whole.
-    '.af-stick{position:sticky;top:0;z-index:4;container-type:normal;container-type:scroll-state}' +
+    // Held at the top of the box Lumiverse scrolls, over its padding. With
+    // top at 0 it stops that padding short of the edge, and the rows that
+    // scroll by show above it. --af-pad is that padding, set by markStuck.
+    '.af-stick{position:sticky;top:calc(-1 * var(--af-pad,0px));z-index:4;container-type:normal;container-type:scroll-state}' +
     '.af-stick .af-tabs{transition:box-shadow .18s ease}' +
     '.af-stick.af-stuck .af-tabs{' + STRIP_HELD + '}' +
     '.af[data-af-pattern] .af-stick.af-stuck .af-tabs{' + PAT_HELD + '}' +
@@ -15648,6 +15651,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     // A strip that is not drawn, while another drawer tab is open, measures
     // as nothing. It is marked once it is shown again.
     if (!stick || !stick.isConnected || !stick.offsetHeight) return;
+    // The padding at the top of the box that scrolls the drawer.
+    let box = stick.parentElement;
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    const pad = (box && parseFloat(getComputedStyle(box).paddingTop)) || 0;
+    if (stick.style.getPropertyValue('--af-pad') !== pad + 'px') stick.style.setProperty('--af-pad', pad + 'px');
     const above = stick.previousElementSibling as HTMLElement | null;
     const gap = parseFloat(getComputedStyle(root).rowGap) || 0;
     const held = !!above && stick.getBoundingClientRect().top - above.getBoundingClientRect().bottom > gap + 1;

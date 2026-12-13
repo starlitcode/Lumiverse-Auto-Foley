@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.22.2
+
+_2026-12-12_
+
+### Fixed
+
+- **Rows showed above the tabs while they were held at the top.** Lumiverse leaves a small space at the top of the drawer, and the tabs stopped below it. Rows that scrolled up could be seen in that space. The tabs now sit at the very top of the drawer.
+
+---
+
 ## 1.22.1
 
 _2026-12-12_
