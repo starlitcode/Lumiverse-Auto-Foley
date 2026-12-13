@@ -968,6 +968,65 @@ if (section("perform")) {
 }
 
 
+if (section("no pressed button is cut off")) {
+  // A pressed button goes down 2 pixels. One at the bottom edge of a box
+  // that clips or scrolls loses its lower edge while it is held. Every
+  // button and tab on every tab of the drawer, with each fold open, and in
+  // the Studio, is checked at a phone width and a laptop width.
+  const cutOff = (sel) => {
+    // Each button is scrolled into view and moved down 2 pixels, as a press
+    // moves it. Its lower edge must still be drawn: every layer at a point
+    // just inside it is read, so a pop-up over it does not count.
+    const out = [];
+    const hits = (b, r) => {
+      const x = r.left + Math.min(10, r.width / 2), y = r.bottom - 1;
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return null;
+      return document.elementsFromPoint(x, y).some((at) => at === b || b.contains(at));
+    };
+    for (const b of document.querySelectorAll(sel)) {
+      if (!b.getClientRects().length || b.disabled) continue;
+      // A menu entry stays flat when pressed.
+      if (b.closest(".af-ws-menu")) continue;
+      b.scrollIntoView({ block: "center" });
+      if (hits(b, b.getBoundingClientRect()) !== true) continue;
+      b.style.setProperty("transition", "none", "important");
+      b.style.setProperty("transform", "translateY(2px)", "important");
+      const after = hits(b, b.getBoundingClientRect());
+      b.style.removeProperty("transform");
+      b.style.removeProperty("transition");
+      if (after === false) out.push((b.textContent || b.getAttribute("aria-label") || "?").trim().slice(0, 40));
+    }
+    return out;
+  };
+  for (const size of SIZES) {
+    console.log("No pressed button is cut off: " + size.name);
+    const { context, page, errors } = await open(THEMES[0], size, 1, null);
+    for (const id of TABS) {
+      await toTab(page, id);
+      await page.waitForTimeout(300);
+      // A fold opened can paint the tab again, so each is found afresh.
+      for (let i = 0; i < 40; i++) {
+        const more = await page.evaluate(() => {
+          const h = document.querySelector('#drawer .af-fold[aria-expanded="false"]');
+          if (h) h.click();
+          return !!h;
+        });
+        if (!more) break;
+        await page.waitForTimeout(60);
+      }
+      await page.waitForTimeout(500);
+      const bad = await page.evaluate(cutOff, "#drawer .af-btn, #drawer .af-tab");
+      check(bad.length === 0, size.name + ", " + id + ": no button is cut off when pressed (" + bad.join(" | ") + ")");
+    }
+    await openWs(page);
+    await page.waitForTimeout(500);
+    const bad = await page.evaluate(cutOff, "[data-af-ws] .af-btn, [data-af-ws] .af-tab");
+    check(bad.length === 0, size.name + ", the Studio: no button is cut off when pressed (" + bad.join(" | ") + ")");
+    check(errors.length === 0, size.name + ": no console errors (" + errors.join(" | ") + ")");
+    await context.close();
+  }
+}
+
 if (section("buttons and the open tab are raised like keys")) {
   // A button has a raised edge along its bottom, read from what is drawn.
   // Held down, it goes down 2 pixels and the edge goes. Let go, it comes back.
@@ -1060,6 +1119,28 @@ if (section("buttons and the open tab are raised like keys")) {
             await tab.scrollIntoViewIfNeeded();
             check(((await drawnEdge(page, tab)).bottom >= 2) === raised, where + ": " + name + (raised ? " is raised" : " is flat"));
           }
+        }
+        if (theme.name !== "light") {
+          // A tapped tab goes down while held and springs back up as it
+          // opens, the same as a button. With Reduce motion it does not move.
+          const closed = page.locator('#drawer .af-tab[aria-selected="false"]').first();
+          await closed.scrollIntoViewIfNeeded();
+          await page.waitForTimeout(250);
+          const name = (await closed.textContent()).trim();
+          const tb = await closed.boundingBox();
+          await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
+          await page.mouse.down();
+          await page.waitForTimeout(120);
+          await page.mouse.up();
+          const tab = await page.evaluate((n) => {
+            const t = [...document.querySelectorAll("#drawer .af-tab")].find((e) => e.textContent.trim() === n);
+            const moves = !!t && t.getAnimations().some((a) => {
+              try { return a.effect.getKeyframes().some((k) => k.transform && k.transform !== "none"); } catch (_) { return false; }
+            });
+            return { open: !!t && t.getAttribute("aria-selected") === "true", moves };
+          }, name);
+          check(tab.open, where + ": a tapped tab opens (" + JSON.stringify(tab) + ")");
+          check(tab.moves === (how === "off"), where + (how === "off" ? ": the tapped tab springs back up as it opens" : ": the tapped tab does not move") + " (" + JSON.stringify(tab) + ")");
         }
         check(errors.length === 0, where + ": no console errors (" + errors.join(" | ") + ")");
         await context.close();
