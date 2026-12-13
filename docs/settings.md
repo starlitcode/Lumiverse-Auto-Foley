@@ -105,6 +105,12 @@ To pick a color:
 
 The colors are saved with your settings, under your account.
 
+## Buttons and tabs
+
+- Buttons and the open tab have a raised edge along the bottom, like a key.
+- A pressed button or tab goes down 2 pixels, and comes back up when let go.
+- With **Reduce motion** on, in the **Playing** card or on your device, the edge stays and a pressed button does not move.
+
 ## What is not read aloud
 
 ### Thinking
