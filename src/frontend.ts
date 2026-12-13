@@ -1952,6 +1952,18 @@ const ICON_CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 
 // Colors are the host's theme variables. The extension's own names start with
 // --af- and only ever point at a host variable, so a theme recolors all of it.
+// The raised edge of a button and of the open tab, and how it moves when
+// pressed and let go. Every button and tab in the panel, the Studio and the
+// player takes its key look from these, so they are the one place to change
+// it. See .af-btn.
+const KEY_EDGE = "inset 0 -2px 0 color-mix(in srgb, currentColor 30%, transparent)";
+const KEY_PRESSED = "inset 0 0 0 color-mix(in srgb, currentColor 30%, transparent)";
+const KEY_PRESS = "60ms ease-out";
+const KEY_SPRING = "180ms cubic-bezier(.3,1.5,.5,1)";
+const KEY_DOWN = "box-shadow " + KEY_PRESS + ", transform " + KEY_PRESS;
+const KEY_UP = "box-shadow " + KEY_SPRING + ", transform " + KEY_SPRING;
+const TAB_EDGE = "inset 0 -3px 0 var(--lumiverse-primary-text, rgba(186,135,255,.95))";
+
 const PANEL_CSS = `
 .af {
   /* Auto Foley's own names point only at the host's theme variables, so the
@@ -2014,22 +2026,22 @@ const PANEL_CSS = `
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
   cursor: pointer; background: transparent; border: 0; padding: 8px 4px; border-radius: calc(var(--af-r-md) - 3px);
   font: 12.5px var(--lumiverse-font-family, system-ui); color: var(--af-muted);
-  transition: transform 180ms cubic-bezier(.3,1.5,.5,1);
+  transition: transform ${KEY_SPRING};
 }
 /* Pressed, a tab goes down like a button, and comes back up raised once it
    is the open one. */
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-af-still]) .af-tab:active { transform: translateY(2px); transition: transform 60ms ease-out; }
+  html:not([data-af-still]) .af-tab:active { transform: translateY(2px); transition: transform ${KEY_PRESS}; }
 }
 /* The tab picked is marked at once. A fade from one tab to the next showed
    two tabs marked at the same time for a moment, which reads as a flicker.
    Only the hover color fades, on a computer. */
 /* It is also raised, like a key: a thin edge in the accent, and a thicker one
    along the bottom in the accent's text color. */
-.af-tab[aria-selected="true"] { color: var(--af-text); background: var(--af-accent-soft); box-shadow: inset 0 0 0 1px var(--af-accent-line), inset 0 -3px 0 var(--lumiverse-primary-text, rgba(186,135,255,.95)); }
+.af-tab[aria-selected="true"] { color: var(--af-text); background: var(--af-accent-soft); box-shadow: inset 0 0 0 1px var(--af-accent-line), ${TAB_EDGE}; }
 .af-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--af-accent); }
-.af-tab[aria-selected="true"]:focus-visible { box-shadow: inset 0 0 0 2px var(--af-accent), inset 0 -3px 0 var(--lumiverse-primary-text, rgba(186,135,255,.95)); }
-@media (hover: hover) { .af-tab:not([aria-selected="true"]):hover { color: var(--af-text); background: var(--af-accent-faint); transition: color var(--af-fast), background var(--af-fast), transform 180ms cubic-bezier(.3,1.5,.5,1); } }
+.af-tab[aria-selected="true"]:focus-visible { box-shadow: inset 0 0 0 2px var(--af-accent), ${TAB_EDGE}; }
+@media (hover: hover) { .af-tab:not([aria-selected="true"]):hover { color: var(--af-text); background: var(--af-accent-faint); transition: color var(--af-fast), background var(--af-fast), transform ${KEY_SPRING}; } }
 @media (max-width: 340px) { .af-tabs { gap: 1px; } .af-tab { padding-left: 1px; padding-right: 1px; } }
 
 .af-page { display: flex; flex-direction: column; gap: 12px; }
@@ -2262,8 +2274,8 @@ textarea.af-tall { min-height: 260px; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 7px 12px;
   border-radius: var(--af-r); border: 1px solid transparent; background: var(--af-second); color: var(--af-text);
   font: 12.5px var(--lumiverse-font-family, system-ui); cursor: pointer; white-space: nowrap;
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, currentColor 30%, transparent);
-  transition: background-color var(--af-fast), box-shadow 180ms cubic-bezier(.3,1.5,.5,1), transform 180ms cubic-bezier(.3,1.5,.5,1);
+  box-shadow: ${KEY_EDGE};
+  transition: background-color var(--af-fast), ${KEY_UP};
 }
 /* A raised edge along the bottom, like a key, in the button's own text color
    at a tint, so it is lighter on a dark theme and darker on a light one.
@@ -2274,11 +2286,11 @@ textarea.af-tall { min-height: 260px; }
    movement away. A menu entry is a row of a list, so it is flat. */
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-af-still]) .af-btn:active:not(:disabled) {
-    transform: translateY(2px); box-shadow: inset 0 0 0 color-mix(in srgb, currentColor 30%, transparent);
-    transition: background-color var(--af-fast), box-shadow 60ms ease-out, transform 60ms ease-out;
+    transform: translateY(2px); box-shadow: ${KEY_PRESSED};
+    transition: background-color var(--af-fast), ${KEY_DOWN};
   }
   html:not([data-af-still]) .af-btn:focus-visible:active:not(:disabled) {
-    box-shadow: 0 0 0 2px var(--af-accent-soft), 0 0 8px 0 var(--af-accent-soft), inset 0 0 0 color-mix(in srgb, currentColor 30%, transparent);
+    box-shadow: 0 0 0 2px var(--af-accent-soft), 0 0 8px 0 var(--af-accent-soft), ${KEY_PRESSED};
   }
 }
 .af-btn svg { width: 14px; height: 14px; flex: none; }
@@ -2290,7 +2302,7 @@ textarea.af-tall { min-height: 260px; }
 @media (hover: hover) { .af-btn.af-danger:hover:not(:disabled) { background: rgba(239,68,68,.22); } }
 @media (hover: hover) { .af-btn.af-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--af-bad) 22%, transparent); } }
 .af-btn:disabled { opacity: .5; cursor: not-allowed; }
-.af-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--af-accent-soft), 0 0 8px 0 var(--af-accent-soft), inset 0 -2px 0 color-mix(in srgb, currentColor 30%, transparent); }
+.af-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--af-accent-soft), 0 0 8px 0 var(--af-accent-soft), ${KEY_EDGE}; }
 
 .af-fold {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 7px 10px; text-align: left; cursor: pointer;
