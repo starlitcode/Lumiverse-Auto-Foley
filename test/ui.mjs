@@ -974,7 +974,7 @@ if (section("tabs held at the top")) {
   // which a phone browser can stop drawing on a sticky box. Held at the
   // top, it is drawn in its rest color, so the rows under it do not show
   // through. What is drawn is read from a screenshot.
-  const SCROLLS = `(() => { const st = document.createElement("style"); st.textContent = ":root{--lumiverse-bg-deep:rgb(26,22,38)} #drawer{height:520px;overflow-y:auto;background:var(--lumiverse-bg-deep)!important}"; document.head.appendChild(st); })()`;
+  const SCROLLS = `(() => { const st = document.createElement("style"); st.textContent = ":root{--lumiverse-bg-deep:rgb(26,22,38)} #drawer{height:520px;overflow-y:auto;padding:12px 12px 0;box-sizing:border-box;background:var(--lumiverse-bg-deep)!important}"; document.head.appendChild(st); })()`;
   for (const size of SIZES) {
     for (const pattern of ["none", "dots"]) {
       console.log("The tab strip held at the top: " + size.name + ", pattern " + pattern);
@@ -1009,9 +1009,13 @@ if (section("tabs held at the top")) {
           return [d[0], d[1], d[2]];
         }, shot.toString("base64"));
       };
+      // Lumiverse pads the box it scrolls the drawer in by 12 pixels at the
+      // top. Held, the strip sits at the box's top edge, over that padding,
+      // so no row shows above it.
       const look = () => page.evaluate(() => {
         const cs = getComputedStyle(document.querySelector("[data-af-stick] .af-tabs"));
-        return { blur: (cs.backdropFilter || "") + (cs.webkitBackdropFilter || ""), stuck: document.querySelector("[data-af-stick]").classList.contains("af-stuck") };
+        const edge = Math.round(document.querySelector("[data-af-stick]").getBoundingClientRect().top - document.getElementById("drawer").getBoundingClientRect().top);
+        return { blur: (cs.backdropFilter || "") + (cs.webkitBackdropFilter || ""), stuck: document.querySelector("[data-af-stick]").classList.contains("af-stuck"), edge };
       });
       await page.evaluate(() => { document.getElementById("drawer").scrollTop = 0; });
       await page.waitForTimeout(300);
@@ -1028,6 +1032,7 @@ if (section("tabs held at the top")) {
       const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 2);
       check(room > 300, size.name + ", " + pattern + ": the tab is long enough to scroll (" + room + ")");
       check(held.stuck && !/blur/.test(held.blur), size.name + ", " + pattern + ": held at the top, the strip has no blur (" + JSON.stringify(held) + ")");
+      check(held.edge === 0, size.name + ", " + pattern + ": held, the strip sits at the drawer's top edge, over its padding (" + JSON.stringify(held) + ")");
       check(shown.every((p) => near(p, rest)), size.name + ", " + pattern + ": held over the rows, the strip is drawn in its rest color (" + JSON.stringify({ rest, shown }) + ")");
       // Lumiverse shows one drawer tab at a time in the same box, and keeps
       // that box's scroll when another tab is picked. Scrolled down on
