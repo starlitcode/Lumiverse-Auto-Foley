@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.22.2';
+const VERSION = '1.23.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -1479,7 +1479,7 @@ function cleanForVoice(raw, extra, bound, skips) {
     t = t.replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'");
     // An angle bracket shown on screen is not sent: Gemini reads one as a tag.
     t = t.replace(/&lt;|&gt;/g, ' ').replace(/&hellip;/g, '\u2026').replace(/&mdash;|&ndash;/g, ', ');
-    t = t.replace(/&#(\d{1,7});/g, (m, n) => { const c = Number(n); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ' '; });
+    t = t.replace(/&#(\d{1,7});/g, (_m, n) => { const c = Number(n); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ' '; });
     t = t.replace(/&amp;/g, '&');
     t = t.replace(/\*\*|__|~~|`/g, '');
     t = t.replace(/^#{1,6}\s+/gm, '');

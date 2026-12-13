@@ -968,6 +968,106 @@ if (section("perform")) {
 }
 
 
+if (section("buttons and the open tab are raised like keys")) {
+  // A button has a raised edge along its bottom, read from what is drawn.
+  // Held down, it goes down 2 pixels and the edge goes. Let go, it comes back.
+  // The press is let go off the button, so it changes nothing. The open tab
+  // has its own raised edge and the other tabs have none. With Reduce motion
+  // on, from the panel or the device, a held button stays where it is. Read
+  // on Lumiverse's own dark and light theme colors, at a phone width and a
+  // laptop width.
+  //
+  // What a shadow draws is read by drawing the element once as it is and
+  // once with no shadow, and counting the rows that differ in its middle
+  // half, away from its sides and corners. Rows in its lower half count as
+  // the bottom and the rest as the top.
+  const drawnEdge = async (page, loc) => {
+    const box = await loc.boundingBox();
+    const x0 = Math.floor(box.x), y0 = Math.floor(box.y);
+    const clip = { x: x0, y: y0, width: Math.ceil(box.x + box.width) - x0, height: Math.ceil(box.y + box.height) - y0 };
+    const a = await page.screenshot({ clip, scale: "css" });
+    await loc.evaluate((el) => {
+      el.style.setProperty("transition", "none", "important");
+      el.style.setProperty("box-shadow", "none", "important");
+    });
+    const b = await page.screenshot({ clip, scale: "css" });
+    await loc.evaluate((el) => {
+      el.style.removeProperty("box-shadow");
+      el.style.removeProperty("transition");
+    });
+    return page.evaluate(async ([a, b]) => {
+      const read = async (b64) => {
+        const im = new Image();
+        im.src = "data:image/png;base64," + b64;
+        await im.decode();
+        const c = document.createElement("canvas");
+        c.width = im.width;
+        c.height = im.height;
+        const g = c.getContext("2d");
+        g.drawImage(im, 0, 0);
+        return { w: im.width, h: im.height, d: g.getImageData(0, 0, im.width, im.height).data };
+      };
+      const pa = await read(a), pb = await read(b);
+      let top = 0, bottom = 0;
+      for (let y = 0; y < pa.h; y++) {
+        let differs = false;
+        for (let x = Math.floor(pa.w / 4); x < Math.ceil((pa.w * 3) / 4); x++) {
+          const i = (y * pa.w + x) * 4;
+          if (Math.abs(pa.d[i] - pb.d[i]) + Math.abs(pa.d[i + 1] - pb.d[i + 1]) + Math.abs(pa.d[i + 2] - pb.d[i + 2]) > 6) differs = true;
+        }
+        if (differs) y >= pa.h / 2 ? bottom++ : top++;
+      }
+      return { top, bottom };
+    }, [a.toString("base64"), b.toString("base64")]);
+  };
+  for (const theme of THEMES.slice(0, 2)) {
+    for (const size of SIZES) {
+      for (const how of ["off", "panel", "device"]) {
+        if (theme.name === "light" && how !== "off") continue;
+        const where = theme.name + ", " + size.name + (how === "off" ? "" : ", Reduce motion from the " + how);
+        console.log("Raised like keys: " + where);
+        const { context, page, errors } = await open(theme, size, 1, how === "panel" ? "window.__settings.reduceMotion = true" : null);
+        if (how === "device") await page.emulateMedia({ reducedMotion: "reduce" });
+        await toTab(page, "settings");
+        await page.waitForTimeout(300);
+        const btn = page.locator("#drawer .af-btn:not(:disabled)").first();
+        await btn.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(250);
+        const box = await btn.boundingBox();
+        if (how === "off") {
+          const edge = await drawnEdge(page, btn);
+          check(edge.bottom >= 2 && edge.top === 0, where + ": a button has a raised edge along its bottom, and none along its top (" + JSON.stringify(edge) + ")");
+        }
+        await page.mouse.move(box.x + 10, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.waitForTimeout(220);
+        const held = await btn.boundingBox();
+        const moved = Math.round((held.y - box.y) * 10) / 10;
+        if (how === "off") {
+          check(moved === 2, where + ": held, the button goes down 2 pixels (moved " + moved + ")");
+          check((await drawnEdge(page, btn)).bottom === 0, where + ": held, the edge is gone");
+        } else {
+          check(moved === 0, where + ": held, the button stays where it is (moved " + moved + ")");
+        }
+        await page.mouse.move(2, 2);
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+        const back = await btn.boundingBox();
+        check(Math.abs(back.y - box.y) < 0.2, where + ": let go, it is back in its place (off by " + (back.y - box.y) + ")");
+        if (how === "off") {
+          for (const [name, sel, raised] of [["the open tab", '.af-tab[aria-selected="true"]', true], ["a closed tab", '.af-tab[aria-selected="false"]', false]]) {
+            const tab = page.locator(sel).first();
+            await tab.scrollIntoViewIfNeeded();
+            check(((await drawnEdge(page, tab)).bottom >= 2) === raised, where + ": " + name + (raised ? " is raised" : " is flat"));
+          }
+        }
+        check(errors.length === 0, where + ": no console errors (" + errors.join(" | ") + ")");
+        await context.close();
+      }
+    }
+  }
+}
+
 if (section("tabs held at the top")) {
   // The drawer scrolls, as it does in Lumiverse, and draws itself in
   // --lumiverse-bg-deep. The tab strip stays at the top. It uses no blur,

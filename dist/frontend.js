@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.22.2';
+const VERSION = '1.23.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -1108,7 +1108,7 @@ function syllableTimes(weights, voiced, syllables, ends, sizes) {
         return Math.min(1, quiet);
     });
     // Each part's share of the voiced time, in seconds.
-    const size = weights.map((x, i) => (sizes && sizes.length === w ? Math.max(0, Number(sizes[i]) || 0) : 0));
+    const size = weights.map((_x, i) => (sizes && sizes.length === w ? Math.max(0, Number(sizes[i]) || 0) : 0));
     let lettersSeen = 0;
     let weightSeen = 0;
     weights.forEach((x, i) => {
@@ -2077,13 +2077,22 @@ const PANEL_CSS = `
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
   cursor: pointer; background: transparent; border: 0; padding: 8px 4px; border-radius: calc(var(--af-r-md) - 3px);
   font: 12.5px var(--lumiverse-font-family, system-ui); color: var(--af-muted);
+  transition: transform 180ms cubic-bezier(.3,1.5,.5,1);
+}
+/* Pressed, a tab goes down like a button, and comes back up raised once it
+   is the open one. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-af-still]) .af-tab:active { transform: translateY(2px); transition: transform 60ms ease-out; }
 }
 /* The tab picked is marked at once. A fade from one tab to the next showed
    two tabs marked at the same time for a moment, which reads as a flicker.
    Only the hover color fades, on a computer. */
-.af-tab[aria-selected="true"] { color: var(--af-text); background: var(--af-accent-soft); }
+/* It is also raised, like a key: a thin edge in the accent, and a thicker one
+   along the bottom in the accent's text color. */
+.af-tab[aria-selected="true"] { color: var(--af-text); background: var(--af-accent-soft); box-shadow: inset 0 0 0 1px var(--af-accent-line), inset 0 -3px 0 var(--lumiverse-primary-text, rgba(186,135,255,.95)); }
 .af-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--af-accent); }
-@media (hover: hover) { .af-tab:not([aria-selected="true"]):hover { color: var(--af-text); background: var(--af-accent-faint); transition: color var(--af-fast), background var(--af-fast); } }
+.af-tab[aria-selected="true"]:focus-visible { box-shadow: inset 0 0 0 2px var(--af-accent), inset 0 -3px 0 var(--lumiverse-primary-text, rgba(186,135,255,.95)); }
+@media (hover: hover) { .af-tab:not([aria-selected="true"]):hover { color: var(--af-text); background: var(--af-accent-faint); transition: color var(--af-fast), background var(--af-fast), transform 180ms cubic-bezier(.3,1.5,.5,1); } }
 @media (max-width: 340px) { .af-tabs { gap: 1px; } .af-tab { padding-left: 1px; padding-right: 1px; } }
 
 .af-page { display: flex; flex-direction: column; gap: 12px; }
@@ -2316,7 +2325,24 @@ textarea.af-tall { min-height: 260px; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 7px 12px;
   border-radius: var(--af-r); border: 1px solid transparent; background: var(--af-second); color: var(--af-text);
   font: 12.5px var(--lumiverse-font-family, system-ui); cursor: pointer; white-space: nowrap;
-  transition: background-color var(--af-fast);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, currentColor 30%, transparent);
+  transition: background-color var(--af-fast), box-shadow 180ms cubic-bezier(.3,1.5,.5,1), transform 180ms cubic-bezier(.3,1.5,.5,1);
+}
+/* A raised edge along the bottom, like a key, in the button's own text color
+   at a tint, so it is lighter on a dark theme and darker on a light one.
+   Pressed, the button goes down by the edge's height and the edge goes,
+   quickly. Let go, it comes back up a little slower, with a small spring at
+   the end. Each state's transition is the one used on the way into it.
+   Reduce motion, from the panel or the device, keeps the edge and takes the
+   movement away. A menu entry is a row of a list, so it is flat. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-af-still]) .af-btn:active:not(:disabled) {
+    transform: translateY(2px); box-shadow: inset 0 0 0 color-mix(in srgb, currentColor 30%, transparent);
+    transition: background-color var(--af-fast), box-shadow 60ms ease-out, transform 60ms ease-out;
+  }
+  html:not([data-af-still]) .af-btn:focus-visible:active:not(:disabled) {
+    box-shadow: 0 0 0 2px var(--af-accent-soft), 0 0 8px 0 var(--af-accent-soft), inset 0 0 0 color-mix(in srgb, currentColor 30%, transparent);
+  }
 }
 .af-btn svg { width: 14px; height: 14px; flex: none; }
 @media (hover: hover) { .af-btn:hover:not(:disabled) { background: var(--af-second-hover); } }
@@ -2327,7 +2353,7 @@ textarea.af-tall { min-height: 260px; }
 @media (hover: hover) { .af-btn.af-danger:hover:not(:disabled) { background: rgba(239,68,68,.22); } }
 @media (hover: hover) { .af-btn.af-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--af-bad) 22%, transparent); } }
 .af-btn:disabled { opacity: .5; cursor: not-allowed; }
-.af-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--af-accent-soft), 0 0 8px 0 var(--af-accent-soft); }
+.af-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--af-accent-soft), 0 0 8px 0 var(--af-accent-soft), inset 0 -2px 0 color-mix(in srgb, currentColor 30%, transparent); }
 
 .af-fold {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 7px 10px; text-align: left; cursor: pointer;
@@ -2704,7 +2730,7 @@ html[data-af-still] .af-ws-sec.af-ws-in, .af-ws[data-af-still] .af-ws-sec.af-ws-
 .af-effect-card[aria-pressed="true"] { border-color: var(--af-accent); box-shadow: 0 0 0 2px var(--af-accent-soft); }
 @media (hover: hover) { .af-effect-card:not([aria-pressed="true"]):hover { border-color: var(--af-line-hover); } }
 .af-ws-menu { width: auto; min-width: 200px; max-width: calc(100% - 24px); gap: 4px; padding: 6px; top: calc(52px + env(safe-area-inset-top, 0px)); right: 8px; }
-.af-ws-menu .af-ws-item { justify-content: flex-start; width: 100%; min-height: 40px; border-color: transparent; background: transparent; }
+.af-ws-menu .af-ws-item { justify-content: flex-start; width: 100%; min-height: 40px; border-color: transparent; background: transparent; box-shadow: none; transform: none; }
 @media (hover: hover) { .af-ws-menu .af-ws-item:hover:not(:disabled) { background: var(--af-fill-subtle); } }
 .af-ws-menu .af-ws-item[aria-pressed="true"] { color: var(--af-accent, inherit); }
 /* The Studio's tour: a small card placed by the code beside the part it
@@ -22355,7 +22381,7 @@ export function setup(ctx, overrides) {
             const list = bind.stops().slice(0, 5);
             if (!list.length)
                 list.push('#f2b880');
-            list.forEach((c, i) => {
+            list.forEach((_c, i) => {
                 const row = colorRow(key + 'Stop' + i, 'Color ' + (i + 2), '', '--af-none', '#f2b880', 'Use the built-in color', onChange, {
                     get: () => bind.stops()[i] || '#f2b880',
                     put: (hex, save) => {

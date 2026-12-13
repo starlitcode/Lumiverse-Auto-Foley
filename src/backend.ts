@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.22.2';
+const VERSION = '1.23.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -2056,7 +2056,7 @@ function cleanForVoice(raw: string, extra?: string[], bound?: ThinkPair[], skips
   t = t.replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'");
   // An angle bracket shown on screen is not sent: Gemini reads one as a tag.
   t = t.replace(/&lt;|&gt;/g, ' ').replace(/&hellip;/g, '\u2026').replace(/&mdash;|&ndash;/g, ', ');
-  t = t.replace(/&#(\d{1,7});/g, (m, n: string) => { const c = Number(n); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ' '; });
+  t = t.replace(/&#(\d{1,7});/g, (_m, n: string) => { const c = Number(n); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ' '; });
   t = t.replace(/&amp;/g, '&');
   t = t.replace(/\*\*|__|~~|`/g, '');
   t = t.replace(/^#{1,6}\s+/gm, '');
