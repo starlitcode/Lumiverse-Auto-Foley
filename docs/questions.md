@@ -1,0 +1,205 @@
+# Questions people ask
+
+Please read this page before you ask for help. Most questions people ask are answered here, in a few lines each. Each answer links to the page with the full detail.
+
+## Setting it up
+
+**What do I need before I start?**
+
+A TTS connection in Lumiverse (TTS means text to speech: a service that turns text into a voice). Its model has to be one that acts, such as Eleven v3, Fish Audio S2.1 Pro or Gemini 3.8 Flash TTS. See [Getting started](getting-started.md#steps).
+
+**Where is Auto Foley in Lumiverse?**
+
+Open the drawer and pick the **Foley** tab, with the headphones icon. See [Install](../README.md#install).
+
+**How do I know what is missing?**
+
+Press **Check my setup** on the Settings tab. It says what is ready and what is missing. It speaks nothing, so it costs nothing. See [The Settings tab](settings.md#what-is-on-it).
+
+**A new reply came in, and nothing played.**
+
+**Autoplay new replies** is off by default. Press **Play** on the Stage tab, or turn on **Autoplay new replies** on the Settings tab. See [Playing on its own](settings.md#playing-on-its-own).
+
+**It says my model cannot be used.**
+
+Auto Foley only works with voice models that act out tags. Older models, such as ElevenLabs models before v3 or Fish Audio S1, are not used. The message names a model to pick instead. See [What each engine can do](engines.md#what-each-engine-can-do).
+
+**Do I put my voice key into Auto Foley?**
+
+No. The key stays on your TTS connection in Lumiverse. Auto Foley only asks for a key of its own for new sound effects, from Freesound or ElevenLabs. See [The keys](sounds.md#the-keys).
+
+**Does it replace Lumiverse's own TTS?**
+
+Yes. It reads messages with its own player and its own settings. See [It replaces Lumiverse's own TTS](../README.md#it-replaces-lumiverses-own-tts).
+
+**My model is not in Lumiverse's list, such as Fish Audio S3 Pro.**
+
+Type its name under **Or type a model ID** on the Settings tab. For S3 Pro, type `s3-pro`. See [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list).
+
+**How do I use Chatterbox or OpenVox on my own computer?**
+
+Follow the steps in [Chatterbox](engines.md#chatterbox) or [OmniVoice, through OpenVox](engines.md#omnivoice-through-openvox).
+
+**How do I turn it off in one chat only?**
+
+Open the chat, then the Settings tab, and press **Turn off here**. See [Turning it off in one chat](settings.md#turning-it-off-in-one-chat).
+
+## Voices and engines
+
+**How do I give a character a voice?**
+
+Open the **Cast** tab, open their card, and pick a **Voice**. Press **Hear a sample** to hear it. See [A card](cast.md#a-card).
+
+**Someone new got a voice I did not pick.**
+
+When the AI adds a new speaker, Auto Foley gives them a voice from your connection that nobody else in the cast uses. Pick another on their card. See [How people join](cast.md#how-people-join).
+
+**Why does a voice sound different than with Lumiverse's own TTS?**
+
+Auto Foley does not use the voice settings saved on the connection in Lumiverse. It sends each person's settings from the Cast tab, or the voice service's own defaults. See [Settings saved on the connection](engines.md#settings-saved-on-the-connection).
+
+**The voice reads a tag out loud, such as "sigh".**
+
+The voice model does not know that tag, or Auto Foley thinks it is a different model. Check that the model acts, and that **What this connection runs** or **What this model runs** names the right engine. A Chatterbox server must run Chatterbox-Turbo. See [Chatterbox](engines.md#chatterbox) and [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list).
+
+**Can two characters use two different voice services?**
+
+Yes. Pick a **Connection** on a person's card. See [Mixing engines](engines.md#mixing-engines).
+
+**A line was read with no acting.**
+
+The Director changed a word in it, so the line was read as written. **Now playing** shows a note under it. See [The Director](director.md#steps).
+
+**The wrong person says a line.**
+
+Add the other names the story uses for them under **Also called** on their card. A Decision model can also help pick speakers. See [How speakers are found](director.md#how-speakers-are-found).
+
+**What should I write in Acting notes?**
+
+What a listener would hear: how fast they talk, how loud, where they stop. Common voice words make every line sound the same. [Words to leave out](writing.md#words-to-leave-out) lists them. See [Writing for each voice engine](writing.md).
+
+**One voice is much louder than the others.**
+
+**Even out voice levels**, in the Mixer on the Stage tab, turns louder voices down. It is on by default. See [Even voice levels](stage.md#even-voice-levels).
+
+**How do I make the voices faster?**
+
+Change **Voice speed** in the Mixer on the Stage tab. See [Voice speed](stage.md#voice-speed).
+
+**A name is said wrong.**
+
+Add a pair such as `Ysmere = Iz-meer` under **Pronunciations** on the Settings tab. See [Pronunciations](settings.md#pronunciations).
+
+**Is the model's thinking read aloud?**
+
+No. If your model uses a thinking tag that is not on the list, add its name under **Extra thinking tag names**. See [Thinking](settings.md#thinking).
+
+## Costs
+
+**Is Auto Foley free?**
+
+Auto Foley itself is free. The Director (a second AI model) and the voice can cost money, from your own providers. See [What costs money](costs.md#in-short).
+
+**Does playing a message again cost money?**
+
+No. It plays the saved audio. See [Playing a message again](stage.md#playing-a-message-again).
+
+**How do I spend less?**
+
+Pick a cheaper model for the Director, keep Autoplay off, or turn the Director off. See [Spending less](costs.md#spending-less).
+
+**Why was one reply paid for twice?**
+
+The reply changed after it was directed, such as by your own edit or by Auto Refine. A changed reply is directed again. With Auto Refine, set **Wait before autoplay** longer than your refines take. See [Playing on its own](settings.md#playing-on-its-own).
+
+**Can I see what I spent?**
+
+Type your prices on the Director tab and the Settings tab. **Now playing** then shows the cost of each message. See [Seeing what you spent](costs.md#seeing-what-you-spent).
+
+## When it does not play
+
+**There is no sound until I tap the page.**
+
+Your browser blocks sound until you tap the page once. Press **Play**, or the button on the message. See [Playing on its own](settings.md#playing-on-its-own).
+
+**It says a limit was reached, or error 429.**
+
+Your voice service limits how many lines you can ask for in a minute or a day. A limit per minute is waited out. A limit per day is not: Gemini's resets at midnight Pacific time. See [When a service says a limit was reached](engines.md#when-a-service-says-a-limit-was-reached).
+
+**The Director takes too long, then the message is read as written.**
+
+The Director waits 2 minutes by default, then gives up. Change **Give up waiting after** on the Director tab. See [How long it waits](director.md#how-long-it-waits).
+
+**The Director refused.**
+
+It is asked again, then a **Second Director** if you set one. After that, the message is read as written. See [When the Director refuses](director.md#when-the-director-refuses).
+
+**I changed a setting, and the message sounds the same.**
+
+A message is directed once, and then its saved script is used. Press **Direct again** on the Stage tab. See [Playing a message again](stage.md#playing-a-message-again).
+
+**A reply did not autoplay.**
+
+The Log on the Stage tab says why. The usual reasons: you moved to another chat, another tab or device played it, Auto Retry was retrying it, or Auto Foley is off in that chat. See [Playing on its own](settings.md#playing-on-its-own).
+
+**My connection goes through a proxy, and the voice sounds wrong.**
+
+A proxy (a service that passes your requests on to the voice service) can drop some settings. Play the same line through a direct connection to compare. See [Proxies](engines.md#proxies).
+
+**My downloaded file has a long name that ends in .bin.**
+
+The file is fine. Rename it with the right ending, such as `.mp3` or `.mp4`. See [A file named with a long code and .bin](stage.md#a-file-named-with-a-long-code-and-bin).
+
+## Sounds and music
+
+**Why are there no sound effects?**
+
+A sound needs a clip in your library, or a Freesound or ElevenLabs key. On Eleven v3 and v4, **In the voice** needs no key. See [When a sound does not play](sounds.md#when-a-sound-does-not-play).
+
+**How do I get a Freesound key?**
+
+Make one at freesound.org, then paste it on the Sounds tab. See [The keys](sounds.md#the-keys).
+
+**Can I use my own sound clips?**
+
+Yes. Press **Upload a sound** on the Sounds tab, and give it trigger words, such as `glass`. See [Your library](sounds.md#your-library).
+
+**The sound played was wrong.**
+
+On a sound from Freesound, press **Find another**. It costs nothing. See [Your library](sounds.md#your-library).
+
+**Can I post a video that uses Freesound sounds?**
+
+By default, only sounds you may use anywhere are taken, with their credit shown. See [The settings](sounds.md#the-settings).
+
+**How do I get music under the scene?**
+
+Turn on **Scene music** on the Sounds tab. It is off by default. See [Scene music](music.md#steps).
+
+**An old message has no music or background sound.**
+
+It was directed before you turned them on. Press **Direct again** on it. This costs one Director call. See [Scene music limits](music.md#limits).
+
+**Background sound is not in my video.**
+
+The Studio's downloads and videos do not include background sound. See [Background sound limits](background-sound.md#limits).
+
+## Videos and the Studio
+
+The Studio has its own list of questions and answers. See [Questions people ask, in the Studio guide](studio-tour.md#questions-people-ask).
+
+## Privacy
+
+**What does Auto Foley send, and where?**
+
+Your message goes to the Director's connection. Each line goes to your voice service. Earlier messages in the chat are not sent. See [What is sent, and where](privacy.md#what-is-sent-and-where).
+
+## Still stuck?
+
+1. Read the page linked under your question.
+2. Make a report with **Debug info** on the Settings tab. See [Reporting a problem](getting-started.md#reporting-a-problem).
+3. Ask in the [Auto Foley post](https://discord.com/channels/1484149939167821915/1573804219419590667) on the Lumiverse Discord server, or open a [GitHub issue](https://github.com/starlitcode/Lumiverse-Auto-Foley/issues). Say what you pressed and what you saw.
+
+---
+
+[Back to the README](../README.md)

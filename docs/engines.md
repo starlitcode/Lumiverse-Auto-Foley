@@ -2,7 +2,8 @@
 
 ## In short
 
-- Auto Foley speaks through a TTS connection you made in Lumiverse. The key for it stays in Lumiverse.
+- Auto Foley speaks through a TTS (text to speech) connection you made in Lumiverse. The key for it stays in Lumiverse.
+- A voice engine is the kind of voice model a service runs, such as ElevenLabs v3 or Gemini 3.8.
 - Auto Foley works only with models that act. Six engines have them: ElevenLabs, Fish Audio, Gemini, Chatterbox, OmniVoice and Cartesia.
 - Each engine reads acting directions its own way. Auto Foley tells the Director which engine it writes for.
 - Before a line is sent, it is fitted to the engine that speaks it. A tag the engine cannot read is taken out, so it is never read aloud. On Gemini 3.8, a tag for how the line is said goes in its note instead.
@@ -37,14 +38,14 @@ A sung line on an engine that cannot sing is spoken.
 
 Auto Foley replaces Lumiverse's own TTS. It speaks through your TTS connections, with settings of its own. A voice can sound different than with Lumiverse's own TTS. See [Sound quality, and where it replaces Lumiverse's TTS](#sound-quality-and-where-it-replaces-lumiverses-tts).
 
-Each line goes to Lumiverse's own TTS route, with:
+Each line goes to Lumiverse's own TTS feature, which sends it on to the voice service, with:
 
 - The line, with only the tags its engine can read.
 - The person's voice and model on that connection.
 - For ElevenLabs: stability from the Cast tab, and on Eleven v4 similarity too.
 - For Gemini 3.8: the line's note, as the speech style.
 - For Fish Audio, Chatterbox, OmniVoice and Cartesia: the speed, when it is not 1.
-- For Fish Audio: latency `normal`, as WAV. See [Fish Audio](#fish-audio).
+- For Fish Audio: latency `normal`, the setting Fish Audio says sounds best, as WAV. See [Fish Audio](#fish-audio).
 - For Cartesia: WAV.
 - For Gemini 3.8, on a line with no note: an empty style. See [Gemini](#gemini).
 
@@ -55,9 +56,9 @@ Each line goes to Lumiverse's own TTS route, with:
 - Auto Foley replaces Lumiverse's TTS where the two overlap. It uses your TTS connections in Lumiverse, with its own player and its own settings.
 - It asks each voice service for its best quality, as the service's own docs describe it, and not a choice Lumiverse made on its own.
 - Auto Foley does not use the voice settings saved on a TTS connection in Lumiverse. It sends each person's own settings from the Cast tab, or the voice service's own defaults.
-- Most engines send WAV, which is not compressed, so the audio is exactly as the voice made it. ElevenLabs' best formats need a paid plan, so it sends MP3 at ElevenLabs' own default, unless you pick another format. See [ElevenLabs audio format](#elevenlabs-audio-format).
+- Most engines send WAV. WAV is a sound file that is not compressed (made smaller), so the audio is exactly as the voice made it. MP3 is smaller, and leaves out some detail. ElevenLabs' best formats need a paid plan, so it sends MP3 at ElevenLabs' own default, unless you pick another format. See [ElevenLabs audio format](#elevenlabs-audio-format).
 - A few limits are in Lumiverse itself. Auto Foley cannot change them. They are listed below.
-- A proxy may drop some settings. See [Proxies](#proxies).
+- A proxy, a service that passes your requests on to the voice service, may drop some settings. See [Proxies](#proxies).
 
 ### Settings saved on the connection
 
@@ -82,7 +83,12 @@ What Auto Foley sends in place of the connection's settings:
 
 ### The format each engine sends
 
-Auto Foley asks for audio as the voice made it, with no compression, wherever the service allows it on every plan:
+Auto Foley asks for audio as the voice made it, with no compression, wherever the service allows it on every plan.
+
+Two numbers describe the sound:
+
+- **kHz** is how many thousand times a second the sound is measured. A higher number keeps more of the high sounds. 44.1 kHz is CD quality.
+- **kbps** is how much space each second of an MP3 gets. A higher number sounds better and makes a larger file.
 
 | Engine | What you get |
 | --- | --- |
@@ -94,7 +100,7 @@ Auto Foley asks for audio as the voice made it, with no compression, wherever th
 | ElevenLabs | MP3, 44.1 kHz, 128 kbps, ElevenLabs' own default, or the format picked under **ElevenLabs audio format**. Its best formats need a paid plan. |
 | Through OpenRouter | Gemini as WAV. ElevenLabs and Fish Audio as MP3. |
 
-WAV files are larger. A line of up to 16 MB is kept, about 3 minutes of Fish Audio's WAV. Lumiverse takes a message of up to 4 MB from the panel, so a longer line is sent to the backend in parts and put back together there.
+WAV files are larger. A line of up to 16 MB is kept, about 3 minutes of Fish Audio's WAV. The panel can send at most 4 MB at a time to Auto Foley's part on the Lumiverse server, so a longer line is sent in pieces and joined again there.
 
 ### ElevenLabs audio format
 
@@ -109,7 +115,7 @@ These plans come from ElevenLabs' own guide. A format your plan does not include
 | Format | Plan | What it is for |
 | --- | --- | --- |
 | MP3, 44.1 kHz, 128 kbps | Free | The default |
-| WAV, 32, 24, 22 or 16 kHz | Free | No compression, at a lower sample rate |
+| WAV, 32, 24, 22 or 16 kHz | Free | No compression, at a lower kHz |
 | MP3 at 96, 64, 48 or 32 kbps | Free | Smaller files, for less space on your account |
 | MP3, 44.1 kHz, 192 kbps | Paid: Creator and up | Better MP3 |
 | WAV, 44.1 kHz | Paid: Pro and up | No compression |
@@ -117,22 +123,22 @@ These plans come from ElevenLabs' own guide. A format your plan does not include
 
 Some formats ElevenLabs makes are not in the list:
 
-- PCM is the same sound as WAV, without the header a player needs.
-- Opus does not play in every browser.
-- μ-law and A-law are made for phone lines.
+- PCM is the same sound as WAV, without the first part of the file that tells a player how to play it.
+- Opus is a small format that does not play in every browser.
+- μ-law and A-law are low quality formats made for phone lines.
 
 WAV is larger than MP3, so saved audio takes more space. Lines already saved keep the format they were made in. Through OpenRouter, Lumiverse sends no format, so the setting does not show there.
 
 ### Audio you already kept
 
-The latency, the format and the empty values are left out when Auto Foley checks whether a line was kept before. So a line kept before Auto Foley sent them still plays from what was kept, and is not paid for again.
+To find a line it kept before, Auto Foley compares what it would send. The latency, the format and the empty settings are not part of that comparison. So a line kept before Auto Foley sent them still plays from what was kept, and is not paid for again.
 
 ### What only Lumiverse can change
 
 Lumiverse makes the call to each voice service, and some of what it sends cannot be changed by an extension:
 
 - **Cartesia** audio is made at 22.05 kHz. Cartesia's own default is 44.1 kHz.
-- **ElevenLabs** takes a seed and a text normalization setting, but Lumiverse has no setting for either, so they are never sent.
+- **ElevenLabs** takes a seed, a number that makes the same take come out again, and a text normalization setting, which spells out numbers before they are read. Lumiverse has no setting for either, so they are never sent.
 - **Through OpenRouter**, only the text, the voice, the speed and Gemini's style reach the model. Stability, Fish Audio's own settings and the like cannot be sent.
 - **OpenVox** is always sent English as the language.
 
@@ -260,7 +266,7 @@ Gemini 3.8:
 
 - Voice tags and notes work with **Gemini 3.8 Flash TTS** and **Gemini 3.8 Flash-Lite TTS**.
 - Gemini 3.8 knows only vocal sounds and pauses as tags, such as `<sigh>`, `<laugh>`, `<growl>` and `<short pause>`. Auto Foley writes them in Gemini's angle brackets. A tag in square brackets is not acted on, so it is never sent that way. In Auto Foley, you still write tags in square brackets, such as in **Sample line**. Angle brackets you type are taken out, and the word inside is read aloud.
-- Gemini 3.8 reads its text word for word. A few words in `|pipes|` are said by a second voice in the background, and a word in `/slashes/` is read as a phonetic spelling. Auto Foley takes pipes, angle brackets and slash pairs out of the message first, so only its own tags are read that way.
+- Gemini 3.8 reads its text word for word. A few words in `|pipes|` are said by a second voice in the background, and a word in `/slashes/` is read as a spelling of how it sounds. Auto Foley takes pipes, angle brackets and slash pairs out of the message first, so only its own tags are read that way.
 - How a line is said goes in its note, such as `trying not to laugh`.
 - A tag Gemini 3.8 does not know, such as `[nervously]`, is taken out of the text, so it is not read aloud. It is added to the line's note instead, after the note the Director wrote. Up to three such tags are added. A sound effect, a sung tag and whispering are not.
 - With no note and no **Gemini style**, Auto Foley sends an empty style. Otherwise Lumiverse adds the style saved on the connection, or its own, "casual, relaxed conversation, natural pacing, understated expression", which would hold back a loud or tense line. Google's guide says most lines need no style at all.
@@ -305,7 +311,7 @@ Or use the server without a Lumiverse connection:
 
 - Auto Foley asks the server which model it runs. Only Chatterbox-Turbo is used, whatever the connection is named.
 - The server's own settings, such as temperature and seed, can be set for each person in the Cast tab.
-- It needs the **CORS proxy** permission.
+- It needs the **CORS proxy** permission, which lets Auto Foley reach a server outside Lumiverse, through Lumiverse.
 
 - Chatterbox-Turbo knows nine tags: `[clear throat]`, `[sigh]`, `[shush]`, `[cough]`, `[groan]`, `[sniff]`, `[gasp]`, `[chuckle]` and `[laugh]`. It reads English only.
 - Chatterbox-Multilingual takes no tags, so Auto Foley does not use it. A connection with "multilingual" in its name is taken to run it.
@@ -354,7 +360,7 @@ Cartesia is a voice service with its own key. In Lumiverse, add a TTS connection
 - Cartesia reads one tag in the text, `[laughter]`.
 - It takes one feeling for a whole line, from a list of 58, such as `calm`, `anxious` or `sarcastic`. The Director writes it as a tag at the start of a line. Auto Foley takes it out of the text and sends it beside the line.
 - A tag that means one of the feelings is fitted to it: `[nervously]` becomes `anxious`, and `[terrified]` becomes `panicked`.
-- Cartesia's docs say six feelings work the best: `neutral`, `calm`, `angry`, `content`, `sad` and `scared`. Feelings work best with the voices Cartesia marks **Emotive**, and in English. They are in beta at Cartesia.
+- Cartesia's docs say six feelings work the best: `neutral`, `calm`, `angry`, `content`, `sad` and `scared`. Feelings work best with the voices Cartesia marks **Emotive**, and in English. Cartesia says feelings are still in beta, which means they are still being tested.
 - Cartesia's docs say a feeling works only when it fits the words. The Director is told to pick only a feeling the line already carries.
 - Speed goes from 0.6 to 1.5.
 - Volume and language are under **More settings** on each person, in the Cast tab.
@@ -376,17 +382,17 @@ Lumiverse sends back only the audio, with no price. Auto Foley counts what it se
 
 ## Proxies
 
-Auto Foley does not call a TTS service itself. Lumiverse makes the call, to the address saved on the connection. So a proxy set up in Lumiverse works with Auto Foley. The two exceptions are at the end of this section.
+A proxy is a service that sits between Lumiverse and the voice service, and passes each request on. Auto Foley does not call a TTS service itself. Lumiverse makes the call, to the address saved on the connection. So a proxy set up in Lumiverse works with Auto Foley. The two exceptions are at the end of this section.
 
-A proxy may drop or change some settings on the way, such as stability, the style or the latency. A voice can then sound different than on a direct connection. When a connection for ElevenLabs, Fish Audio, Gemini, OpenRouter or Cartesia has an address on another host, the Settings tab says so, under the engine. If a voice sounds wrong, play the same line through a direct connection to compare, before reporting a problem.
+A proxy may drop or change some settings on the way, such as stability, the style or the latency. A voice can then sound different than on a direct connection. When a connection for ElevenLabs, Fish Audio, Gemini, OpenRouter or Cartesia has an address that is not the service's own, the Settings tab says so, under the engine. If a voice sounds wrong, play the same line through a direct connection to compare, before reporting a problem.
 
-- **TTS connections.** An ElevenLabs, Fish Audio, Gemini or OpenRouter connection can point at a proxy address in Lumiverse. Auto Foley finds the engine from the connection's provider and model. The address is only read to warn that it is on another host, and to find Chatterbox or OmniVoice, as below.
+- **TTS connections.** An ElevenLabs, Fish Audio, Gemini or OpenRouter connection can point at a proxy address in Lumiverse. Auto Foley finds the engine from the connection's provider and model. The address is only read to warn that it is not the service's own, and to find Chatterbox or OmniVoice, as below.
 - **The Director and the Decision model.** They are asked through your Lumiverse connections, so a proxy on those works too.
 - **OpenAI TTS connections.** Auto Foley takes one to be Chatterbox or OmniVoice only when "Chatterbox" or "OmniVoice" is in its model, name or address, or when you pick the engine under **What this connection runs**. A proxy address does not change that.
 
 Two things do not go through a Lumiverse connection:
 
-- **Chatterbox server (direct)** talks to the server address you type in Settings. That address can be a proxy in front of the server, as long as it passes on the server's own routes.
+- **Chatterbox server (direct)** talks to the server address you type in Settings. That address can be a proxy in front of the server, as long as it passes each request on to the same place on the server.
 - **Sound effects from Freesound or ElevenLabs** go only to `freesound.org` and `api.elevenlabs.io`, with your own key. These addresses are fixed, so a key is only ever sent to its own service. They cannot go through a proxy. See [Sounds](sounds.md).
 
 ## When something cannot be done

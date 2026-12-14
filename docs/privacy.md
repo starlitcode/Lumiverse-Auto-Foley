@@ -3,7 +3,7 @@
 ## In short
 
 - Your messages are sent to the Director's connection and, when it is on, to your Decision connection. Both are connections you set up in Lumiverse.
-- Spoken lines go to your TTS engine through your TTS connection in Lumiverse. With **Chatterbox server (direct)**, they go to the server address you gave, through Lumiverse's CORS proxy.
+- Spoken lines go to your TTS engine through your TTS connection in Lumiverse. With **Chatterbox server (direct)**, they go to the server address you gave, through Lumiverse's CORS proxy. The CORS proxy is the Lumiverse feature that lets an extension reach a server outside Lumiverse.
 - The key words of a sound description go to Freesound when a new sound is searched for. A description goes to ElevenLabs only when a new sound is made there.
 - Your settings, cast and sound library are kept in Lumiverse, under your account. Unless **Keep saved audio** is set to **Do not keep it**, so are the lines it spoke and the scripts.
 
@@ -33,7 +33,7 @@ With **Change the character’s expression as they speak** on, the expressions s
 
 ## What is kept
 
-All of this is kept by Lumiverse, under your account, with `spindle.userStorage`:
+All of this is kept by Lumiverse, under your account, in the storage Lumiverse gives each extension (`spindle.userStorage`):
 
 - Your settings and your cast, with any pictures you picked for it, made small on your device first.
 - The ids of the chats you switched Auto Foley off in. A temporary chat is never kept.
@@ -88,14 +88,14 @@ A refused permission is said where it is needed: at the top of each tab while so
 ## What it never does
 
 - It never changes the words of a message. Only the copy sent to the voice gets tags.
-- It never sends your Freesound or ElevenLabs key anywhere but its own host: `freesound.org` and `api.elevenlabs.io`. Neither key is sent back to the panel or put in settings.
-- Apart from Lumiverse's own routes, and a sound you added by link, it never calls any host other than Freesound, ElevenLabs and a Chatterbox server you add. Every speech key for your TTS connections stays in Lumiverse.
+- It never sends your Freesound or ElevenLabs key anywhere but its own service: `freesound.org` and `api.elevenlabs.io`. Neither key is sent back to the panel or put in settings.
+- Apart from Lumiverse itself, and a sound you added by link, it never contacts any address other than Freesound, ElevenLabs and a Chatterbox server you add. Every speech key for your TTS connections stays in Lumiverse.
 - It never sends earlier messages in the chat anywhere.
-- It never runs text as code. There is no `eval` and no `new Function`, so nothing in any message, note or model's answer can run.
+- It never runs text as code. The code has no `eval` and no `new Function`, two ways JavaScript can turn text into code, so nothing in any message, note or model's answer can run.
 
 ## Checking any of this yourself
 
-Lumiverse loads two files, named in `spindle.json`: `dist/frontend.js` and `dist/backend.js`. They are readable code, not minified or bundled. What you read is what runs. If you are checking this extension, or pointing a scanner at it, those two files are all of it.
+Lumiverse loads two files, named in `spindle.json`: `dist/frontend.js` and `dist/backend.js`. They are readable code, not minified or bundled. Minified code is squeezed into a form people cannot easily read. What you read is what runs. If you are checking this extension, or pointing a scanner at it, those two files are all of it.
 
 The rest of the repo is for working on the extension and never reaches your browser:
 

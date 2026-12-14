@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.24.0';
+const VERSION = '1.25.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -481,6 +481,8 @@ interface Settings {
   guideSeen: boolean;
   // The tour the Studio shows the first time it opens has been closed.
   studioTourSeen: boolean;
+  // The best quiz mark of each Studio lesson, by the lesson's id.
+  lessonMarks: Record<string, { right: number; of: number }>;
   // Which parts the export, the import and Start again cover.
   exportParts: string[];
   importParts: string[];
@@ -806,6 +808,7 @@ const DEFAULT_SETTINGS: Settings = {
   messagePlayer: true,
   guideSeen: false,
   studioTourSeen: false,
+  lessonMarks: {},
   exportParts: ['settings', 'prompt', 'cast', 'chats'],
   importParts: ['settings', 'prompt', 'cast', 'chats'],
   resetParts: ['settings', 'prompt', 'cast', 'chats', 'sounds', 'audio', 'key'],
@@ -1476,6 +1479,21 @@ function partList(v: any, allowed: string[], dflt: string[]): string[] {
   return allowed.filter((p) => v.indexOf(p) >= 0);
 }
 
+// Lesson marks: a short id for each lesson, with whole numbers no larger
+// than the lesson's count of questions. Anything else is dropped.
+function cleanLessonMarks(v: any): Record<string, { right: number; of: number }> {
+  const out: Record<string, { right: number; of: number }> = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const k of Object.keys(v).slice(0, 40)) {
+    const m = v[k];
+    if (!/^[a-z]{1,24}$/.test(k) || !m || typeof m !== 'object') continue;
+    const of = Math.floor(Number(m.of));
+    const right = Math.floor(Number(m.right));
+    if (!(of >= 1 && of <= 50) || !(right >= 0 && right <= of)) continue;
+    out[k] = { right, of };
+  }
+  return out;
+}
 function cleanSettings(raw: any): Settings {
   const r = raw && typeof raw === 'object' ? raw : {};
   const d = DEFAULT_SETTINGS;
@@ -1736,6 +1754,7 @@ function cleanSettings(raw: any): Settings {
     messagePlayer: bool(r.messagePlayer, d.messagePlayer),
     guideSeen: bool(r.guideSeen, d.guideSeen),
     studioTourSeen: bool(r.studioTourSeen, d.studioTourSeen),
+    lessonMarks: cleanLessonMarks(r.lessonMarks),
     exportParts: partList(r.exportParts, TRANSFER_PARTS, d.exportParts),
     importParts: partList(r.importParts, TRANSFER_PARTS, d.importParts),
     resetParts: partList(r.resetParts, RESET_PARTS, d.resetParts),
@@ -7926,7 +7945,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         const parts: string[] = Array.isArray(p.parts) ? p.parts.filter((x: any) => RESET_PARTS.indexOf(x) >= 0) : [];
         const s = await loadSettings(userId);
         const fresh = cleanSettings({});
-        const NOT = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
+        const NOT = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
         const strip = (x: any) => {
           const o: any = {};
           for (const k of Object.keys(x).sort()) if (NOT.indexOf(k) < 0) o[k] = x[k];

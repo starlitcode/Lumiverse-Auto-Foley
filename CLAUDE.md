@@ -275,6 +275,16 @@ Two skills are available. Load them before starting work.
   way out of the Studio puts the look back.
 - A shared file never holds keys, chat text, persona or character names,
   account ids or saved audio.
+- The Studio's lessons are taught by a strict teacher with no name: the
+  woman with red hair on the README's banner, a sound artist, sure of
+  herself and dry. Her lines follow the panel's writing rules, with no
+  contractions. A lesson is a list of steps: one that explains, one with a
+  task the reader does (with **Skip this task**), and a quiz question. Only
+  the best mark of each lesson (`lessonMarks`) and `studioTourSeen` are
+  saved, and a template tried in a lesson is put back. A new part of the
+  Studio gets a step in a lesson. `docs/studio-tour.md` lists every lesson
+  and its quiz, with the answers, and its **Questions people ask** section
+  matches the last lesson.
 
 ## Thinking formats
 
@@ -337,6 +347,14 @@ shown in Lumiverse.
   stays, even when it is long.
 - Every host call and every outside call handles failure and says what went
   wrong in words a user understands.
+- Docs are for people who are not programmers. A technical word, such as
+  token, selector or proxy, is said in plain words, or explained in a few
+  words where it first appears on a page.
+- `docs/questions.md`, **Questions people ask**, holds a short answer to each
+  question people ask most, with a link to the detail. When the owner passes
+  on a question from a user, its answer goes there too. The README links it
+  near the top and first under **Start here**. The panel's **Questions**
+  link opens it, and shows with **Show help** on or off.
 
 ## The changelog
 

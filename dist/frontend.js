@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.24.0';
+const VERSION = '1.25.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -1971,7 +1971,10 @@ const ICON_KEYS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const ICON_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const ICON_UNLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.3"/></svg>';
 // A question mark in a circle, for the Studio's tour.
-const ICON_TOUR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17.3h.01"/></svg>';
+// The page of answers to the questions people ask most, on GitHub.
+const QUESTIONS_URL = 'https://github.com/starlitcode/Lumiverse-Auto-Foley/blob/stable/docs/questions.md';
+const ICON_GUIDE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3"/><path d="M10.3 7.6a2 2 0 0 1 3.8.8c0 1.3-1.9 1.6-1.9 2.8"/><path d="M12.2 14h.01"/></svg>';
+const ICON_TOUR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9 12 4.5 21.5 9 12 13.5Z"/><path d="M6.5 11v4.6c1.6 1.6 3.4 2.4 5.5 2.4s3.9-.8 5.5-2.4V11"/><path d="M21.5 9v5"/></svg>';
 const ICON_FOCUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M15 4h4a1 1 0 0 1 1 1v4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><path d="M9 20H5a1 1 0 0 1-1-1v-4"/></svg>';
 const ICON_CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>';
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>';
@@ -2074,6 +2077,11 @@ const PANEL_CSS = `
 .af-brand-icon svg { width: 18px; height: 18px; }
 .af-brand-name { font-size: 15px; font-weight: 650; }
 .af-brand-sub { color: var(--af-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-askhelp { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 3px 9px; border: 1px solid var(--af-line); border-radius: 999px; color: var(--af-muted); font-size: 11.5px; text-decoration: none; }
+.af-askhelp svg { width: 14px; height: 14px; }
+@media (hover: hover) { .af-askhelp:hover { color: var(--af-text); border-color: var(--af-line-hover); } }
+.af-askhelp:focus-visible { outline: 2px solid var(--af-accent); outline-offset: 2px; }
+@media (pointer: coarse) { .af-askhelp { min-height: 32px; } }
 .af-pill { flex: none; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--af-second); color: var(--af-muted); white-space: nowrap; }
 .af-pill[data-on="true"] { background: var(--af-accent-soft); color: var(--af-text); }
 
@@ -2658,7 +2666,7 @@ html[data-af-still] [class^="af-"], html[data-af-still] [class*=" af-"], html[da
    see-through, so nothing behind it shows. It lays itself out by its own
    size: a list of parts, the preview and the settings side by side when
    wide, the preview over the settings when narrow. */
-.af.af-ws { position: relative; display: flex; flex-direction: column; gap: 0; width: 100%; max-width: none; height: 100%; min-height: 0; margin: 0; padding: 0; background-color: var(--lumiverse-card-bg-solid, rgb(24,20,34)); background-image: linear-gradient(var(--lumiverse-bg, #1b1a22), var(--lumiverse-bg, #1b1a22)); container: afws / size; opacity: 0; transform: translateY(8px); transition: opacity 180ms ease-in, transform 180ms ease-in; pointer-events: none; outline: none; overflow: hidden; }
+.af.af-ws { position: relative; display: flex; flex-direction: column; gap: 0; width: 100%; max-width: none; height: 100%; min-height: 0; margin: 0; padding: 0; background-color: var(--lumiverse-card-bg-solid, rgb(24,20,34)); background-image: linear-gradient(var(--lumiverse-bg, #1b1a22), var(--lumiverse-bg, #1b1a22)); container: afws / size; opacity: 0; transform: translateY(8px); transition: opacity 180ms ease-in, transform 180ms ease-in; pointer-events: none; outline: none; overflow: hidden; overflow: clip; }
 .af.af-ws[data-af-how="app"] { position: fixed; top: 0; left: 0; z-index: 9990; width: var(--app-scaled-viewport-width, calc(100vw / var(--lumiverse-ui-scale, 1))); height: var(--app-scaled-viewport-height, calc(100vh / var(--lumiverse-ui-scale, 1))); }
 .af.af-ws[data-af-open] { opacity: 1; transform: none; pointer-events: auto; transition: opacity 240ms ease-out, transform 240ms cubic-bezier(.2,.8,.3,1); }
 /* In Lumiverse's window, the window itself fades, and the workspace only
@@ -2761,6 +2769,29 @@ html[data-af-still] .af-ws-sec.af-ws-in, .af-ws[data-af-still] .af-ws-sec.af-ws-
 .af-ws-tour .af-row { flex-wrap: wrap; gap: 6px; }
 .af-ws-tourring { position: absolute; z-index: 6; border: 2px solid var(--af-accent); border-radius: var(--af-r-md); pointer-events: none; opacity: 0; transition: opacity .18s ease-out; }
 .af-ws-tourring[data-af-open] { opacity: 1; }
+.af-ws-pop.af-ws-tour[data-af-tourwide] { width: min(400px, calc(100% - 24px)); }
+.af-ws-tourbody { gap: 8px; }
+.af-ws-lessons, .af-ws-report { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.af-ws-lesson { display: flex; gap: 6px; align-items: stretch; }
+.af-ws-lesson .af-btn { min-height: 36px; }
+.af-ws-lessongo { flex: 1 1 auto; min-width: 0; justify-content: space-between; text-align: left; }
+.af-ws-lessongo > span:first-of-type { min-width: 0; overflow-wrap: anywhere; }
+.af-ws-lessonmark { flex: none; font-size: 11.5px; color: var(--af-muted); }
+.af-ws-lessonmark[data-af-full] { color: var(--af-good); }
+.af-ws-quiz { gap: 6px; }
+.af-ws-quiz .af-btn { width: 100%; min-height: 36px; justify-content: flex-start; text-align: left; white-space: normal; }
+.af-ws-quiz .af-btn:disabled { opacity: .7; cursor: default; }
+.af-ws-quiz .af-btn[data-af-mark] { opacity: 1; }
+.af-ws-quiz .af-btn[data-af-mark="right"] { border-color: var(--af-good); }
+.af-ws-quiz .af-btn[data-af-mark="right"]::after { content: "✓"; margin-left: auto; padding-left: 8px; color: var(--af-good); font-weight: 700; }
+.af-ws-quiz .af-btn[data-af-mark="wrong"] { border-color: var(--af-bad); }
+.af-ws-quiz .af-btn[data-af-mark="wrong"]::after { content: "✕"; margin-left: auto; padding-left: 8px; color: var(--af-bad); font-weight: 700; }
+.af-ws-dunno { align-self: flex-start; }
+.af-ws-task { padding: 8px 10px; border-left: 3px solid var(--af-accent); border-radius: var(--af-r-sm); background: var(--af-fill-subtle); }
+.af-ws-report li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--af-line); }
+.af-ws-report li:last-child { border-bottom: 0; }
+.af-ws-report b { flex: none; font-weight: 600; color: var(--af-muted); }
+.af-ws-report li[data-af-full] b { color: var(--af-good); }
 @container afws (max-width: 639.98px) { .af-ws-pop.af-ws-tour { width: calc(100% - 24px); } }
 html[data-af-still] .af-ws-pop, .af-ws[data-af-still] .af-ws-pop, .af-ws[data-af-still] .af-ws-tourring { transition: none; transform: none; }
 @media (prefers-reduced-motion: reduce) { .af-ws-pop { transition: none; transform: none; } }
@@ -2782,8 +2813,8 @@ html[data-af-still] .af-ws-pop, .af-ws[data-af-still] .af-ws-pop, .af-ws[data-af
   .af-ws[data-af-focus] .af-ws-acts > [data-af-ws="focus"] { display: inline-flex; }
   .af-ws-top { gap: 6px; padding-left: 8px; padding-right: 8px; }
   .af-ws-acts { gap: 4px; }
-  /* While the tour is open, the preview's column is shorter, and the
-     settings can scroll past the card at the bottom, so the part the tour
+  /* While the lessons are open, the preview's column is shorter, and the
+     settings can scroll past the card at the bottom, so the part a lesson
      talks about shows above the card. With Reduce motion the column keeps
      its size, since a size change with no movement is a jump. */
   .af-ws-stage { transition: max-height .24s ease-out; }
@@ -3321,6 +3352,7 @@ const DEFAULTS = {
     barButton: false,
     guideSeen: false,
     studioTourSeen: false,
+    lessonMarks: {},
     exportParts: ['settings', 'prompt', 'cast', 'chats'],
     importParts: ['settings', 'prompt', 'cast', 'chats'],
     resetParts: ['settings', 'prompt', 'cast', 'chats', 'sounds', 'audio', 'key'],
@@ -12866,7 +12898,7 @@ export function setup(ctx, overrides) {
     function savedCard() {
         const c = card('Saved audio', 'Every message with a saved script. Play and Open in the Studio use only saved audio, so nothing is spent. Give one a name or put it in a folder to keep it past the 300 newest.');
         c.setAttribute('data-af-saved', '');
-        const said = el('<div class="af-hint" data-af="savedsaid" aria-live="polite">Reading your saved audio</div>');
+        const said = el('<div class="af-status" data-af="savedsaid" aria-live="polite">Reading your saved audio</div>');
         // Find, sort and a new folder, above the tiles.
         const tools = el('<div class="af-col af-saved-tools"></div>');
         const findId = rid('sf');
@@ -13251,7 +13283,7 @@ export function setup(ctx, overrides) {
                 gone.appendChild(plainNote('Open its chat to make it again.'));
             row.appendChild(gone);
         }
-        const note = el('<div class="af-hint" aria-live="polite"></div>');
+        const note = el('<div class="af-status" aria-live="polite"></div>');
         note.textContent = savedNotes[e.key] || '';
         note.hidden = !note.textContent;
         // A line kept from before the row was drawn again still goes at the
@@ -13277,7 +13309,7 @@ export function setup(ctx, overrides) {
                 savedNotes[e.key] = t;
             else
                 delete savedNotes[e.key];
-            const n = live().querySelector(':scope > .af-hint') || note;
+            const n = live().querySelector(':scope > .af-status') || note;
             const how = { hides: true, forget: () => delete savedNotes[e.key] };
             if (/^Reading /.test(t))
                 busyLine(n, t, how);
@@ -14344,6 +14376,7 @@ export function setup(ctx, overrides) {
     root.innerHTML =
         '<div class="af-head"><div class="af-brand"><div class="af-brand-icon">' + ICON + '</div><div style="min-width:0">' +
             '<div class="af-brand-name">Auto Foley</div><div class="af-brand-sub">Voice acting and sound effects for your TTS</div></div></div>' +
+            '<a class="af-askhelp" data-af-askhelp href="' + QUESTIONS_URL + '" target="_blank" rel="noopener" title="Questions people ask, on GitHub" aria-label="Questions people ask, on GitHub">' + ICON_GUIDE + '<span>Questions</span></a>' +
             '<span class="af-pill" data-af="pill"></span></div>' +
             '<div class="af-chatline" data-af="chatline"><span class="af-dot"></span><span></span></div>' +
             '<div class="af-stick" data-af-stick><div class="af-tabs" role="tablist">' +
@@ -21874,7 +21907,7 @@ export function setup(ctx, overrides) {
     // Whether the example is picked while a performance is there, by the
     // reader or by the Studio's tour while it is open.
     let studioExample = false;
-    // After the tour, the performance comes back at the place it was shown
+    // After the lessons, the performance comes back at the place it was shown
     // at.
     let tourBack = null;
     let studioAsk = 0;
@@ -28505,6 +28538,315 @@ export function setup(ctx, overrides) {
             cat: 'supernatural',
             added: '1.13.0',
         },
+        {
+            id: 'cozy',
+            name: 'By the fire',
+            suits: 'Cozy, quiet scenes indoors, with a warm light low on the screen.',
+            look: {
+                videoFont: 'round', videoSize: 102, videoInk: '#fff1dc', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
+                videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#1a0c03', videoWordShadowDark: 70,
+                videoWordShadowSoft: 16, videoWordShadowFar: 0,
+                videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16, videoBoxWidth: 'fit',
+                videoOwnColors: true, videoKindColors: { narrator: '#8b9cb8', character: '#a78bfa', persona: '#2dd4bf', npc: '#f472b6' },
+                videoBackRules: false,
+                videoCaptions: true, videoCaptionInk: '#ffb366', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+                videoNameFont: 'round', videoNameSize: 104, videoNameColor: 'words', videoNameFill: 'solid', videoNameStops: ['#f2b880'],
+                videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
+                videoNameShadowFar: 2,
+                videoPicShape: 'circle', videoPicSize: 140, videoPicRing: true, videoPicRingWidth: 2, videoPicMove: true, videoTwo: true,
+                videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
+                videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 }, lines: { id: 'rise', secs: 0.5, delay: 0 } },
+                videoEdges: 40, videoEdgeColor: '#140802', videoMove: 'dissolve', videoMoveSecs: 0.8,
+                videoTitleOn: true, videoFadeOut: 2.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffb366', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+                videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#1a0c03', videoBylineShadowDark: 70, videoBylineShadowSoft: 16,
+                videoBylineShadowFar: 0,
+                studioMusic: true,
+            },
+            back: backOf('By the fire', {
+                kind: 'design', color: '#1c0f07', fill: 'radial', stops: ['#4a2410', '#1c0f07'], dir: 'down',
+                shapes: [
+                    shape('ellipse', 0.5, 1.02, 1400, 420, '#ff8a2a', { clear: 82 }),
+                    shape('flame', 0.08, 0.86, 70, 120, '#ffb347', { clear: 20 }),
+                    shape('flame', 0.92, 0.86, 70, 120, '#ffb347', { clear: 20 }),
+                    shape('candle', 0.08, 0.95, 60, 120, '#efe3c6'),
+                    shape('candle', 0.92, 0.95, 60, 120, '#efe3c6'),
+                    shape('sparkle', 0.2, 0.7, 26, 26, '#ffcf8a', { clear: 50 }),
+                    shape('sparkle', 0.8, 0.66, 22, 22, '#ffcf8a', { clear: 55 }),
+                ],
+            }),
+            cat: 'moods',
+            added: '1.25.0',
+        },
+        {
+            id: 'tense',
+            name: 'On edge',
+            suits: 'Thrillers and tense scenes. A thin red line, and a quick cut through black between lines.',
+            look: {
+                videoFont: 'clean', videoSize: 98, videoInk: '#eef0f2', videoWords: 'appear', videoPlace: 'lower', videoQuotes: true, videoWordFill: 'solid',
+                videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 70,
+                videoWordShadowSoft: 16, videoWordShadowFar: 0,
+                videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16, videoBoxWidth: 'fit',
+                videoOwnColors: true, videoKindColors: { narrator: '#8b9cb8', character: '#a78bfa', persona: '#2dd4bf', npc: '#f472b6' },
+                videoBackRules: false,
+                videoCaptions: true, videoCaptionInk: '#e5484d', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+                videoNameFont: 'clean', videoNameSize: 84, videoNameColor: 'words', videoNameFill: 'solid', videoNameStops: ['#f2b880'],
+                videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
+                videoNameShadowFar: 2,
+                videoPicShape: 'rounded', videoPicSize: 120, videoPicRing: true, videoPicRingWidth: 1, videoPicMove: true, videoTwo: true,
+                videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
+                videoAnims: { title: { id: 'focus', secs: 0.5, delay: 0 }, lines: { id: 'focus', secs: 0.5, delay: 0 } },
+                videoEdges: 55, videoEdgeColor: '#000000', videoMove: 'black', videoMoveSecs: 0.4,
+                videoTitleOn: true, videoFadeOut: 2, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#e5484d', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+                videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 70, videoBylineShadowSoft: 16,
+                videoBylineShadowFar: 0,
+                studioMusic: true,
+            },
+            back: backOf('On edge', {
+                kind: 'design', color: '#0b0c0e', fill: 'linear', stops: ['#16181c', '#0b0c0e'], dir: 'down',
+                shapes: [
+                    shape('rect', 0.5, 0.5, 2000, 3, '#e5484d', { clear: 30 }),
+                    shape('rect', 0.5, 0.52, 2000, 1, '#e5484d', { clear: 70 }),
+                    shape('rect', 0.06, 0.5, 4, 260, '#e5484d', { clear: 50 }),
+                    shape('rect', 0.94, 0.5, 4, 260, '#e5484d', { clear: 50 }),
+                ],
+            }),
+            cat: 'moods',
+            added: '1.25.0',
+        },
+        {
+            id: 'hopeful',
+            name: 'First light',
+            suits: 'Hopeful scenes and new beginnings, on a sky going from night to morning.',
+            look: {
+                videoFont: 'book', videoSize: 104, videoInk: '#2b2440', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
+                videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 70,
+                videoWordShadowSoft: 16, videoWordShadowFar: 0,
+                videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16, videoBoxWidth: 'fit',
+                videoOwnColors: true, videoKindColors: { narrator: '#8b9cb8', character: '#a78bfa', persona: '#2dd4bf', npc: '#f472b6' },
+                videoBackRules: false,
+                videoCaptions: true, videoCaptionInk: '#c2567a', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+                videoNameFont: 'book', videoNameSize: 104, videoNameColor: 'words', videoNameFill: 'solid', videoNameStops: ['#f2b880'],
+                videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
+                videoNameShadowFar: 2,
+                videoPicShape: 'circle', videoPicSize: 150, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true,
+                videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
+                videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 }, lines: { id: 'rise', secs: 0.5, delay: 0 } },
+                videoEdges: 0, videoEdgeColor: '', videoMove: 'rise', videoMoveSecs: 0.5,
+                videoTitleOn: true, videoFadeOut: 2, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#c2567a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+                videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 70, videoBylineShadowSoft: 16,
+                videoBylineShadowFar: 0,
+                studioMusic: true,
+            },
+            back: backOf('First light', {
+                kind: 'design', color: '#ffd9b8', fill: 'linear', stops: ['#c9d8f2', '#ffe2c4', '#ffc9a8'], dir: 'down',
+                shapes: [
+                    shape('ellipse', 0.5, 0.98, 520, 520, '#fff2c2', { clear: 20 }),
+                    shape('ellipse', 0.5, 0.98, 760, 760, '#fff2c2', { clear: 75 }),
+                    shape('cloud', 0.16, 0.2, 260, 110, '#ffffff', { clear: 30 }),
+                    shape('cloud', 0.84, 0.26, 220, 90, '#ffffff', { clear: 40 }),
+                    shape('star', 0.3, 0.08, 30, 30, '#ffffff', { clear: 50, points: 4, depth: 70 }),
+                    shape('star', 0.72, 0.1, 24, 24, '#ffffff', { clear: 55, points: 4, depth: 70 }),
+                ],
+            }),
+            cat: 'moods',
+            added: '1.25.0',
+        },
+        {
+            id: 'forest',
+            name: 'Forest at dusk',
+            suits: 'Scenes outdoors among trees: walks, camps and chases in the woods.',
+            look: {
+                videoFont: 'book', videoSize: 100, videoInk: '#eef3e6', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
+                videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#06120a', videoWordShadowDark: 70,
+                videoWordShadowSoft: 16, videoWordShadowFar: 0,
+                videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16, videoBoxWidth: 'fit',
+                videoOwnColors: true, videoKindColors: { narrator: '#8b9cb8', character: '#a78bfa', persona: '#2dd4bf', npc: '#f472b6' },
+                videoBackRules: false,
+                videoCaptions: true, videoCaptionInk: '#d9c27a', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+                videoNameFont: 'book', videoNameSize: 98, videoNameColor: 'words', videoNameFill: 'solid', videoNameStops: ['#f2b880'],
+                videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
+                videoNameShadowFar: 2,
+                videoPicShape: 'circle', videoPicSize: 136, videoPicRing: true, videoPicRingWidth: 2, videoPicMove: true, videoTwo: true,
+                videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
+                videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 }, lines: { id: 'rise', secs: 0.5, delay: 0 } },
+                videoEdges: 45, videoEdgeColor: '#04100a', videoMove: 'fade', videoMoveSecs: 0.7,
+                videoTitleOn: true, videoFadeOut: 2.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#d9c27a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+                videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#06120a', videoBylineShadowDark: 70, videoBylineShadowSoft: 16,
+                videoBylineShadowFar: 0,
+                studioMusic: true,
+            },
+            back: backOf('Forest at dusk', {
+                kind: 'design', color: '#0f2016', fill: 'linear', stops: ['#33415c', '#1b3324', '#0f2016'], dir: 'down',
+                shapes: [
+                    shape('ellipse', 0.78, 0.18, 110, 110, '#f6e7b4', { clear: 30 }),
+                    shape('tri', 0.05, 0.86, 240, 520, '#0b1a11'),
+                    shape('tri', 0.15, 0.9, 200, 420, '#122619'),
+                    shape('tri', 0.86, 0.88, 220, 480, '#0b1a11'),
+                    shape('tri', 0.96, 0.9, 200, 420, '#122619'),
+                    shape('tri', 0.27, 0.95, 160, 300, '#0b1a11', { clear: 20 }),
+                    shape('tri', 0.73, 0.95, 160, 300, '#0b1a11', { clear: 20 }),
+                    shape('leaf', 0.12, 0.12, 70, 90, '#3f6b45', { rot: -30, clear: 30 }),
+                ],
+            }),
+            cat: 'scenes',
+            added: '1.25.0',
+        },
+        {
+            id: 'snow',
+            name: 'Snowy night',
+            suits: 'Winter scenes, cold weather, and quiet nights inside while it snows.',
+            look: {
+                videoFont: 'round', videoSize: 102, videoInk: '#f2f6ff', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
+                videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#0a1226', videoWordShadowDark: 70,
+                videoWordShadowSoft: 16, videoWordShadowFar: 0,
+                videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16, videoBoxWidth: 'fit',
+                videoOwnColors: true, videoKindColors: { narrator: '#8b9cb8', character: '#a78bfa', persona: '#2dd4bf', npc: '#f472b6' },
+                videoBackRules: false,
+                videoCaptions: true, videoCaptionInk: '#9fd0ff', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+                videoNameFont: 'round', videoNameSize: 100, videoNameColor: 'words', videoNameFill: 'solid', videoNameStops: ['#f2b880'],
+                videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
+                videoNameShadowFar: 2,
+                videoPicShape: 'circle', videoPicSize: 140, videoPicRing: true, videoPicRingWidth: 2, videoPicMove: true, videoTwo: true,
+                videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
+                videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 }, lines: { id: 'focus', secs: 0.5, delay: 0 } },
+                videoEdges: 35, videoEdgeColor: '#050a18', videoMove: 'dissolve', videoMoveSecs: 0.8,
+                videoTitleOn: true, videoFadeOut: 2.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#9fd0ff', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+                videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#0a1226', videoBylineShadowDark: 70, videoBylineShadowSoft: 16,
+                videoBylineShadowFar: 0,
+                studioMusic: true,
+            },
+            back: backOf('Snowy night', {
+                kind: 'design', color: '#101b38', fill: 'linear', stops: ['#1b2a52', '#101b38'], dir: 'down',
+                shapes: [
+                    shape('moon', 0.86, 0.16, 140, 140, '#e8eefc', { clear: 10 }),
+                    shape('ellipse', 0.5, 1.08, 2400, 300, '#e8eefc', { clear: 10 }),
+                    shape('snowflake', 0.1, 0.14, 70, 70, '#e8eefc', { clear: 30 }),
+                    shape('snowflake', 0.24, 0.32, 40, 40, '#e8eefc', { clear: 45 }),
+                    shape('snowflake', 0.7, 0.3, 50, 50, '#e8eefc', { clear: 40 }),
+                    shape('snowflake', 0.08, 0.6, 36, 36, '#e8eefc', { clear: 50 }),
+                    shape('snowflake', 0.93, 0.56, 44, 44, '#e8eefc', { clear: 45 }),
+                    shape('snowflake', 0.38, 0.1, 30, 30, '#e8eefc', { clear: 55 }),
+                ],
+            }),
+            cat: 'scenes',
+            added: '1.25.0',
+        },
+        {
+            id: 'city',
+            name: 'City at night',
+            suits: 'Modern scenes in a city: streets, bars, apartments and long drives at night.',
+            look: {
+                videoFont: 'clean', videoSize: 100, videoInk: '#f4f1ff', videoWords: 'fade', videoPlace: 'lower', videoQuotes: true, videoWordFill: 'solid',
+                videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#05040c', videoWordShadowDark: 70,
+                videoWordShadowSoft: 16, videoWordShadowFar: 0,
+                videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16, videoBoxWidth: 'fit',
+                videoOwnColors: true, videoKindColors: { narrator: '#8b9cb8', character: '#a78bfa', persona: '#2dd4bf', npc: '#f472b6' },
+                videoBackRules: false,
+                videoCaptions: true, videoCaptionInk: '#ffd166', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+                videoNameFont: 'clean', videoNameSize: 88, videoNameColor: 'words', videoNameFill: 'solid', videoNameStops: ['#f2b880'],
+                videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
+                videoNameShadowFar: 2,
+                videoPicShape: 'rounded', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true,
+                videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
+                videoAnims: { title: { id: 'focus', secs: 0.5, delay: 0 }, lines: { id: 'rise', secs: 0.5, delay: 0 } },
+                videoEdges: 40, videoEdgeColor: '#05040c', videoMove: 'slide', videoMoveSecs: 0.4,
+                videoTitleOn: true, videoFadeOut: 2, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffd166', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+                videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#05040c', videoBylineShadowDark: 70, videoBylineShadowSoft: 16,
+                videoBylineShadowFar: 0,
+                studioMusic: true,
+            },
+            back: backOf('City at night', {
+                kind: 'design', color: '#0c0a1c', fill: 'linear', stops: ['#2a1f4f', '#0c0a1c'], dir: 'down',
+                shapes: [
+                    shape('skyline', 0.5, 0.86, 2000, 320, '#07060f'),
+                    shape('rect', 0.2, 0.8, 10, 14, '#ffd166', { clear: 30 }),
+                    shape('rect', 0.23, 0.76, 10, 14, '#ffd166', { clear: 45 }),
+                    shape('rect', 0.41, 0.82, 10, 14, '#ffd166', { clear: 35 }),
+                    shape('rect', 0.62, 0.78, 10, 14, '#ffd166', { clear: 40 }),
+                    shape('rect', 0.79, 0.81, 10, 14, '#ffd166', { clear: 30 }),
+                    shape('ellipse', 0.5, 0.95, 1800, 200, '#ff5fa2', { clear: 88 }),
+                ],
+            }),
+            cat: 'scenes',
+            added: '1.25.0',
+        },
+        {
+            id: 'aquarium',
+            name: 'Fish tank',
+            suits: 'Light, silly scenes, and any story with water or fish in it.',
+            look: {
+                videoFont: 'round', videoSize: 104, videoInk: '#05303a', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
+                videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 70,
+                videoWordShadowSoft: 16, videoWordShadowFar: 0,
+                videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16, videoBoxWidth: 'fit',
+                videoOwnColors: true, videoKindColors: { narrator: '#8b9cb8', character: '#a78bfa', persona: '#2dd4bf', npc: '#f472b6' },
+                videoBackRules: false,
+                videoCaptions: true, videoCaptionInk: '#0b7a8a', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+                videoNameFont: 'round', videoNameSize: 104, videoNameColor: 'words', videoNameFill: 'solid', videoNameStops: ['#f2b880'],
+                videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
+                videoNameShadowFar: 2,
+                videoPicShape: 'circle', videoPicSize: 150, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true,
+                videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
+                videoAnims: { title: { id: 'grow', secs: 0.5, delay: 0 }, lines: { id: 'rise', secs: 0.5, delay: 0 } },
+                videoEdges: 0, videoEdgeColor: '', videoMove: 'rise', videoMoveSecs: 0.5,
+                videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#0b7a8a', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+                videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 70, videoBylineShadowSoft: 16,
+                videoBylineShadowFar: 0,
+                studioMusic: true,
+            },
+            back: backOf('Fish tank', {
+                kind: 'design', color: '#bdf0f2', fill: 'linear', stops: ['#e2fbfa', '#9fe3ea'], dir: 'down',
+                shapes: [
+                    shape('fish', 0.12, 0.2, 120, 70, '#ff9f5a', { rot: 8 }),
+                    shape('fish', 0.86, 0.3, 100, 60, '#ffcf5a', { rot: -8, flipX: true }),
+                    shape('fish', 0.9, 0.82, 80, 48, '#ff7aa8', { flipX: true }),
+                    shape('ring', 0.2, 0.62, 30, 30, '#ffffff', { clear: 30 }),
+                    shape('ring', 0.22, 0.52, 20, 20, '#ffffff', { clear: 40 }),
+                    shape('ring', 0.24, 0.44, 14, 14, '#ffffff', { clear: 50 }),
+                    shape('waves', 0.5, 0.97, 2400, 70, '#6cc6a2', { clear: 20 }),
+                ],
+            }),
+            cat: 'pets',
+            added: '1.25.0',
+        },
+        {
+            id: 'western',
+            name: 'Old West',
+            suits: 'Westerns: dusty towns, saloons, ranches and showdowns at noon.',
+            look: {
+                videoFont: 'type', videoSize: 96, videoInk: '#3a2414', videoWords: 'appear', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
+                videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 70,
+                videoWordShadowSoft: 16, videoWordShadowFar: 0,
+                videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16, videoBoxWidth: 'fit',
+                videoOwnColors: true, videoKindColors: { narrator: '#8b9cb8', character: '#a78bfa', persona: '#2dd4bf', npc: '#f472b6' },
+                videoBackRules: false,
+                videoCaptions: true, videoCaptionInk: '#9a3c1c', videoCapFill: 'solid', videoCapStops: ['#f2b880'], videoCapDir: 'right',
+                videoNameFont: 'type', videoNameSize: 92, videoNameColor: 'words', videoNameFill: 'solid', videoNameStops: ['#f2b880'],
+                videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
+                videoNameShadowFar: 2,
+                videoPicShape: 'rounded', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true,
+                videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
+                videoAnims: { title: { id: 'type', secs: 0.5, delay: 0 }, lines: { id: 'type', secs: 0.5, delay: 0 } },
+                videoEdges: 30, videoEdgeColor: '#3a2414', videoMove: 'wipe', videoMoveSecs: 0.5,
+                videoTitleOn: true, videoFadeOut: 2, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#9a3c1c', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
+                videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 70, videoBylineShadowSoft: 16,
+                videoBylineShadowFar: 0,
+                studioMusic: true,
+            },
+            back: backOf('Old West', {
+                kind: 'design', color: '#e9cfa0', fill: 'radial', stops: ['#f3dfb6', '#d9b47c'], dir: 'down',
+                shapes: [
+                    shape('rect', 0.5, 0.1, 1700, 3, '#7a4a22', { clear: 30 }),
+                    shape('rect', 0.5, 0.9, 1700, 3, '#7a4a22', { clear: 30 }),
+                    shape('star', 0.08, 0.1, 70, 70, '#9a3c1c', { points: 5, clear: 20 }),
+                    shape('star', 0.92, 0.9, 70, 70, '#9a3c1c', { points: 5, clear: 20 }),
+                    shape('ring', 0.08, 0.1, 96, 96, '#9a3c1c', { clear: 40 }),
+                    shape('ring', 0.92, 0.9, 96, 96, '#9a3c1c', { clear: 40 }),
+                ],
+            }),
+            cat: 'history',
+            added: '1.25.0',
+        },
     ];
     // Every setting that changes the drawn frame, and music on or off. The
     // reader's own content stays: the words of the line under the title and
@@ -29859,7 +30201,7 @@ export function setup(ctx, overrides) {
             else {
                 let pick = String(list[0].key);
                 pickBox.appendChild(select('Saved performance', list.map((x) => ({ id: String(x.key), label: savedTitle(x) })), pick, (v) => (pick = v)));
-                const said = el('<div class="af-hint" aria-live="polite"></div>');
+                const said = el('<div class="af-status" aria-live="polite"></div>');
                 const go = button('Use it', async () => {
                     const e = list.find((x) => String(x.key) === pick);
                     if (!e)
@@ -29903,7 +30245,7 @@ export function setup(ctx, overrides) {
     function projectsCard() {
         const c = card('Projects', 'A project saves how a video is made: its saved performance, trim, scenes and every Studio setting. Changes save on their own while it is open.');
         c.setAttribute('data-af-projects', '');
-        const said = el('<div class="af-hint" data-af="projectsaid" aria-live="polite"></div>');
+        const said = el('<div class="af-status" data-af="projectsaid" aria-live="polite"></div>');
         // How many projects there are, which the line says when nothing else.
         const counted = () => {
             if (!projectList)
@@ -30185,7 +30527,7 @@ export function setup(ctx, overrides) {
     function videosCard() {
         const c = card('Videos you made', 'The last 30 videos made in the Studio, with the look each used. The video files are not kept.');
         c.setAttribute('data-af-videosmade', '');
-        const said = el('<div class="af-hint" data-af="videosaid" aria-live="polite"></div>');
+        const said = el('<div class="af-status" data-af="videosaid" aria-live="polite"></div>');
         // How many videos there are, which the line says when nothing else.
         const counted = () => {
             if (videoListWhy)
@@ -30805,11 +31147,11 @@ export function setup(ctx, overrides) {
         keysBtn.setAttribute('aria-label', 'Keyboard shortcuts');
         keysBtn.title = 'Keyboard shortcuts (?)';
         acts.appendChild(keysBtn);
-        const tourBtn = button('Tour', () => startTour(), 'af-ws-tourbtn', ICON_TOUR);
+        const tourBtn = button('Lessons', () => startTour(), 'af-ws-tourbtn', ICON_TOUR);
         tourBtn.setAttribute('data-af-ws', 'tour');
         tourBtn.setAttribute('data-af-wsextra', '');
-        tourBtn.setAttribute('aria-label', 'Take the tour again');
-        tourBtn.title = 'Take the tour again';
+        tourBtn.setAttribute('aria-label', 'Studio lessons');
+        tourBtn.title = 'Studio lessons';
         acts.appendChild(tourBtn);
         // On a phone, the bar keeps Make a video, Download audio, Undo and
         // Close. The rest are in this menu, so the name has room.
@@ -30891,7 +31233,7 @@ export function setup(ctx, overrides) {
         panel.appendChild(pickRow);
         showSection(secs.has(wsSection) ? wsSection : 'show', true);
         panel.scrollTop = was;
-        // The tour stays open while the workspace is drawn again.
+        // The lessons stay open while the workspace is drawn again.
         if (tour)
             paintTour(false);
     }
@@ -31237,7 +31579,7 @@ export function setup(ctx, overrides) {
     let undoStack = [];
     let redoStack = [];
     let undoing = false;
-    // The tour's mark starts with studio too, but it belongs to the account,
+    // The lessons' seen mark starts with studio too, but it belongs to the account,
     // not to a look, a project or Undo.
     const studioKey = (k) => /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap' && k !== 'studioKeepShape' && k !== 'studioTourSeen';
     // What each Studio setting was after the last change, as text. Shapes
@@ -31669,7 +32011,7 @@ export function setup(ctx, overrides) {
         // A phone has no keyboard, so its list of keys is left out there.
         if (fromMouse())
             item('keys', 'Keyboard shortcuts', ICON_KEYS);
-        item('tour', 'Take the tour again', ICON_TOUR);
+        item('tour', 'Studio lessons', ICON_TOUR);
         w.box.appendChild(pop);
         morePop = pop;
         from.setAttribute('aria-expanded', 'true');
@@ -31753,114 +32095,187 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // ---- the tour ----
-    // A tour of the Studio, shown the first time it opens on an account. It
-    // goes through the tasks in the order a new person meets them. Each step
-    // opens its part of the Studio for real, brings the control it talks
-    // about into view, and puts a ring around it, with a small card beside
-    // it. The preview shows the example clip while it is open. When it ends,
-    // the part that was open and the performance come back. Closing it marks
-    // it read on the account, in studioTourSeen, and nothing else is saved.
-    // Take the tour again starts it over.
-    // Each step names the part it opens, if any, and the controls it can
-    // point at, first choice first: some are only on screen with a
-    // performance, or only on a laptop or a phone.
-    const TOUR_STEPS = [
+    // Every control of a part, under its heading.
+    const PART = ['[data-af-section] > :not(.af-ws-h)'];
+    // The list of parts on a laptop, or the dropdown on a phone.
+    const partPicker = (id) => ['[data-af-ws-sec="' + id + '"]', '.af-ws-picker'];
+    const onPicker = (at) => !!at && at.classList.contains('af-ws-picker');
+    const LESSONS = [
         {
-            title: 'Saved audio',
-            sec: 'saved',
-            at: ['[data-af-saved]'],
-            text: () => 'A video is made from a performance: a message Auto Foley played and kept. Pick one here and press Open in the Studio to use it.',
+            id: 'basics',
+            title: 'The basics',
+            goal: 'Find your way around the Studio, and watch the preview.',
+            steps: [
+                { kind: 'say', title: 'Lesson 1: The basics', text: 'Pay attention. This is the Studio. It turns a performance into a video, or into a sound file. In this lesson you learn where things are. Do each task when I ask. Press Next when you are ready.' },
+                { kind: 'say', title: 'Saved audio', sec: 'saved', at: ['[data-af-saved]'], text: 'Every video is made from a performance: a message Auto Foley played and kept. They are all listed here, under Saved audio. Lesson 2 shows how to open one.' },
+                {
+                    kind: 'say', title: 'Your performance or the example', sec: 'show', at: ['[data-af-examplepick]', '[data-af-videopreview]'],
+                    text: (at) => (at && at.hasAttribute('data-af-examplepick')
+                        ? 'This picks what the preview shows: Your performance, or Example, a made-up scene. During these lessons the preview shows the example.'
+                        : 'This is the preview. With no performance open, it shows a made-up example with no sound. That is normal. Play a message first to see your own.'),
+                },
+                { kind: 'do', title: 'Play the preview', sec: 'show', at: ['[data-af-studio="play"]'], text: 'This button plays the preview from where it is. Press it again to pause.', task: 'Press Play the preview.', done: 'Good. It plays. Press it again when you want it to stop.', check: () => !!previewRun },
+                {
+                    kind: 'do', title: 'Where', sec: 'show', at: ['[data-af-scrub]'], text: 'Where is the moment the preview shows. Drag it to check any moment of the video.', task: 'Drag Where to another moment.', done: 'Correct. Every change you make shows at that moment at once.',
+                    begin: () => {
+                        if (previewRun)
+                            stopPreview();
+                        return studioView.at;
+                    },
+                    check: (b) => Math.abs(studioView.at - Number(b || 0)) > 0.01,
+                },
+                { kind: 'say', title: 'Full screen', sec: 'show', at: ['[data-af-studio="full"]'], text: 'Full screen shows the preview over the whole page. A press on the preview, away from any shape or sticker, does the same. Escape or Close full screen goes back.' },
+                {
+                    kind: 'do', title: 'The parts of the Studio', at: partPicker('templates'),
+                    text: (at) => (onPicker(at) ? 'On a phone, Part of the Studio picks which settings show under the preview.' : 'This list picks which settings show on the right. Each name is a part of the Studio.'),
+                    task: (at) => (onPicker(at) ? 'Pick Templates in Part of the Studio.' : 'Press Templates in the list.'),
+                    done: 'Good. That is how you move between parts. Every lesson uses it.',
+                    check: () => wsSection === 'templates',
+                },
+                { kind: 'quiz', q: 'With no performance open, what does the preview show?', options: ['A made-up example with no sound', 'The last message in your chat', 'Nothing at all'], right: 0, why: 'With no performance open, the preview plays a made-up example. It has no sound. Play a message to see your own.' },
+                { kind: 'quiz', q: 'How do you see the settings of another part, such as Background?', options: ['Pick it in the list of parts, or in Part of the Studio on a phone', 'Open the drawer’s Settings tab', 'Close the Studio and open it again'], right: 0, why: 'The list of parts, or Part of the Studio on a phone, picks which settings show.' },
+            ],
         },
         {
-            title: 'Your performance or the example',
-            sec: 'show',
-            at: ['[data-af-examplepick]', '[data-af-videopreview]'],
-            text: (at) => (at && at.hasAttribute('data-af-examplepick')
-                ? 'Pick Your performance to see the one you opened, or Example to see a made-up scene. The tour shows the example.'
-                : 'With no performance open, the preview shows a made-up example with no sound. Open one from Saved audio to see your own.'),
+            id: 'performance',
+            title: 'Your performance',
+            goal: 'Open your own performance, choose its parts, and cut its start and end.',
+            steps: [
+                { kind: 'say', title: 'Lesson 2: Your performance', text: 'A video needs a performance. The example is only for practice. In this lesson you learn how to open your own, and how to cut it.' },
+                { kind: 'say', title: 'Where it comes from', sec: 'saved', at: ['[data-af-saved]'], text: 'The last message you played is in the Studio already. An older one is here, under Saved audio. Press Open in the Studio on it. Nothing is spoken again, so it costs nothing.' },
+                { kind: 'say', title: 'Find and sort', sec: 'saved', at: ['[data-af-saved] input[type="search"]', '[data-af-saved]'], text: 'Find a saved script searches names and lines. Sort puts them in order. Under More on a script, you can give it a name or put it in a folder. A named script is kept past the 300 newest.' },
+                { kind: 'say', title: 'The performance and scenes', sec: 'show', at: ['[data-af-card="studio-show"]'], text: 'This part fills in once a performance is open. Which parts go in has a switch for each part, so you can leave lines out. Trim cuts the start and the end. Both are for this performance only.' },
+                { kind: 'say', title: 'Trim from the preview', sec: 'show', at: ['[data-af-studio="trimstart"]', '[data-af-scrub]'], text: 'With a performance open, Start here and End here sit under the preview. Move Where to a moment, then press one. Clear the trim keeps it all again. The trim cuts the audio too.' },
+                { kind: 'say', title: 'Scenes', sec: 'show', at: ['[data-af-card="studio-show"]'], text: 'A long performance can have scenes. Each scene can have its own background. With a performance open, Scenes under this part shows where each one starts, and Start a scene there adds one.' },
+                { kind: 'quiz', q: 'How do you put an older message in the Studio?', options: ['Press Open in the Studio on it, under Saved audio', 'Copy its text into the Studio', 'Press Make a video first'], right: 0, why: 'Saved audio lists every saved message. Open in the Studio puts it in the Studio, and costs nothing.' },
+                { kind: 'quiz', q: 'You want the video to start a few seconds later. What do you use?', options: ['The trim: Start here under the preview, or Start at under Trim', 'Background', 'Undo'], right: 0, why: 'The trim cuts the start and the end, in the video and in the audio.' },
+            ],
         },
         {
-            title: 'Play and Where',
-            sec: 'show',
-            at: ['[data-af-studio="play"]'],
-            text: () => 'Press Play the preview to watch the video, and drag Where to go to any moment. A press on the preview, away from any shape or sticker, shows it full screen.',
+            id: 'look',
+            title: 'The look',
+            goal: 'Give the video a look with a template, then change its parts.',
+            steps: [
+                { kind: 'say', title: 'Lesson 3: The look', text: 'Now the look. Do not change twelve things at once. Start with a template, then change one part at a time, and watch the preview.' },
+                { kind: 'say', title: 'Templates', sec: 'templates', at: ['[data-af-templates]'], text: 'A template sets the whole look in one step. Pressing one only tries it on the preview. Use this template keeps it. Leaving Templates without it puts your look back.' },
+                {
+                    kind: 'do', title: 'Try a template', sec: 'templates', at: ['[data-af-templates]'], text: 'Templates are in groups, such as Moods. Each picture shows how that template looks.', task: 'Press any template to try it.', done: 'Good. It is only tried. I put your look back when this lesson ends.',
+                    check: () => {
+                        if (!trying)
+                            return false;
+                        if (tour)
+                            tour.triedHere = true;
+                        return true;
+                    },
+                },
+                { kind: 'say', title: 'Compare side by side', sec: 'templates', at: ['[data-af-section] .af-btn'], text: 'Compare side by side shows two to four choices at once, on the same frame. Press a picture to use it. It is also under Saved looks, Background, and the font in Shape and words.' },
+                { kind: 'say', title: 'Shape and words', sec: 'shape', at: PART, text: 'Shape picks Wide for a screen, Tall for a phone held upright, or Square. Under it are the font, the size and the fill of the words, and where they show.' },
+                { kind: 'say', title: 'Your own fonts', sec: 'shape', at: PART, text: 'Add a font adds a font file from your device. Check that its license allows videos you post. You can keep up to 8 fonts.' },
+                { kind: 'say', title: 'Speakers', sec: 'speakers', at: PART, text: 'Here you choose how each speaker shows: a name, a picture in a circle or a rounded square, and its colors. Show names off keeps names out of the video and the file names.' },
+                { kind: 'say', title: 'Background', sec: 'background', at: PART, text: 'Pick a color, a gradient or a picture to go behind the words. You can keep several backgrounds, and give each scene its own.' },
+                { kind: 'say', title: 'Title and ending', sec: 'title', at: PART, text: 'Type a title to show at the start, with a line under it if you want. How long the ending lasts, and what shows behind the opening and the ending, is here too.' },
+                { kind: 'quiz', q: 'You pressed a template and like it. What keeps it?', options: ['Use this template', 'Closing the Studio', 'Pressing the same template again'], right: 0, why: 'A press only tries a template. Use this template keeps it. Closing the Studio puts your old look back.' },
+                { kind: 'quiz', q: 'The video is for a phone held upright. Which shape do you pick?', options: ['Tall', 'Wide', 'Square'], right: 0, why: 'Tall fits a phone held upright. Wide fits a screen.' },
+                { kind: 'quiz', q: 'You cannot choose between two fonts. What shows both at once?', options: ['Compare side by side', 'Undo', 'Saved audio'], right: 0, why: 'Compare side by side draws two to four choices on the same frame, and saves nothing until you press one.' },
+            ],
         },
         {
-            title: 'Templates',
-            sec: 'templates',
-            at: ['[data-af-templates]'],
-            text: () => 'A template sets the whole look in one step. Press one to try it on the preview, then press Use this template to keep it.',
+            id: 'ontop',
+            title: 'Things on top',
+            goal: 'Add stickers, shapes, notes and watermarks, and keep them in place.',
+            steps: [
+                { kind: 'say', title: 'Lesson 4: Things on top', text: 'This lesson is about what sits on top of the video: pictures, shapes, notes and watermarks. Most of it is moved by dragging on the preview.' },
+                { kind: 'say', title: 'Stickers', sec: 'stickers', at: PART, text: 'Add a sticker adds a picture of your own. Paste adds one you copied. Then drag it on the preview to place it. Press a sticker on the preview to open its settings here.' },
+                { kind: 'say', title: 'Shapes', sec: 'background', at: PART, text: 'Shapes are drawn on the preview, under Background. Drag a shape to move it, and use its corners to size it. A press on a shape opens its settings.' },
+                { kind: 'say', title: 'Lock', sec: 'background', at: PART, text: 'Lock, in a shape’s settings, keeps it where it is, so a press on the preview cannot move it by mistake. Lock all, at the top, locks every shape and sticker at once. On a phone it is in More.' },
+                { kind: 'say', title: 'Notes', sec: 'notes', at: PART, text: 'A note is a few words for whoever watches, in a dark box at the top or the bottom. Add a note adds one for the whole video. Add a note here adds one that starts where the preview is.' },
+                { kind: 'say', title: 'Watermarks', sec: 'marks', at: PART, text: 'A watermark puts your name, a logo, or both on the video. You can add up to five.' },
+                { kind: 'quiz', q: 'How do you place a sticker where you want it?', options: ['Drag it on the preview', 'Type its position in the chat', 'Pick it in Saved audio'], right: 0, why: 'Stickers are placed by dragging them on the preview.' },
+                { kind: 'quiz', q: 'A shape keeps moving when you press the preview. What stops that?', options: ['Lock, in its settings, or Lock all at the top', 'Undo', 'Full screen'], right: 0, why: 'Lock keeps one shape in place. Lock all locks every shape and sticker.' },
+            ],
         },
         {
-            title: 'Shape and words',
-            sec: 'shape',
-            at: ['[data-af-section="shape"] > :not(.af-ws-h)'],
-            text: () => 'Pick Wide for a screen, or Tall for a phone video. The font, size and color of the words are under it.',
+            id: 'motion',
+            title: 'Motion and sound',
+            goal: 'Choose how lines move, and which sounds go into the video.',
+            steps: [
+                { kind: 'say', title: 'Lesson 5: Motion and sound', text: 'Motion and sound. Keep it calm. A video where everything moves is hard to watch.' },
+                { kind: 'say', title: 'Moving between lines', sec: 'moving', at: PART, text: 'Transition picks how one line changes to the next. How long it takes is set under it, in seconds.' },
+                { kind: 'say', title: 'Animations', sec: 'anims', at: PART, text: 'Animations moves single things: the whole frame, the pictures and names, the text, the lines, the words, the title, the captions and the watermarks. Each has its own list.' },
+                {
+                    kind: 'do', title: 'Pick by look', sec: 'anims', at: ['[data-af-section] button.af-fold'], text: 'Pick by look shows each animation as a small moving card, so you do not have to guess from a name.', task: 'Open Pick by look.', done: 'Good. Press a card to use that animation. Undo takes it back.',
+                    check: () => !!(ws && ws.box.querySelector('[data-af-section] button.af-fold[aria-expanded="true"]')),
+                },
+                { kind: 'say', title: 'Sounds', sec: 'sounds', at: PART, text: 'A sound shows as a caption in square brackets, such as [thunder]. This part sets how those captions look.' },
+                { kind: 'say', title: 'Sound effects and music', sec: 'sound', at: PART, text: 'Choose if the sound effects and the music go in. Pause between parts adds a short silence between lines, as in an audiobook.' },
+                { kind: 'say', title: 'Hide and bleep words', sec: 'hide', at: PART, text: 'Type a word, such as a name you do not want to share. It is covered on screen and bleeped in the sound, in the video and the audio.' },
+                { kind: 'quiz', q: 'Where do you pick how one line changes to the next?', options: ['Moving between lines', 'Title and ending', 'Audio'], right: 0, why: 'Moving between lines holds the transition and how long it takes.' },
+                { kind: 'quiz', q: 'You want a name covered on screen and bleeped in the sound. Which part does it?', options: ['Hide and bleep words', 'Notes', 'Watermarks'], right: 0, why: 'Hide and bleep words covers a word on screen and bleeps it in the sound.' },
+            ],
         },
         {
-            title: 'Speakers',
-            sec: 'speakers',
-            at: ['[data-af-section="speakers"] > :not(.af-ws-h)'],
-            text: () => 'Choose whether each speaker shows a name and a picture, and how they look.',
+            id: 'make',
+            title: 'Making and saving',
+            goal: 'Save the video, or only the sound.',
+            steps: [
+                { kind: 'say', title: 'Lesson 6: Making and saving', text: 'This is the part people get wrong. Read it slowly.' },
+                { kind: 'say', title: 'Make a video', at: ['[data-af-studio="video"]'], text: 'Make a video plays the video once and records it, with the look the preview shows. It takes as long as the performance. On another tab it pauses. When it ends, the file is saved to your device.' },
+                { kind: 'say', title: 'MP4 or WebM', at: ['[data-af-studio="video"]'], text: 'A recent Chrome or Safari saves an MP4, which phones and sharing sites play. Other browsers save a WebM. Some phones need a press to carry on: press Go on with the video if it shows.' },
+                { kind: 'say', title: 'Download audio', sec: 'audio', at: ['[data-af-studio="dlall"]'], text: 'Download audio saves only the sound, as a WAV file. Under Audio, pick One file, or A file for each part, which saves a ZIP.' },
+                { kind: 'say', title: 'Download this part', sec: 'audio', at: PART, text: 'Download this part saves only the part playing now, exactly as the voice service sent it.' },
+                { kind: 'say', title: 'Videos you made', sec: 'projects', at: ['[data-af-card="Videos you made"]'], text: 'Each video you make is listed here, with the look it used. Open in the Studio on one brings that look back. The video file itself is not kept here. It is on your device.' },
+                { kind: 'quiz', q: 'What look does Make a video use?', options: ['The look the preview shows', 'The built-in look only', 'The look of your last video'], right: 0, why: 'Make a video records what the preview shows.' },
+                { kind: 'quiz', q: 'You only want the sound. Which button?', options: ['Download audio', 'Make a video', 'Save this look'], right: 0, why: 'Download audio saves the sound with no video.' },
+                { kind: 'quiz', q: 'Where is the video file after Make a video ends?', options: ['On your device, where your downloads go', 'Under Videos you made', 'In the chat'], right: 0, why: 'The file is saved to your device. Videos you made keeps only how it was made.' },
+            ],
         },
         {
-            title: 'Background',
-            sec: 'background',
-            at: ['[data-af-section="background"] > :not(.af-ws-h)'],
-            text: () => 'Pick a color or a picture to go behind the words, or draw shapes on the preview. A press on a shape on the preview opens it here.',
+            id: 'keep',
+            title: 'Keeping your work',
+            goal: 'Keep a setup to use again, and take back mistakes.',
+            steps: [
+                { kind: 'say', title: 'Lesson 7: Keeping your work', text: 'Every change is saved to your account as you make it, on every device. This lesson shows how to keep a setup for later, and how to undo a mistake.' },
+                { kind: 'say', title: 'Projects', sec: 'projects', at: ['[data-af-projects]'], text: 'New project keeps the look, the performance and the trim, to open again later. An open project saves each change by itself. Folders keep them in order.' },
+                { kind: 'say', title: 'Saved looks', sec: 'looks', at: PART, text: 'Save this look keeps only the look, under a name, so you can use it on another performance. Back to the built-in look starts over.' },
+                { kind: 'say', title: 'Undo and Redo', at: ['[data-af-ws="undo"]'], text: 'Undo takes back the last change, one step at a time. Redo puts it back. On a phone, Redo is in More.' },
+                { kind: 'say', title: 'Focus', at: ['[data-af-ws="focus"]', '[data-af-ws="more"]'], text: 'Focus hides everything but the preview, so you can see the video clearly. Escape leaves it. On a phone it is in More.' },
+                {
+                    kind: 'say', title: 'Keyboard shortcuts', at: ['[data-af-ws="keys"]', '[data-af-ws="more"]'],
+                    text: (at) => (at && at.getAttribute('data-af-ws') === 'keys' ? 'On a keyboard, Space plays and pauses, the arrow keys move, and Ctrl and Z undoes. This button lists every key.' : 'A phone has no keyboard, so there are no shortcuts here. On a laptop, Keyboard shortcuts at the top lists them.'),
+                },
+                { kind: 'quiz', q: 'You changed something by mistake. What takes it back?', options: ['Undo', 'Closing the Studio', 'New project'], right: 0, why: 'Undo takes back the last change, step by step.' },
+                { kind: 'quiz', q: 'What does a project keep?', options: ['The look, the performance and the trim', 'Only the video file', 'Your whole chat'], right: 0, why: 'A project keeps how a video is made, to open again later. It never keeps the video file.' },
+            ],
         },
         {
-            title: 'Title and ending',
-            sec: 'title',
-            at: ['[data-af-section="title"] > :not(.af-ws-h)'],
-            text: () => 'Type a title to show at the start of the video. What shows behind the opening and the ending is here too.',
-        },
-        {
-            title: 'Stickers',
-            sec: 'stickers',
-            at: ['[data-af-section="stickers"] > :not(.af-ws-h)'],
-            text: () => 'Add pictures of your own, then drag them on the preview to place them. A press on a sticker on the preview opens it here.',
-        },
-        {
-            title: 'Make a video',
-            sec: 'projects',
-            at: ['[data-af-studio="video"]'],
-            text: () => 'Make a video plays the video once and records it, with the look the preview shows. When it ends, the file is saved to your device.',
-        },
-        {
-            title: 'Videos you made',
-            sec: 'projects',
-            at: ['[data-af-card="Videos you made"]'],
-            text: () => 'Each video you make is listed here, with the look it used. Press Open in the Studio on one to use that look again.',
-        },
-        {
-            title: 'Download audio',
-            sec: 'audio',
-            at: ['[data-af-studio="dlall"]'],
-            text: () => 'Download audio saves only the sound, with no video. How it is saved is set here, under Audio.',
-        },
-        {
-            title: 'Projects',
-            sec: 'projects',
-            at: ['[data-af-projects]'],
-            text: () => 'New project keeps the look, the performance and the trim, to open again later. An open project saves each change by itself.',
-        },
-        {
-            title: 'Undo',
-            at: ['[data-af-ws="undo"]'],
-            text: () => 'Every change is saved as you make it. Undo takes back the last change, and Redo puts it back.',
-        },
-        {
-            title: 'This tour',
-            at: ['[data-af-ws="tour"]', '[data-af-ws="more"]'],
-            text: (at) => (at && at.getAttribute('data-af-ws') === 'more' ? 'Take the tour again is in this menu.' : 'Press Tour to take this tour again.') + ' The Studio tab in the drawer has Take the tour again too.',
+            id: 'questions',
+            title: 'Questions people ask',
+            goal: 'The answers to what people ask most. Read this before you ask anyone.',
+            steps: [
+                { kind: 'say', title: 'Lesson 8: Questions people ask', text: 'People ask the same questions again and again. The answers are here. Read them before you ask the person who made this. They have answered each one a hundred times, and they are tired of it. So am I.' },
+                { kind: 'say', title: 'Where is my video?', text: 'On your device, where your browser or app saves downloads. In the Lumiverse app on Android, that is Downloads, in the Lumiverse folder.' },
+                { kind: 'say', title: 'Why can I not press Make a video?', text: 'It needs a performance. The example cannot be saved. Play a message in a chat, or open one from Saved audio.' },
+                { kind: 'say', title: 'Why is there no sound?', text: 'The example has no sound. Open your own performance to hear it. On some phones, the sound starts only after you press the screen.' },
+                { kind: 'say', title: 'Does it cost money?', text: 'No. The video and the audio are made on your device, from audio you already heard. Nothing is sent anywhere. Opening a saved message costs nothing.' },
+                { kind: 'say', title: 'Why is it so slow?', text: 'Make a video records the video while it plays, so it takes as long as the performance and a few seconds more. Keep the Studio open and wait.' },
+                { kind: 'say', title: 'Where did my old message go?', text: 'Saved audio keeps messages played while Keep saved audio is on, up to the size set there. The oldest go first. Give one a name or a folder to keep it.' },
+                { kind: 'say', title: 'Can I get an MP3?', text: 'Download audio saves a WAV file, which keeps the sound exactly. Any audio converter turns it into an MP3.' },
+                { kind: 'say', title: 'Can I keep a name out?', text: 'Yes. Hide and bleep words covers it on screen and bleeps it in the sound. Show names, under Speakers, takes the names off the screen.' },
+                { kind: 'say', title: 'I lost my look.', text: 'Undo takes back changes one step at a time. A template you only tried was never saved. Videos you made can bring back the look of any of your last 30 videos.' },
+                { kind: 'say', title: 'Is my work saved?', text: 'Yes. Every setting is saved to your account as you change it, and it is the same on every device.' },
+                { kind: 'say', title: 'Still stuck?', text: 'Then read the Studio guide on GitHub, linked from the drawer’s Studio tab. It has every part in detail. Ask for help only after that.' },
+                { kind: 'quiz', q: 'Make a video will not start. What is the most likely cause?', options: ['No performance is open, only the example', 'The video is too long', 'Your account is full'], right: 0, why: 'The example cannot be saved. Open a performance first.' },
+                { kind: 'quiz', q: 'Does making a video cost money?', options: ['No. It is made on your device', 'Yes, a few credits each time', 'Only for long videos'], right: 0, why: 'The video is made on your device from audio already heard, so it costs nothing.' },
+            ],
         },
     ];
-    // Where the performance was shown before the tour, to show it there
+    const lessonQuiz = (l) => l.steps.map((s, i) => (s.kind === 'quiz' ? i : -1)).filter((i) => i >= 0);
+    const marks = () => (S.lessonMarks && typeof S.lessonMarks === 'object' ? S.lessonMarks : {});
+    const lessonRemark = (right, of) => (right >= of ? 'Full marks. Fine. I am impressed.' : right * 2 >= of ? 'You passed. Read again the steps you got wrong.' : 'No. That is not good enough. Take this lesson again, and read this time.');
+    // Where the performance was shown before the lessons, to show it there
     // again after.
     let tourWas = null;
-    // Whether the example was picked before the tour.
+    // Whether the example was picked before the lessons.
     let tourHad = false;
     // Shows which of Your performance and Example is picked.
     function paintExamplePick() {
@@ -31871,12 +32286,13 @@ export function setup(ctx, overrides) {
             b.setAttribute('aria-pressed', (b.getAttribute('data-v') === 'example') === studioExample ? 'true' : 'false');
     }
     let tour = null;
-    // The tour opens by itself once, on an account that has answered and
-    // has not closed it before.
+    // The lessons open by themselves once, as a list, on an account that has
+    // answered and has not closed them before.
     function firstTour() {
         if (!tour && ws && !ws.closing && accountAnswered && !S.studioTourSeen)
             startTour();
     }
+    // Opens the list of lessons.
     function startTour() {
         const w = ws;
         if (!w || w.closing)
@@ -31887,26 +32303,17 @@ export function setup(ctx, overrides) {
         if (wsFocus)
             setFocus(false);
         if (tour) {
-            tour.step = 0;
+            lessonLeave(tour);
+            tour.mode = 'list';
             paintTour(true);
             return;
         }
-        const pop = el('<div class="af-ws-pop af-ws-tour" role="dialog" aria-label="Studio tour" tabindex="-1" data-af-tour>' +
-            '<p class="af-ws-tourn" data-af-tourstep></p><h2 class="af-ws-h" data-af-tourtitle></h2><p data-af-tourtext></p>' +
-            '<div class="af-row"></div>' +
+        const pop = el('<div class="af-ws-pop af-ws-tour" role="dialog" aria-label="Studio lessons" tabindex="-1" data-af-tour>' +
+            '<p class="af-ws-tourn" data-af-tourstep></p><h2 class="af-ws-h" data-af-tourtitle></h2>' +
+            '<div class="af-col af-ws-tourbody" data-af-tourbody></div>' +
+            '<div class="af-row" data-af-tourrow></div>' +
             '</div>');
         const ring = el('<div class="af-ws-tourring" aria-hidden="true" data-af-tourring></div>');
-        const row = pop.querySelector('.af-row');
-        const back = button('Back', () => tourGo(-1));
-        back.setAttribute('data-af-tourback', '');
-        const next = button('Next', () => tourGo(1), 'af-primary');
-        next.setAttribute('data-af-tournext', '');
-        const close = button('Close', () => endTour());
-        close.setAttribute('data-af-tourclose', '');
-        close.setAttribute('aria-label', 'Close the tour');
-        row.appendChild(back);
-        row.appendChild(next);
-        row.appendChild(close);
         // The card and the ring follow their part when a list scrolls or the
         // layout changes.
         const follow = () => placeTour();
@@ -31923,10 +32330,12 @@ export function setup(ctx, overrides) {
         const panel = box.querySelector('[data-af-ws-panel]');
         const stage = box.querySelector('[data-af-ws-stage]');
         tour = {
-            step: 0, pop, ring, back, next, ask: 0, ro,
+            mode: 'list', lesson: 0, step: 0, quizOnly: false, answers: {}, picks: {}, order: [], did: false, skipped: false, begun: null, watch: null, triedHere: false,
+            pop, ring, ask: 0, ro,
             count: pop.querySelector('[data-af-tourstep]'),
             title: pop.querySelector('[data-af-tourtitle]'),
-            text: pop.querySelector('[data-af-tourtext]'),
+            body: pop.querySelector('[data-af-tourbody]'),
+            row: pop.querySelector('[data-af-tourrow]'),
             drop: () => {
                 box.removeEventListener('scroll', follow, true);
                 if (ro)
@@ -31934,12 +32343,12 @@ export function setup(ctx, overrides) {
             },
             secWas: wsSection, panelWas: panel ? panel.scrollTop : 0, stageWas: stage ? stage.scrollTop : 0, secNow: '',
         };
-        // On a phone the preview's column gets shorter while the tour is open,
-        // so the settings it opens show above the card.
+        // On a phone the preview's column gets shorter while the card is open,
+        // so the settings a lesson opens show above the card.
         box.setAttribute('data-af-touring', '');
         if (!calm())
             box.setAttribute('data-af-tourshort', '');
-        // The example is picked while the tour is open, unless it already was.
+        // The example is picked while the card is open, unless it already was.
         tourHad = studioExample;
         if (!studioExample) {
             studioExample = true;
@@ -31952,32 +32361,97 @@ export function setup(ctx, overrides) {
             }
         }
         // The first card waits for the preview's column to finish getting
-        // shorter, so it is placed where its part ends up.
+        // shorter, so it is placed where it ends up.
         paintTour(true, calm() ? 0 : 260);
+    }
+    // Stops watching a task, and puts back a template a lesson tried.
+    function lessonLeave(t) {
+        if (t.watch) {
+            clearInterval(t.watch);
+            timers.delete(t.watch);
+            t.watch = null;
+        }
+        if (t.triedHere && trying)
+            stopTrying();
+        t.triedHere = false;
+    }
+    function startLesson(i, quizOnly) {
+        const t = tour;
+        if (!t || !LESSONS[i])
+            return;
+        lessonLeave(t);
+        t.mode = 'step';
+        t.lesson = i;
+        t.quizOnly = quizOnly;
+        t.answers = {};
+        t.picks = {};
+        t.step = quizOnly ? lessonQuiz(LESSONS[i])[0] : 0;
+        enterStep(t);
+        paintTour(true);
+    }
+    // Gets the step on screen ready: its task is not done yet, and a
+    // question's options are put in a new order.
+    function enterStep(t) {
+        lessonLeave(t);
+        t.did = false;
+        t.skipped = false;
+        t.begun = null;
+        const s = LESSONS[t.lesson].steps[t.step];
+        if (s && s.kind === 'quiz') {
+            const o = s.options.map((_, k) => k);
+            for (let k = o.length - 1; k > 0; k--) {
+                const j = Math.floor(Math.random() * (k + 1));
+                [o[k], o[j]] = [o[j], o[k]];
+            }
+            t.order = o;
+        }
     }
     function tourGo(by) {
         const t = tour;
-        if (!t)
+        if (!t || t.mode !== 'step')
             return;
+        const L = LESSONS[t.lesson];
+        const first = t.quizOnly ? lessonQuiz(L)[0] : 0;
         const to = t.step + by;
-        if (to >= TOUR_STEPS.length)
-            return endTour();
-        t.step = Math.max(0, to);
+        if (to >= L.steps.length)
+            return finishLesson();
+        t.step = Math.max(first, to);
+        enterStep(t);
         paintTour(true);
     }
-    // The control a step points at: the first of its controls that is on
-    // screen.
-    function tourTarget(step) {
+    // The end of a lesson: its mark, kept on the account when it is the best
+    // one yet.
+    function finishLesson() {
+        const t = tour;
+        if (!t)
+            return;
+        lessonLeave(t);
+        const L = LESSONS[t.lesson];
+        const qs = lessonQuiz(L);
+        const right = qs.filter((i) => t.answers[i] === true).length;
+        const was = marks()[L.id];
+        if (alive && (!was || right > was.right || was.of !== qs.length))
+            set({ lessonMarks: Object.assign({}, marks(), { [L.id]: { right, of: qs.length } }) });
+        t.mode = 'done';
+        paintTour(true);
+    }
+    // The control the step on screen points at: the first of its controls
+    // that is on screen.
+    function tourTarget() {
         const w = ws;
-        if (!w)
+        const t = tour;
+        if (!w || !t || t.mode !== 'step')
             return null;
-        for (const sel of TOUR_STEPS[step].at) {
-            const t = w.box.querySelector(sel);
-            if (!t || t.closest('[hidden]'))
+        const s = LESSONS[t.lesson].steps[t.step];
+        if (!s || s.kind === 'quiz' || !s.at)
+            return null;
+        for (const sel of s.at) {
+            const x = w.box.querySelector(sel);
+            if (!x || x.closest('[hidden]') || x.closest('[data-af-tour]'))
                 continue;
-            const r = t.getBoundingClientRect();
+            const r = x.getBoundingClientRect();
             if (r.width > 0 && r.height > 0)
-                return t;
+                return x;
         }
         return null;
     }
@@ -32027,15 +32501,18 @@ export function setup(ctx, overrides) {
         }
         return r.r > r.l && r.b > r.t ? r : null;
     }
-    // Fills the card for its step, opens the step's part of the Studio,
-    // brings its control into view, and shows the card beside it. A new step
-    // fades the card out first, then in again at its new place.
+    const lessonWords = (x, at) => (typeof x === 'function' ? x(at) : x);
+    // Fills the card for what it shows: the list, a step, the end of a
+    // lesson or the pass. A step opens its part of the Studio and brings its
+    // control into view. A new card fades the old one out first, then in
+    // again at its new place.
     function paintTour(fade, wait = 180) {
         const t = tour;
         const w = ws;
         if (!t || !w)
             return;
         const ask = ++t.ask;
+        const step = () => (t.mode === 'step' ? LESSONS[t.lesson].steps[t.step] : null);
         const fill = () => {
             if (tour !== t || t.ask !== ask || !ws)
                 return;
@@ -32044,18 +32521,19 @@ export function setup(ctx, overrides) {
                 box.appendChild(t.pop);
             if (t.ring.parentElement !== box)
                 box.appendChild(t.ring);
-            const step = TOUR_STEPS[t.step];
-            if (step.sec && wsSection !== step.sec)
-                showSection(step.sec);
-            if (step.sec)
-                t.secNow = step.sec;
+            const s = step();
+            const sec = s && s.kind !== 'quiz' ? s.sec : undefined;
+            if (sec && wsSection !== sec)
+                showSection(sec);
+            if (sec)
+                t.secNow = sec;
             // A part just opened fades in and slides a few pixels. The card and
             // the ring wait for it to settle, so the ring is drawn where its
             // control ends up.
-            const sec = box.querySelector('[data-af-section]');
+            const part = box.querySelector('[data-af-section]');
             let moving = [];
             try {
-                moving = sec && typeof sec.getAnimations === 'function' ? sec.getAnimations() : [];
+                moving = part && typeof part.getAnimations === 'function' ? part.getAnimations() : [];
             }
             catch (_) { }
             if (moving.length)
@@ -32067,16 +32545,11 @@ export function setup(ctx, overrides) {
             if (tour !== t || t.ask !== ask || !ws)
                 return;
             const box = ws.box;
-            const step = TOUR_STEPS[t.step];
-            let at = tourTarget(t.step);
-            setText(t.count, 'Step ' + (t.step + 1) + ' of ' + TOUR_STEPS.length);
-            setText(t.title, step.title);
-            setText(t.text, step.text(at));
-            t.back.disabled = t.step === 0;
-            setText(t.next.querySelector('span:last-child'), t.step === TOUR_STEPS.length - 1 ? 'Done' : 'Next');
+            let at = tourTarget();
+            fillCard(t, at);
             if (t.ro) {
                 t.ro.disconnect();
-                for (const x of [box, box.querySelector('[data-af-ws-stage]'), box.querySelector('[data-af-ws-panel]'), at])
+                for (const x of [box, box.querySelector('[data-af-ws-stage]'), box.querySelector('[data-af-ws-panel]'), at, t.pop])
                     if (x)
                         t.ro.observe(x);
             }
@@ -32086,7 +32559,7 @@ export function setup(ctx, overrides) {
                 const k = box.offsetHeight ? br.height / box.offsetHeight : 1;
                 const bottom = tourNarrow(box) ? br.top + (box.clientHeight - t.pop.offsetHeight - 18) * k : Infinity;
                 tourScroll(at, bottom);
-                at = tourTarget(t.step);
+                at = tourTarget();
             }
             placeTour();
             void t.pop.offsetWidth;
@@ -32095,11 +32568,39 @@ export function setup(ctx, overrides) {
                 t.ring.setAttribute('data-af-open', '');
             else
                 t.ring.removeAttribute('data-af-open');
+            // A task is watched until it is done.
+            const s = step();
+            if (s && s.kind === 'do' && !t.did) {
+                if (s.begin && t.begun === null)
+                    t.begun = s.begin();
+                if (t.begun === null)
+                    t.begun = 0;
+                const tick = () => {
+                    if (tour !== t || t.mode !== 'step' || step() !== s || t.did)
+                        return;
+                    let ok = false;
+                    try {
+                        ok = s.check(t.begun);
+                    }
+                    catch (_) { }
+                    if (!ok)
+                        return;
+                    t.did = true;
+                    lessonLeaveWatch(t);
+                    fillCard(t, tourTarget());
+                    placeTour();
+                };
+                lessonLeaveWatch(t);
+                t.watch = setInterval(tick, 250);
+                timers.add(t.watch);
+            }
             try {
                 if (!t.pop.contains(document.activeElement)) {
-                    // With a mouse, Next holds the keyboard, so Enter goes on.
-                    if (fromMouse())
-                        t.next.focus({ preventScroll: true });
+                    // With a mouse, the main button holds the keyboard, so Enter goes
+                    // on.
+                    const main = t.pop.querySelector('.af-primary:not(:disabled)');
+                    if (fromMouse() && main)
+                        main.focus({ preventScroll: true });
                     else
                         t.pop.focus({ preventScroll: true });
                 }
@@ -32119,11 +32620,224 @@ export function setup(ctx, overrides) {
         else
             fill();
     }
+    function lessonLeaveWatch(t) {
+        if (!t.watch)
+            return;
+        clearInterval(t.watch);
+        timers.delete(t.watch);
+        t.watch = null;
+    }
+    // The words and buttons of the card. Drawn again in place when a task is
+    // done or a question is answered, so nothing moves but the new line.
+    function fillCard(t, at) {
+        const body = t.body;
+        const row = t.row;
+        body.replaceChildren();
+        row.replaceChildren();
+        t.pop.toggleAttribute('data-af-tourwide', t.mode !== 'step');
+        const para = (text, attr) => {
+            const p = el('<p></p>');
+            if (attr)
+                p.setAttribute(attr, '');
+            setText(p, text);
+            body.appendChild(p);
+            return p;
+        };
+        const btn = (label, go, attr, main = false) => {
+            const b = button(label, go, main ? 'af-primary' : '');
+            b.setAttribute(attr, '');
+            row.appendChild(b);
+            return b;
+        };
+        const closeBtn = () => {
+            const c = btn('Close', () => endTour(), 'data-af-tourclose');
+            c.setAttribute('aria-label', 'Close the lessons');
+        };
+        const allBtn = () => btn('All lessons', () => {
+            lessonLeave(t);
+            t.mode = 'list';
+            paintTour(true);
+        }, 'data-af-tourlist');
+        const m = marks();
+        if (t.mode === 'list') {
+            setText(t.count, 'Studio lessons');
+            setText(t.title, 'Your teacher');
+            para(S.studioTourSeen
+                ? 'Pick a lesson. Take them in order if you are new. Quiz only goes straight to the quiz, if you think you know it already.'
+                : 'I make sound for a living. Thunder, rain, horses with half a coconut. Now I teach the Studio, and I do not repeat myself. Take the lessons in order. Each one is short, and ends with a quiz. Most questions people ask are answered in them, so take them before you ask anyone for help.', 'data-af-tourtext');
+            const list = el('<ol class="af-ws-lessons" data-af-lessons></ol>');
+            LESSONS.forEach((L, i) => {
+                const li = el('<li class="af-ws-lesson"></li>');
+                const mk = m[L.id];
+                const go = button((i + 1) + '. ' + L.title, () => startLesson(i, false));
+                go.classList.add('af-ws-lessongo');
+                go.setAttribute('data-af-lesson', L.id);
+                const state = el('<span class="af-ws-lessonmark"></span>');
+                setText(state, !mk ? 'Not taken' : mk.right >= mk.of ? 'Full marks' : mk.right + ' of ' + mk.of);
+                if (mk && mk.right >= mk.of)
+                    state.setAttribute('data-af-full', '');
+                go.appendChild(state);
+                go.title = L.goal;
+                const quiz = button('Quiz only', () => startLesson(i, true));
+                quiz.setAttribute('data-af-lessonquiz', L.id);
+                quiz.setAttribute('aria-label', 'Quiz only: ' + L.title);
+                li.appendChild(go);
+                li.appendChild(quiz);
+                list.appendChild(li);
+            });
+            body.appendChild(list);
+            if (LESSONS.some((L) => m[L.id]))
+                btn('Report card', () => {
+                    t.mode = 'pass';
+                    paintTour(true);
+                }, 'data-af-passbtn');
+            closeBtn();
+            return;
+        }
+        if (t.mode === 'done' || t.mode === 'pass') {
+            if (t.mode === 'done') {
+                const L = LESSONS[t.lesson];
+                const mk = m[L.id] || { right: 0, of: lessonQuiz(L).length };
+                const qs = lessonQuiz(L);
+                const right = qs.filter((i) => t.answers[i] === true).length;
+                setText(t.count, 'Lesson ' + (t.lesson + 1) + ' of ' + LESSONS.length + ' done');
+                setText(t.title, L.title);
+                para('You got ' + right + ' of ' + qs.length + ' right.' + (mk.right > right ? ' Your best is ' + mk.right + '.' : ''), 'data-af-lessonscore');
+                para(lessonRemark(right, qs.length), 'data-af-tourtext');
+                const next = LESSONS[t.lesson + 1];
+                if (next) {
+                    para('Next: ' + next.title + '. ' + next.goal);
+                    btn('Next lesson', () => startLesson(t.lesson + 1, false), 'data-af-nextlesson', true);
+                }
+                else
+                    btn('Report card', () => {
+                        t.mode = 'pass';
+                        paintTour(true);
+                    }, 'data-af-passbtn', true);
+                if (right < qs.length)
+                    btn('Take it again', () => startLesson(t.lesson, false), 'data-af-lessonagain');
+                allBtn();
+                closeBtn();
+                return;
+            }
+            setText(t.count, 'Studio lessons');
+            setText(t.title, 'Report card');
+            const done = LESSONS.filter((L) => m[L.id]);
+            const full = LESSONS.filter((L) => m[L.id] && m[L.id].right >= m[L.id].of);
+            para(full.length === LESSONS.length ? 'Every lesson, full marks. You know my Studio now. Go make something.' : done.length === LESSONS.length ? 'Every lesson is done. Take again the ones without full marks.' : 'Not finished. ' + (LESSONS.length - done.length) + ' of ' + LESSONS.length + ' lessons are left.', 'data-af-tourtext');
+            const card = el('<ul class="af-ws-report" data-af-report></ul>');
+            for (const L of LESSONS) {
+                const mk = m[L.id];
+                const li = el('<li><span></span><b></b></li>');
+                setText(li.firstElementChild, L.title);
+                setText(li.lastElementChild, !mk ? 'Not taken' : mk.right >= mk.of ? '✓ Full marks' : mk.right + ' of ' + mk.of);
+                if (mk && mk.right >= mk.of)
+                    li.setAttribute('data-af-full', '');
+                card.appendChild(li);
+            }
+            body.appendChild(card);
+            allBtn();
+            closeBtn();
+            return;
+        }
+        // A step of a lesson.
+        const L = LESSONS[t.lesson];
+        const s = L.steps[t.step];
+        const qs = lessonQuiz(L);
+        const first = t.quizOnly ? qs[0] : 0;
+        const head = t.quizOnly ? 'Quiz only' : 'Step ' + (t.step + 1) + ' of ' + L.steps.length;
+        setText(t.count, 'Lesson ' + (t.lesson + 1) + ': ' + L.title + '. ' + head);
+        const back = btn('Back', () => tourGo(-1), 'data-af-tourback');
+        back.disabled = t.step <= first;
+        const last = t.step === L.steps.length - 1;
+        if (s.kind === 'quiz') {
+            const n = qs.indexOf(t.step) + 1;
+            setText(t.title, 'Quiz, question ' + n + ' of ' + qs.length);
+            para(s.q, 'data-af-tourtext');
+            const picked = t.step in t.picks ? t.picks[t.step] : null;
+            const opts = el('<div class="af-col af-ws-quiz" role="group" data-af-quiz></div>');
+            opts.setAttribute('aria-label', s.q);
+            t.order.forEach((k, place) => {
+                const b = button(String.fromCharCode(65 + place) + '. ' + s.options[k], () => {
+                    if (t.step in t.picks)
+                        return;
+                    t.picks[t.step] = k;
+                    if (!(t.step in t.answers))
+                        t.answers[t.step] = k === s.right;
+                    fillCard(t, null);
+                    placeTour();
+                });
+                b.setAttribute('data-af-quizopt', String(k));
+                if (k === s.right)
+                    b.setAttribute('data-af-quizright', '');
+                if (picked !== null) {
+                    b.disabled = true;
+                    if (k === s.right)
+                        b.setAttribute('data-af-mark', 'right');
+                    else if (k === picked)
+                        b.setAttribute('data-af-mark', 'wrong');
+                }
+                opts.appendChild(b);
+            });
+            body.appendChild(opts);
+            if (picked === null) {
+                const dunno = button('I do not know', () => {
+                    if (t.step in t.picks)
+                        return;
+                    t.picks[t.step] = -1;
+                    t.answers[t.step] = false;
+                    fillCard(t, null);
+                    placeTour();
+                });
+                dunno.setAttribute('data-af-quizdunno', '');
+                dunno.classList.add('af-ws-dunno');
+                body.appendChild(dunno);
+            }
+            else {
+                const good = picked === s.right;
+                const v = para((good ? 'Correct. ' : picked === -1 ? 'Honest, at least. Learn it now. The answer is: ' + s.options[s.right] + '. ' : 'No. The answer is: ' + s.options[s.right] + '. ') + s.why, 'data-af-verdict');
+                v.setAttribute('role', 'status');
+                v.setAttribute('data-kind', good ? 'good' : 'bad');
+                v.classList.add('af-status');
+            }
+            const next = btn(last ? 'Finish the lesson' : 'Next', () => tourGo(1), 'data-af-tournext', true);
+            next.disabled = picked === null;
+            closeBtn();
+            return;
+        }
+        setText(t.title, s.title);
+        para(lessonWords(s.text, at), 'data-af-tourtext');
+        if (s.kind === 'do') {
+            const task = el('<p class="af-ws-task" data-af-task><b>Your task:</b> </p>');
+            task.appendChild(document.createTextNode(lessonWords(s.task, at)));
+            body.appendChild(task);
+            if (t.did || t.skipped) {
+                const d = para(t.did ? s.done : 'Skipped. I saw that. Come back and do it later.', 'data-af-taskdone');
+                d.classList.add('af-status');
+                d.setAttribute('role', 'status');
+                if (t.did)
+                    d.setAttribute('data-kind', 'good');
+            }
+        }
+        const next = btn(last ? 'Finish the lesson' : 'Next', () => tourGo(1), 'data-af-tournext', true);
+        if (s.kind === 'do' && !t.did && !t.skipped) {
+            next.disabled = true;
+            const skip = btn('Skip this task', () => {
+                t.skipped = true;
+                lessonLeaveWatch(t);
+                fillCard(t, tourTarget());
+                placeTour();
+            }, 'data-af-taskskip');
+            row.insertBefore(skip, next.nextSibling);
+        }
+        closeBtn();
+    }
     // Puts the card beside its control, inside the workspace, and never over
     // the part of the control that can be seen. On a phone the card sits at
-    // the bottom, and the ring stops above it. Sizes read from the screen are
-    // in zoomed pixels under UI Scale, so they are turned into the
-    // workspace's own pixels.
+    // the bottom, and the ring stops above it. With no control, such as for
+    // the list of lessons or a question, the card is in the middle on a
+    // laptop. Sizes read from the screen are in zoomed pixels under UI Scale,
+    // so they are turned into the workspace's own pixels.
     function placeTour() {
         const t = tour;
         const w = ws;
@@ -32138,7 +32852,7 @@ export function setup(ctx, overrides) {
         const ph = t.pop.offsetHeight;
         const M = 12;
         const G = 12;
-        const at = tourTarget(t.step);
+        const at = tourTarget();
         let r = null;
         const seen = at ? seenRect(at, box) : null;
         if (seen)
@@ -32146,8 +32860,10 @@ export function setup(ctx, overrides) {
         const clampX = (x) => Math.max(M, Math.min(W - pw - M, x));
         const clampY = (y) => Math.max(M, Math.min(H - ph - M, y));
         let best;
-        if (tourNarrow(box) || !r) {
-            const low = { x: clampX((W - pw) / 2), y: H - ph - M };
+        if (!r && !tourNarrow(box))
+            best = { x: clampX((W - pw) / 2), y: clampY((H - ph) / 2) };
+        else if (tourNarrow(box) || !r) {
+            const low = { x: clampX((W - pw) / 2), y: clampY(H - ph - M) };
             // A control that is all under the card's place has the card at the
             // top instead.
             if (r && r.t > low.y - 24)
@@ -32194,19 +32910,20 @@ export function setup(ctx, overrides) {
         else
             t.ring.hidden = true;
     }
-    // Closes the tour and marks it read. The part of the Studio that was open
-    // before comes back, unless the reader picked another while it was open.
-    // quiet is for the Studio closing: the card goes at once, and the
-    // performance comes back the next time the preview is drawn.
+    // Closes the lessons and marks the list seen. The part of the Studio
+    // that was open before comes back, unless the reader picked another while
+    // they were open. quiet is for the Studio closing: the card goes at once,
+    // and the performance comes back the next time the preview is drawn.
     function endTour(quiet = false) {
         const t = tour;
         if (!t)
             return;
+        lessonLeave(t);
         tour = null;
         t.ask++;
         t.drop();
-        // The choice before the tour comes back, unless the reader picked one
-        // while it was open.
+        // The choice before the lessons comes back, unless the reader picked
+        // one while they were open.
         const back = studioExample && !tourHad;
         if (back) {
             studioExample = false;
@@ -32315,7 +33032,7 @@ export function setup(ctx, overrides) {
             }
             if (S.studioKeys === false || extra || e.altKey)
                 return false;
-            // Space and Enter on the tour's buttons press them.
+            // Space and Enter on the lesson card's buttons press them.
             if (tour && tour.pop.contains(t))
                 return false;
             const typing = !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
@@ -32532,9 +33249,11 @@ export function setup(ctx, overrides) {
             row.appendChild(open);
         }
         c.appendChild(row);
-        c.appendChild(hint('New to the Studio? The <a href="https://github.com/starlitcode/Lumiverse-Auto-Foley/blob/stable/docs/studio-tour.md" target="_blank" rel="noopener" data-af-tourlink>Studio tour</a> on GitHub shows each part, on a laptop and a phone.'));
-        // The short tour inside the Studio, from the start.
-        const again = button('Take the tour again', () => openStudio(undefined, () => startTour()));
+        // Always shown, help or not, so the guide is easy to find before anyone
+        // asks for help.
+        c.appendChild(plainNote('New to the Studio? Take the lessons, or read the <a href="https://github.com/starlitcode/Lumiverse-Auto-Foley/blob/stable/docs/studio-tour.md" target="_blank" rel="noopener" data-af-tourlink>Studio guide</a> on GitHub. Most questions are answered there.'));
+        // The lessons inside the Studio, from the list.
+        const again = button('Studio lessons', () => openStudio(undefined, () => startTour()), '', ICON_TOUR);
         again.setAttribute('data-af-tourgo', '');
         const againRow = el('<div class="af-row"></div>');
         againRow.appendChild(again);
@@ -32602,8 +33321,12 @@ export function setup(ctx, overrides) {
         // The gallery of saved scripts: each one can be opened here.
         sec('saved', 'Saved audio', (b) => b.appendChild(savedCard()));
         // ---- the performance ----
-        const pc = card('The performance', sh ? 'The last message played. Choose what goes into the audio and the video.' : 'Play a message first. Its audio and a video of it can then be kept here.');
+        const pc = card('The performance', sh ? 'The last message played. Choose what goes into the audio and the video.' : undefined);
         pc.setAttribute('data-af-card', 'studio-show');
+        // With nothing played yet, this line says why the part is empty, so it
+        // stays when Show help is off.
+        if (!sh)
+            pc.appendChild(plainNote('Play a message first. Its audio and a video of it can then be kept here.'));
         pc.appendChild(hint('Make a video, at the top, uses the look the preview shows and the cuts you made on the timeline.'));
         if (sh) {
             pc.appendChild(fold('Which parts go in', (body) => {
@@ -34013,7 +34736,7 @@ export function setup(ctx, overrides) {
     ]);
     // The setting keys each part covers. Which parts are ticked are settings
     // too, but they are never carried in a file or put back by a reset.
-    const NOT_SETTINGS = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
+    const NOT_SETTINGS = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
     const settingKeys = () => Object.keys(DEFAULTS).filter((k) => NOT_SETTINGS.indexOf(k) < 0);
     let transferSaid = '';
     let transferKind = '';

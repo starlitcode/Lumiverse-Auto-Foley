@@ -6,6 +6,30 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.25.0
+
+_2026-12-14_
+
+### Added
+
+- **Studio lessons.** The Studio's tour is now 8 short lessons, taught by a strict teacher: **The basics**, **Your performance**, **The look**, **Things on top**, **Motion and sound**, **Making and saving**, **Keeping your work** and **Questions people ask**. Each step opens its part of the Studio and puts a ring around the control it talks about. Some steps give you a task to do, such as playing the preview or trying a template, and **Next** waits until you do it, or **Skip this task**. Each lesson ends with a quiz. Your best mark for each lesson is kept on your account, and **Report card** shows them all. **Quiz only** goes straight to a lesson's quiz. The lessons change no setting, and a template tried in a lesson is put back when it ends. The list opens by itself the first time the Studio opens. After that, open it with **Lessons** at the top on a laptop, **Studio lessons** in **More** on a phone, or **Studio lessons** on the drawer's **Studio** tab. See [The lessons](docs/studio-tour.md#the-lessons).
+- **8 new templates.** **By the fire**, **On edge** and **First light** under **Moods**. **Forest at dusk**, **Snowy night** and **City at night** under **Scenes**. **Fish tank** under **Pets**, and **Old West** under **History**.
+- **A Questions link.** The drawer's header has a **Questions** link. It opens [Questions people ask](docs/questions.md) on GitHub, a new page with short answers to the questions people ask most. It shows with **Show help** off too.
+- **Plainer docs.** Every page was gone through for words a non-programmer may not know. Each one is now said in plain words, or explained where it first appears. [The Studio: lessons and guide](docs/studio-tour.md) has a section of Studio questions.
+
+### Changed
+
+- **Take the tour again** is now **Studio lessons**, and the top bar's **Tour** is now **Lessons**, with a new mark.
+- The link to the Studio guide on the drawer's **Studio** tab now shows with **Show help** off too.
+
+### Fixed
+
+- **Status lines in the Studio could not be seen.** The line under **Videos you made**, such as "No videos yet", and the lines that say what happened under **Saved audio** and **Projects**, were drawn see-through, so they never showed.
+- **An empty box with Show help off.** In the Studio, with nothing played yet and **Show help** off, **The performance and scenes** showed an empty box. It now says to play a message first.
+- **The docs named the wrong setting for the ElevenLabs audio format.** [The Studio](docs/studio.md) said to pick it on the connection in Lumiverse. It is **ElevenLabs audio format** on the Settings tab.
+
+---
+
 ## 1.24.0
 
 _2026-12-13_
@@ -268,7 +292,7 @@ _2026-12-04_
 - **Undo lasts after the Studio closes.** **Undo** and **Redo** keep their steps in this browser, so they still work after you close the Studio or reload the page. If the look was changed somewhere else in between, the old steps are dropped. See [Undo and Redo](docs/studio.md#undo-and-redo).
 - **Videos you made.** Each video made in the Studio is now listed under **Projects**, with when it was made and its file name. **Open in the Studio** on a row puts back the look that video used, and its saved performance, and one **Undo** puts back the look from before. The newest 30 are kept on your account. The video files are not kept. See [Videos you made](docs/studio.md#videos-you-made).
 - **Autoplay follows Auto Retry.** A reply Auto Retry is going to retry or continue is not played or directed, and the reply it gets back is. If the retry is called off, the reply plays after all. While Auto Retry judges a reply, Auto Foley waits up to 3 seconds for its answer. A reroll Auto Retry adds with **Several tries at once** is now played like any new reply. See [Settings](docs/settings.md).
-- **A tour of the Studio.** The first time the Studio opens on your account, a tour goes through the main tasks in 15 steps: choosing the performance in **Saved audio**, **Your performance** or **Example**, playing the preview, **Templates**, **Shape and words**, **Speakers**, **Background**, **Title and ending**, **Stickers**, **Make a video**, **Videos you made**, **Download audio**, **Projects**, **Undo**, and where to take the tour again. Each step opens its part of the Studio and puts a ring around the control it talks about, with a small card beside it. The preview shows the example during the tour. When it ends, the part that was open and the performance come back, and no setting is changed. **Close**, **Done** or Escape closes it, and it is then marked read on your account, so it opens by itself once, also for an account that used the Studio before. **Take the tour again**, on the drawer's **Studio** tab and in **More** on a phone, starts it again. On a laptop, **Tour** in the Studio's top bar does the same. See [The tour in the Studio](docs/studio-tour.md#the-tour-in-the-studio).
+- **A tour of the Studio.** The first time the Studio opens on your account, a tour goes through the main tasks in 15 steps: choosing the performance in **Saved audio**, **Your performance** or **Example**, playing the preview, **Templates**, **Shape and words**, **Speakers**, **Background**, **Title and ending**, **Stickers**, **Make a video**, **Videos you made**, **Download audio**, **Projects**, **Undo**, and where to take the tour again. Each step opens its part of the Studio and puts a ring around the control it talks about, with a small card beside it. The preview shows the example during the tour. When it ends, the part that was open and the performance come back, and no setting is changed. **Close**, **Done** or Escape closes it, and it is then marked read on your account, so it opens by itself once, also for an account that used the Studio before. **Take the tour again**, on the drawer's **Studio** tab and in **More** on a phone, starts it again. On a laptop, **Tour** in the Studio's top bar does the same. See [The tour in the Studio](docs/studio-tour.md#the-lessons).
 - **Press what you see on the preview to change it.** A press on a shape or a sticker on the Studio's preview opens **Background** or **Stickers** with it picked, and scrolls to it. A press where there is no shape or sticker opens the preview full screen. With one picked, the first press there lets go of it. See [Editing on the preview](docs/studio.md#editing-on-the-preview).
 - **Two fingers size and turn a shape or sticker.** On a phone, two fingers on the preview change the size and the turn of the one picked at the same time, around its middle. The turn snaps to 0, 45, 90, 135 and 180 degrees, as with the dot.
 - **Copy, Cut and Paste for shapes and stickers.** **Copy** and **Cut** are beside **Duplicate**, and **Paste** is beside **Add the shape** and **Add a sticker**. A shape can be pasted into another design. Each paste lands a little further right and lower. On a computer, Ctrl and C, X and V do the same, or Cmd on a Mac.

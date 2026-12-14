@@ -3,10 +3,10 @@
 ## In short
 
 - Auto Foley itself is free. It charges nothing, and it has no account or server of its own.
-- Two things can cost money for each message: the Director, which is a call to a model, and the voice, which your voice service bills by length.
+- Two things can cost money for each message: the Director, which asks an AI model, and the voice, which your voice service bills by length.
 - Sounds from Freesound are free. Sounds made by ElevenLabs cost credits.
 - Playing something again that was already made is free.
-- A local model and a local voice engine, on your own computer, cost nothing per message.
+- A model and a voice engine that run on your own computer cost nothing per message.
 - **Autoplay** is off by default, so nothing is spent until you press Play.
 
 ## What is free
@@ -36,6 +36,8 @@
 
 ## How big one Director call is
 
+Models count text in tokens. A token is a piece of a word, about four letters of English. Providers charge by the token.
+
 Each call sends:
 
 - the built-in prompt, about 4,300 tokens;
@@ -47,9 +49,9 @@ The Director does not see earlier messages. It sends back the message again, wit
 
 ## When it asks again
 
-A call a provider turns away, such as for a rate limit, usually costs nothing. An answer that comes back costs a call, even when it cannot be used.
+A call a provider turns away, such as when you asked too many times in a short time, usually costs nothing. An answer that comes back costs a call, even when it cannot be used.
 
-- **Ask again when the Director's answer fails**, 1 by default. An answer that is empty, in the wrong shape, a refusal, or one that changed the words is asked again this many times. Each ask is another call.
+- **Ask again when the Director's answer fails**, 1 by default. The Director is asked again this many times when its answer is empty, a refusal, changed the words, or is not laid out the way Auto Foley asked for. Each ask is another call.
 - **Second Director**, off by default. When the first one fails every ask, a second connection is asked the same number of times. See [A second Director](director.md#a-second-director).
 - **Wait out a provider that will not take the call**, 2 by default. A busy voice service or Director's provider is asked again after a wait.
 - A voice service that sends back no audio is asked again in the same way. Whether a line with no audio is charged depends on the service.

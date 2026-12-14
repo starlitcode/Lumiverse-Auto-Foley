@@ -24,7 +24,7 @@
 - On the line a scene starts, the Director can name up to three sounds for the place, each with a level: loud, medium or faint.
 - Each sound gets a loop of its own, picked the same way as below.
 - A loud loop plays at the **Background** volume. A medium one plays at 60% of it, and a faint one at 30%.
-- When the next scene keeps a sound, its loop carries on at the new level, and is not fetched again. The others fade out.
+- When the next scene keeps a sound, its loop goes on playing at the new level, and is not looked for again. The others fade out.
 - When the Director names no sounds, the place itself is the one sound, as before.
 
 ## How a loop is picked

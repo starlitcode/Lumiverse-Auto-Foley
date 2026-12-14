@@ -50,7 +50,7 @@ Open **Scene moods** under **Scene music**. Each mood has:
 
 **Back to built-in** asks first, then puts the ten built-in moods back.
 
-Each mood is kept by an id, so a renamed mood keeps its tracks and backgrounds. The built-in moods change only when Auto Foley is updated. If that happens while you have your own list, a notice says so.
+Each mood is kept by an id, a fixed code that does not change when you rename the mood. So a renamed mood keeps its tracks and backgrounds. The built-in moods change only when Auto Foley is updated. If that happens while you have your own list, a notice says so.
 
 ## What it sends
 
@@ -110,11 +110,11 @@ In a fast scene or a group chat, the mood can turn often, and the music then cha
 - It is only added while **Scene music** is on.
 - A performance opened from **Saved audio** gets the least played track for each mood, since which one played before is not saved.
 - **A file for each part** has no music, since music is not one of the parts.
-- A track added by link is in a download only when its site allows the browser to fetch it.
+- A track added by link is in a download only when its site lets the browser download it.
 
 ## Limits
 
-- A message directed before **Scene music** was turned on has no mood, since its script was kept from then. Turn on **Scene music** before playing a new message, or press **Direct again** on the Stage tab, which directs the message afresh and costs a Director call.
+- A message directed before **Scene music** was turned on has no mood, since its script was kept from then. Turn on **Scene music** before playing a new message, or press **Direct again** on the Stage tab, which directs the message again and costs a Director call.
 - The Director has to direct the message for a mood to be picked. A message read as written, because the Director could not direct it, has no new mood, and music that was playing fades out at the end.
 - The music loops. A short track repeats more often.
 - The Director's mood is a judgment of the scene. It can be wrong. The Log says which mood and track played, so a wrong one is easy to spot.

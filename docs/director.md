@@ -24,10 +24,10 @@
 
 ## What it sends
 
-Two messages, to the connection picked under **Which connection**:
+Two messages, to the connection picked under **Which connection**. A model reads each message with a role: the system message holds its instructions, and the user message holds what to work on.
 
 - **The prompt**, as the system message.
-- **The message as JSON**, as the user message. It holds:
+- **The message as JSON**, as the user message. JSON is a way of writing data so a program can read it. It holds:
   - `cast`: each person's name, other names, and the **Acting notes**
   - `author`: who wrote the message
   - `lines`: the numbered lines, with a speaker filled in where the Decision model was sure
@@ -37,7 +37,7 @@ Two messages, to the connection picked under **Which connection**:
 
 Nothing else from your chat is sent. The Director does not see earlier messages.
 
-Now playing says how many input and output tokens the Director used for the message, over every ask. The count comes from the provider when it sends one. If not, Lumiverse's own tokenizer counts it, for the Director's model. When neither can count, it is a guess from the length, and it says "about".
+Now playing says how many input and output tokens the Director used for the message, over every ask. A token is a piece of a word, and providers charge by the token. Input is what was sent, and output is the answer. The count comes from the provider when it sends one. If not, Lumiverse counts it, the way the Director's model would. When neither can count, it is a guess from the length, and it says "about".
 
 ### What it costs
 
@@ -132,7 +132,7 @@ The same rules are used in Auto Retry and Auto Refine.
 **Send a note when it asks again**, on the Director tab, is off by default. When it is on and the Director is asked again, the new ask ends with a note on what went wrong. The Director may have refused, sent back nothing, sent an answer in the wrong shape or changed words. Each note can be changed there.
 
 - **Send the ask-again notes as**: **System**, **User** (the default) or **Assistant**.
-- **Where the ask-again notes go**: **Last**, after the message (the default), **Before the message**, or **First**. An **Assistant** note at the end is a prefill, which some models refuse.
+- **Where the ask-again notes go**: **Last**, after the message (the default), **Before the message**, or **First**. An **Assistant** note at the end looks to the model like the start of its own answer. Some models refuse that.
 
 ## Singing
 
