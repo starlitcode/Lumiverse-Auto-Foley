@@ -1024,6 +1024,8 @@ if (section("no empty boxes")) {
       for (const t of parts) {
         await wsSec(page, t);
         await page.waitForTimeout(900);
+        // The templates' pictures are drawn one by one after the part opens.
+        if (t === "Templates") await page.waitForFunction(() => [...document.querySelectorAll("[data-af-tpl] img")].every((i) => i.getAttribute("src")), null, { timeout: 30000 }).catch(() => {});
         await openFolds(page, "[data-af-ws]");
         const e = await page.evaluate(probe, "[data-af-ws]");
         check(!e.length, say + ", the Studio's " + t + ": no empty box (" + e.slice(0, 3).join("; ") + ")");
@@ -9135,6 +9137,8 @@ if (section("templates")) {
     const thumbs = await page.evaluate(() => [...document.querySelectorAll("[data-af-tpl] img")].map((i) => i.getAttribute("src") || ""));
     check(thumbs.length >= 8 && thumbs.length <= 100 && thumbs.every(Boolean), size.name + ": there are 8 to 100 templates, each with a picture drawn (" + thumbs.length + ")");
     check(new Set(thumbs).size === thumbs.length, size.name + ": no two pictures are the same");
+    const names = await page.evaluate(() => [...document.querySelectorAll("[data-af-tpl] b")].map((x) => x.textContent.trim()));
+    check(names.length === thumbs.length && new Set(names).size === names.length, size.name + ": no two templates have the same name (" + names.filter((n, i) => names.indexOf(n) !== i).join(", ") + ")");
     // Each one tried on the preview, at the same moment: readable words.
     const ids = await page.evaluate(() => [...document.querySelectorAll("[data-af-tpl]")].map((b) => b.getAttribute("data-af-tpl")));
     await page.evaluate(() => { const r = document.querySelector("[data-af-scrub] input"); r.step = "any"; });
@@ -15738,6 +15742,130 @@ if (section("taps")) {
       }
       await context.close();
     }
+  }
+}
+
+if (section("TPLDUMP")) {
+  const size = SIZES.find((x) => !x.touch) || SIZES[0];
+  const { context, page } = await open(THEMES[0], size, 1, "window.__settings.videoShape = '" + (process.env.TPLSHAPE || "wide") + "';");
+  const { writeFileSync } = await import("node:fs");
+  await openWs(page);
+  await wsSec(page, "Templates");
+  for (const [id, t] of (process.env.TPLS || "").split(",").map((x) => x.split("@"))) {
+    await page.click('[data-af-tpl="' + id + '"]');
+    await page.waitForTimeout(500);
+    const png = await page.evaluate(async (t) => {
+      const r = document.querySelector("[data-af-scrub] input"); r.step = "any";
+      r.value = String(t); r.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x)));
+      return document.querySelector("[data-af-videopreview]").toDataURL("image/png").split(",")[1];
+    }, Number(t));
+    writeFileSync(process.env.TPLOUT + "/" + id + "-" + t + ".png", Buffer.from(png, "base64"));
+  }
+  await context.close();
+}
+
+if (section("template words over shapes")) {
+  console.log("Templates: the words stand out from what is right behind them, shapes and pictures included");
+  // Each frame is drawn twice: as it is, and with no words. A pixel that
+  // changes is part of the words. The ink is the color most of them share,
+  // and each ink pixel is held against the same pixel with no words, which
+  // is the background, shape or picture right behind that letter.
+  const size = SIZES.find((x) => !x.touch) || SIZES[0];
+  for (const shapeName of ["wide", "tall"]) {
+  const { context, page, errors } = await open(THEMES[0], size, 1, "window.__settings.videoShape = '" + shapeName + "';");
+  await openWs(page);
+  await wsSec(page, "Templates");
+  const ids = await page.evaluate(() => [...document.querySelectorAll("[data-af-tpl]")].map((b) => b.getAttribute("data-af-tpl")));
+  const low = [];
+  const seen = [];
+  for (const id of ids) {
+    await page.click('[data-af-tpl="' + id + '"]');
+    await page.waitForTimeout(500);
+    const got = await page.evaluate(async () => {
+      const r = document.querySelector("[data-af-scrub] input");
+      r.step = "any";
+      const c = document.querySelector("[data-af-videopreview]");
+      const g = c.getContext("2d");
+      const at = async (t) => {
+        r.value = String(t);
+        r.dispatchEvent(new Event("input", { bubbles: true }));
+        await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x)));
+        return g.getImageData(0, 0, c.width, c.height).data;
+      };
+      const P = CanvasRenderingContext2D.prototype;
+      const fill = P.fillText, stroke = P.strokeText;
+      const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      const lum = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+      const out = [];
+      for (const t of [2.2, 4.85, 6.25, 7.65, 9.85, 11.85, 14.25, 16.45, 18.45, 21.05]) {
+        const A = await at(t);
+        P.fillText = function () {};
+        P.strokeText = function () {};
+        let B;
+        try { B = await at(t); } finally { P.fillText = fill; P.strokeText = stroke; }
+        // The ink: the most common color, in steps of 16, among the pixels
+        // the words change most.
+        const changed = [];
+        for (let i = 0; i < A.length; i += 4) {
+          const d = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2]));
+          if (d > 60) changed.push(i);
+        }
+        if (changed.length < 200) continue;
+        const count = new Map();
+        for (const i of changed) { const k = (A[i] >> 4) * 256 + (A[i + 1] >> 4) * 16 + (A[i + 2] >> 4); count.set(k, (count.get(k) || 0) + 1); }
+        // An outline or a shadow is drawn with the words too, so of the
+        // three most common colors, the ink is the one that stands out
+        // most from what is behind it.
+        const ratio = (i) => { const a = lum(A, i), b = lum(B, i); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+        const keyOf = (i) => (A[i] >> 4) * 256 + (A[i + 1] >> 4) * 16 + (A[i + 2] >> 4);
+        let best = null;
+        for (const [k, n] of [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)) {
+          if (n < 60) continue;
+          const px = changed.filter((i) => keyOf(i) === k);
+          const rs = px.map(ratio).sort((a, b) => a - b);
+          const mid = rs[Math.floor(rs.length / 2)];
+          if (!best || mid > best.mid) best = { px, mid };
+        }
+        if (!best) continue;
+        const core = best.px;
+        let bad = 0;
+        const sum = [0, 0, 0, 0, 0, 0];
+        // What the reader sees around a letter: the pixels 4 steps away
+        // that are not ink, so a shadow or an outline drawn with the words
+        // counts.
+        const W = c.width;
+        const inkSet = new Set(core);
+        const around = (i) => {
+          const ls = [];
+          for (const [dx, dy] of [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]]) {
+            const j = i + (dy * W + dx) * 4;
+            if (j >= 0 && j < A.length && !inkSet.has(j)) ls.push(lum(A, j));
+          }
+          ls.sort((a, b) => a - b);
+          return ls.length ? ls[Math.floor(ls.length / 2)] : lum(B, i);
+        };
+        // A letter is hard to read when what is right behind it is near
+        // its own color, and nothing drawn around it makes up for it.
+        for (const i of core) {
+          const a = lum(A, i), b = around(i);
+          if (ratio(i) < 3 && (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 3) bad++;
+          for (let k = 0; k < 3; k++) { sum[k] += A[i + k]; sum[k + 3] += B[i + k]; }
+        }
+        const hex = (o) => "#" + [0, 1, 2].map((k) => Math.round(sum[o + k] / core.length).toString(16).padStart(2, "0")).join("");
+        out.push({ t, share: bad / core.length, n: core.length, ink: hex(0), behind: hex(3) });
+      }
+      return out;
+    });
+    const worst = got.reduce((m, x) => (x.share > m.share ? x : m), { share: 0, t: 0 });
+    seen.push(id);
+    if (process.env.UI_TPLWORDS) console.log("   " + shapeName + " " + id + " " + got.map((x) => x.t + ":" + Math.round(x.share * 100) + ":" + x.ink + ":" + x.behind).join(" "));
+    if (worst.share > 0.03) low.push(id + " at " + worst.t + "s, " + Math.round(worst.share * 100) + "% of the letters");
+  }
+  check(seen.length === ids.length && ids.length >= 8, shapeName + ": every template was read (" + seen.length + ")");
+  check(!low.length, shapeName + ": in every template, no more than 3% of the letters stand less than 3 to 1 from what is behind them. Low: " + low.join("; "));
+  check(!errors.length, shapeName + ": no page errors. " + errors.slice(0, 2).join(" | "));
+  await context.close();
   }
 }
 

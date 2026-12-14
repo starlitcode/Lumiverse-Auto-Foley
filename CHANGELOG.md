@@ -13,7 +13,7 @@ _2026-12-14_
 ### Added
 
 - **Studio lessons.** The Studio's tour is now 8 short lessons, taught by a strict teacher: **The basics**, **Your performance**, **The look**, **Things on top**, **Motion and sound**, **Making and saving**, **Keeping your work** and **Questions people ask**. Each step opens its part of the Studio and puts a ring around the control it talks about. Some steps give you a task to do, such as playing the preview or trying a template, and **Next** waits until you do it, or **Skip this task**. Each lesson ends with a quiz. Your best mark for each lesson is kept on your account, and **Report card** shows them all. **Quiz only** goes straight to a lesson's quiz. The lessons change no setting, and a template tried in a lesson is put back when it ends. The list opens by itself the first time the Studio opens. After that, open it with **Lessons** at the top on a laptop, **Studio lessons** in **More** on a phone, or **Studio lessons** on the drawer's **Studio** tab. See [The lessons](docs/studio-tour.md#the-lessons).
-- **8 new templates.** **By the fire**, **On edge** and **First light** under **Moods**. **Forest at dusk**, **Snowy night** and **City at night** under **Scenes**. **Fish tank** under **Pets**, and **Old West** under **History**.
+- **8 new templates.** **Cozy evening**, **On edge** and **First light** under **Moods**. **Forest at dusk**, **Snowy night** and **City at night** under **Scenes**. **Fish tank** under **Pets**, and **Old West** under **History**.
 - **A Questions link.** The drawer's header has a **Questions** link. It opens [Questions people ask](docs/questions.md) on GitHub, a new page with short answers to the questions people ask most. It shows with **Show help** off too.
 - **Plainer docs.** Every page was gone through for words a non-programmer may not know. Each one is now said in plain words, or explained where it first appears. [The Studio: lessons and guide](docs/studio-tour.md) has a section of Studio questions.
 
@@ -26,6 +26,9 @@ _2026-12-14_
 
 - **Status lines in the Studio could not be seen.** The line under **Videos you made**, such as "No videos yet", and the lines that say what happened under **Saved audio** and **Projects**, were drawn see-through, so they never showed.
 - **An empty box with Show help off.** In the Studio, with nothing played yet and **Show help** off, **The performance and scenes** showed an empty box. It now says to play a message first.
+- **Captions were hard to read in some templates.** A caption such as "[thunder rolling]" was drawn in a color close to the background in **Pink stationery**, **Cats**, **Bunnies**, **Kawaii**, **Bisexual**, **Asexual**, **Nonbinary**, **Genderfluid**, **Easter**, **Pool party**, **Solarpunk**, **Horror, black and gray** and **St. Patrick’s Day**. Each caption keeps its color, made darker or lighter until it stands out.
+- **Beach's title was hard to read.** The title was white on the pale sky. Beach now has dark blue words on a light box, and a dark blue caption.
+- **Words over shapes in a tall video.** In a tall video, **Coquette**'s line ran over two hearts, and **Cyberpunk city**'s names sat on windows of nearly their own color. The hearts sit higher now, and the windows are a deeper pink and blue.
 - **The docs named the wrong setting for the ElevenLabs audio format.** [The Studio](docs/studio.md) said to pick it on the connection in Lumiverse. It is **ElevenLabs audio format** on the Settings tab.
 
 ---

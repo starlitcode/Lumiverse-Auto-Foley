@@ -251,6 +251,10 @@ Two skills are available. Load them before starting work.
 - Shortcuts work only inside the workspace, never while typing in a box, and
   never for a key another extension or Lumiverse already used. They never take
   Ctrl or Cmd with K or L, or Ctrl+Shift+U. A switch turns them all off.
+- Every template's words, captions and names stand out from what is right
+  behind them, shapes included, in a wide and a tall video. The check
+  "template words over shapes" guards this. Each template has its own name
+  and its own colors. Templates added together use different transitions.
 - A template sets every look setting, so nothing is left from the look before.
   It never changes the user's own text, pictures, fonts or projects. It uses
   only built-in transitions and built-in fonts. Its name and description are
