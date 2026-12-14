@@ -4,7 +4,9 @@
 
 # Auto Foley
 
-A Lumiverse extension. It gives voice acting and sound effects to your TTS, so a reply is read like a performance, with a voice for everyone in it.
+A Lumiverse extension. It gives voice acting and sound effects to your TTS (text to speech), so a reply is read like a performance, with a voice for everyone in it.
+
+**Have a question?** Read [Questions people ask](docs/questions.md) before you ask for help. Most answers are there.
 
 ## What it does
 
@@ -53,7 +55,8 @@ Once a message has been performed, a small player sits under its text, with Back
 **Start here**
 
 - [Getting started](docs/getting-started.md): set it up and perform your first message
-- [A tour of the Studio](docs/studio-tour.md): make a video of a performance, on a laptop or a phone
+- [Questions people ask](docs/questions.md): short answers to the questions people ask most, with links to the detail
+- [The Studio: lessons and guide](docs/studio-tour.md): make a video of a performance, and answers to common questions
 - [The Stage tab](docs/stage.md): now playing, the Mixer, the Log, the players and the lit words
 - [The Settings tab](docs/settings.md): how messages are read, when they play, colors, and turning it off in one chat
 - [What costs money](docs/costs.md): what is free, what is paid for, and how to spend less
@@ -79,15 +82,15 @@ Once a message has been performed, a small player sits under its text, with Back
 
 ## How it works
 
-- It listens to Lumiverse's own generation events, and reads the message you perform.
-- The Director is asked through one of your connections in Lumiverse. The voice is made through your TTS connection, with Lumiverse's own TTS route, so every key for them stays in Lumiverse.
-- A small backend keeps your settings, cast, sounds and saved audio with your account, not in one browser.
-- Its only calls of its own go through Lumiverse's CORS proxy: to Freesound and ElevenLabs for sound effects, with your own keys, and to a Chatterbox server you add. [Privacy](docs/privacy.md) covers the five permissions it asks for and what still works without each one.
-- The files Lumiverse loads are `dist/frontend.js` and `dist/backend.js`. They are plain, readable JavaScript. Nothing is minified. [Privacy](docs/privacy.md#checking-any-of-this-yourself) goes through the rest of the repo file by file.
+- Lumiverse tells it when a reply is written. It reads the message you perform.
+- The Director is asked through one of your connections in Lumiverse. The voice is made through your TTS connection, by Lumiverse itself, so every key for them stays in Lumiverse.
+- Your settings, cast, sounds and saved audio are kept with your Lumiverse account, not in one browser.
+- It contacts only three places itself, through Lumiverse: Freesound and ElevenLabs for sound effects, with your own keys, and a Chatterbox server you add. [Privacy](docs/privacy.md) covers the five permissions it asks for and what still works without each one.
+- The files Lumiverse loads are `dist/frontend.js` and `dist/backend.js`. They are plain, readable code. Nothing is squeezed or hidden. [Privacy](docs/privacy.md#checking-any-of-this-yourself) goes through the rest of the repo file by file.
 
 ## Help and feedback
 
-Questions, bug reports and ideas are welcome in my [Auto Foley post](https://discord.com/channels/1484149939167821915/1573804219419590667) on the Lumiverse Discord server, or as a [GitHub issue](https://github.com/starlitcode/Lumiverse-Auto-Foley/issues). [Contributing](CONTRIBUTING.md) says what to put in a bug report.
+Read [Questions people ask](docs/questions.md) first. Questions it does not answer, bug reports and ideas are welcome in my [Auto Foley post](https://discord.com/channels/1484149939167821915/1573804219419590667) on the Lumiverse Discord server, or as a [GitHub issue](https://github.com/starlitcode/Lumiverse-Auto-Foley/issues). [Contributing](CONTRIBUTING.md) says what to put in a bug report.
 
 ## Made for adults
 

@@ -62,7 +62,7 @@ Voices from different providers, or different voices on one provider, can be lou
 
 1. Each voice clip is measured while someone speaks. Silence is not counted.
 2. Each voice keeps the average of its last six clips, for as long as the page is open.
-3. A voice louder than the quietest voice in the message is turned down to match it, by 6 dB at most.
+3. A voice louder than the quietest voice in the message is turned down to match it, by 6 dB at most. A decibel (dB) is a step of loudness.
 4. The Log says which voice was turned down, and by how much.
 
 A quiet voice is never turned up, since the browser cannot play a clip louder than it is. Sounds and the cheer are not changed. A clip is measured once it is made, which is usually before it plays. A clip that is not measured yet plays as it is.
@@ -160,7 +160,7 @@ In the player:
 - A laugh, a sigh or another sound the voice makes from a tag can go on for any number of syllables. Its syllables are not counted, and the pause before and after it counts as a comma's. So the word after a laugh starts when the voice starts again.
 - When the syllables found do not fit the words at all, such as for a held note, the words are spread over the time the voice sounds instead. Each full stop or comma is then paired with a pause where the words around it fit, at a believable speed. A longer pause counts more, so a short sentence said fast, such as "She nodded.", still gets its own pause.
 - Each line's audio is read before its first word is lit.
-- Some devices move the audio's clock on only every few frames. Between those steps, the time since the last one is counted, so the words still light one at a time. A lit word does not go dark again while its line plays.
+- Some devices update the audio's timer only a few times a second. Between those updates, Auto Foley counts the time itself, so the words still light one at a time. A lit word does not go dark again while its line plays.
 - The browser's clock for the audio already allows for the delay of the phone or of Bluetooth headphones. Each word is lit when you hear it.
 - Nothing in the message is changed.
 - Some older browsers cannot light words. The audio still plays.

@@ -582,7 +582,8 @@ async function open(theme, size, zoom = 1, pre = null) {
     viewport: { width: size.width, height: size.height },
     hasTouch: size.touch,
     isMobile: size.touch,
-    deviceScaleFactor: 1,
+    // UI_DPR=2 draws screenshots for people at twice the pixels.
+    deviceScaleFactor: Number(process.env.UI_DPR) || 1,
   });
   const page = await context.newPage();
   const errors = [];
@@ -967,6 +968,82 @@ if (section("perform")) {
   await context.close();
 }
 
+
+if (section("no empty boxes")) {
+  console.log("No empty boxes: with Show help on or off, every box on every tab and in every part of the Studio holds something");
+  // A box is anything drawn with a border or a background, at least 100 by
+  // 24 pixels. Empty means nothing in it can be seen: no words, no control,
+  // no picture. A picture drawn as a background counts as something.
+  const probe = (root) => {
+    const R = document.querySelector(root);
+    if (!R) return ["no " + root];
+    const vis = (n) => {
+      const r = n.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return false;
+      const s = getComputedStyle(n);
+      return s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05 && !n.closest("[hidden]");
+    };
+    const thing = (d) => /^(INPUT|CANVAS|IMG|SVG|VIDEO|BUTTON|SELECT|TEXTAREA|AUDIO)$/i.test(d.tagName) || getComputedStyle(d).backgroundImage !== "none" || [...d.childNodes].some((t) => t.nodeType === 3 && t.textContent.trim());
+    const out = [];
+    for (const n of R.querySelectorAll("*")) {
+      if (!vis(n)) continue;
+      const r = n.getBoundingClientRect();
+      if (r.height < 24 || r.width < 100) continue;
+      const s = getComputedStyle(n);
+      const boxed = parseFloat(s.borderTopWidth) > 0 || (s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent");
+      if (!boxed || thing(n)) continue;
+      if ([...n.querySelectorAll("*")].some((d) => vis(d) && thing(d))) continue;
+      out.push(n.tagName.toLowerCase() + "." + [...n.classList].join(".") + " " + Object.entries(n.dataset).map(([k, v]) => k + "=" + v).join(",") + " " + Math.round(r.height));
+    }
+    return out;
+  };
+  const openFolds = async (page, root) => {
+    for (let k = 0; k < 6; k++) {
+      const n = await page.evaluate((root) => {
+        const bs = [...document.querySelectorAll(root + ' button.af-fold[aria-expanded="false"]')].filter((b) => b.getClientRects().length);
+        bs.forEach((b) => b.click());
+        return bs.length;
+      }, root);
+      if (!n) break;
+      await page.waitForTimeout(450);
+    }
+  };
+  for (const help of [true, false]) {
+    for (const size of SIZES) {
+      const say = size.name + (help ? "" : ", Show help off");
+      const { context, page, errors } = await open(THEMES[0], size, 1, help ? null : "window.__settings.showHelp = false");
+      for (const id of TABS) {
+        await toTab(page, id);
+        await page.waitForTimeout(250);
+        await openFolds(page, "#drawer");
+        const e = await page.evaluate(probe, "#drawer");
+        check(!e.length, say + ", the " + id + " tab: no empty box (" + e.slice(0, 3).join("; ") + ")");
+      }
+      await openWs(page);
+      const parts = await page.evaluate(() => [...document.querySelector("[data-af-ws] .af-ws-picker select").options].map((o) => o.textContent));
+      for (const t of parts) {
+        await wsSec(page, t);
+        await page.waitForTimeout(900);
+        await openFolds(page, "[data-af-ws]");
+        const e = await page.evaluate(probe, "[data-af-ws]");
+        check(!e.length, say + ", the Studio's " + t + ": no empty box (" + e.slice(0, 3).join("; ") + ")");
+        if (t === "Projects") {
+          // The line under Videos you made says there are none yet. It is a
+          // status line, so it shows with help off.
+          const said = await page.evaluate(() => {
+            const n = document.querySelector('[data-af="videosaid"]');
+            if (!n) return null;
+            const st = getComputedStyle(n);
+            return { text: n.textContent, op: Number(st.opacity), pos: st.position, h: n.getBoundingClientRect().height };
+          });
+          check(!!said && said.text.length > 5 && said.op > 0.9 && said.pos !== "fixed" && said.h >= 12, say + ": the line under Videos you made can be read (" + JSON.stringify(said) + ")");
+        }
+      }
+      check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+}
 
 if (section("Show help hides every hint")) {
   // Off, no "?" and no line of help shows on any tab, and the warnings
@@ -10582,7 +10659,7 @@ if (section("template groups")) {
     const history = await shown();
     await tap("future");
     const future = await shown();
-    check(history.join() === "ancient,medieval,twenties,steampunk" && future.join() === "cyber,space,solar,holo", size.name + ": History and Future show their four templates each (" + history.join() + " / " + future.join() + ")");
+    check(history.join() === "ancient,medieval,twenties,steampunk,western" && future.join() === "cyber,space,solar,holo", size.name + ": History shows its five templates and Future its four (" + history.join() + " / " + future.join() + ")");
     await tap("supernatural");
     const supernatural = await shown();
     check(supernatural.join() === "hellfire,monster,vampire,werewolf,samurai,action,sorcery", size.name + ": Supernatural shows its seven templates (" + supernatural.join() + ")");
@@ -10761,7 +10838,7 @@ if (section("top bar")) {
     await page.tap('[data-af-ws="more"]');
     await page.waitForTimeout(400);
     const menu = await page.evaluate(() => ({ items: [...document.querySelectorAll("[data-af-moreitem]")].map((b) => b.getAttribute("data-af-moreitem")), expanded: (document.querySelector('[data-af-ws="more"]') || { getAttribute: () => "" }).getAttribute("aria-expanded") }));
-    check(menu.items.join(",") === "redo,lockall,focus,tour" && menu.expanded === "true", size.name + ": More opens a menu with Redo, Lock all, Focus and Take the tour again (" + menu.items.join(", ") + ")");
+    check(menu.items.join(",") === "redo,lockall,focus,tour" && menu.expanded === "true", size.name + ": More opens a menu with Redo, Lock all, Focus and Studio lessons (" + menu.items.join(", ") + ")");
     const items = await inkOf(page, "[data-af-moreitem]");
     check(items.length === 4 && items.every((b) => b.ink >= 10 && b.h >= 32), size.name + ": every item in More has an icon and is 32 pixels tall or more");
     if (menu.items.length) {
@@ -11593,6 +11670,19 @@ if (section("studio tour shots")) {
       await page.waitForTimeout(300);
       await page.screenshot({ path: dir + "/studio-tour-" + size.name + "-animations.png" });
       await context.close();
+      // The list of lessons, with three taken, and a question answered.
+      {
+        const { context, page } = await open(THEMES[0], size, 1, "window.__settings.videoTitleOn = false; window.__settings.studioTourSeen = false; window.__settings.lessonMarks = { basics: { right: 2, of: 2 }, performance: { right: 1, of: 2 }, look: { right: 3, of: 3 } };");
+        await openWs(page);
+        await page.waitForTimeout(1200);
+        await page.screenshot({ path: dir + "/studio-tour-" + size.name + "-lessons.png" });
+        await page.click('[data-af-lessonquiz="look"]');
+        await page.waitForTimeout(900);
+        await page.locator("[data-af-quizright]").click();
+        await page.waitForTimeout(600);
+        await page.screenshot({ path: dir + "/studio-tour-" + size.name + "-quiz.png" });
+        await context.close();
+      }
     }
     check(true, "the pictures are saved in " + dir);
   }
@@ -15651,134 +15741,167 @@ if (section("taps")) {
   }
 }
 
-if (section("studio first tour")) {
-  console.log("The Studio's first tour: shown once, each step opens its part and rings its control, and taken again");
-  // Each step: the part of the Studio it opens, or null to leave it, and
-  // the control it rings. With a performance, step 2 rings the choice of
-  // Your performance or Example; with none, the preview, which shows the
-  // example. The last step rings Tour on a laptop and More on a phone.
-  const TOUR_PLAN = [
-    ["Saved audio", "saved", "[data-af-saved]"],
-    ["Your performance or the example", "show", "PICK"],
-    ["Play and Where", "show", '[data-af-studio="play"]'],
-    ["Templates", "templates", "[data-af-templates]"],
-    ["Shape and words", "shape", '[data-af-section="shape"] > :not(.af-ws-h)'],
-    ["Speakers", "speakers", '[data-af-section="speakers"] > :not(.af-ws-h)'],
-    ["Background", "background", '[data-af-section="background"] > :not(.af-ws-h)'],
-    ["Title and ending", "title", '[data-af-section="title"] > :not(.af-ws-h)'],
-    ["Stickers", "stickers", '[data-af-section="stickers"] > :not(.af-ws-h)'],
-    ["Make a video", "projects", '[data-af-studio="video"]'],
-    ["Videos you made", "projects", '[data-af-card="Videos you made"]'],
-    ["Download audio", "audio", '[data-af-studio="dlall"]'],
-    ["Projects", "projects", "[data-af-projects]"],
-    ["Undo", null, '[data-af-ws="undo"]'],
-    ["This tour", null, "TOUR"],
-  ];
-  // What the tour shows now, measured on screen: the card, the control the
-  // step is about, the part of it that can be seen, and the ring.
-  const TOUR_INFO = ({ laptop, plan, played }) => {
+if (section("questions link")) {
+  console.log("The Questions link in the drawer's header");
+  for (const size of SIZES) {
+    for (const help of [true, false]) {
+      const where = size.name + (help ? "" : ", Show help off");
+      const { context, page, errors } = await open(THEMES[0], size, 1, "window.__settings.showHelp = " + help + ";");
+      const a = await page.evaluate(() => {
+        const e = document.querySelector(".af-head [data-af-askhelp]");
+        if (!e) return null;
+        const r = e.getBoundingClientRect();
+        const head = e.closest(".af-head").getBoundingClientRect();
+        const pill = document.querySelector('[data-af="pill"]').getBoundingClientRect();
+        const brand = document.querySelector(".af-brand").getBoundingClientRect();
+        return {
+          href: e.getAttribute("href"), target: e.target, rel: e.rel, text: e.textContent.trim(), h: r.height, brand: Math.round(brand.width),
+          shown: r.width > 0 && getComputedStyle(e).visibility !== "hidden" && Number(getComputedStyle(e).opacity) > 0.9,
+          beside: r.right <= pill.left + 0.5 && r.left >= brand.right - 0.5 && r.right <= head.right + 0.5,
+        };
+      });
+      check(!!a && a.shown && a.text === "Questions" && /\/docs\/questions\.md$/.test(a.href) && a.target === "_blank" && /noopener/.test(a.rel), where + ": the header has a Questions link to the questions page, opened in a new tab (" + JSON.stringify(a) + ")");
+      check(!!a && a.beside && a.brand >= 120, where + ": it sits between the name and On, and the name keeps room (" + JSON.stringify(a) + ")");
+      if (size.touch) check(!!a && a.h >= 31.5, where + ": it is at least 32 pixels high to tap");
+      if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/foley-questions-" + size.name + ".png", clip: { x: 0, y: 0, width: size.width, height: 220 } });
+      check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+}
+
+if (section("studio lessons")) {
+  console.log("The Studio's lessons: a list of chapters, steps that open their part and ring their control, tasks, quizzes and marks");
+  // The lessons in order, with the title of each step. A quiz step's title
+  // is "Quiz".
+  const LESSON_TITLES = ["The basics", "Your performance", "The look", "Things on top", "Motion and sound", "Making and saving", "Keeping your work", "Questions people ask"];
+  // What the card shows now, measured on screen.
+  const INFO = ({ laptop }) => {
     const pop = document.querySelector("[data-af-tour]");
     if (!pop || !pop.hasAttribute("data-af-open")) return null;
     const ws = document.querySelector('[data-af-ws=""]');
     const box = ws.getBoundingClientRect();
-    const step = pop.querySelector("[data-af-tourstep]").textContent;
-    const n = Number((step.match(/Step (\d+)/) || [])[1]) - 1;
-    const p0 = plan[n] || ["", null, ""];
-    let sel = p0[2];
-    if (sel === "PICK") sel = played ? "[data-af-examplepick]" : "[data-af-videopreview]";
-    if (sel === "TOUR") sel = laptop ? '[data-af-ws="tour"]' : '[data-af-ws="more"]';
-    const part = ws.querySelector(sel);
     const rect = (el) => {
       const b = el.getBoundingClientRect();
       return { l: b.left, t: b.top, r: b.right, b: b.bottom };
     };
-    // The part of the control inside every box that clips it.
-    let seen = null;
-    if (part) {
-      seen = rect(part);
-      for (let q = part.parentElement; q; q = q.parentElement) {
-        const cs = getComputedStyle(q);
-        if (q === ws || cs.overflowY !== "visible" || cs.overflowX !== "visible") {
-          const c = rect(q);
-          seen = { l: Math.max(seen.l, c.l), t: Math.max(seen.t, c.t), r: Math.min(seen.r, c.r), b: Math.min(seen.b, c.b) };
-        }
-        if (q === ws) break;
-      }
-    }
     const p = rect(pop);
-    const t = part ? rect(part) : null;
     const ringEl = document.querySelector("[data-af-tourring]");
-    const g = ringEl && !ringEl.hidden ? rect(ringEl) : null;
-    // The ring is drawn 3 pixels outside the part it marks.
-    const inner = g ? { l: g.l + 3, t: g.t + 3, r: g.r - 3, b: g.b - 3 } : null;
+    const g = ringEl && !ringEl.hidden && Number(getComputedStyle(ringEl).opacity) > 0.9 ? rect(ringEl) : null;
     const meet = (a, b) => !!a && !!b && Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.5 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.5;
     const secEl = ws.querySelector("[data-af-section]");
+    const q = (s) => pop.querySelector(s);
+    const btn = (s) => (q(s) ? { text: q(s).textContent, off: q(s).disabled } : null);
+    const mid = (p.l + p.r) / 2 - (box.left + box.right) / 2;
     return {
-      step, n, title: pop.querySelector("[data-af-tourtitle]").textContent, text: pop.querySelector("[data-af-tourtext]").textContent,
-      next: pop.querySelector("[data-af-tournext]").textContent, back: pop.querySelector("[data-af-tourback]").disabled,
-      section: secEl ? secEl.getAttribute("data-af-section") : "", picker: (ws.querySelector(".af-ws-picker select") || {}).value || "",
+      count: (q("[data-af-tourstep]") || {}).textContent || "",
+      title: (q("[data-af-tourtitle]") || {}).textContent || "",
+      text: (q("[data-af-tourtext]") || {}).textContent || "",
+      task: (q("[data-af-task]") || {}).textContent || "",
+      taskDone: (q("[data-af-taskdone]") || {}).textContent || "",
+      verdict: (q("[data-af-verdict]") || {}).textContent || "",
+      score: (q("[data-af-lessonscore]") || {}).textContent || "",
+      quiz: !!q("[data-af-quiz]"),
+      lessons: [...pop.querySelectorAll("[data-af-lesson]")].map((b) => b.getAttribute("data-af-lesson")),
+      marks: [...pop.querySelectorAll(".af-ws-lessonmark")].map((b) => b.textContent),
+      next: btn("[data-af-tournext]"), back: btn("[data-af-tourback]"), skip: btn("[data-af-taskskip]"),
+      section: secEl ? secEl.getAttribute("data-af-section") : "",
       onScreen: p.l >= box.left - 0.5 && p.t >= box.top - 0.5 && p.r <= box.right + 0.5 && p.b <= box.bottom + 0.5 && p.l >= -0.5 && p.t >= -0.5 && p.r <= innerWidth + 0.5 && p.b <= innerHeight + 0.5,
-      found: !!seen && seen.b - seen.t >= 16 && seen.r > seen.l,
-      // The control's top edge can be seen, so the reader sees where it starts.
-      topShows: !!t && !!seen && t.t >= seen.t - 1 && t.t < p.t - 8 + (laptop ? 10000 : 0),
-      dbg: JSON.stringify({ inner, t }),
-      ringed: !!inner && Number(getComputedStyle(ringEl).opacity) > 0.9 && inner.b - inner.t >= 16 && inner.l >= t.l - 1.5 && inner.r <= t.r + 1.5 && inner.t >= t.t - 1.5 && inner.b <= t.b + 1.5,
+      ring: !!g,
       overRing: meet(p, g),
-      overPart: meet(p, seen),
       atBottom: box.bottom - p.b < 24,
-      ringAbove: !!g && g.b <= p.t + 0.5,
-      slides: getComputedStyle(pop).transitionProperty.includes("opacity") && getComputedStyle(pop).transitionProperty.includes("transform"),
-      fades: !!secEl && secEl.classList.contains("af-ws-in"),
+      ringAbove: !g || g.b <= p.t + 0.5,
+      centered: laptop ? Math.abs(mid) < 2 : true,
+      scrollsOk: pop.scrollHeight <= pop.clientHeight + 1 || getComputedStyle(pop).overflowY === "auto",
+      dbg: JSON.stringify({ p: [Math.round(p.t), Math.round(p.b)], box: [Math.round(box.top), Math.round(box.bottom)], g: g && [Math.round(g.t), Math.round(g.b)], ch: ws.clientHeight, oh: pop.offsetHeight, top: pop.style.top, cs: getComputedStyle(pop).transform, par: pop.parentElement === ws }),
     };
   };
-  const tourInfo = (page, size, played) => page.evaluate(TOUR_INFO, { laptop: !size.touch, plan: TOUR_PLAN, played });
-  // A press on a part that may be missing when a check above failed, so
-  // the checks after it still run and say what is wrong.
+  // Waits for the card to settle: open, and nothing on it or the ring
+  // still moving.
+  const info = async (page, size) => {
+    await page.waitForFunction(() => {
+      const pop = document.querySelector("[data-af-tour]");
+      const ring = document.querySelector("[data-af-tourring]");
+      const sec = document.querySelector("[data-af-section]");
+      const moving = (e) => !!e && e.getAnimations().some((a) => a.playState === "running");
+      return !!pop && pop.hasAttribute("data-af-open") && !moving(pop) && !moving(ring) && !moving(sec);
+    }, null, { timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(60);
+    return page.evaluate(INFO, { laptop: !size.touch });
+  };
   const press = async (page, sel) => {
     if (await page.locator(sel).count()) await page.click(sel);
   };
-  // The preview's place and whether the example is shown, and the part
-  // of the Studio that is open.
   const VIEW = () => ({
     example: !!document.querySelector("[data-af-example]") && !document.querySelector("[data-af-example]").hidden,
     at: Number(document.querySelector("[data-af-scrub] input[type=range]").value),
     section: (document.querySelector("[data-af-section]") || { getAttribute: () => "" }).getAttribute("data-af-section"),
+    trying: !!document.querySelector("[data-af-tpl][aria-pressed=true]"),
   });
-  // Walks every step with Next, checking each, and gives back the titles.
-  const walk = async (page, size, played, say, shots) => {
-    const seen = [];
-    let s = null;
-    for (let n = 0; n < TOUR_PLAN.length; n++) {
-      s = await tourInfo(page, size, played);
-      if (!s) {
-        check(false, say + ": step " + (n + 1) + " shows");
-        break;
-      }
-      seen.push(s.title);
-      const where = say + ", step " + (n + 1) + " (" + s.title + ")";
-      const want = TOUR_PLAN[n][1];
-      check(s.n === n, where + ": it shows");
-      if (want) check(s.section === want && (!size.touch || s.picker === want), where + ": it opens " + want + " (" + s.section + ", " + s.picker + ")");
-      check(s.found && s.topShows, where + ": its control is on screen, with its top in view");
-      check(s.ringed, where + ": a ring goes around its control" + (s.ringed ? "" : " " + s.dbg));
-      check(s.onScreen, where + ": the card is fully on screen");
-      check(!s.overRing && (size.touch || !s.overPart), where + ": the card does not cover the control");
-      if (size.touch) check(s.atBottom && s.ringAbove, where + ": on a phone, the card is at the bottom and the control shows above it");
-      check(s.text.length > 20 && !/'|’/.test(s.text) && s.text.split(/[.!?](\s|$)/).filter((x) => x && x.trim()).length <= 2, where + ": one or two sentences, with no contractions (" + s.text + ")");
-      if (shots) await page.screenshot({ path: join(shots, `tour-${say.replace(/\W+/g, "-")}-${n + 1}.png`) });
-      if (n < TOUR_PLAN.length - 1) {
-        await press(page, "[data-af-tournext]");
+  // Does a lesson's task, the way a reader would.
+  const doTask = async (page, size, title) => {
+    if (title === "Play the preview") await press(page, '[data-af-studio="play"]');
+    else if (title === "Where") {
+      await page.evaluate(() => {
+        const r = document.querySelector("[data-af-scrub] input[type=range]");
+        r.value = String(Math.max(0, Number(r.max) * 0.6));
+        r.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    } else if (title === "The parts of the Studio") {
+      if (size.touch) await wsSec(page, "Templates");
+      else await press(page, '[data-af-ws-sec="templates"]');
+    } else if (title === "Try a template") await page.locator("[data-af-tpl]").first().click();
+    else if (title === "Pick by look") await page.locator('[data-af-section] button.af-fold[aria-expanded="false"]').first().click();
+    else return false;
+    return true;
+  };
+  // Walks one lesson from its first step to its end. `answers` picks, for
+  // each question in turn, "right", "wrong" or "dunno". Gives back what it
+  // saw.
+  const walkLesson = async (page, size, say, n, answers, opts = {}) => {
+    const titles = [];
+    let s = await info(page, size);
+    let qn = 0;
+    for (let guard = 0; guard < 30 && s && !s.score; guard++) {
+      titles.push(s.quiz ? "Quiz" : s.title);
+      const where = say + ", lesson " + (n + 1) + ", " + (s.quiz ? s.title : s.title);
+      check(s.count.startsWith("Lesson " + (n + 1) + ": " + LESSON_TITLES[n] + "."), where + ": the counter names the lesson (" + s.count + ")");
+      check(s.onScreen && s.scrollsOk, where + ": the card is fully on screen");
+      check(!s.overRing, where + ": the card does not cover the ringed control");
+      if (size.touch) check(s.atBottom && s.ringAbove, where + ": on a phone, the card is at the bottom, under the control " + s.dbg);
+      else if (!s.ring) check(s.centered, where + ": with nothing to ring, the card is in the middle " + s.dbg);
+      check(s.text.length > 10 && !/n['’]t\b|['’](re|ve|ll|m|d)\b|\b(it|that|there|what|here|he|she|who|let)['’]s\b/i.test(s.text + s.task + s.verdict), where + ": it has text, with no contractions");
+      if (opts.shots) await page.screenshot({ path: join(opts.shots, `lesson-${say.replace(/\W+/g, "-")}-${n + 1}-${titles.length}.png`) });
+      if (s.quiz) {
+        check(!!s.next && s.next.off, where + ": Next waits for an answer");
+        const how = answers[qn++] || "right";
+        if (how === "dunno") await press(page, "[data-af-quizdunno]");
+        else if (how === "right") await press(page, "[data-af-quizright]");
+        else await page.locator("[data-af-quizopt]:not([data-af-quizright])").first().click();
+        await page.waitForTimeout(150);
+        s = await info(page, size);
+        check(!!s && (how === "right" ? /^Correct\./.test(s.verdict) : /The answer is:/.test(s.verdict)) && !s.next.off, where + ": the answer is marked, with why, and Next opens (" + (s && s.verdict) + ")");
+        // A second press changes nothing: only the first try counts.
+        await page.locator("[data-af-quizopt]").first().click({ force: true, timeout: 500 }).catch(() => {});
+      } else if (s.task) {
+        check(!!s.next && s.next.off && !!s.skip, where + ": Next waits for the task, and Skip this task is there");
+        const did = !opts.skipTasks && (await doTask(page, size, s.title));
+        if (!did) await press(page, "[data-af-taskskip]");
         await page.waitForTimeout(700);
+        s = await info(page, size);
+        check(!!s && !!s.taskDone && !s.next.off, where + ": " + (did ? "doing" : "skipping") + " the task says so, and Next opens (" + (s && s.taskDone) + ")");
+        if (did) check(!/^Skipped/.test(s.taskDone), where + ": the task is seen as done");
       }
+      await press(page, "[data-af-tournext]");
+      await page.waitForTimeout(opts.wait || 450);
+      s = await info(page, size);
     }
-    return { seen, last: s };
+    return { titles, end: s };
   };
   for (const size of SIZES) {
     for (const zoom of [1, 1.25, 0.85]) {
       const say = size.name + " at zoom " + zoom;
       const { context, page, errors } = await open(THEMES[0], size, zoom, scale(zoom) + ";window.__settings.studioTourSeen = false;");
-      // At zoom 1 a performance is played first, so the tour can be seen
-      // to show the example and give the performance back after.
       const played = zoom === 1;
       if (played) {
         await page.evaluate(() => { window.__wav = [0.1, 1.4]; window.__clipMs = 300; });
@@ -15787,115 +15910,143 @@ if (section("studio first tour")) {
         await page.waitForTimeout(3000);
       }
       await openWs(page);
-      await page.waitForTimeout(700);
-      let s = await tourInfo(page, size, played);
-      check(!!s && s.step === "Step 1 of " + TOUR_PLAN.length && s.title === "Saved audio" && s.back, say + ": the first open of the Studio shows the tour, at step 1 (" + JSON.stringify(s && [s.step, s.title]) + ")");
-      check(!!s && s.slides, say + ": the card fades and slides");
-      if (played) check((await page.evaluate(VIEW)).example, say + ": the preview shows the example during the tour");
+      await page.waitForTimeout(900);
+      let s = await info(page, size);
+      check(!!s && s.title === "Your teacher" && s.lessons.length === 8 && /I teach the Studio/.test(s.text) && /before you ask anyone for help/.test(s.text), say + ": the first open shows the list of 8 lessons, with the teacher's welcome (" + JSON.stringify(s && [s.title, s.lessons.length]) + ")");
+      check(!!s && s.marks.every((m) => m === "Not taken"), say + ": no lesson is taken yet");
+      check(!!s && s.centered && s.onScreen, say + ": the list is fully on screen" + (size.touch ? "" : ", in the middle"));
+      if (played) check((await page.evaluate(VIEW)).example, say + ": the preview shows the example during the lessons");
       const m = await page.evaluate(MEASURE, size.touch && zoom === 1);
-      // Tap targets are measured at zoom 1: a smaller UI Scale makes every
-      // button smaller on purpose.
-      check(!m.overflow.length && !m.small.length && !m.contrast.length, say + ": the tour fits, its buttons are big enough to tap, and its text is readable. " + m.overflow.concat(m.small, m.contrast).slice(0, 3).join("; "));
-      const w1 = await walk(page, size, played, say, shots && zoom === 1 ? shots : "");
-      check(w1.seen.join("|") === TOUR_PLAN.map((x) => x[0]).join("|"), say + ": the steps go in order (" + w1.seen.join(", ") + ")");
-      check(!!w1.last && w1.last.next === "Done", say + ": the last step's Next says Done");
-      await press(page, "[data-af-tourback]");
-      await page.waitForTimeout(700);
-      s = await tourInfo(page, size, played);
-      check(!!s && s.n === TOUR_PLAN.length - 2 && s.title === "Undo", say + ": Back goes back a step");
-      await press(page, "[data-af-tourback]");
-      await page.waitForTimeout(700);
-      s = await tourInfo(page, size, played);
-      check(!!s && s.section === "projects" && s.fades, say + ": Back opens that step's part again, with a fade");
-      // Close, or Done, closes it, marks it read, and the part that was
-      // open comes back.
-      if (played) await press(page, "[data-af-tourclose]");
-      else {
-        for (let k = 0; k < 3; k++) {
-          await press(page, "[data-af-tournext]");
+      check(!m.overflow.length && !m.small.length && !m.contrast.length, say + ": the list fits, its buttons are big enough to tap, and its text is readable. " + m.overflow.concat(m.small, m.contrast).slice(0, 3).join("; "));
+      const saved0 = await page.evaluate(() => JSON.stringify(Object.assign({}, window.__settings, { lessonMarks: null, studioTourSeen: null })));
+      // Every lesson at zoom 1, in order, from Next lesson. At the other
+      // zooms, the first lesson and the one with a template to try.
+      const which = zoom === 1 ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 2];
+      for (const n of which) {
+        if (n === 0 || zoom !== 1) await press(page, `[data-af-lesson="${LESSON_TITLES[n] && ["basics", "performance", "look", "ontop", "motion", "make", "keep", "questions"][n]}"]`);
+        await page.waitForTimeout(700);
+        s = await info(page, size);
+        check(!!s && s.count.startsWith("Lesson " + (n + 1)) && !!s.back && s.back.off, say + ": lesson " + (n + 1) + " starts at its first step, with Back off");
+        // The first lesson: every answer right. The second: one "I do not
+        // know". The rest: one wrong answer.
+        const answers = n === 0 ? ["right", "right", "right"] : n === 1 ? ["dunno", "right"] : ["wrong", "right", "right"];
+        const w = await walkLesson(page, size, say, n, answers, { shots: shots && zoom === 1 && size.name === SIZES[0].name ? shots : "" });
+        s = w.end;
+        const want = n === 0 ? "Full marks" : "";
+        check(!!s && /^You got \d+ of \d+ right\./.test(s.score), say + ", lesson " + (n + 1) + ": the end shows the mark (" + (s && s.score) + ")");
+        if (n === 0) check(!!s && /Full marks/.test(s.text), say + ": all right gives full marks");
+        else check(!!s && !/Full marks/.test(s.text), say + ", lesson " + (n + 1) + ": a wrong answer is not full marks (" + (s && s.text) + ")");
+        if (n === 2) {
+          const v = await page.evaluate(VIEW);
+          check(!v.trying, say + ": the template tried in the lesson is put back when it ends");
+        }
+        const mk = await page.evaluate((n) => (window.__settings.lessonMarks || {})[["basics", "performance", "look", "ontop", "motion", "make", "keep", "questions"][n]], n);
+        check(!!mk && mk.of >= 2 && (n === 0 ? mk.right === mk.of : mk.right < mk.of), say + ", lesson " + (n + 1) + ": the mark is kept on the account (" + JSON.stringify(mk) + ")");
+        if (zoom === 1 && n < 7) {
+          check(!!(await page.locator("[data-af-nextlesson]").count()), say + ", lesson " + (n + 1) + ": Next lesson is offered");
+          await press(page, "[data-af-nextlesson]");
+          await page.waitForTimeout(200);
+        } else if (zoom !== 1) {
+          await press(page, "[data-af-tourlist]");
           await page.waitForTimeout(700);
         }
       }
+      if (zoom === 1) {
+        await press(page, "[data-af-passbtn]");
+        await page.waitForTimeout(700);
+        s = await info(page, size);
+        check(!!s && s.title === "Report card" && /Every lesson is done/.test(s.text), say + ": the report card lists every lesson (" + (s && s.text) + ")");
+        await press(page, "[data-af-tourlist]");
+        await page.waitForTimeout(700);
+        s = await info(page, size);
+        check(!!s && s.marks[0] === "Full marks" && s.marks.slice(1).every((x) => / of /.test(x)), say + ": the list shows each lesson's mark (" + (s && s.marks.join(", ")) + ")");
+        // Quiz only goes straight to the questions. A better mark replaces
+        // the one kept.
+        await press(page, '[data-af-lessonquiz="performance"]');
+        await page.waitForTimeout(700);
+        s = await info(page, size);
+        check(!!s && s.quiz && /Quiz only/.test(s.count) && s.back.off, say + ": Quiz only starts at the first question");
+        await walkLesson(page, size, say + ", quiz only", 1, ["right", "right"]);
+        const mk = await page.evaluate(() => window.__settings.lessonMarks.performance);
+        check(!!mk && mk.right === mk.of, say + ": a better mark from Quiz only replaces the old one (" + JSON.stringify(mk) + ")");
+        // Skip this task works on every task.
+        await press(page, "[data-af-tourlist]");
+        await page.waitForTimeout(700);
+        await press(page, '[data-af-lesson="basics"]');
+        await page.waitForTimeout(700);
+        await walkLesson(page, size, say + ", skipping", 0, ["wrong", "wrong"], { skipTasks: true });
+        const kept = await page.evaluate(() => window.__settings.lessonMarks.basics);
+        check(!!kept && kept.right === kept.of, say + ": a worse mark does not replace the best one");
+      }
+      // Close: the part that was open and the performance come back, and
+      // nothing but the marks and the seen mark is saved.
+      await press(page, "[data-af-tourclose]");
       await page.waitForTimeout(900);
-      check(!(await page.locator("[data-af-tour]").count()) && !(await page.locator("[data-af-tourring]").count()), say + ": " + (played ? "Close" : "Done") + " closes the tour");
-      check(await page.evaluate(() => window.__settings.studioTourSeen === true), say + ": closing it marks it read on the account");
-      check(await page.locator('[data-af-ws=""]').count() === 1, say + ": the Studio stays open");
+      check(!(await page.locator("[data-af-tour]").count()) && !(await page.locator("[data-af-tourring]").count()), say + ": Close closes the lessons");
+      check(await page.evaluate(() => window.__settings.studioTourSeen === true), say + ": closing marks the list seen on the account");
       let v = await page.evaluate(VIEW);
-      check(v.section === "show", say + ": after it, the part that was open before comes back (" + v.section + ")");
-      if (played) check(!v.example, say + ": after the tour, the performance is shown again");
-      // The next open shows no tour.
+      check(v.section === "show" && !v.trying, say + ": after it, the part that was open comes back, with no template left tried (" + v.section + ")");
+      if (played) check(!v.example, say + ": after it, the performance is shown again");
+      const saved1 = await page.evaluate(() => JSON.stringify(Object.assign({}, window.__settings, { lessonMarks: null, studioTourSeen: null })));
+      check(saved0 === saved1, say + ": the lessons saved nothing but their marks");
+      check(await page.evaluate(() => document.querySelector('[data-af-ws="undo"]').disabled), say + ": and Undo has nothing to take back");
+      // The next open shows nothing by itself.
       await page.click('[data-af-ws="close"]');
       await page.waitForTimeout(400);
       await openWs(page);
-      await page.waitForTimeout(500);
-      check(!(await page.locator("[data-af-tour]").count()), say + ": the next open shows no tour");
-      // Take the tour again, from Notes, with the preview moved, in the top
-      // bar on a laptop and in More on a phone. Walked to the end and left
-      // with Escape, it writes nothing and puts everything back.
+      await page.waitForTimeout(600);
+      check(!(await page.locator("[data-af-tour]").count()), say + ": the next open does not show the lessons by itself");
+      // From the top bar on a laptop, or More on a phone, from Notes. A
+      // lesson left with Escape puts Notes back.
       await wsSec(page, "Notes");
-      let before = null;
-      if (played) {
-        // Moved to 6 seconds, far from where it starts, to see it come back.
-        await page.evaluate(() => {
-          const r = document.querySelector("[data-af-scrub] input[type=range]");
-          r.value = "6";
-          r.dispatchEvent(new Event("input", { bubbles: true }));
-        });
-        await page.waitForTimeout(300);
-      }
-      before = await page.evaluate(VIEW);
-      const saved0 = await page.evaluate(() => ({ n: window.__saves || 0, s: JSON.stringify(window.__settings) }));
       if (size.touch) {
         await page.click('[data-af-ws="more"]');
         await page.waitForTimeout(300);
-        check((await page.locator('[data-af-moreitem="tour"]').count()) === 1, say + ": More holds Take the tour again");
+        check((await page.locator('[data-af-moreitem="tour"]').innerText().catch(() => "")).includes("Studio lessons"), say + ": More holds Studio lessons");
         await press(page, '[data-af-moreitem="tour"]');
       } else await press(page, '[data-af-ws="tour"]');
+      await page.waitForTimeout(800);
+      s = await info(page, size);
+      check(!!s && s.lessons.length === 8 && /Pick a lesson/.test(s.text), say + ": " + (size.touch ? "More" : "Lessons in the top bar") + " opens the list, with a shorter welcome");
+      await press(page, '[data-af-lesson="look"]');
       await page.waitForTimeout(700);
-      s = await tourInfo(page, size, played);
-      check(!!s && s.n === 0, say + ": Take the tour again " + (size.touch ? "in More" : "in the top bar") + " starts it at step 1");
-      if (played) check((await page.evaluate(VIEW)).example, say + ": the preview shows the example again during the tour");
-      const w2 = await walk(page, size, played, say + ", again", "");
-      check(w2.seen.length === TOUR_PLAN.length, say + ": the second tour walks every step too");
-      // Escape closes the tour, and not the Studio.
+      await press(page, "[data-af-tournext]");
+      await page.waitForTimeout(700);
+      await press(page, "[data-af-tournext]");
+      await page.waitForTimeout(700);
+      await page.locator("[data-af-tpl]").first().click().catch(() => {});
+      await page.waitForTimeout(400);
       await page.keyboard.press("Escape");
       await page.waitForTimeout(1500);
-      check(!(await page.locator("[data-af-tour]").count()) && (await page.locator('[data-af-ws=""]').count()) === 1, say + ": Escape closes the tour, and the Studio stays open");
+      check(!(await page.locator("[data-af-tour]").count()) && (await page.locator('[data-af-ws=""]').count()) === 1, say + ": Escape closes the lessons, and the Studio stays open");
       v = await page.evaluate(VIEW);
-      check(v.section === "notes", say + ": after it, Notes is open again, as before (" + v.section + ")");
-      if (played) check(!v.example && Math.abs(v.at - before.at) < 0.06, say + ": after it, the performance is shown again where it was (" + JSON.stringify([before, v]) + ")");
-      const saved1 = await page.evaluate(() => ({ n: window.__saves || 0, s: JSON.stringify(window.__settings) }));
-      check(saved1.n === saved0.n && saved1.s === saved0.s, say + ": the tour saved nothing, with every part opened (" + saved0.n + " saves, then " + saved1.n + ")");
-      check(await page.evaluate(() => document.querySelector('[data-af-ws="undo"]').disabled), say + ": and Undo has nothing to take back");
-      // From the drawer's Studio tab. A part picked during the tour stays.
+      check(v.section === "notes" && !v.trying, say + ": after it, Notes is open again, and the tried template is put back (" + v.section + ")");
+      // The drawer's Studio tab: Studio lessons, and the guide's link,
+      // which shows with help off too.
       await page.click('[data-af-ws="close"]');
       await page.waitForTimeout(400);
+      await page.evaluate(() => { window.__settings.showHelp = false; });
       await page.click('.af-tab[data-tab="studio"]');
       await page.waitForTimeout(300);
       const go = await page.evaluate(() => {
         const b = document.querySelector("[data-af-tourgo]");
         const link = document.querySelector("[data-af-tourlink]");
-        return b ? { text: b.textContent, h: b.getBoundingClientRect().height, near: !!link && b.closest(".af-card") === link.closest(".af-card") } : null;
+        const shown = (e) => !!e && e.getClientRects().length > 0 && Number(getComputedStyle(e.closest("p") || e).opacity) > 0.9;
+        return b ? { text: b.textContent, h: b.getBoundingClientRect().height, link: shown(link) && link.textContent, near: !!link && b.closest(".af-card") === link.closest(".af-card") } : null;
       });
-      check(!!go && go.text === "Take the tour again" && go.near && (!size.touch || go.h >= 32 * zoom - 0.5), say + ": the drawer's Studio tab has Take the tour again, beside New to the Studio (" + JSON.stringify(go) + ")");
+      check(!!go && go.text === "Studio lessons" && go.link === "Studio guide" && go.near && (!size.touch || go.h >= 32 * zoom - 0.5), say + ": the drawer's Studio tab has Studio lessons and the Studio guide link (" + JSON.stringify(go) + ")");
       await press(page, "[data-af-tourgo]");
       await page.waitForSelector("[data-af-ws] [data-af-videopreview]", { timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(1000);
-      s = await tourInfo(page, size, played);
-      check(!!s && s.n === 0, say + ": Take the tour again in the drawer opens the Studio on step 1");
-      await press(page, "[data-af-tournext]");
-      await page.waitForTimeout(700);
-      await wsSec(page, "Watermarks");
+      s = await info(page, size);
+      check(!!s && s.lessons.length === 8, say + ": Studio lessons in the drawer opens the Studio on the list");
       await press(page, "[data-af-tourclose]");
       await page.waitForTimeout(500);
-      v = await page.evaluate(VIEW);
-      check(!(await page.locator("[data-af-tour]").count()) && v.section === "marks", say + ": Close closes it, and a part the reader picked during the tour stays open (" + v.section + ")");
       check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
       await context.close();
     }
   }
-  // The top bar has room for Tour at every width with a mouse: nothing
-  // runs off, and the name keeps some room.
+  // The top bar has room for Lessons at every width with a mouse.
   for (const width of [640, 720, 900, 1000, 1280]) {
     const { context, page, errors } = await open(THEMES[0], { name: "laptop", width, height: 800, touch: false });
     await openWs(page);
@@ -15906,41 +16057,41 @@ if (section("studio first tour")) {
       const name = document.querySelector(".af-ws-name").getBoundingClientRect();
       return { fits: acts.right <= box.right + 0.5 && tour.width > 0 && tour.right <= box.right + 0.5, name: Math.round(name.width) };
     });
-    check(bar.fits && bar.name >= 60, "at " + width + " pixels wide, the top bar fits Tour, and the name keeps room (" + JSON.stringify(bar) + ")");
+    check(bar.fits && bar.name >= 60, "at " + width + " pixels wide, the top bar fits Lessons, and the name keeps room (" + JSON.stringify(bar) + ")");
     check(!errors.length, width + " pixels: no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
-  // With Reduce motion, the preview's column on a phone keeps its size,
-  // and each control still shows above the card.
+  // With Reduce motion, the preview's column on a phone keeps its size.
   {
     const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, "window.__settings.studioTourSeen = false; window.__settings.reduceMotion = true;");
     await openWs(page);
     await page.waitForTimeout(400);
     const still = await page.evaluate(() => ({ short: document.querySelector('[data-af-ws=""]').hasAttribute("data-af-tourshort"), tour: !!document.querySelector("[data-af-tour][data-af-open]") }));
-    check(still.tour && !still.short, "with Reduce motion, the tour opens and the preview's column keeps its size");
-    const w = await walk(page, SIZES[0], false, "phone with Reduce motion", "");
-    check(w.seen.length === TOUR_PLAN.length, "with Reduce motion, every step shows");
+    check(still.tour && !still.short, "with Reduce motion, the lessons open and the preview's column keeps its size");
+    await press(page, '[data-af-lesson="basics"]');
+    await page.waitForTimeout(200);
+    const w = await walkLesson(page, SIZES[0], "phone with Reduce motion", 0, [], { wait: 150 });
+    check(!!w.end && !!w.end.score, "with Reduce motion, a whole lesson can be taken");
     check(!errors.length, "with Reduce motion: no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
-  // Before the account answers, the tour waits: the browser's copy may be
-  // out of date.
+  // Before the account answers, the lessons wait.
   {
     const { context, page } = await open(THEMES[0], SIZES[1], 1, "window.__settings.studioTourSeen = false; window.__loadFails = 99;");
     await openWs(page);
     await page.waitForTimeout(500);
-    check(!(await page.locator("[data-af-tour]").count()), "with the account not read, the tour does not open by itself");
+    check(!(await page.locator("[data-af-tour]").count()), "with the account not read, the lessons do not open by themselves");
     await context.close();
   }
-  // Closing the first tour is not a change Undo takes back.
+  // Closing the list is not a change Undo takes back.
   {
     const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, "window.__settings.studioTourSeen = false;");
     await openWs(page);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(700);
     await press(page, "[data-af-tourclose]");
     await page.waitForTimeout(800);
     const undo = await page.evaluate(() => document.querySelector('[data-af-ws="undo"]').disabled);
-    check(undo, "closing the tour is not a change Undo takes back");
+    check(undo, "closing the lessons is not a change Undo takes back");
     check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }

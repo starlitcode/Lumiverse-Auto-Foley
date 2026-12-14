@@ -59,7 +59,7 @@ When **Narration**, under **Reading messages** in the Settings tab, is set to **
 1. The Director names a sound, such as "a heavy wooden door slamming shut".
 2. Auto Foley looks in your library. A sound there is played, and nothing is asked.
 3. With **Get new sounds** on, it searches Freesound for the key words of the description.
-4. It takes the first result with an allowed license and a preview, up to 20 seconds long.
+4. It takes the first result with an allowed license and a preview, up to 20 seconds long. A preview is the copy Freesound makes ready to play in a browser.
 5. If Freesound finds nothing, it asks ElevenLabs to make the sound, when **Where they come from** allows it.
 6. The new sound is saved to your library, with its credit when it came from Freesound.
 
@@ -87,11 +87,11 @@ If the full search finds nothing, Auto Foley tries "heavy wooden door", then "he
 All are on the Sounds tab, under **Get new sounds**:
 
 - **Where they come from**: Freesound first, then ElevenLabs (the default), Freesound only, or ElevenLabs only.
-- **Freesound licenses**:
+- **Freesound licenses**. A license says how a sound may be used. CC0 needs no credit. CC BY needs credit to the person who made it. CC BY-NC needs credit, and may not be used for anything that earns money.
   - **All three**: CC0, CC BY and CC BY-NC. CC BY-NC is for non-commercial use only.
   - **CC0 and CC BY, for any use** (the default), so a video made in the Studio can be posted anywhere, a channel that earns money included.
   - **CC0 only, no credit needed**.
-- With no sound effects in your library, and no Freesound or ElevenLabs key saved or **Get new sounds** off, the Director is not asked for sound effects, so no tokens go on sounds that cannot play. The Log says why. Sounds inside the line, on ElevenLabs v3 and v4, need no key.
+- With no sound effects in your library, and no Freesound or ElevenLabs key saved or **Get new sounds** off, the Director is not asked for sound effects, so nothing is spent on sounds that cannot play. The Log says why. Sounds inside the line, on ElevenLabs v3 and v4, need no key.
 - **ElevenLabs sound length**: how long a made sound is. **Let ElevenLabs choose** is the default. Longer sounds cost more credits.
 
 ### The keys
@@ -108,7 +108,7 @@ Freesound allows 60 searches a minute and 2000 a day. A sound already in your li
 
 For ElevenLabs:
 
-1. In ElevenLabs, make an API key with the **Sound Effects** permission.
+1. In ElevenLabs, make an API key with the **Sound Effects** permission. An API key is a key that lets an app use your account.
 2. On the Sounds tab, paste it under **Key for api.elevenlabs.io** and press **Save**.
 3. Auto Foley tests it at once and says how many credits are left.
 

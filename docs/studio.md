@@ -66,8 +66,8 @@ The file is saved as an MP4 or a WebM, named with the chat's name and the day.
 - On a phone, the preview is at the top, and the settings are under it. **Part of the Studio** picks which settings show. The settings scroll, and the preview stays in view.
 - Under the preview, the parts of the performance are shown as blocks along the video. A press on one goes to it.
 - Every change is saved as you make it, so closing the Studio loses nothing.
-- On a phone, the top bar keeps **Make a video**, **Download audio**, **Undo** and **Close**. **More**, the three dots, holds **Redo**, **Lock all**, **Focus** and **Take the tour again**. On a laptop, they are all in the bar, and the tour's button is **Tour**.
-- The first time the Studio opens on your account, a tour goes through the main tasks. See [The tour in the Studio](studio-tour.md#the-tour-in-the-studio).
+- On a phone, the top bar keeps **Make a video**, **Download audio**, **Undo** and **Close**. **More**, the three dots, holds **Redo**, **Lock all**, **Focus** and **Studio lessons**. On a laptop, they are all in the bar, and the lessons button is **Lessons**.
+- The first time the Studio opens on your account, the list of lessons opens. See [The lessons](studio-tour.md#the-lessons).
 
 ### Steps
 
@@ -322,7 +322,7 @@ These choices change both the audio and the video. The first two are under **The
 - **Save as**: **One file** by default. **A file for each part** saves a ZIP, with the parts numbered in order and named by who says them. With **Show names** off, they are named "line", "narration" or "sound".
 - **Download this part**, under **Audio**, saves the part playing now, exactly as the voice service sent it. A part with a hidden word in it is saved bleeped, as a WAV.
 
-The audio is a 48 kHz, 24-bit WAV file. WAV keeps the sound exactly as it was. Each part fades in and out over 3 thousandths of a second, too short to hear, so two parts never meet with a click.
+The audio is a 48 kHz, 24-bit WAV file. Both numbers are measures of detail, and both are higher than a CD. WAV keeps the sound exactly as it was. Each part fades in and out over 3 thousandths of a second, too short to hear, so two parts never meet with a click.
 
 ### Getting an MP3
 
@@ -342,7 +342,7 @@ Any audio converter can save the WAV as an MP3.
 The sound can only be as good as what the voice service sends.
 
 - Auto Foley asks Gemini, Fish Audio, Cartesia, Chatterbox and OmniVoice for WAV, which is not compressed. See [The format each engine sends](engines.md#the-format-each-engine-sends).
-- On ElevenLabs, the **output format** on the TTS connection in Lumiverse is used. Pick a higher one there, such as MP3 at 192 kbps or PCM at 44.1 kHz. These need a paid plan with ElevenLabs.
+- On ElevenLabs, pick a higher format under **ElevenLabs audio format** on the Settings tab, such as MP3 at 192 kbps or WAV at 44.1 kHz. These need a paid plan with ElevenLabs. See [ElevenLabs audio format](engines.md#elevenlabs-audio-format).
 - A line kept in **Keep saved audio** is played as it was first made. Press **Clear saved audio** to make lines again in a new format.
 
 ## Video
@@ -370,7 +370,7 @@ A browser that can make MP4, such as a recent Chrome or Safari, saves MP4, which
 - 1920 by 1080 for **Wide**, 1080 by 1920 for **Tall**, and 1080 by 1080 for **Square**.
 - 30 frames a second. The browser records the video as it draws it, and a phone drops frames at 60.
 - 12 megabits a second for the picture, more than sharing sites ask for at 1080p.
-- 320 kilobits a second for the sound, the most AAC takes.
+- 320 kilobits a second for the sound, the most the AAC sound format takes.
 
 ### The example clip
 

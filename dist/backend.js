@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.24.0';
+const VERSION = '1.25.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -240,6 +240,7 @@ const DEFAULT_SETTINGS = {
     messagePlayer: true,
     guideSeen: false,
     studioTourSeen: false,
+    lessonMarks: {},
     exportParts: ['settings', 'prompt', 'cast', 'chats'],
     importParts: ['settings', 'prompt', 'cast', 'chats'],
     resetParts: ['settings', 'prompt', 'cast', 'chats', 'sounds', 'audio', 'key'],
@@ -917,6 +918,24 @@ function partList(v, allowed, dflt) {
         return dflt.slice();
     return allowed.filter((p) => v.indexOf(p) >= 0);
 }
+// Lesson marks: a short id for each lesson, with whole numbers no larger
+// than the lesson's count of questions. Anything else is dropped.
+function cleanLessonMarks(v) {
+    const out = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v))
+        return out;
+    for (const k of Object.keys(v).slice(0, 40)) {
+        const m = v[k];
+        if (!/^[a-z]{1,24}$/.test(k) || !m || typeof m !== 'object')
+            continue;
+        const of = Math.floor(Number(m.of));
+        const right = Math.floor(Number(m.right));
+        if (!(of >= 1 && of <= 50) || !(right >= 0 && right <= of))
+            continue;
+        out[k] = { right, of };
+    }
+    return out;
+}
 function cleanSettings(raw) {
     const r = raw && typeof raw === 'object' ? raw : {};
     const d = DEFAULT_SETTINGS;
@@ -1184,6 +1203,7 @@ function cleanSettings(raw) {
         messagePlayer: bool(r.messagePlayer, d.messagePlayer),
         guideSeen: bool(r.guideSeen, d.guideSeen),
         studioTourSeen: bool(r.studioTourSeen, d.studioTourSeen),
+        lessonMarks: cleanLessonMarks(r.lessonMarks),
         exportParts: partList(r.exportParts, TRANSFER_PARTS, d.exportParts),
         importParts: partList(r.importParts, TRANSFER_PARTS, d.importParts),
         resetParts: partList(r.resetParts, RESET_PARTS, d.resetParts),
@@ -7534,7 +7554,7 @@ async function panelRequest(p, userId) {
                 const parts = Array.isArray(p.parts) ? p.parts.filter((x) => RESET_PARTS.indexOf(x) >= 0) : [];
                 const s = await loadSettings(userId);
                 const fresh = cleanSettings({});
-                const NOT = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
+                const NOT = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
                 const strip = (x) => {
                     const o = {};
                     for (const k of Object.keys(x).sort())
