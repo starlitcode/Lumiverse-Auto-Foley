@@ -27,7 +27,7 @@ _2026-12-14_
 
 - **Take the tour again** is now **Studio lessons**, and the top bar's **Tour** is now **Lessons**, with a new mark.
 - The link to the Studio guide on the drawer's **Studio** tab now shows with **Show help** off too.
-- **The templates use the new title and border settings.** Each template has its own title style and place, and many have a gradient on the title or the borders. **Rain on the window** uses **Fade and drop**, **Karaoke night** uses **Scroll up**, and **Sorcery** uses **Soft circle**.
+- **The templates use the new title and border settings.** Each template has its own title style and place, and many have a gradient on the title or the borders. **Colors** and **Pride** keep one shared layout, with a line under the title, so only their colors set them apart. **Rain on the window** uses **Fade and drop**, **Karaoke night** uses **Scroll up**, and **Sorcery** uses **Soft circle**.
 - **A ring around each picture** is now **A border around each picture**, and **How thick the ring is** is now **How thick the border is**. **Rounded square** is now **Rounded**.
 - The line under **Auto Foley** in the drawer's header, "Voice acting and sound effects for your TTS", is gone, so the header takes less room.
 
