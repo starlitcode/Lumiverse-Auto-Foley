@@ -404,6 +404,9 @@ The chips above the templates show one group at a time: **All**, **Moods**, **Sc
 | **Horror, black and gray** | Horror. Slow, with a fade through black between lines. | Through black, 0.9 seconds |
 | **Stars and moon** | Dreams, memories and night scenes. | Soft focus, 0.7 seconds |
 | **After dark** | Intimate and sexual scenes between adults, slow and warm. See [The one thing it does not direct](director.md#the-one-thing-it-does-not-direct). | Dissolve, 0.9 seconds |
+| **Cozy evening** | Cozy, quiet scenes indoors, with a warm light low on the screen. | Dissolve, 0.8 seconds |
+| **On edge** | Thrillers and tense scenes. A thin red line, and a quick cut through black between lines. | Through black, 0.4 seconds |
+| **First light** | Hopeful scenes and new beginnings, on a sky going from night to morning. | Fade and rise, 0.5 seconds |
 
 **Scenes**
 
@@ -415,6 +418,9 @@ The chips above the templates show one group at a time: **All**, **Moods**, **Sc
 | **By the fire** | Quiet talks indoors: kitchens, taverns, a fire at night. | Fade and rise, 0.5 seconds |
 | **On the radio** | Talk shows, phone calls and stories told as a broadcast. | Dissolve, 0.4 seconds |
 | **Beach** | A day at the beach: sky, sea and sand, with shells, a palm tree and an umbrella. | Slide across, 0.45 seconds |
+| **Forest at dusk** | Scenes outdoors among trees: walks, camps and chases in the woods. | Fade out, then in, 0.7 seconds |
+| **Snowy night** | Winter scenes, cold weather, and quiet nights inside while it snows. | Soft focus, 0.6 seconds |
+| **City at night** | Modern scenes in a city: streets, bars, apartments and long drives at night. | Slide across, 0.4 seconds |
 
 **Styles**
 
@@ -436,6 +442,7 @@ The chips above the templates show one group at a time: **All**, **Moods**, **Sc
 | **Cats** | Soft peach colors and cats, for light and happy scenes. | Dissolve, 0.5 seconds |
 | **Dogs** | Soft blue colors and dogs, for light and happy scenes. | Dissolve, 0.5 seconds |
 | **Bunnies** | Soft lilac colors and bunnies, for light and happy scenes. | Dissolve, 0.5 seconds |
+| **Fish tank** | Light, silly scenes, and any story with water or fish in it. | Gentle zoom, 0.5 seconds |
 
 **Aesthetics**
 
@@ -506,6 +513,7 @@ Each shows its flag's colors as a band of stripes near the bottom, on a dark bac
 | **Medieval** | A castle on a hill and banners, framed like an old manuscript in red, blue and gold. | Fade out, then in, 0.6 seconds |
 | **Roaring twenties** | Art deco in black and gold: sunburst fans, double gold lines and gold words, as in the 1920s. | Slide across, 0.4 seconds |
 | **Steampunk** | Brass gears and copper pipes on dark leather, from a past with steam machines, and the words typed on a dark plate. | Fade out, then in, 0.5 seconds |
+| **Old West** | Westerns: dusty towns, saloons, ranches and showdowns at noon. | Soft wipe, 0.5 seconds |
 
 **Future**
 

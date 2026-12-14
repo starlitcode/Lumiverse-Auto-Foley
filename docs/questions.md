@@ -50,6 +50,10 @@ Open the chat, then the Settings tab, and press **Turn off here**. See [Turning 
 
 Open the **Cast** tab, open their card, and pick a **Voice**. Press **Hear a sample** to hear it. See [A card](cast.md#a-card).
 
+**Can I use a voice I made or cloned?**
+
+Yes. On the Cast tab, type its name or ID in the **Voice** box and leave the box. A voice the list does not show is sent as you typed it. See [A card](cast.md#a-card).
+
 **Someone new got a voice I did not pick.**
 
 When the AI adds a new speaker, Auto Foley gives them a voice from your connection that nobody else in the cast uses. Pick another on their card. See [How people join](cast.md#how-people-join).
@@ -141,10 +145,6 @@ A message is directed once, and then its saved script is used. Press **Direct ag
 **A reply did not autoplay.**
 
 The Log on the Stage tab says why. The usual reasons: you moved to another chat, another tab or device played it, Auto Retry was retrying it, or Auto Foley is off in that chat. See [Playing on its own](settings.md#playing-on-its-own).
-
-**My connection goes through a proxy, and the voice sounds wrong.**
-
-A proxy (a service that passes your requests on to the voice service) can drop some settings. Play the same line through a direct connection to compare. See [Proxies](engines.md#proxies).
 
 **My downloaded file has a long name that ends in .bin.**
 
