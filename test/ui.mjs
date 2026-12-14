@@ -15745,26 +15745,6 @@ if (section("taps")) {
   }
 }
 
-if (section("TPLDUMP")) {
-  const size = SIZES.find((x) => !x.touch) || SIZES[0];
-  const { context, page } = await open(THEMES[0], size, 1, "window.__settings.videoShape = '" + (process.env.TPLSHAPE || "wide") + "';");
-  const { writeFileSync } = await import("node:fs");
-  await openWs(page);
-  await wsSec(page, "Templates");
-  for (const [id, t] of (process.env.TPLS || "").split(",").map((x) => x.split("@"))) {
-    await page.click('[data-af-tpl="' + id + '"]');
-    await page.waitForTimeout(500);
-    const png = await page.evaluate(async (t) => {
-      const r = document.querySelector("[data-af-scrub] input"); r.step = "any";
-      r.value = String(t); r.dispatchEvent(new Event("input", { bubbles: true }));
-      await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x)));
-      return document.querySelector("[data-af-videopreview]").toDataURL("image/png").split(",")[1];
-    }, Number(t));
-    writeFileSync(process.env.TPLOUT + "/" + id + "-" + t + ".png", Buffer.from(png, "base64"));
-  }
-  await context.close();
-}
-
 if (section("template words over shapes")) {
   console.log("Templates: the words stand out from what is right behind them, shapes and pictures included");
   // Each frame is drawn twice: as it is, and with no words. A pixel that
