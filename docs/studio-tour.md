@@ -111,14 +111,14 @@ How to open your own performance, choose its parts, and cut its start and end.
 
 Give the video a look with a template, then change its parts.
 
-- **Templates**: a press only tries a template. **Use this template** keeps it.
+- **Templates**: a press only tries a template. **Use this template** keeps it. **Search templates** finds one by a word.
 - Task: try any template.
 - **Compare side by side**: two to four choices on the same frame.
 - **Shape and words**: Wide, Tall or Square, and the font, size and fill of the words.
 - **Add a font**: up to 8 fonts of your own. Check that the license allows videos you post.
-- **Speakers**: names, pictures and colors. **Show names** off keeps names out.
+- **Speakers**: names, pictures, their shape and border, and colors. The two **Move** boxes put the pictures anywhere. **Show names** off keeps names out.
 - **Background**: a color, a gradient or a picture.
-- **Title and ending**.
+- **Title and ending**: the title's color, its style, such as a line under it or a box behind it, and where it sits.
 
 <details><summary>The quiz, with answers</summary>
 

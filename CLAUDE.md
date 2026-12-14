@@ -251,7 +251,7 @@ Two skills are available. Load them before starting work.
 - Shortcuts work only inside the workspace, never while typing in a box, and
   never for a key another extension or Lumiverse already used. They never take
   Ctrl or Cmd with K or L, or Ctrl+Shift+U. A switch turns them all off.
-- Every template's words, captions and names stand out from what is right
+- Every template's title, words, captions and names stand out from what is right
   behind them, shapes included, in a wide and a tall video. The check
   "template words over shapes" guards this. Each template has its own name
   and its own colors. Templates added together use different transitions.
@@ -268,6 +268,11 @@ Two skills are available. Load them before starting work.
   check.
 - The Studio is for fun and ease. It offers built-in choices with a few simple
   settings each, not tools to build animations from scratch.
+- Each part drawn on the video can be placed where the reader wants it. The
+  title, the words and the pictures each have a starting place and **Move
+  across** and **Move up or down** boxes, in percent of the frame. Shapes and
+  stickers are dragged on the preview. A new part drawn on the video gets
+  the same freedom.
 - Make a video uses the look the preview shows, and the two match frame for
   frame.
 - Only a button that names the Studio opens it: **Open the Studio**, **Go to

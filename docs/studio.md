@@ -378,7 +378,7 @@ With no performance in the Studio, the preview shows an example clip, about 25 s
 
 - It has no sound. **Play the preview** plays it with no sound, and it starts again at the end until you stop it.
 - It shows each part of the look, and each kind of change between parts: the title, narration, two sound captions in a row, the same person twice, two made-up people taking turns and then a third who speaks after them, a line whose voice tag picks a mood picture, quotation marks, a second scene, and the fade at the end. Notes and hidden words show when you have them.
-- Its people, Juniper, Ansel and Bram, have pictures drawn by Auto Foley: a darker tint of their kind's color with their initial, so the ring in the full color stands out. The mood picture is a lighter tint. It never uses a picture from your cast.
+- Its people, Juniper, Ansel and Bram, have pictures drawn by Auto Foley: a darker tint of their kind's color with their initial, so the border in the full color stands out. The mood picture is a lighter tint. It never uses a picture from your cast.
 - Its second scene is a calm morning in the shop. It takes a background the same way a real scene does: one whose **Use it for** has the mood calm or a place word such as morning or shop, or else the one for every other scene.
 - Every change you make redraws it at once, at the same moment in the clip.
 - With a performance there, **Show in the preview** picks **Your performance** or **Example**.
@@ -386,13 +386,15 @@ With no performance in the Studio, the preview shows an example clip, about 25 s
 
 ### Templates
 
-**Templates**, a part of the Studio, has built-in looks. Each one sets the whole look: the fonts, colors and fills, shadows, the background or a design of shapes, how the words show, the transition, the pictures and the sizes. Your line under the title, watermarks, pictures, fonts you added, the title's words, notes and the video's shape stay as they are.
+**Templates**, a part of the Studio, has built-in looks. Each one sets the whole look: the fonts, colors and fills, shadows, the background or a design of shapes, how the words show, the transition, the pictures and their borders, the title's style and place, and the sizes. It puts every **Move across** and **Move up or down** box back to 0. Your line under the title, watermarks, pictures, fonts you added, the title's words, notes and the video's shape stay as they are.
 
 1. Press a template. The preview shows it at once.
 2. Press another to compare, or **Go back to my look**. To see up to four at once, use [Compare side by side](#compare-side-by-side).
 3. Press **Use this template** to keep it. If your look now is not saved under **Saved looks**, it asks first, and saves your look as "My look before" the template's name. **Undo** puts your look back in one step.
 
 Leaving **Templates** or closing the Studio while you try one puts your look back. A template you try is not saved, to your account or to the open project, until you press **Use this template**.
+
+**Search templates**, under the groups, shows only the templates whose name or description has every word you type, such as `snow` or `pink cats`. It searches inside the group picked, so pick **All** to search every one. When nothing matches, it says so. Empty, it shows them all again.
 
 The chips above the templates show one group at a time: **All**, **Moods**, **Scenes**, **Styles**, **Colors**, **Pets**, **Aesthetics**, **Pride**, **Holidays**, **Parties**, **History**, **Future** and **Supernatural**.
 
@@ -414,7 +416,7 @@ The chips above the templates show one group at a time: **All**, **Moods**, **Sc
 | --- | --- | --- |
 | **Dialogue box** | Roleplay, with the words in a box at the bottom like a story game. | Dissolve, 0.25 seconds |
 | **Terminal** | Hackers, robots and anything that happens on a screen. | Dissolve, 0.3 seconds |
-| **Rain on the window** | Quiet, sad or thoughtful scenes on a gray day. | Fade out, then in, 0.6 seconds |
+| **Rain on the window** | Quiet, sad or thoughtful scenes on a gray day. | Fade and drop, 0.6 seconds |
 | **By the fire** | Quiet talks indoors: kitchens, taverns, a fire at night. | Fade and rise, 0.5 seconds |
 | **On the radio** | Talk shows, phone calls and stories told as a broadcast. | Dissolve, 0.4 seconds |
 | **Beach** | A day at the beach: sky, sea and sand, with shells, a palm tree and an umbrella. | Slide across, 0.45 seconds |
@@ -460,7 +462,7 @@ The chips above the templates show one group at a time: **All**, **Moods**, **Sc
 
 **Pride**
 
-Each shows its flag's colors as a band of stripes near the bottom, on a dark background that keeps the words easy to read, with rings and names in one of the flag's colors. Each uses Fade out, then in, 0.5 seconds. The colors are the ones commonly listed for each flag, such as on [Flag Color Codes](https://www.flagcolorcodes.com/).
+Each shows its flag's colors as a band of stripes near the bottom, on a dark background that keeps the words easy to read, with borders and names in one of the flag's colors. Each uses Fade out, then in, 0.5 seconds. The colors are the ones commonly listed for each flag, such as on [Flag Color Codes](https://www.flagcolorcodes.com/).
 
 | Template | Colors, top to bottom |
 | --- | --- |
@@ -502,7 +504,7 @@ Each shows its flag's colors as a band of stripes near the bottom, on a dark bac
 | **Birthday party** | Birthdays, with a string of flags, balloons, a cake, gifts and confetti, in bright colors on cream. | Dissolve, 0.5 seconds |
 | **Pool party** | Summer days by the pool, with the sun, floats on the water and the words in a white box. | Soft wipe, 0.5 seconds |
 | **Wedding** | Weddings and vows, in ivory and gold, under an arch of flowers, with the names in gold. | Dissolve, 0.8 seconds |
-| **Karaoke night** | Singing and open mic nights, on a stage with a spotlight and a microphone. Each word lights up as it is said, in a box at the bottom. | Fade out, then in, 0.5 seconds |
+| **Karaoke night** | Singing and open mic nights, on a stage with a spotlight and a microphone. Each word lights up as it is said, in a box at the bottom. | Scroll up, 0.5 seconds |
 | **Masquerade ball** | Balls, galas and mysteries, between velvet curtains, with masks and gold words. | Through black, 0.8 seconds |
 
 **History**
@@ -534,13 +536,13 @@ Each shows its flag's colors as a band of stripes near the bottom, on a dark bac
 | **Werewolf** | A full moon over the pines, with a wolf howling against it in a silver-blue night. | Fade out, then in, 0.6 seconds |
 | **Samurai** | Old Japan in ink, on paper. It has a big red sun and a torii gate, with cherry blossoms and a katana. | Soft wipe, 0.6 seconds |
 | **Action** | Fights and chases: speed lines from the edges, bright bursts and bold words with a hard shadow. | Slide across, 0.3 seconds |
-| **Sorcery** | Magic and spells: a glowing circle of light behind the words, with stars and sparkles. | Soft focus, 0.6 seconds |
+| **Sorcery** | Magic and spells: a glowing circle of light behind the words, with stars and sparkles. | Soft circle, 0.6 seconds |
 
 The lights in **Nightclub**, the neon in **Cyberpunk city** and the flames in **Hellfire** stay still. No template flashes.
 
 **Colors**
 
-Red, Orange, Yellow, Green, Blue, Indigo, Violet and Pink share one simple layout: a soft gradient of the color, light words, and rings and names in the color. Each uses Fade out, then in, 0.5 seconds.
+Red, Orange, Yellow, Green, Blue, Indigo, Violet and Pink share one simple layout: a soft gradient of the color, light words, and borders and names in the color. Each uses Fade out, then in, 0.5 seconds.
 
 Each template sets every setting that changes the drawn frame, and **Music** under **The performance**, so nothing is left from the look before. It also turns on **Colors of their own in the video** with its own colors, and turns off **Use backgrounds for scenes**, so a template looks the same on every account, whatever your general colors and other backgrounds are. Templates use only built-in transitions. Switching templates fades the preview from one frame to the next over 0.2 seconds, which Reduce motion turns off.
 
@@ -555,6 +557,7 @@ If a later update changes the templates, **Templates** says so, to someone who u
 - **Fill of the words**: **One color** by default. See [Gradients](#gradients).
 - **How the words show**: **Fade in as they are said** by default, which fades each word in as it is said. **Light up as they are said** shows the words not said yet dimmer, and brightens each over a short fade. **Appear as they are said** shows each word only once it is said, over a short fade, so no word pops in. **Blur in as they are said** fades each word in from a blur. **All at once** shows the whole line.
 - **Where the words sit**: **Middle** by default, or **Lower third**, which leaves the picture behind them clear.
+- **Move across, in percent** and **Move up or down, in percent**, under it: 0 by default, from -45 to 45, as a part of the frame's width and height. Minus moves the words left or up, and plus moves them right or down. The captions move with them. The pictures and names have their own, under **Speakers**. See [Placing the parts](#placing-the-parts).
 - **Quotation marks around speech**: on by default. Narration never has them.
 - **A shadow behind the words**: on by default, the soft dark shadow the words always had. Sound captions have it too. Under it: **Color of the shadow**, black by default, and **How dark** (65%), **How soft** (18) and **How far below** (2), set by eye on the preview. Sizes are in pixels of a 1080-pixel frame.
 
@@ -568,15 +571,16 @@ When each word is said is worked out from where the voice is in the clip, so it 
   - **Size of the names, in percent**: 100 by default, from 60 to 160. It is set apart from the size of the words and the size of the pictures.
   - **A shadow behind the names**: on by default, the same as the words' shadow, with its own color, darkness, softness and distance.
 - **Show pictures**: on by default. Each speaker's picture from the Cast tab is shown above their line. Narration has none. A person with no picture shows only their name. To leave out one person's picture, turn off **Picture in videos** on them in the Cast tab. Under it:
-  - **Shape of the pictures**: a circle or a rounded square.
+  - **Shape of the pictures**: **Circle** by default, **Rounded** (a square with round corners), **Square**, or **Arch** (round on top and flat at the bottom, like a window).
   - **Size of the pictures**: 150 by default, in pixels of a 1080-pixel frame.
-  - **A ring around each picture**: on by default, in the color of the name. Off shows the picture with no ring. Under it, **How thick the ring is**: 3 by default, from 1 to 20, in pixels of a 1080-pixel frame. It is the same for every picture, two speakers and mood pictures too.
+  - **Move across, in percent** and **Move up or down, in percent**: 0 by default, from -45 to 45. They move the pictures and the names under them, apart from the words. See [Placing the parts](#placing-the-parts).
+  - **A border around each picture**: on by default, in the color of the name. Off shows the picture with no border. Under it, **How thick the border is**: 3 by default, from 1 to 20, in pixels of a 1080-pixel frame, and **Fill of the border**: **One color** by default, the color of the name. A gradient runs across each border. See [Gradients](#gradients). It is the same for every picture, two speakers and mood pictures too.
   - **Two speakers on screen**: on by default. See [Two speakers and mood pictures](#two-speakers-and-mood-pictures).
   - **A picture for each mood**: on by default. See [Two speakers and mood pictures](#two-speakers-and-mood-pictures).
 - **Color of the names**: **Each kind's color** by default, the colors set under **Colors for each kind of part** in the Settings tab. **The words' color** uses one color for every name.
 - **Fill of the names**: **One color** by default, the color above. See [Gradients](#gradients).
 
-**Colors of their own in the video**, at the end of **Speakers**, is off by default. On, the rings and names in the video use their own colors, and the Stage tab, the chat and the players keep the general ones from **Colors for each kind of part**.
+**Colors of their own in the video**, at the end of **Speakers**, is off by default. On, the borders and names in the video use their own colors, and the Stage tab, the chat and the players keep the general ones from **Colors for each kind of part**.
 
 - A color for each kind: the narrator, characters, personas and NPCs. Each starts as the general color. **Use the general color** puts it back.
 - **A color for one person**: pick someone from the cast and press **Give them a color**. Their ring and name in the video use it in place of their kind's. **Remove** takes it away. It is kept by the person, so renaming them keeps it.
@@ -628,6 +632,9 @@ A fill is part of your settings, a saved look, and each background in the list.
 | **Soft wipe** | A soft edge moves across, taking the line away and showing the next. |
 | **Soft focus** | The line goes soft as it fades, and the next comes into focus. |
 | **Gentle zoom** | The two lines fade into each other, with a small zoom. |
+| **Fade and drop** | The line fades out as it moves down a little, while the next fades in from a little above. |
+| **Scroll up** | The lines move up together, as film credits do. The line goes up and fades, and the next comes up from below. |
+| **Soft circle** | A soft circle grows from the middle. The next line shows inside it, and the line before stays outside it until the circle fills the frame. |
 | **Cut, with no movement** | The next line shows at once. |
 
 **How long it takes, in seconds**: 0.5 by default, from 0.1 to 2.
@@ -686,6 +693,19 @@ With the switch off, a place that uses one goes back to its default. **Reduce mo
 
 - **Title at the start**: on by default. The title shows for two seconds before the first line.
 - **Title**, under it: empty uses the chat's name, while **Show names** is on. A title you type is always shown.
+- **Color of the title**: the color of the words by default.
+- **Fill of the title**: **One color** by default. A gradient runs across the title. See [Gradients](#gradients).
+- **Title style**: what is drawn with the title, in the title's color:
+  - **A line under it**, the default.
+  - **A line on each side**.
+  - **A line above and under it**.
+  - **A box behind it**: a see-through box, dark behind a light title and light behind a dark one, with a thin edge.
+  - **A frame around it**: a thin edge with nothing inside.
+  - **Nothing, only the title**.
+- **Where the title sits**: **Top**, **Middle** (the default) or **Bottom**.
+- **Which side it lines up on**: **Left**, **Center** (the default) or **Right**. The line under the title, and the line under that, line up with it.
+- **Move across, in percent** and **Move up or down, in percent**: 0 by default, from -45 to 45, for a place in between. See [Placing the parts](#placing-the-parts).
+- **A line under the title** and its color, font, fill and shadow. Its color is the title's color by default.
 - **The ending, in seconds**: 1.5 by default. 0 ends at once.
 - **Behind the opening** and **Behind the ending**: what shows around the video while it comes in and while it goes, with or without an animation picked for them. A template and a saved look set both.
   - **A darker shade of the background**, the default. The frame comes in from a darker shade of the first scene's background, and goes to a darker shade of the last one's. The shape of an animation such as **Through a star** shows against it. It is never black unless the background is.
@@ -704,9 +724,21 @@ A note is a few words for whoever watches, in a dark box at the top or the botto
 - **Add a note** adds one for the whole video. **Add a note here** adds one that starts where the preview is.
 - **When it shows**: **The whole video**, **At the start** or **At the end**, which show for 4 seconds, or **From a time**, with **From** and **For how long** in seconds.
 - **Where**: **Top** or **Bottom**. Two notes in the same place at the same time are stacked.
-- Up to 10 notes, each up to 300 characters. **Remove this note** takes one out.
+- Up to 10 notes, each up to 300 characters. **Duplicate** puts a copy of a note, with its words and times, right after it. **Remove this note** takes one out.
 - Notes are saved to your account, so they can be used on the next video.
 - Hidden words are covered in notes too.
+
+### Placing the parts
+
+The title, the words and the pictures each have two boxes: **Move across, in percent** and **Move up or down, in percent**. Each goes from -45 to 45, as a part of the frame's width or height.
+
+1. Pick a place to start from: **Where the title sits** and **Which side it lines up on** for the title, and **Where the words sit** for the words.
+2. Type a number in a box. Minus moves the part left or up. Plus moves it right or down.
+3. The preview shows the new place at once.
+
+For example, to put the speaker's picture to the left of the words, set the pictures' **Move across** to -30 and their **Move up or down** to 10. To put the words lower and to the right, set the words' boxes to 15 and 20.
+
+Shapes and stickers are placed by dragging them on the preview. See [A design of your own](#a-design-of-your-own) and [Stickers](#stickers). Shapes and stickers also have **Copy**, **Cut** and **Paste** under the one picked, on a phone and on a computer.
 
 ### Saved looks
 
@@ -1059,6 +1091,8 @@ Brisa and Tollan are made-up characters, in one scene. Both have a picture, and 
 4. Pick **Where**, **How big, in pixels** and **How strong**.
 5. Pick **When**. For **From a time, for a number of seconds**, set the time and how long.
 6. Look at the preview. Each change shows at once.
+
+**Duplicate** puts a copy of a watermark right after it, with its picture, saved again for the copy, so each can change on its own.
 
 **Delete** takes a watermark out, and asks first. Its picture is taken out of your account with it.
 

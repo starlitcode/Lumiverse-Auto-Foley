@@ -2014,7 +2014,6 @@ const PANEL_CSS = `
 .af-brand-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px; background: var(--af-accent-soft); color: var(--af-accent-text); }
 .af-brand-icon svg { width: 18px; height: 18px; }
 .af-brand-name { font-size: 15px; font-weight: 650; }
-.af-brand-sub { color: var(--af-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .af-askhelp { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 3px 9px; border: 1px solid var(--af-line); border-radius: 999px; color: var(--af-muted); font-size: 11.5px; text-decoration: none; }
 .af-askhelp svg { width: 14px; height: 14px; }
 @media (hover: hover) { .af-askhelp:hover { color: var(--af-text); border-color: var(--af-line-hover); } }
@@ -3504,6 +3503,22 @@ const DEFAULTS: any = {
   sceneMoodList: [],
   videoByline: '',
   videoBylineInk: '',
+  videoTitleInk: '',
+  videoTitleFill: 'solid',
+  videoTitleStops: ['#f2b880'],
+  videoTitleDir: 'right',
+  videoTitleStyle: 'line',
+  videoTitlePlace: 'middle',
+  videoTitleAlign: 'center',
+  videoTitleX: 0,
+  videoTitleY: 0,
+  videoWordsX: 0,
+  videoWordsY: 0,
+  videoPicX: 0,
+  videoPicY: 0,
+  videoRingFill: 'solid',
+  videoRingStops: ['#f2b880'],
+  videoRingDir: 'right',
   videoBylineFont: '',
   videoBylineFill: 'solid',
   videoBylineStops: ['#f2b880'],
@@ -6272,10 +6287,25 @@ export function setup(ctx: Ctx, overrides?: any) {
     { id: 'wipe', label: 'Soft wipe' },
     { id: 'focus', label: 'Soft focus' },
     { id: 'zoom', label: 'Gentle zoom' },
+    { id: 'drop', label: 'Fade and drop' },
+    { id: 'scroll', label: 'Scroll up' },
+    { id: 'circle', label: 'Soft circle' },
     { id: 'cut', label: 'Cut, with no movement' },
   ];
   const STORY_INK = '#f4efe6';
   const hexOr = (v: any, d: string) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : d);
+  // How light a color looks, from 0 for black to 1 for white.
+  const hexLum = (hex: string) => {
+    const n = parseInt(hexOr(hex, '#000000').slice(1), 16);
+    return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  };
+  const TITLE_STYLES = ['line', 'sides', 'both', 'box', 'frame', 'none'] as const;
+  // How far a part is moved from its place, as a share of the frame, from
+  // -0.45 to 0.45. The words, the title and the pictures each have one
+  // across and one up or down.
+  const moveOf = (k: string) => Math.min(45, Math.max(-45, numOr(S[k], 0))) / 100;
+  const titleStyle = (): (typeof TITLE_STYLES)[number] =>
+    (TITLE_STYLES as readonly string[]).includes(S.videoTitleStyle) ? S.videoTitleStyle : 'line';
   // A number from the settings, or the fallback when it is not one. 0 is a
   // number, so a setting at 0 stays at 0.
   const numOr = (v: any, d: number) => (Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v) : d);
@@ -8224,7 +8254,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     return grad;
   }
   // A text fill from the settings: the first color, then the stops.
-  const textFill = (g: CanvasRenderingContext2D, which: 'Word' | 'Name' | 'Cap' | 'Byline', first: string, x0: number, y0: number, x1: number, y1: number) =>
+  const textFill = (g: CanvasRenderingContext2D, which: 'Word' | 'Name' | 'Cap' | 'Byline' | 'Title' | 'Ring', first: string, x0: number, y0: number, x1: number, y1: number) =>
     fillOf(g, String(S['video' + which + 'Fill'] || 'solid'), [first].concat(Array.isArray(S['video' + which + 'Stops']) ? S['video' + which + 'Stops'] : []), String(S['video' + which + 'Dir'] || 'down'), x0, y0, x1, y1);
 
   // One picture, in its circle or rounded square, with its ring, at x (its
@@ -8289,10 +8319,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     const u = Math.min(st.w, st.h) / 1080;
     const ink = hexOr(S.videoInk, STORY_INK);
     const ring = S.videoNameColor === 'words' ? ink : videoHex(f.who, f.member);
-    const round = S.videoPicShape === 'rounded';
+    const shape = S.videoPicShape;
+    // The picture's outline: a circle, a rounded square, a square, or an
+    // arch, round on top and flat at the bottom like a window.
     const pathPic = () => {
       g.beginPath();
-      if (round && (g as any).roundRect) (g as any).roundRect(x - PIC / 2, top, PIC, PIC, PIC * 0.16);
+      const rr = (g as any).roundRect ? (r: any) => (g as any).roundRect(x - PIC / 2, top, PIC, PIC, r) : () => g.rect(x - PIC / 2, top, PIC, PIC);
+      if (shape === 'rounded') rr(PIC * 0.16);
+      else if (shape === 'square') g.rect(x - PIC / 2, top, PIC, PIC);
+      else if (shape === 'arch') rr([PIC / 2, PIC / 2, PIC * 0.04, PIC * 0.04]);
       else g.arc(x, top + PIC / 2, PIC / 2, 0, Math.PI * 2);
     };
     g.save();
@@ -8318,7 +8353,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       g.shadowColor = 'transparent';
       g.globalAlpha = a * 0.9;
       g.lineWidth = Math.min(20, Math.max(1, numOr(S.videoPicRingWidth, 3))) * u;
-      g.strokeStyle = ring;
+      g.strokeStyle = textFill(g, 'Ring', ring, x - PIC / 2, top, x + PIC / 2, top + PIC);
       pathPic();
       g.stroke();
       g.restore();
@@ -8336,6 +8371,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     const u = Math.min(W, H) / 1080;
     const ink = hexOr(S.videoInk, STORY_INK);
     const font = st.font;
+    // The words and captions move together. The pictures and names move
+    // on their own, from their place over the words.
+    dx += W * moveOf('videoWordsX');
+    dy += H * moveOf('videoWordsY');
+    const pdx = W * moveOf('videoPicX');
+    const pdy = H * moveOf('videoPicY');
     g.save();
     g.textBaseline = 'alphabetic';
     setShadow(g, 'Word', u);
@@ -8448,9 +8489,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       // How quiet each is: 0 while speaking, a little during narration
       // between their lines, and fully while the other speaks.
       const quietOf = (n: number) => (now.speaking === n ? 0 : now.speaking < 0 ? 0.45 : 1);
-      places.push({ face: now.a, x: cx - off, top: y, a: alpha, q: quietOf(0) });
-      places.push({ face: now.b, x: cx + off, top: y, a: alpha, q: quietOf(1) });
-    } else if (S.videoPics !== false && now.face.picture && st.pics.has(now.face.picture)) places.push({ face: now.face, x: cx, top: y, a: alpha });
+      places.push({ face: now.a, x: cx - off + pdx, top: y + pdy, a: alpha, q: quietOf(0) });
+      places.push({ face: now.b, x: cx + off + pdx, top: y + pdy, a: alpha, q: quietOf(1) });
+    } else if (S.videoPics !== false && now.face.picture && st.pics.has(now.face.picture)) places.push({ face: now.face, x: cx + pdx, top: y + pdy, a: alpha });
     if (what === 'faces') {
       g.restore();
       return places;
@@ -8460,7 +8501,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // The names, under the pictures, or alone with none.
     if (names) {
       const maxName = now.kind === 'pair' ? PIC + PAIR_GAP - 12 * u : MAX_W;
-      const shownNames = now.kind === 'pair' ? places : !p.narration && now.face.name ? [{ face: now.face, x: cx, top: y, a: alpha }] : [];
+      const shownNames = now.kind === 'pair' ? places : !p.narration && now.face.name ? [{ face: now.face, x: cx + pdx, top: y + pdy, a: alpha }] : [];
       const picH = now.kind === 'pair' || places.length ? PIC + 28 * u : 0;
       for (const f of shownNames) {
         const ring = S.videoNameColor === 'words' ? ink : videoHex(f.face.who, f.face.member);
@@ -8789,13 +8830,48 @@ export function setup(ctx: Ctx, overrides?: any) {
     g.textBaseline = 'alphabetic';
     g.shadowColor = 'rgba(0,0,0,0.65)';
     g.shadowBlur = 18 * u;
-    const ink = hexOr(S.videoInk, STORY_INK);
+    // The title's own color, or the words' color until one is picked.
+    const ink = hexOr(S.videoTitleInk, hexOr(S.videoInk, STORY_INK));
+    // Where the title sits: its baseline, and the side it lines up on.
+    const place = S.videoTitlePlace === 'top' || S.videoTitlePlace === 'bottom' ? S.videoTitlePlace : 'middle';
+    const align = S.videoTitleAlign === 'left' || S.videoTitleAlign === 'right' ? S.videoTitleAlign : 'center';
+    const cy = (place === 'top' ? Math.max(H * 0.2, 200 * u) : place === 'bottom' ? Math.min(H * 0.8, H - 200 * u) : H / 2) + H * moveOf('videoTitleY');
     const text = fitText(g, title, W - 240 * u);
     const words = text.split(/\s+/);
     const hide = hiddenWords(words, hiddenList());
     const sp = g.measureText(' ').width;
     const ws = words.map((wd) => g.measureText(wd).width);
-    let x = W / 2 - (ws.reduce((p, q) => p + q, 0) + sp * (words.length - 1)) / 2;
+    const tw = ws.reduce((p, q) => p + q, 0) + sp * (words.length - 1);
+    let x = (align === 'left' ? 140 * u : align === 'right' ? W - 140 * u - tw : W / 2 - tw / 2) + W * moveOf('videoTitleX');
+    // The middle of the title, where the lines under and above it center.
+    const cx = x + tw / 2;
+    const lx = align === 'left' ? x : align === 'right' ? x + tw - 120 * u : cx - 60 * u;
+    const x0 = x;
+    const x1 = x + tw;
+    const fill = textFill(g, 'Title', ink, x0, cy - size, x1, cy + size * 0.25);
+    const style = titleStyle();
+    // A box behind the title is drawn first, in a shade that stands apart
+    // from the title's own color, with a thin edge in that color.
+    if (style === 'box' || style === 'frame') {
+      g.save();
+      g.shadowColor = 'transparent';
+      const bx = x0 - 36 * u;
+      const bw2 = tw + 72 * u;
+      const by2 = cy - size * 0.95;
+      const bh = size * 1.35;
+      g.beginPath();
+      g.roundRect(bx, by2, bw2, bh, 14 * u);
+      if (style === 'box') {
+        g.globalAlpha = a * 0.5;
+        g.fillStyle = hexLum(ink) > 0.4 ? '#000000' : '#ffffff';
+        g.fill();
+      }
+      g.globalAlpha = a * 0.6;
+      g.lineWidth = 2 * u;
+      g.strokeStyle = fill;
+      g.stroke();
+      g.restore();
+    }
     // Typewriter and Word by word show the title a part at a time, and the
     // line under it once the title is all shown.
     const rev = textReveal;
@@ -8823,14 +8899,14 @@ export function setup(ctx: Ctx, overrides?: any) {
           tailA = part.tailA;
         }
       }
-      if (hide[n]) coverWord(g, wd, x, H / 2, size, ink, a * wordA);
+      if (hide[n]) coverWord(g, wd, x, cy, size, ink, a * wordA);
       else {
         g.globalAlpha = a * wordA;
-        g.fillStyle = ink;
-        g.fillText(text, x, H / 2);
+        g.fillStyle = fill;
+        g.fillText(text, x, cy);
         if (tail && tailA > 0) {
           g.globalAlpha = a * wordA * tailA;
-          g.fillText(tail, x + g.measureText(text).width, H / 2);
+          g.fillText(tail, x + g.measureText(text).width, cy);
         }
       }
       x += ws[n] + sp;
@@ -8838,8 +8914,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (rev) a *= Math.min(1, Math.max(0, (rev.frac - 0.85) / 0.15));
     g.shadowColor = 'transparent';
     g.globalAlpha = a * 0.55;
-    g.fillStyle = ink;
-    g.fillRect(W / 2 - 60 * u, H / 2 + 34 * u, 120 * u, 2 * u);
+    g.fillStyle = fill;
+    // The lines drawn with the title, as Title style picks.
+    if (style === 'line' || style === 'both') g.fillRect(lx, cy + 34 * u, 120 * u, 2 * u);
+    if (style === 'both') g.fillRect(lx, cy - size * 0.95 - 22 * u, 120 * u, 2 * u);
+    if (style === 'sides') {
+      const mid = cy - size * 0.33;
+      g.fillRect(x0 - 28 * u - 90 * u, mid, 90 * u, 2 * u);
+      g.fillRect(x1 + 28 * u, mid, 90 * u, 2 * u);
+    }
     // The line under the title, smaller, in its font and with its
     // shadow, in its own color or the title's.
     const by = String(S.videoByline || '').trim();
@@ -8850,10 +8933,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       g.globalAlpha = a;
       const line = fitText(g, by, W - 240 * u);
       const bw = g.measureText(line).width;
-      const base = H / 2 + 34 * u + 24 * u + bySize;
-      g.fillStyle = textFill(g, 'Byline', hexOr(S.videoBylineInk, ink), W / 2 - bw / 2, base - bySize, W / 2 + bw / 2, base + bySize * 0.25);
-      g.textAlign = 'center';
-      g.fillText(line, W / 2, base);
+      const base = cy + 34 * u + 24 * u + bySize;
+      const bx0 = align === 'left' ? x0 : align === 'right' ? x1 - bw : W / 2 - bw / 2;
+      g.fillStyle = textFill(g, 'Byline', hexOr(S.videoBylineInk, ink), bx0, base - bySize, bx0 + bw, base + bySize * 0.25);
+      g.textAlign = 'left';
+      g.fillText(line, bx0, base);
       g.textAlign = 'left';
     }
     g.restore();
@@ -10307,6 +10391,37 @@ export function setup(ctx: Ctx, overrides?: any) {
       at(layer(st.a, drawA), 1 + 0.04 * k, 1 - k);
       at(layer(st.b, B), 0.96 + 0.04 * k, k);
       g.globalAlpha = 1;
+    } else if (move === 'drop') {
+      // Fade and rise the other way: the old part sinks as it fades and
+      // the new one comes down into place.
+      const fall = 8 * u;
+      drawA(g, 1 - k, 0, fall * k);
+      B(g, k, 0, -fall * (1 - k));
+    } else if (move === 'scroll') {
+      // The lines move up together, as credits do: the old one goes up
+      // and fades, and the new one comes up from below.
+      const far = H * 0.16;
+      drawA(g, 1 - k, 0, -far * k);
+      B(g, k, 0, far * (1 - k));
+    } else if (move === 'circle') {
+      // A soft circle grows from the middle: the new part shows inside it
+      // and the old one stays outside it.
+      const R = Math.hypot(W, H) / 2;
+      const soft = R * 0.35;
+      const r = (R + soft) * k;
+      const mask = (c: any, inside: boolean) => {
+        const lg = c.getContext('2d') as CanvasRenderingContext2D;
+        const grad = lg.createRadialGradient(W / 2, H / 2, Math.max(0, r - soft), W / 2, H / 2, Math.max(1, r));
+        grad.addColorStop(0, inside ? 'rgba(0,0,0,1)' : 'rgba(0,0,0,0)');
+        grad.addColorStop(1, inside ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,1)');
+        lg.globalCompositeOperation = 'destination-in';
+        lg.fillStyle = grad;
+        lg.fillRect(0, 0, W, H);
+        lg.globalCompositeOperation = 'source-over';
+        return c;
+      };
+      g.drawImage(mask(layer(st.a, drawA), false), 0, 0);
+      g.drawImage(mask(layer(st.b, B), true), 0, 0);
     } else B(g, 1, 0, 0);
   }
 
@@ -13800,7 +13915,7 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   root.innerHTML =
     '<div class="af-head"><div class="af-brand"><div class="af-brand-icon">' + ICON + '</div><div style="min-width:0">' +
-    '<div class="af-brand-name">Auto Foley</div><div class="af-brand-sub">Voice acting and sound effects for your TTS</div></div></div>' +
+    '<div class="af-brand-name">Auto Foley</div></div></div>' +
     '<a class="af-askhelp" data-af-askhelp href="' + QUESTIONS_URL + '" target="_blank" rel="noopener" title="Questions people ask, on GitHub" aria-label="Questions people ask, on GitHub">' + ICON_GUIDE + '<span>Questions</span></a>' +
     '<span class="af-pill" data-af="pill"></span></div>' +
     '<div class="af-chatline" data-af="chatline"><span class="af-dot"></span><span></span></div>' +
@@ -13876,10 +13991,10 @@ export function setup(ctx: Ctx, overrides?: any) {
   // The built-in color for each kind of part, and the setting that holds a
   // color of the reader's own for it.
   const KIND_COLORS: { kind: string; key: string; label: string; built: string; help: string }[] = [
-    { kind: 'narrator', key: 'colorNarrator', label: 'Narrator', built: '#8b9cb8', help: 'The ring around the narrator\u2019s picture, and narration on the Stage tab. Slate gray by default.' },
-    { kind: 'character', key: 'colorCharacter', label: 'Characters', built: '#a78bfa', help: 'The ring around a character\u2019s picture, and their lines on the Stage tab. Violet by default.' },
-    { kind: 'persona', key: 'colorPersona', label: 'Personas (you)', built: '#2dd4bf', help: 'The ring around a persona\u2019s picture, and their lines on the Stage tab. Teal by default.' },
-    { kind: 'npc', key: 'colorNpc', label: 'NPCs', built: '#f472b6', help: 'The ring around an NPC\u2019s picture, and their lines on the Stage tab. Pink by default.' },
+    { kind: 'narrator', key: 'colorNarrator', label: 'Narrator', built: '#8b9cb8', help: 'The border around the narrator\u2019s picture, and narration on the Stage tab. Slate gray by default.' },
+    { kind: 'character', key: 'colorCharacter', label: 'Characters', built: '#a78bfa', help: 'The border around a character\u2019s picture, and their lines on the Stage tab. Violet by default.' },
+    { kind: 'persona', key: 'colorPersona', label: 'Personas (you)', built: '#2dd4bf', help: 'The border around a persona\u2019s picture, and their lines on the Stage tab. Teal by default.' },
+    { kind: 'npc', key: 'colorNpc', label: 'NPCs', built: '#f472b6', help: 'The border around an NPC\u2019s picture, and their lines on the Stage tab. Pink by default.' },
     { kind: 'sound', key: 'colorSound', label: 'Sounds', built: '#f59e0b', help: 'Sounds on the Stage tab and in the players. Empty uses your theme\u2019s warning color.' },
     { kind: 'tag', key: 'colorTag', label: 'Voice tags', built: '#60a5fa', help: 'The voice tags shown in Now playing. Blue by default.' },
   ];
@@ -14906,6 +15021,22 @@ export function setup(ctx: Ctx, overrides?: any) {
   // tidied to its range when the box is left or Enter is pressed. A step of 1
   // keeps it whole, and a smaller step keeps two decimal places. An empty box
   // goes back to the number it had.
+  // Two boxes that move a part of the video from its place: across, and up
+  // or down, in percent of the frame. Minus is left or up.
+  function moveRows(xKey: string, yKey: string, look: () => void): HTMLElement[] {
+    const row = (key: string, label: string, help: string) => {
+      const r = numberRow(label, Math.round(numOr(S[key], 0)), -45, 45, 1, (v) => {
+        set({ [key]: v });
+        look();
+      }, help);
+      r.setAttribute('data-af-row', key);
+      return r;
+    };
+    return [
+      row(xKey, 'Move across, in percent', '0 by default. Minus moves it left, plus moves it right.'),
+      row(yKey, 'Move up or down, in percent', '0 by default. Minus moves it up, plus moves it down.'),
+    ];
+  }
   function numberRow(label: string, value: number, min: number, max: number, step: number, onChange: (v: number) => void, help?: string): HTMLElement {
     const id = rid('nb');
     const f = el('<div class="af-col"></div>');
@@ -21555,7 +21686,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   // A fill kept in three settings, such as videoWordFill, videoWordStops
   // and videoWordDir.
-  const settingFill = (which: 'Word' | 'Name' | 'Cap' | 'Byline'): FillBind => ({
+  const settingFill = (which: 'Word' | 'Name' | 'Cap' | 'Byline' | 'Title' | 'Ring'): FillBind => ({
     kind: () => String(S['video' + which + 'Fill'] || 'solid'),
     setKind: (v) => set({ ['video' + which + 'Fill']: v }),
     stops: () => (Array.isArray(S['video' + which + 'Stops']) ? S['video' + which + 'Stops'] : []),
@@ -23599,6 +23730,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     'videoShape', 'videoFont', 'videoSize', 'videoInk', 'videoCaptionInk', 'videoWords', 'videoPlace', 'videoQuotes', 'videoPicShape', 'videoPicSize',
     'videoNameColor', 'videoNameFont', 'videoNameSize', 'videoPicRing', 'videoPicRingWidth', 'videoPicMove', 'videoTwo', 'videoMoodPics',
     'videoByline', 'videoBylineInk', 'videoBylineFont', 'videoBylineFill', 'videoBylineStops', 'videoBylineDir',
+    'videoTitleInk', 'videoTitleFill', 'videoTitleStops', 'videoTitleDir', 'videoTitleStyle', 'videoTitlePlace', 'videoTitleAlign', 'videoTitleX', 'videoTitleY', 'videoWordsX', 'videoWordsY', 'videoPicX', 'videoPicY', 'videoRingFill', 'videoRingStops', 'videoRingDir',
     'videoBylineShadow', 'videoBylineShadowInk', 'videoBylineShadowDark', 'videoBylineShadowSoft', 'videoBylineShadowFar', 'videoMarks', 'videoStickers',
     'videoWordFill', 'videoWordStops', 'videoWordDir', 'videoNameFill', 'videoNameStops', 'videoNameDir', 'videoCapFill', 'videoCapStops', 'videoCapDir',
     'videoWordShadow', 'videoWordShadowInk', 'videoWordShadowDark', 'videoWordShadowSoft', 'videoWordShadowFar',
@@ -23948,7 +24080,35 @@ export function setup(ctx: Ctx, overrides?: any) {
         }
       });
       del.setAttribute('data-af-markdel', m.id);
-      const row = el('<div class="af-row"></div>');
+      // Duplicate puts a copy right after this one. A picture is saved
+      // again under the copy's own id, so each can change on its own.
+      const dup = button('Duplicate', async () => {
+        if (list.length >= MARKS_MAX) return;
+        let id = '';
+        do id = 'w' + Math.random().toString(36).slice(2, 9);
+        while (list.some((x) => x.id === id));
+        const copy: any = { ...m, id, stops: (m.stops || []).slice(), backs: (m.backs || []).slice() };
+        if (m.pic) {
+          let got: any = null;
+          let put: any = null;
+          try {
+            got = await rpc({ type: 'mark_pic_get', id: m.id }, 15000);
+            if (got && got.picture) put = await rpc({ type: 'mark_pic_put', id, picture: got.picture }, 60000);
+          } catch (_) {}
+          if (!put || !put.ok) {
+            notify('warning', 'The watermark could not be copied: ' + String((put && put.error) || (got && got.error) || 'its picture could not be saved to your account. Try again.'));
+            return;
+          }
+        }
+        list.splice(list.indexOf(m) + 1, 0, copy);
+        S.videoMarks = list;
+        save(true);
+        arrive(box.querySelector('[data-af-mark="' + id + '"]'));
+      });
+      dup.setAttribute('data-af-markdup', m.id);
+      dup.disabled = list.length >= MARKS_MAX;
+      const row = el('<div class="af-row af-wrap"></div>');
+      row.appendChild(dup);
       row.appendChild(del);
       card.appendChild(row);
       box.appendChild(card);
@@ -24260,6 +24420,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     { id: 'supernatural', label: 'Supernatural' },
   ];
   let tplCat = 'all';
+  // The words searched for over the templates, kept while the Studio is open.
+  let tplFind = '';
   const shape = (kind: VideoShapeDef['kind'], x: number, y: number, w: number, h: number, fill: string, more: Partial<VideoShapeDef> = {}): VideoShapeDef =>
     Object.assign({ id: 'tp' + kind + Math.round(x * 100) + Math.round(y * 100) + w, kind, x, y, w, h, rot: 0, fill, grad: 'none', stops: [], dir: 'down', clear: 0, text: '' }, more) as VideoShapeDef;
   const backOf = (name: string, more: Partial<VideoBack>): VideoBack =>
@@ -24270,6 +24432,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'The built-in look',
       suits: 'The look Auto Foley starts with. Quiet and easy to read.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'line',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 100, videoInk: '', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24297,6 +24462,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Plain text on dark gray',
       suits: 'Words only, for dialogue with nothing around it.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'none',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#f4f1ea', videoWords: 'all', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24324,6 +24492,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Storybook page',
       suits: 'Fairy tales and bedtime stories.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#9a4a1c'], videoTitleDir: 'down', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 106, videoInk: '#3b2a1a', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24358,6 +24529,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Film subtitles',
       suits: 'Drama and tense scenes, with the words at the bottom like subtitles.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'none',
+        videoTitlePlace: 'bottom', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 100, videoInk: '#f5f3ee', videoWords: 'all', videoPlace: 'lower', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 90,
         videoWordShadowSoft: 6, videoWordShadowFar: 2,
@@ -24388,6 +24562,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Eighties sunset',
       suits: 'Science fiction, city nights and stories set in the 1980s.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ff7ad9'], videoTitleDir: 'diag', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ff7ad9'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#7df9ff', videoWords: 'light', videoPlace: 'middle', videoQuotes: true,
         videoWordFill: 'solid', videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#00c8ff',
         videoWordShadowDark: 70, videoWordShadowSoft: 18, videoWordShadowFar: 0,
@@ -24426,6 +24603,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Pink stationery',
       suits: 'Romance and soft, warm scenes.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#82304b'], videoTitleDir: 'right', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#82304b'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#4a1d3a', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24456,6 +24636,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Horror, black and gray',
       suits: 'Horror. Slow, with a fade through black between lines.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'none',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 98, videoInk: '#d9dcd8', videoWords: 'fade', videoPlace: 'lower', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 90,
         videoWordShadowSoft: 20, videoWordShadowFar: 0,
@@ -24483,6 +24666,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Comic panel',
       suits: 'Comedy, games and silly scenes.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'box',
+        videoTitlePlace: 'top', videoTitleAlign: 'left', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 112, videoInk: '#1c1c1c', videoWords: 'light', videoPlace: 'middle', videoQuotes: true,
         videoWordFill: 'solid', videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '',
         videoWordShadowDark: 55, videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24513,6 +24699,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Typed on lined paper',
       suits: 'Letters, diaries and mysteries.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'line',
+        videoTitlePlace: 'top', videoTitleAlign: 'left', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'type', videoSize: 96, videoInk: '#1f2a44', videoWords: 'appear', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24550,6 +24739,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'By the fire',
       suits: 'Quiet talks indoors: kitchens, taverns, a fire at night.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ff9f4a'], videoTitleDir: 'down', videoTitleStyle: 'line',
+        videoTitlePlace: 'bottom', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ff9f4a'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 102, videoInk: '#ffe7c2', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#1a0b02', videoWordShadowDark: 70,
         videoWordShadowSoft: 16, videoWordShadowFar: 2,
@@ -24577,6 +24769,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Stars and moon',
       suits: 'Dreams, memories and night scenes.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#f6d98b'], videoTitleDir: 'down', videoTitleStyle: 'sides',
+        videoTitlePlace: 'top', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#f6d98b'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 100, videoInk: '#f4f1ff', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#0b1638', videoWordShadowDark: 60,
         videoWordShadowSoft: 16, videoWordShadowFar: 0,
@@ -24624,6 +24819,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Terminal',
       suits: 'Hackers, robots and anything that happens on a screen.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'none',
+        videoTitlePlace: 'top', videoTitleAlign: 'left', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'type', videoSize: 100, videoInk: '#4dff7c', videoWords: 'appear', videoPlace: 'middle', videoQuotes: false,
         videoWordFill: 'solid', videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#00ff55',
         videoWordShadowDark: 45, videoWordShadowSoft: 10, videoWordShadowFar: 0,
@@ -24683,6 +24881,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Dialogue box',
       suits: 'Roleplay, with the words in a box at the bottom like a story game.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'box',
+        videoTitlePlace: 'bottom', videoTitleAlign: 'left', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 100, videoInk: '#f5f2ff', videoWords: 'appear', videoPlace: 'lower', videoQuotes: true,
         videoWordFill: 'solid', videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '',
         videoWordShadowDark: 55, videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24710,6 +24911,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Rain on the window',
       suits: 'Quiet, sad or thoughtful scenes on a gray day.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'down', videoTitleStyle: 'line',
+        videoTitlePlace: 'middle', videoTitleAlign: 'left', videoRingFill: 'linear', videoRingStops: ['#bcd3e3'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 100, videoInk: '#f1f5f8', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#1c252d', videoWordShadowDark: 60,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24723,7 +24927,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoPicShape: 'circle', videoPicSize: 140, videoPicRing: true, videoPicRingWidth: 2, videoPicMove: true, videoTwo: true,
         videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { lines: { id: 'drop', secs: 0.5, delay: 0 } },
-        videoEdges: 40, videoEdgeColor: '#1a2128', videoMove: 'fade', videoMoveSecs: 0.6,
+        videoEdges: 40, videoEdgeColor: '#1a2128', videoMove: 'drop', videoMoveSecs: 0.6,
         videoTitleOn: true, videoFadeOut: 2, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#bcd3e3', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'],
         videoBylineDir: 'right', videoBylineShadow: true, videoBylineShadowInk: '#1c252d', videoBylineShadowDark: 60, videoBylineShadowSoft: 14,
         videoBylineShadowFar: 0,
@@ -24764,6 +24968,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Sepia film',
       suits: 'Old stories, westerns and memories from long ago.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 104, videoInk: '#24180c', videoWords: 'all', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24805,6 +25012,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'On the radio',
       suits: 'Talk shows, phone calls and stories told as a broadcast.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'diag', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#e0a030'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#f2efe8', videoWords: 'light', videoPlace: 'middle', videoQuotes: true,
         videoWordFill: 'solid', videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '',
         videoWordShadowDark: 55, videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24849,6 +25059,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Beach',
       suits: 'A day at the beach: sky, sea and sand, with shells, a palm tree and an umbrella.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'down', videoTitleStyle: 'box',
+        videoTitlePlace: 'top', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#084359'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#0b3954', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#ffffff', videoWordShadowDark: 60,
         videoWordShadowSoft: 10, videoWordShadowFar: 0, videoBox: true, videoBoxColor: '#ffffff', videoBoxClear: 35, videoBoxRound: 24,
@@ -24888,6 +25101,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'After dark',
       suits: 'Intimate and sexual scenes between adults, slow and warm.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#f4a6a0'], videoTitleDir: 'right', videoTitleStyle: 'sides',
+        videoTitlePlace: 'bottom', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 102, videoInk: '#fbe9e7', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#12030a', videoWordShadowDark: 60,
         videoWordShadowSoft: 16, videoWordShadowFar: 0,
@@ -24927,6 +25143,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Red',
       suits: 'A simple look in red.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ff6b6b'], videoTitleDir: 'right', videoTitleStyle: 'line',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#fff1ef', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24954,6 +25173,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Orange',
       suits: 'A simple look in orange.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'diag', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ffa25c'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#fff4ea', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -24981,6 +25203,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Yellow',
       suits: 'A simple look in yellow.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'box',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#fffbe6', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25008,6 +25233,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Green',
       suits: 'A simple look in green.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#5ee08a'], videoTitleDir: 'down', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#5ee08a'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#effff4', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25035,6 +25263,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Blue',
       suits: 'A simple look in blue.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'diag2', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#6aa8ff'], videoRingDir: 'diag2',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#eef5ff', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25062,6 +25293,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Indigo',
       suits: 'A simple look in indigo.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#9a97ff'], videoTitleDir: 'right', videoTitleStyle: 'none',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#f1f0ff', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25089,6 +25323,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Violet',
       suits: 'A simple look in violet.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#c18bff'], videoTitleDir: 'diag', videoTitleStyle: 'sides',
+        videoTitlePlace: 'top', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#c18bff'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#f7efff', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25116,6 +25353,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Pink',
       suits: 'A simple look in pink.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ff8ccf'], videoTitleDir: 'right', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#fff0f8', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25143,6 +25383,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Cats',
       suits: 'Soft peach colors and cats, for light and happy scenes.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'diag', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#673522'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#4a2c20', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25181,6 +25424,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Dogs',
       suits: 'Soft blue colors and dogs, for light and happy scenes.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'box',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#22344d', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25218,6 +25464,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Bunnies',
       suits: 'Soft lilac colors and bunnies, for light and happy scenes.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#4e396d'], videoTitleDir: 'down', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#3b2a55', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25255,6 +25504,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Goth',
       suits: 'Dark and elegant, with bats, roses and a crescent moon.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'down', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#b9a8d0'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 102, videoInk: '#ebe6f0', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 70,
         videoWordShadowSoft: 14, videoWordShadowFar: 0,
@@ -25296,6 +25548,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Emo',
       suits: 'Black with hot pink, stars, broken hearts and a checkerboard.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'diag', videoTitleStyle: 'none',
+        videoTitlePlace: 'bottom', videoTitleAlign: 'left', videoRingFill: 'linear', videoRingStops: ['#ff2d8a'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 108, videoInk: '#ffffff', videoWords: 'appear', videoPlace: 'middle', videoQuotes: true,
         videoWordFill: 'solid', videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#ff2d8a',
         videoWordShadowDark: 40, videoWordShadowSoft: 8, videoWordShadowFar: 0,
@@ -25334,6 +25589,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Kawaii',
       suits: 'Pastel pink, baby blue and mint, with hearts, stars and clouds.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#8c295d'], videoTitleDir: 'right', videoTitleStyle: 'box',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#8c295d'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#5a3a5e', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25375,6 +25633,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Cottagecore',
       suits: 'Rolling green hills under a soft sky, with mushrooms and flowers, and the words on a cream card.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 104, videoInk: '#3b3320', videoWords: 'fade', videoPlace: 'lower', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: true, videoBoxColor: '#fbf5e4', videoBoxClear: 8, videoBoxRound: 30,
@@ -25415,6 +25676,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Coquette',
       suits: 'Pale pink, with one big bow, pearls on a string, hearts and soft pink words.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#a8406a'], videoTitleDir: 'right', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#a8406a'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 108, videoInk: '#6b2440', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'linear',
         videoWordStops: ['#c4507a'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -25464,6 +25728,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Y2K',
       suits: 'A bright pink and blue gradient, with butterflies, stars and big shiny words.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'diag', videoTitleStyle: 'box',
+        videoTitlePlace: 'top', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#9fe8ff'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 116, videoInk: '#ffffff', videoWords: 'all', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'linear',
         videoWordStops: ['#c9f3ff'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#5a00a0', videoWordShadowDark: 70,
         videoWordShadowSoft: 0, videoWordShadowFar: 5, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -25501,6 +25768,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Fairycore',
       suits: 'A dark forest glade at night, with a ring of mushrooms, butterflies and glowing words.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#c9b6ff'], videoTitleDir: 'down', videoTitleStyle: 'sides',
+        videoTitlePlace: 'top', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#c9b6ff'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 106, videoInk: '#f3ecff', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#a98bff', videoWordShadowDark: 80,
         videoWordShadowSoft: 26, videoWordShadowFar: 0, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -25544,6 +25814,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Dark academia',
       suits: 'A wall of old books and candlelight, with the words typed out on a page at the bottom.',
       look: {
+        videoTitleInk: '#e8d8b4', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'line',
+        videoTitlePlace: 'bottom', videoTitleAlign: 'left', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'type', videoSize: 94, videoInk: '#2b1d10', videoWords: 'appear', videoPlace: 'lower', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: true, videoBoxColor: '#efe2c4', videoBoxClear: 0, videoBoxRound: 4,
@@ -25607,6 +25880,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Witchy',
       suits: 'A big moon over a dark purple night, with candles, stars and mushrooms.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#b892ff'], videoTitleDir: 'diag2', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#b892ff'], videoRingDir: 'diag2',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 106, videoInk: '#f4ecff', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 75,
         videoWordShadowSoft: 16, videoWordShadowFar: 0, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -25647,6 +25923,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Pride',
       suits: 'The colors of the rainbow pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ff8c00'], videoTitleDir: 'right', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ff8c00'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25679,6 +25958,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Lesbian',
       suits: 'The colors of the lesbian pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ef7627'], videoTitleDir: 'down', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ef7627'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25711,6 +25993,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Gay',
       suits: 'The colors of the gay men’s pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#26ceaa'], videoTitleDir: 'right', videoTitleStyle: 'line',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#26ceaa'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25743,6 +26028,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Bisexual',
       suits: 'The colors of the bisexual pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#fe69b6'], videoTitleDir: 'diag', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#fe69b6'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25775,6 +26063,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Transgender',
       suits: 'The colors of the transgender pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#f5a9b8'], videoTitleDir: 'down', videoTitleStyle: 'box',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#f5a9b8'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25807,6 +26098,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Queer',
       suits: 'The colors of the queer pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#00a2e8'], videoTitleDir: 'right', videoTitleStyle: 'sides',
+        videoTitlePlace: 'top', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#00a2e8'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25839,6 +26133,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Intersex',
       suits: 'The colors of the intersex pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ffd800'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25872,6 +26169,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Asexual',
       suits: 'The colors of the asexual pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ff57ff'], videoTitleDir: 'down', videoTitleStyle: 'line',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ff57ff'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25904,6 +26204,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Pansexual',
       suits: 'The colors of the pansexual pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ffd800'], videoTitleDir: 'diag', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ffd800'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25936,6 +26239,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Nonbinary',
       suits: 'The colors of the nonbinary pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#bb8ddf'], videoTitleDir: 'down', videoTitleStyle: 'box',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#bb8ddf'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -25968,6 +26274,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Aromantic',
       suits: 'The colors of the aromantic pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#a7d379'], videoTitleDir: 'right', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#a7d379'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -26000,6 +26309,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Genderfluid',
       suits: 'The colors of the genderfluid pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#e46ff4'], videoTitleDir: 'diag2', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#e46ff4'], videoRingDir: 'diag2',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -26032,6 +26344,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Agender',
       suits: 'The colors of the agender pride flag.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#b8f483'], videoTitleDir: 'down', videoTitleStyle: 'none',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#b8f483'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f6f4fb', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -26064,6 +26379,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Christmas',
       suits: 'Deep green with snowflakes, ornaments and holly.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'diag', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#e8c35a'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#fff8ec', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 55,
         videoWordShadowSoft: 12, videoWordShadowFar: 0,
@@ -26102,6 +26420,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Halloween',
       suits: 'Dark purple with pumpkins, ghosts and bats.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ff8a1f'], videoTitleDir: 'down', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#fff2e0', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 55,
         videoWordShadowSoft: 12, videoWordShadowFar: 0,
@@ -26140,6 +26461,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Thanksgiving',
       suits: 'Warm browns and gold, with autumn leaves.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'down', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#f0b04a'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 104, videoInk: '#fff1dc', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 55,
         videoWordShadowSoft: 12, videoWordShadowFar: 0,
@@ -26177,6 +26501,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Valentine’s Day',
       suits: 'Soft pink and red hearts, for love stories.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#c2185b'], videoTitleDir: 'right', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#c2185b'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#5a1630', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -26214,6 +26541,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'New Year’s Eve',
       suits: 'Midnight blue with gold and silver fireworks.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#f2c14e'], videoTitleDir: 'diag', videoTitleStyle: 'box',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#f2c14e'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#fff8e1', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 55,
         videoWordShadowSoft: 12, videoWordShadowFar: 0,
@@ -26251,6 +26581,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Hanukkah',
       suits: 'Blue and white, with a lit menorah.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'down', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#9cc3ff'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#f4f8ff', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 55,
         videoWordShadowSoft: 12, videoWordShadowFar: 0,
@@ -26287,6 +26620,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Lunar New Year',
       suits: 'Red and gold, with lanterns and plum blossoms.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#f2c14e'], videoTitleDir: 'right', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#fff4d6', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 55,
         videoWordShadowSoft: 12, videoWordShadowFar: 0,
@@ -26324,6 +26660,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Diwali',
       suits: 'Deep purple and gold, with lit diya lamps and marigolds.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ffb627'], videoTitleDir: 'diag', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ffb627'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#fff3d6', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 55,
         videoWordShadowSoft: 12, videoWordShadowFar: 0,
@@ -26362,6 +26701,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'St. Patrick’s Day',
       suits: 'Fresh greens, with shamrocks.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'line',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#1f5422'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#173d22', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -26397,6 +26739,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Easter',
       suits: 'Pastel eggs and spring flowers.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#853360'], videoTitleDir: 'down', videoTitleStyle: 'box',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#853360'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#4a3a55', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2,
@@ -26434,6 +26779,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Fourth of July',
       suits: 'Navy, red and white, with stars and fireworks.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ff5a66'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#ffffff', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 55,
         videoWordShadowSoft: 12, videoWordShadowFar: 0,
@@ -26471,6 +26819,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Nightclub',
       suits: 'Clubs and dance floors at night, with a disco ball, colored lights and a checkered floor. The words sit in a dark box at the bottom.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#7df9ff'], videoTitleDir: 'diag', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#7df9ff'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 100, videoInk: '#ffffff', videoWords: 'appear', videoPlace: 'lower', videoQuotes: true,
         videoWordFill: 'linear', videoWordStops: ['#ff9fe0'], videoWordDir: 'right', videoWordShadow: false, videoWordShadowInk: '',
         videoWordShadowDark: 55, videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: true, videoBoxColor: '#0a0414', videoBoxClear: 25,
@@ -26511,6 +26862,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Birthday party',
       suits: 'Birthdays, with a string of flags, balloons, a cake, gifts and confetti, in bright colors on cream.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#b0345c'], videoTitleDir: 'right', videoTitleStyle: 'box',
+        videoTitlePlace: 'top', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#b0345c'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 110, videoInk: '#45203d', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -26561,6 +26915,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Pool party',
       suits: 'Summer days by the pool, with the sun, floats on the water and the words in a white box.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'down', videoTitleStyle: 'box',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#062130'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 100, videoInk: '#0b3954', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: true, videoBoxColor: '#ffffff', videoBoxClear: 12, videoBoxRound: 40,
@@ -26598,6 +26955,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Wedding',
       suits: 'Weddings and vows, in ivory and gold, under an arch of flowers, with the names in gold.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 110, videoInk: '#3d2f24', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -26639,6 +26999,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Karaoke night',
       suits: 'Singing and open mic nights, on a stage with a spotlight and a microphone. Each word lights up as it is said, in a box at the bottom.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ffd54a'], videoTitleDir: 'diag', videoTitleStyle: 'frame',
+        videoTitlePlace: 'bottom', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ffd54a'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#ffe066', videoWords: 'light', videoPlace: 'lower', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: true, videoBoxColor: '#000000', videoBoxClear: 20, videoBoxRound: 8,
@@ -26649,8 +27012,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoNameDir: 'right', videoNameShadow: false, videoNameShadowInk: '', videoNameShadowDark: 65, videoNameShadowSoft: 18,
         videoNameShadowFar: 2, videoPicShape: 'circle', videoPicSize: 200, videoPicRing: true, videoPicRingWidth: 6, videoPicMove: true,
         videoTwo: true, videoMoodPics: true, videoQuiet: 'fade', videoQuietStrength: 45,
-        videoAnims: { title: { id: 'slide-t', secs: 0.5, delay: 0 } }, videoEdges: 40, videoEdgeColor: '#000000', videoMove: 'fade',
-        videoMoveSecs: 0.5, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffd54a', videoBylineFont: '', videoBylineFill: 'solid',
+        videoAnims: { title: { id: 'slide-t', secs: 0.5, delay: 0 } }, videoEdges: 40, videoEdgeColor: '#000000', videoMove: 'scroll', videoMoveSecs: 0.5, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade', videoBylineInk: '#ffd54a', videoBylineFont: '', videoBylineFill: 'solid',
         videoBylineStops: ['#f2b880'], videoBylineDir: 'right', videoBylineShadow: false, videoBylineShadowInk: '', videoBylineShadowDark: 65,
         videoBylineShadowSoft: 18, videoBylineShadowFar: 0, studioMusic: true,
       },
@@ -26677,6 +27039,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Masquerade ball',
       suits: 'Balls, galas and mysteries, between velvet curtains, with masks and gold words.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#d4a72c'], videoTitleDir: 'right', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 110, videoInk: '#fff2b8', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'linear',
         videoWordStops: ['#c9962e'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 55,
         videoWordShadowSoft: 12, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -26715,6 +27080,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Ancient marble',
       suits: 'Ancient Greece and Rome: white marble between columns, with a laurel wreath and gold names.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 104, videoInk: '#2b2a28', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -26749,6 +27117,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Medieval',
       suits: 'A castle on a hill and banners, framed like an old manuscript in red, blue and gold.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'down', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#8e1f2b'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 106, videoInk: '#3a2414', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -26792,6 +27163,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Roaring twenties',
       suits: 'Art deco in black and gold: sunburst fans, double gold lines and gold words, as in the 1920s.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#d4af37'], videoTitleDir: 'right', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 100, videoInk: '#f8e3a1', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'linear',
         videoWordStops: ['#c9962e'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -26831,6 +27205,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Steampunk',
       suits: 'Brass gears and copper pipes on dark leather, from a past with steam machines, and the words typed on a dark plate.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'diag', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#e0a86b'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'type', videoSize: 96, videoInk: '#f3e2c0', videoWords: 'appear', videoPlace: 'lower', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: true, videoBoxColor: '#1e140c', videoBoxClear: 15, videoBoxRound: 6,
@@ -26868,6 +27245,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Cyberpunk city',
       suits: 'A night city of tall buildings and neon, with the words in a dark box at the bottom, shifting from blue to pink.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#f9f871'], videoTitleDir: 'diag', videoTitleStyle: 'box',
+        videoTitlePlace: 'top', videoTitleAlign: 'left', videoRingFill: 'linear', videoRingStops: ['#f9f871'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 100, videoInk: '#38f2ff', videoWords: 'appear', videoPlace: 'lower', videoQuotes: true,
         videoWordFill: 'linear', videoWordStops: ['#ff4fd8'], videoWordDir: 'right', videoWordShadow: false, videoWordShadowInk: '',
         videoWordShadowDark: 55, videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: true, videoBoxColor: '#05020c', videoBoxClear: 8,
@@ -26903,6 +27283,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Deep space',
       suits: 'The dark of space, with stars, a ringed planet and a small moon.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#9fc4ff'], videoTitleDir: 'down', videoTitleStyle: 'none',
+        videoTitlePlace: 'top', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 100, videoInk: '#e8f0ff', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 55,
         videoWordShadowSoft: 10, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -26951,6 +27334,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Solarpunk',
       suits: 'A bright green future: a city with gardens, leaves and a big sun, and the words on a white card.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'down', videoTitleStyle: 'line',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#0f1e15'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 100, videoInk: '#1e3d2a', videoWords: 'fade', videoPlace: 'lower', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: true, videoBoxColor: '#ffffff', videoBoxClear: 10, videoBoxRound: 36,
@@ -26988,6 +27374,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Hologram',
       suits: 'A blue screen of light from the future, with circles and grid lines, and the words typed out in glowing letters.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#38e8ff'], videoTitleDir: 'diag', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#38e8ff'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'type', videoSize: 96, videoInk: '#aef6ff', videoWords: 'appear', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#00b8ff', videoWordShadowDark: 90,
         videoWordShadowSoft: 20, videoWordShadowFar: 0, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -27034,6 +27423,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Hellfire',
       suits: 'Demons and the underworld: a red glow, flames rising from below and horns overhead.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ff8a4d'], videoTitleDir: 'down', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#ff8a4d'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 108, videoInk: '#ffe2c4', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'linear',
         videoWordStops: ['#ff8a4d'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#ff2a00', videoWordShadowDark: 80,
         videoWordShadowSoft: 22, videoWordShadowFar: 0, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -27081,6 +27473,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Monster in the dark',
       suits: 'Something is out there: eyes glowing between dark trees, and claw marks.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'none',
+        videoTitlePlace: 'bottom', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 104, videoInk: '#e8f2e8', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 85,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -27122,6 +27517,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Vampire',
       suits: 'A blood-red moon over a castle on a hill, with bats crossing the night and words in deep red.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ff6b7a'], videoTitleDir: 'down', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 108, videoInk: '#ffe6e6', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'linear',
         videoWordStops: ['#ff6b7a'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 85,
         videoWordShadowSoft: 14, videoWordShadowFar: 0, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -27162,6 +27560,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Werewolf',
       suits: 'A full moon over the pines, with a wolf howling against it in a silver-blue night.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'down', videoTitleStyle: 'line',
+        videoTitlePlace: 'bottom', videoTitleAlign: 'left', videoRingFill: 'linear', videoRingStops: ['#ffb84d'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 106, videoInk: '#eaf2ff', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 85,
         videoWordShadowSoft: 14, videoWordShadowFar: 0, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -27200,6 +27601,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Samurai',
       suits: 'Old Japan in ink, on paper. It has a big red sun and a torii gate, with cherry blossoms and a katana.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'none',
+        videoTitlePlace: 'middle', videoTitleAlign: 'right', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 108, videoInk: '#1a1410', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 55,
         videoWordShadowSoft: 14, videoWordShadowFar: 2, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -27241,6 +27645,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Action',
       suits: 'Fights and chases: speed lines from the edges, bright bursts and bold words with a hard shadow.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'diag', videoTitleStyle: 'box',
+        videoTitlePlace: 'top', videoTitleAlign: 'left', videoRingFill: 'linear', videoRingStops: ['#ffe14d'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 116, videoInk: '#ffffff', videoWords: 'all', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'linear',
         videoWordStops: ['#ffe14d'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 95,
         videoWordShadowSoft: 0, videoWordShadowFar: 6, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -27285,6 +27692,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Sorcery',
       suits: 'Magic and spells: a glowing circle of light behind the words, with stars and sparkles.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#b9a6ff'], videoTitleDir: 'diag2', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#b9a6ff'], videoRingDir: 'diag2',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 106, videoInk: '#f4efff', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#8a5cff', videoWordShadowDark: 85,
         videoWordShadowSoft: 24, videoWordShadowFar: 0, videoBox: false, videoBoxColor: '#000000', videoBoxClear: 40, videoBoxRound: 16,
@@ -27296,7 +27706,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         videoPicShape: 'circle', videoPicSize: 160, videoPicRing: true, videoPicRingWidth: 3, videoPicMove: true, videoTwo: true, videoMoodPics: true,
         videoQuiet: 'fade', videoQuietStrength: 45,
         videoAnims: { open: { id: 'thru-circle', secs: 0.8, delay: 0 }, title: { id: 'blur-rise', secs: 0.6, delay: 0 }, lines: { id: 'blur-rise', secs: 0.6, delay: 0 } },
-        videoEdges: 40, videoEdgeColor: '#000000', videoMove: 'focus', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade',
+        videoEdges: 40, videoEdgeColor: '#000000', videoMove: 'circle', videoMoveSecs: 0.6, videoTitleOn: true, videoFadeOut: 1.5, videoOpenFrom: 'shade', videoEndTo: 'shade',
         videoBylineInk: '#b9a6ff', videoBylineFont: '', videoBylineFill: 'solid', videoBylineStops: ['#f2b880'], videoBylineDir: 'right',
         videoBylineShadow: true, videoBylineShadowInk: '#000000', videoBylineShadowDark: 65, videoBylineShadowSoft: 18, videoBylineShadowFar: 0,
         studioMusic: true,
@@ -27329,6 +27739,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Cozy evening',
       suits: 'Cozy, quiet scenes indoors, with a warm light low on the screen.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#ffb366'], videoTitleDir: 'down', videoTitleStyle: 'line',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 102, videoInk: '#fff1dc', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#1a0c03', videoWordShadowDark: 70,
         videoWordShadowSoft: 16, videoWordShadowFar: 0,
@@ -27368,6 +27781,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'On edge',
       suits: 'Thrillers and tense scenes. A thin red line, and a quick cut through black between lines.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'none',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 98, videoInk: '#eef0f2', videoWords: 'appear', videoPlace: 'lower', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#000000', videoWordShadowDark: 70,
         videoWordShadowSoft: 16, videoWordShadowFar: 0,
@@ -27404,6 +27820,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'First light',
       suits: 'Hopeful scenes and new beginnings, on a sky going from night to morning.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#742a42'], videoTitleDir: 'down', videoTitleStyle: 'sides',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#742a42'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 104, videoInk: '#2b2440', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 70,
         videoWordShadowSoft: 16, videoWordShadowFar: 0,
@@ -27442,6 +27861,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Forest at dusk',
       suits: 'Scenes outdoors among trees: walks, camps and chases in the woods.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'down', videoTitleStyle: 'both',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#d9c27a'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'book', videoSize: 100, videoInk: '#eef3e6', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#06120a', videoWordShadowDark: 70,
         videoWordShadowSoft: 16, videoWordShadowFar: 0,
@@ -27482,6 +27904,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Snowy night',
       suits: 'Winter scenes, cold weather, and quiet nights inside while it snows.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'down', videoTitleStyle: 'frame',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#9fd0ff'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 102, videoInk: '#f2f6ff', videoWords: 'blur', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#0a1226', videoWordShadowDark: 70,
         videoWordShadowSoft: 16, videoWordShadowFar: 0,
@@ -27522,6 +27947,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'City at night',
       suits: 'Modern scenes in a city: streets, bars, apartments and long drives at night.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'diag', videoTitleStyle: 'box',
+        videoTitlePlace: 'bottom', videoTitleAlign: 'left', videoRingFill: 'linear', videoRingStops: ['#ffd166'], videoRingDir: 'diag',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'clean', videoSize: 100, videoInk: '#f4f1ff', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: true, videoWordShadowInk: '#05040c', videoWordShadowDark: 70,
         videoWordShadowSoft: 16, videoWordShadowFar: 0,
@@ -27561,6 +27989,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Fish tank',
       suits: 'Light, silly scenes, and any story with water or fish in it.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'linear', videoTitleStops: ['#0b7a8a'], videoTitleDir: 'down', videoTitleStyle: 'sides',
+        videoTitlePlace: 'bottom', videoTitleAlign: 'center', videoRingFill: 'linear', videoRingStops: ['#0b7a8a'], videoRingDir: 'down',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'round', videoSize: 104, videoInk: '#05303a', videoWords: 'fade', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 70,
         videoWordShadowSoft: 16, videoWordShadowFar: 0,
@@ -27600,6 +28031,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       name: 'Old West',
       suits: 'Westerns: dusty towns, saloons, ranches and showdowns at noon.',
       look: {
+        videoTitleInk: '', videoTitleFill: 'solid', videoTitleStops: ['#f2b880'], videoTitleDir: 'right', videoTitleStyle: 'line',
+        videoTitlePlace: 'middle', videoTitleAlign: 'center', videoRingFill: 'solid', videoRingStops: ['#f2b880'], videoRingDir: 'right',
+        videoTitleX: 0, videoTitleY: 0, videoWordsX: 0, videoWordsY: 0, videoPicX: 0, videoPicY: 0,
         videoFont: 'type', videoSize: 96, videoInk: '#3a2414', videoWords: 'appear', videoPlace: 'middle', videoQuotes: true, videoWordFill: 'solid',
         videoWordStops: ['#f2b880'], videoWordDir: 'down', videoWordShadow: false, videoWordShadowInk: '', videoWordShadowDark: 70,
         videoWordShadowSoft: 16, videoWordShadowFar: 0,
@@ -27853,13 +28287,32 @@ export function setup(ctx: Ctx, overrides?: any) {
     // A chip for each group, All first, so the grid is never one long list.
     const chips = el('<div class="af-row af-wrap af-tpl-cats" role="group" aria-label="Groups of templates" data-af-tplcats></div>');
     const grid = el('<div class="af-tpl-grid" data-af-templates></div>');
+    // A search over the names and what each suits. Every word typed has to
+    // be in one of them, in the group picked above.
+    const find = el('<input type="search" class="af-field" autocomplete="off" spellcheck="false" placeholder="Search templates" aria-label="Search templates">') as HTMLInputElement;
+    find.value = tplFind;
+    find.setAttribute('data-af-tplfind', '');
+    const none = plainNote('');
+    none.setAttribute('data-af-tplnone', '');
+    none.hidden = true;
     const filter = () => {
       for (const b of Array.from(chips.querySelectorAll('[data-af-tplcat]'))) b.setAttribute('aria-pressed', b.getAttribute('data-af-tplcat') === tplCat ? 'true' : 'false');
+      const words = tplFind.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
       for (const t of TEMPLATES) {
         const tile = grid.querySelector('[data-af-tpl="' + t.id + '"]') as HTMLElement | null;
-        if (tile) tile.hidden = tplCat !== 'all' && t.cat !== tplCat;
+        if (!tile) continue;
+        const hay = (t.name + ' ' + t.suits).toLowerCase();
+        tile.hidden = (tplCat !== 'all' && t.cat !== tplCat) || !words.every((w) => hay.includes(w));
+        if (!tile.hidden) shown++;
       }
+      setText(none, shown ? '' : words.length ? 'No template matches “' + tplFind.trim() + '”' + (tplCat !== 'all' ? ' in this group. Try All.' : '.') : 'No template is in this group.');
+      none.hidden = shown > 0;
     };
+    find.addEventListener('input', () => {
+      tplFind = find.value;
+      filter();
+    });
     for (const c of TEMPLATE_CATS) {
       const chip = el('<button type="button" class="af-tpl-cat" aria-pressed="false"></button>') as HTMLButtonElement;
       chip.textContent = c.label;
@@ -27871,6 +28324,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       chips.appendChild(chip);
     }
     box.appendChild(chips);
+    box.appendChild(find);
     const said = el('<p class="af-note" role="status" data-af-tplsaid></p>');
     const acts = el('<div class="af-row af-wrap" data-af-tplacts></div>');
     const use = button('Use this template', () => void useTemplate(box), 'af-primary');
@@ -27939,6 +28393,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       grid.appendChild(tile);
     }
     box.appendChild(grid);
+    box.appendChild(none);
     box.appendChild(said);
     box.appendChild(acts);
     filter();
@@ -28634,7 +29089,19 @@ export function setup(ctx: Ctx, overrides?: any) {
         n.place = v === 'top' ? 'top' : 'bottom';
         keep();
       }));
-      const row = el('<div class="af-row"></div>');
+      const row = el('<div class="af-row af-wrap"></div>');
+      // Duplicate puts a copy of the note, with its words and times, right
+      // after it.
+      const dupNote = button('Duplicate', () => {
+        if (notes.length >= NOTES_MAX) return;
+        notes.splice(i + 1, 0, { ...n });
+        keep();
+        drawNoteEditors(box, changed);
+        arrive(box.querySelectorAll('[data-af-videonote]')[i + 1]);
+      });
+      dupNote.setAttribute('data-af-notedup', String(i));
+      dupNote.disabled = notes.length >= NOTES_MAX;
+      row.appendChild(dupNote);
       row.appendChild(button('Remove this note', async () => {
         await leave(one);
         notes.splice(i, 1);
@@ -30684,7 +31151,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       goal: 'Give the video a look with a template, then change its parts.',
       steps: [
         { kind: 'say', title: 'Lesson 3: The look', text: 'Now the look. Do not change twelve things at once. Start with a template, then change one part at a time, and watch the preview.' },
-        { kind: 'say', title: 'Templates', sec: 'templates', at: ['[data-af-templates]'], text: 'A template sets the whole look in one step. Pressing one only tries it on the preview. Use this template keeps it. Leaving Templates without it puts your look back.' },
+        { kind: 'say', title: 'Templates', sec: 'templates', at: ['[data-af-templates]'], text: 'A template sets the whole look in one step. Pressing one only tries it on the preview. Use this template keeps it. Leaving Templates without it puts your look back. Search templates finds one by a word, such as snow.' },
         {
           kind: 'do', title: 'Try a template', sec: 'templates', at: ['[data-af-templates]'], text: 'Templates are in groups, such as Moods. Each picture shows how that template looks.', task: 'Press any template to try it.', done: 'Good. It is only tried. I put your look back when this lesson ends.',
           check: () => {
@@ -30696,9 +31163,9 @@ export function setup(ctx: Ctx, overrides?: any) {
         { kind: 'say', title: 'Compare side by side', sec: 'templates', at: ['[data-af-section] .af-btn'], text: 'Compare side by side shows two to four choices at once, on the same frame. Press a picture to use it. It is also under Saved looks, Background, and the font in Shape and words.' },
         { kind: 'say', title: 'Shape and words', sec: 'shape', at: PART, text: 'Shape picks Wide for a screen, Tall for a phone held upright, or Square. Under it are the font, the size and the fill of the words, and where they show.' },
         { kind: 'say', title: 'Your own fonts', sec: 'shape', at: PART, text: 'Add a font adds a font file from your device. Check that its license allows videos you post. You can keep up to 8 fonts.' },
-        { kind: 'say', title: 'Speakers', sec: 'speakers', at: PART, text: 'Here you choose how each speaker shows: a name, a picture in a circle or a rounded square, and its colors. Show names off keeps names out of the video and the file names.' },
+        { kind: 'say', title: 'Speakers', sec: 'speakers', at: PART, text: 'Here you choose how each speaker shows: a name, a picture and its shape, a border or none, and the colors. The two Move boxes put the pictures anywhere. Show names off keeps names out of the video and the file names.' },
         { kind: 'say', title: 'Background', sec: 'background', at: PART, text: 'Pick a color, a gradient or a picture to go behind the words. You can keep several backgrounds, and give each scene its own.' },
-        { kind: 'say', title: 'Title and ending', sec: 'title', at: PART, text: 'Type a title to show at the start, with a line under it if you want. How long the ending lasts, and what shows behind the opening and the ending, is here too.' },
+        { kind: 'say', title: 'Title and ending', sec: 'title', at: PART, text: 'Type a title to show at the start. Pick its color, its style, such as a line under it or a box behind it, and where it sits. How long the ending lasts, and what shows behind the opening and the ending, is here too.' },
         { kind: 'quiz', q: 'You pressed a template and like it. What keeps it?', options: ['Use this template', 'Closing the Studio', 'Pressing the same template again'], right: 0, why: 'A press only tries a template. Use this template keeps it. Closing the Studio puts your old look back.' },
         { kind: 'quiz', q: 'The video is for a phone held upright. Which shape do you pick?', options: ['Tall', 'Wide', 'Square'], right: 0, why: 'Tall fits a phone held upright. Wide fits a screen.' },
         { kind: 'quiz', q: 'You cannot choose between two fonts. What shows both at once?', options: ['Compare side by side', 'Undo', 'Saved audio'], right: 0, why: 'Compare side by side draws two to four choices on the same frame, and saves nothing until you press one.' },
@@ -32174,6 +32641,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           set({ videoPlace: v });
           look();
         }, 'Middle by default. Lower third leaves the picture behind them clear.'));
+        for (const r of moveRows('videoWordsX', 'videoWordsY', look)) b.appendChild(r);
         b.appendChild(toggle('Quotation marks around speech', 'On by default, as in a book. Narration never has them.', 'videoQuotes', look));
         b.appendChild(shadowRows('Word', 'A shadow behind the words', look));
       }),
@@ -32192,8 +32660,10 @@ export function setup(ctx: Ctx, overrides?: any) {
           toggle('Show pictures', 'On by default. Each speaker’s picture from the Cast tab is shown above their line. Narration has none.', 'videoPics', look, () => [
             segmented('Shape of the pictures', [
               { id: 'circle', label: 'Circle' },
-              { id: 'rounded', label: 'Rounded square' },
-            ], S.videoPicShape === 'rounded' ? 'rounded' : 'circle', (v) => {
+              { id: 'rounded', label: 'Rounded' },
+              { id: 'square', label: 'Square' },
+              { id: 'arch', label: 'Arch' },
+            ], ['rounded', 'square', 'arch'].includes(S.videoPicShape) ? S.videoPicShape : 'circle', (v) => {
               set({ videoPicShape: v });
               look();
             }),
@@ -32201,15 +32671,17 @@ export function setup(ctx: Ctx, overrides?: any) {
               set({ videoPicSize: v });
               look();
             }, '150 by default, in pixels of a 1080-pixel frame.'),
-            toggle('A ring around each picture', 'On by default, in the color of the name.', 'videoPicRing', look, () => [
+            ...moveRows('videoPicX', 'videoPicY', look),
+            toggle('A border around each picture', 'On by default, in the color of the name. Off shows the picture with no border.', 'videoPicRing', look, () => [
               (() => {
-                const r = numberRow('How thick the ring is', Math.round(numOr(S.videoPicRingWidth, 3)), 1, 20, 1, (v) => {
+                const r = numberRow('How thick the border is', Math.round(numOr(S.videoPicRingWidth, 3)), 1, 20, 1, (v) => {
                   set({ videoPicRingWidth: v });
                   look();
                 }, '3 by default, in pixels of a 1080-pixel frame.');
                 r.setAttribute('data-af-row', 'videoPicRingWidth');
                 return r;
               })(),
+              gradientRows('videoRingFill', 'Fill of the border', 'One color by default, the color of the name. A gradient runs across each border.', settingFill('Ring'), look),
             ]),
             toggle('Two speakers on screen', 'On by default. Two people who take turns in a scene are shown side by side.', 'videoTwo', look, () => [
               select('How the quiet one looks', [
@@ -32454,11 +32926,43 @@ export function setup(ctx: Ctx, overrides?: any) {
         const byRow = el('<div class="af-col" data-af-row="videoByline"></div>');
         byRow.appendChild(labelRow('A line under the title', 'Empty by default. Shown smaller under the title, such as by and your name. With no title, it is not shown.', byBox.id));
         byRow.appendChild(byBox);
-        const byInk = colorRow('videoBylineInk', 'Color of the line', 'The title’s color by default.', '--af-none', hexOr(S.videoInk, STORY_INK), 'Use the title’s color', look);
+        const titleInk = colorRow('videoTitleInk', 'Color of the title', 'The color of the words by default.', '--af-none', hexOr(S.videoInk, STORY_INK), 'Use the color of the words', look);
+        const titleFill = gradientRows('videoTitleFill', 'Fill of the title', 'One color by default. A gradient runs across the title.', settingFill('Title'), look);
+        const titleLook = select('Title style', [
+          { id: 'line', label: 'A line under it' },
+          { id: 'sides', label: 'A line on each side' },
+          { id: 'both', label: 'A line above and under it' },
+          { id: 'box', label: 'A box behind it' },
+          { id: 'frame', label: 'A frame around it' },
+          { id: 'none', label: 'Nothing, only the title' },
+        ], titleStyle(), (v) => {
+          set({ videoTitleStyle: v });
+          look();
+        }, 'A line under it by default. The lines, box and frame take the title’s color.');
+        titleLook.setAttribute('data-af-row', 'videoTitleStyle');
+        const titlePlace = segmented('Where the title sits', [
+          { id: 'top', label: 'Top' },
+          { id: 'middle', label: 'Middle' },
+          { id: 'bottom', label: 'Bottom' },
+        ], S.videoTitlePlace === 'top' || S.videoTitlePlace === 'bottom' ? S.videoTitlePlace : 'middle', (v) => {
+          set({ videoTitlePlace: v });
+          look();
+        }, 'The middle by default.');
+        titlePlace.setAttribute('data-af-row', 'videoTitlePlace');
+        const titleAlign = segmented('Which side it lines up on', [
+          { id: 'left', label: 'Left' },
+          { id: 'center', label: 'Center' },
+          { id: 'right', label: 'Right' },
+        ], S.videoTitleAlign === 'left' || S.videoTitleAlign === 'right' ? S.videoTitleAlign : 'center', (v) => {
+          set({ videoTitleAlign: v });
+          look();
+        }, 'The center by default. The line under the title lines up with it.');
+        titleAlign.setAttribute('data-af-row', 'videoTitleAlign');
+        const byInk = colorRow('videoBylineInk', 'Color of the line', 'The title’s color by default.', '--af-none', hexOr(S.videoTitleInk, hexOr(S.videoInk, STORY_INK)), 'Use the title’s color', look);
         const byFont = fontPicker('videoBylineFont', 'Font of the line', 'The words’ font by default.', true, look);
         const byFill = gradientRows('videoBylineFill', 'Fill of the line', 'One color by default. A gradient runs across the line.', settingFill('Byline'), look);
         const byShadow = shadowRows('Byline', 'A shadow behind the line', look);
-        b.appendChild(toggle('Title at the start', 'On by default. The title shows for two seconds before the first line.', 'videoTitleOn', look, () => [titleRow, byRow, byFont, byInk, byFill, byShadow]));
+        b.appendChild(toggle('Title at the start', 'On by default. The title shows for two seconds before the first line.', 'videoTitleOn', look, () => [titleRow, titleInk, titleFill, titleLook, titlePlace, titleAlign, ...moveRows('videoTitleX', 'videoTitleY', look), byRow, byFont, byInk, byFill, byShadow]));
         b.appendChild(numberRow('The ending, in seconds', numOr(S.videoFadeOut, 1.5), 0, 5, 0.5, (v) => {
           set({ videoFadeOut: v });
           look();

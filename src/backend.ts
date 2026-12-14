@@ -317,7 +317,7 @@ interface Settings {
   videoQuotes: boolean;
   videoNames: boolean;
   videoPics: boolean;
-  videoPicShape: 'circle' | 'rounded';
+  videoPicShape: 'circle' | 'rounded' | 'square' | 'arch';
   videoPicSize: number;
   videoNameColor: 'kind' | 'words';
   // The font of the names: one of the fonts, or empty for the words' font.
@@ -348,6 +348,30 @@ interface Settings {
   // The line under the title, and its color. Empty color is the title's.
   videoByline: string;
   videoBylineInk: string;
+  // The title's own color (empty is the words'), its fill, and what is
+  // drawn with it: a line under it, lines at its sides, lines above and
+  // below, a box behind it, a frame around it, or nothing.
+  videoTitleInk: string;
+  videoTitleFill: 'solid' | 'linear' | 'radial';
+  videoTitleStops: string[];
+  videoTitleDir: string;
+  videoTitleStyle: 'line' | 'sides' | 'both' | 'box' | 'frame' | 'none';
+  // Where the title sits on the frame, and the side it lines up on.
+  videoTitlePlace: 'top' | 'middle' | 'bottom';
+  videoTitleAlign: 'left' | 'center' | 'right';
+  // How far the title, the words and the pictures are moved from their
+  // place, in percent of the frame's width (X) and height (Y).
+  videoTitleX: number;
+  videoTitleY: number;
+  videoWordsX: number;
+  videoWordsY: number;
+  videoPicX: number;
+  videoPicY: number;
+  // The fill of the ring around each picture: the person's color alone, or
+  // a gradient from it.
+  videoRingFill: 'solid' | 'linear' | 'radial';
+  videoRingStops: string[];
+  videoRingDir: string;
   // Its font (empty is the words'), fill, and shadow, as for the words.
   videoBylineFont: string;
   videoBylineFill: 'solid' | 'linear' | 'radial';
@@ -714,6 +738,22 @@ const DEFAULT_SETTINGS: Settings = {
   videoFlashOn: false,
   videoByline: '',
   videoBylineInk: '',
+  videoTitleInk: '',
+  videoTitleFill: 'solid',
+  videoTitleStops: ['#f2b880'],
+  videoTitleDir: 'right',
+  videoTitleStyle: 'line',
+  videoTitlePlace: 'middle',
+  videoTitleAlign: 'center',
+  videoTitleX: 0,
+  videoTitleY: 0,
+  videoWordsX: 0,
+  videoWordsY: 0,
+  videoPicX: 0,
+  videoPicY: 0,
+  videoRingFill: 'solid',
+  videoRingStops: ['#f2b880'],
+  videoRingDir: 'right',
   videoBylineFont: '',
   videoBylineFill: 'solid',
   videoBylineStops: ['#f2b880'],
@@ -1445,6 +1485,7 @@ const LOOK_KEYS = [
   'videoShape', 'videoFont', 'videoSize', 'videoInk', 'videoCaptionInk', 'videoWords', 'videoPlace', 'videoQuotes', 'videoPicShape', 'videoPicSize',
   'videoNameColor', 'videoNameFont', 'videoNameSize', 'videoPicRing', 'videoPicRingWidth', 'videoPicMove', 'videoTwo', 'videoMoodPics',
   'videoByline', 'videoBylineInk', 'videoBylineFont', 'videoBylineFill', 'videoBylineStops', 'videoBylineDir',
+  'videoTitleInk', 'videoTitleFill', 'videoTitleStops', 'videoTitleDir', 'videoTitleStyle', 'videoTitlePlace', 'videoTitleAlign', 'videoTitleX', 'videoTitleY', 'videoWordsX', 'videoWordsY', 'videoPicX', 'videoPicY', 'videoRingFill', 'videoRingStops', 'videoRingDir',
   'videoBylineShadow', 'videoBylineShadowInk', 'videoBylineShadowDark', 'videoBylineShadowSoft', 'videoBylineShadowFar', 'videoMarks', 'videoStickers',
   'videoWordFill', 'videoWordStops', 'videoWordDir', 'videoNameFill', 'videoNameStops', 'videoNameDir', 'videoCapFill', 'videoCapStops', 'videoCapDir',
   'videoWordShadow', 'videoWordShadowInk', 'videoWordShadowDark', 'videoWordShadowSoft', 'videoWordShadowFar',
@@ -1641,7 +1682,7 @@ function cleanSettings(raw: any): Settings {
     videoQuotes: bool(r.videoQuotes, d.videoQuotes),
     videoNames: bool(r.videoNames, d.videoNames),
     videoPics: bool(r.videoPics, d.videoPics),
-    videoPicShape: pick(r.videoPicShape, ['circle', 'rounded'] as const, d.videoPicShape),
+    videoPicShape: pick(r.videoPicShape, ['circle', 'rounded', 'square', 'arch'] as const, d.videoPicShape),
     videoPicSize: Math.round(num(r.videoPicSize, 60, 300, d.videoPicSize)),
     videoNameColor: pick(r.videoNameColor, ['kind', 'words'] as const, d.videoNameColor),
     videoNameFont: r.videoNameFont === '' ? '' : fontChoice(r.videoNameFont, ''),
@@ -1657,6 +1698,22 @@ function cleanSettings(raw: any): Settings {
     videoFlashOn: r.videoFlashOn === true,
     videoByline: str(r.videoByline, 80).replace(/[\u0000-\u001f]/g, ' ').trim(),
     videoBylineInk: hexColor(r.videoBylineInk),
+    videoTitleInk: hexColor(r.videoTitleInk),
+    videoTitleFill: pick(r.videoTitleFill, ['solid', 'linear', 'radial'] as const, 'solid'),
+    videoTitleStops: cleanStops(r.videoTitleStops, '#f2b880'),
+    videoTitleDir: pick(r.videoTitleDir, GRAD_DIRS, 'right'),
+    videoTitleStyle: pick(r.videoTitleStyle, ['line', 'sides', 'both', 'box', 'frame', 'none'] as const, 'line'),
+    videoTitlePlace: pick(r.videoTitlePlace, ['top', 'middle', 'bottom'] as const, 'middle'),
+    videoTitleAlign: pick(r.videoTitleAlign, ['left', 'center', 'right'] as const, 'center'),
+    videoTitleX: Math.round(num(r.videoTitleX, -45, 45, 0)),
+    videoTitleY: Math.round(num(r.videoTitleY, -45, 45, 0)),
+    videoWordsX: Math.round(num(r.videoWordsX, -45, 45, 0)),
+    videoWordsY: Math.round(num(r.videoWordsY, -45, 45, 0)),
+    videoPicX: Math.round(num(r.videoPicX, -45, 45, 0)),
+    videoPicY: Math.round(num(r.videoPicY, -45, 45, 0)),
+    videoRingFill: pick(r.videoRingFill, ['solid', 'linear', 'radial'] as const, 'solid'),
+    videoRingStops: cleanStops(r.videoRingStops, '#f2b880'),
+    videoRingDir: pick(r.videoRingDir, GRAD_DIRS, 'right'),
     videoBylineFont: r.videoBylineFont === '' ? '' : fontChoice(r.videoBylineFont, ''),
     videoBylineFill: pick(r.videoBylineFill, ['solid', 'linear', 'radial'] as const, 'solid'),
     videoBylineStops: cleanStops(r.videoBylineStops, '#f2b880'),
@@ -1706,7 +1763,7 @@ function cleanSettings(raw: any): Settings {
     ...cleanBacks(r),
     videoEdges: Math.round(num(r.videoEdges, 0, 100, d.videoEdges)),
     videoEdgeColor: hexColor(r.videoEdgeColor),
-    videoMove: pick(r.videoMove, ['rise', 'fade', 'dissolve', 'black', 'slide', 'wipe', 'focus', 'zoom', 'cut'] as const, 'rise'),
+    videoMove: pick(r.videoMove, ['rise', 'fade', 'dissolve', 'black', 'slide', 'wipe', 'focus', 'zoom', 'drop', 'scroll', 'circle', 'cut'] as const, 'rise'),
     videoMoveSecs: Math.round(num(r.videoMoveSecs, 0.1, 2, d.videoMoveSecs) * 10) / 10,
     videoTitleOn: bool(r.videoTitleOn, d.videoTitleOn),
     videoTitleText: str(r.videoTitleText, 120).trim(),

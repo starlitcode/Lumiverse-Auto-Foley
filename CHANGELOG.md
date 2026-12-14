@@ -15,12 +15,21 @@ _2026-12-14_
 - **Studio lessons.** The Studio's tour is now 8 short lessons, taught by a strict teacher: **The basics**, **Your performance**, **The look**, **Things on top**, **Motion and sound**, **Making and saving**, **Keeping your work** and **Questions people ask**. Each step opens its part of the Studio and puts a ring around the control it talks about. Some steps give you a task to do, such as playing the preview or trying a template, and **Next** waits until you do it, or **Skip this task**. Each lesson ends with a quiz. Your best mark for each lesson is kept on your account, and **Report card** shows them all. **Quiz only** goes straight to a lesson's quiz. The lessons change no setting, and a template tried in a lesson is put back when it ends. The list opens by itself the first time the Studio opens. After that, open it with **Lessons** at the top on a laptop, **Studio lessons** in **More** on a phone, or **Studio lessons** on the drawer's **Studio** tab. See [The lessons](docs/studio-tour.md#the-lessons).
 - **8 new templates.** **Cozy evening**, **On edge** and **First light** under **Moods**. **Forest at dusk**, **Snowy night** and **City at night** under **Scenes**. **Fish tank** under **Pets**, and **Old West** under **History**.
 - **A Questions link.** The drawer's header has a **Questions** link. It opens [Questions people ask](docs/questions.md) on GitHub, a new page with short answers to the questions people ask most. It shows with **Show help** off too.
+- **Title styles.** Under **Title and ending**, **Title style** picks what is drawn with the title: a line under it, a line on each side, lines above and under it, a box behind it, a frame around it, or nothing. **Color of the title** and **Fill of the title** give the title its own color or a gradient. The title used to take the words' color. **A line under the title** now takes the title's color by default. See [Title and ending](docs/studio.md#title-and-ending).
+- **Place the title, the words and the pictures where you like.** **Where the title sits** (top, middle or bottom) and **Which side it lines up on** (left, center or right) place the title. The title, the words and the pictures each have **Move across, in percent** and **Move up or down, in percent**, to move them anywhere on the frame. See [Placing the parts](docs/studio.md#placing-the-parts).
+- **More picture shapes, and a gradient border.** **Shape of the pictures** adds **Square** and **Arch**. **Fill of the border** gives the border around each picture a gradient.
+- **Search templates.** A search box over the templates shows only the ones whose name or description has the words you type.
+- **Three more transitions.** **Fade and drop**, **Scroll up** and **Soft circle**, under **Moving between lines**. None of them flashes.
+- **Duplicate notes and watermarks.** **Duplicate** under a note or a watermark puts a copy right after it. A watermark's picture is copied with it.
 - **Plainer docs.** Every page was gone through for words a non-programmer may not know. Each one is now said in plain words, or explained where it first appears. [The Studio: lessons and guide](docs/studio-tour.md) has a section of Studio questions.
 
 ### Changed
 
 - **Take the tour again** is now **Studio lessons**, and the top bar's **Tour** is now **Lessons**, with a new mark.
 - The link to the Studio guide on the drawer's **Studio** tab now shows with **Show help** off too.
+- **The templates use the new title and border settings.** Each template has its own title style and place, and many have a gradient on the title or the borders. **Rain on the window** uses **Fade and drop**, **Karaoke night** uses **Scroll up**, and **Sorcery** uses **Soft circle**.
+- **A ring around each picture** is now **A border around each picture**, and **How thick the ring is** is now **How thick the border is**. **Rounded square** is now **Rounded**.
+- The line under **Auto Foley** in the drawer's header, "Voice acting and sound effects for your TTS", is gone, so the header takes less room.
 
 ### Fixed
 
