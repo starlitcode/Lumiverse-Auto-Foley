@@ -255,6 +255,9 @@ Two skills are available. Load them before starting work.
   behind them, shapes included, in a wide and a tall video. The check
   "template words over shapes" guards this. Each template has its own name
   and its own colors. Templates added together use different transitions.
+- A group of templates made to share one layout, such as **Colors** and
+  **Pride**, keeps that one layout. Only their colors differ. A change to
+  the look of templates leaves those groups matching each other.
 - A template sets every look setting, so nothing is left from the look before.
   It never changes the user's own text, pictures, fonts or projects. It uses
   only built-in transitions and built-in fonts. Its name and description are
