@@ -6,7 +6,7 @@ Every setting on the Settings tab has a **?** beside it that says what it does. 
 
 - **Auto Foley**: **Auto Foley is on**, the **This chat** row, **TTS connection**, **Or type a model ID**, **What this connection runs** and **ElevenLabs audio format**. See [Turning it off in one chat](#turning-it-off-in-one-chat), [Voice engines](engines.md), [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list) and [ElevenLabs audio format](engines.md#elevenlabs-audio-format).
 - **Buttons**: **A player under each message**, **A button on every message**, **A button in the chat's row of controls**, and **In the Extras menu**. See [The player under a message](stage.md#the-player-under-a-message).
-- **Playing**: **Autoplay new replies**, **Prepare replies ahead**, **Keys to pause and play**, **Keep saved audio** and **Reduce motion**. See [Playing on its own](#playing-on-its-own), [Keys to pause and play](#keys-to-pause-and-play) and [Playing a message again](stage.md#playing-a-message-again).
+- **Playing**: **Autoplay new replies**, **Prepare replies ahead**, **Keys to pause and play**, **Keep saved audio**, **Reduce motion** and **Show help**. See [Show help](#show-help), [Playing on its own](#playing-on-its-own), [Keys to pause and play](#keys-to-pause-and-play) and [Playing a message again](stage.md#playing-a-message-again).
 - **The audience**: **Applause**, a crowd that cheers after a performance.
 - **Look**: **Colors for each kind of part**, **Pattern behind the panel**, **Light up words in the chat**, **Change the character’s expression as they speak** and **A floating player**. See [Colors](#colors), [Lit words in the chat](stage.md#lit-words-in-the-chat), [Expressions in Lumiverse](cast.md#expressions-in-lumiverse) and [The floating player](stage.md#the-floating-player).
 - **Reading messages**: which text is read, and how. See [What is not read aloud](#what-is-not-read-aloud), [Quoted, asterisked and undecorated text](#quoted-asterisked-and-undecorated-text), [Emojis and faces](#emojis-and-faces) and [Pronunciations](#pronunciations).
@@ -110,6 +110,15 @@ The colors are saved with your settings, under your account.
 - Buttons and the open tab have a raised edge along the bottom, like a key.
 - A pressed button or tab goes down 2 pixels, and comes back up when let go.
 - With **Reduce motion** on, in the **Playing** card or on your device, the edge stays and a pressed button does not move.
+
+## Show help
+
+**Show help** shows the **?** beside each setting and the lines that say what a part is for. It is on by default, in the **Playing** card.
+
+- Turn it off once you know what each part does, for a shorter panel.
+- Off hides every **?**, the description it opens, and every line that only explains a part.
+- Warnings, status lines and what a part holds, such as an empty cast, still show.
+- The help closes and opens smoothly. With **Reduce motion** on, it goes and comes back at once.
 
 ## What is not read aloud
 

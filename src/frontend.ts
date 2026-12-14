@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.23.0';
+const VERSION = '1.24.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -2134,8 +2134,16 @@ const PANEL_CSS = `
   flex: none; width: 18px; height: 18px; padding: 0; line-height: 1; font-size: 11px; border-radius: 50%;
   border: 1px solid var(--af-line); background: transparent; color: var(--af-muted); cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; font-family: inherit;
-  transition: border-color var(--af-fast);
+  transition: border-color var(--af-fast), opacity 150ms ease-out, visibility 0s;
 }
+/* With Show help off, each "?" fades out and keeps its place, so no row
+   changes height or moves under the finger. */
+html[data-af-nohelp] .af-q {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: border-color var(--af-fast), opacity 150ms ease-out, visibility 0s linear 150ms;
+}
+html[data-af-still] .af-q { transition: none; }
+@media (prefers-reduced-motion: reduce) { .af-q { transition: none !important; } }
 .af-q[aria-expanded="true"] { border-color: var(--af-accent); color: var(--af-accent-text); }
 /* A phone keeps a hover color on the last thing tapped, so it stays lit after
    a tap. Hover colors are only for a device that really hovers. */
@@ -3309,6 +3317,10 @@ const DEFAULTS: any = {
   voiceSpeed: 1,
   soundVolume: 0.8,
   reduceMotion: false,
+  // The help in the panel: the "?" beside each setting and the lines that say
+  // what a card or a part is for. Off, they are hidden. Warnings and status
+  // lines still show.
+  showHelp: true,
   directorOn: true,
   directorConnection: '',
   backupOn: false,
@@ -12789,7 +12801,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       acts.appendChild(again);
       acts.appendChild(remove);
       gone.appendChild(acts);
-      if (!inChat) gone.appendChild(hint('Open its chat to make it again.'));
+      if (!inChat) gone.appendChild(plainNote('Open its chat to make it again.'));
       row.appendChild(gone);
     }
     const note = el('<div class="af-hint" aria-live="polite"></div>');
@@ -13734,16 +13746,23 @@ export function setup(ctx: Ctx, overrides?: any) {
   const reduced = () => !!S.reduceMotion || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const calm = () => still || reduced();
 
+  // Whether the help in the panel is shown. See showHelp.
+  const helpOn = () => S.showHelp !== false;
+
   // Reduce motion is marked on the page, since a hint opens outside the panel.
+  // So is Show help off, which hides every "?".
   function paintStill() {
     try {
       if (S.reduceMotion) document.documentElement.setAttribute('data-af-still', '');
       else document.documentElement.removeAttribute('data-af-still');
+      if (helpOn()) document.documentElement.removeAttribute('data-af-nohelp');
+      else document.documentElement.setAttribute('data-af-nohelp', '');
     } catch (_) {}
   }
   disposers.push(() => {
     try {
       document.documentElement.removeAttribute('data-af-still');
+      document.documentElement.removeAttribute('data-af-nohelp');
     } catch (_) {}
   });
 
@@ -14147,10 +14166,25 @@ export function setup(ctx: Ctx, overrides?: any) {
     return c;
   }
 
-  // A line of plain words. Text given here is written by this file, and may
-  // hold simple markup such as <b>.
+  // A line of help: what a card or a part is for. Text given here is written
+  // by this file, and may hold simple markup such as <b>. It comes and goes
+  // with Show help, the same way a part under a switch does.
   function hint(text: string): HTMLElement {
+    const n = el('<p class="af-note" data-af-help>' + text + '</p>');
+    n.hidden = !helpOn();
+    return n;
+  }
+  // A line of plain words that says how things are, such as what is missing
+  // or what was found. It stays with Show help off.
+  function plainNote(text: string): HTMLElement {
     return el('<p class="af-note">' + text + '</p>');
+  }
+  // Opens or closes every line of help in the panel and the Studio, after
+  // Show help changes.
+  function paintHelp() {
+    const on = helpOn();
+    if (!on) hideHint();
+    for (const n of ourAll('[data-af-help]')) if (n.hidden === on) reveal(n, on);
   }
 
   function notice(kind: 'warn' | 'bad' | 'good', text: string): HTMLElement {
@@ -14213,7 +14247,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       set({ [key]: box.checked });
       if (sub) reveal(sub, box.checked);
       if (onChange) onChange(box.checked);
-      if (key === 'enabled' || key === 'reduceMotion') paintHead();
+      if (key === 'enabled' || key === 'reduceMotion' || key === 'showHelp') paintHead();
+      if (key === 'showHelp') paintHelp();
     });
     return wrap;
   }
@@ -14721,7 +14756,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       const first = was === null;
       was = key;
       const make = (w: Say) => {
-        const n = w.kind === 'hint' ? hint(esc(w.text)) : notice(w.kind, w.text);
+        const n = w.kind === 'hint' ? plainNote(esc(w.text)) : notice(w.kind, w.text);
         if (w.mark) n.setAttribute(w.mark, '');
         n.setAttribute('data-af-say', w.kind + ':' + w.text);
         return n;
@@ -18018,7 +18053,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       const other = m.group && m.group !== d.id ? groups().find((g) => g.id === m.group) : null;
       list.appendChild(labelRow(shownName(m), other ? 'Now in ' + other.name + '. On moves them here.' : '', undefined, sw));
     }
-    if (!(S.cast as Member[]).length) list.appendChild(hint('Nobody is in the cast yet.'));
+    if (!(S.cast as Member[]).length) list.appendChild(plainNote('Nobody is in the cast yet.'));
     c.appendChild(list);
     const row = el('<div class="af-row"></div>');
     row.appendChild(
@@ -18145,7 +18180,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       const moveRow = el('<div class="af-row"></div>');
       moveRow.appendChild(move);
       bar.appendChild(moveRow);
-    } else bar.appendChild(hint('Make a group with New group to put people in it.'));
+    } else bar.appendChild(plainNote('Make a group with New group to put people in it.'));
     paintPicked = () => {
       const n = pickable().filter((m) => castPicked.has(m.id)).length;
       count.textContent = n === 0 ? 'Nobody is selected. Tick the box beside a person.' : n + (n === 1 ? ' person is' : ' people are') + ' selected.';
@@ -19611,7 +19646,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       );
       const ms = mwrap.firstElementChild as HTMLSelectElement;
       modelField.appendChild(mwrap);
-      modelField.appendChild(hint(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
+      modelField.appendChild(plainNote(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
       modelField.appendChild(tagsArea.box);
       tagsArea.show(eng.supported ? [] : [{ kind: 'bad', text: noTagsWhy(cn, pick.model || cn.model) }]);
       voiceBox.appendChild(modelField);
@@ -22109,8 +22144,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     lockBtn.setAttribute('aria-pressed', sh.lock ? 'true' : 'false');
     lockBtn.setAttribute('data-af-shape-act', 'lock');
     lockRow.appendChild(lockBtn);
-    if (S.studioLockAll) lockRow.appendChild(hint('Lock all is on, at the top, so every shape stays where it is.'));
-    else if (sh.lock) lockRow.appendChild(hint('Locked: it cannot be moved, sized, turned, flipped or deleted.'));
+    if (S.studioLockAll) lockRow.appendChild(plainNote('Lock all is on, at the top, so every shape stays where it is.'));
+    else if (sh.lock) lockRow.appendChild(plainNote('Locked: it cannot be moved, sized, turned, flipped or deleted.'));
     r.editor.appendChild(lockRow);
     itemActs(r.editor, 'data-af-shape-act', shapesNow(), sh, SHAPES_MAX);
     const centers = el('<div class="af-row af-wrap"></div>');
@@ -22663,7 +22698,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       flips.appendChild(fb);
     }
     r.editor.appendChild(flips);
-    if (k.cover) r.editor.appendChild(hint('It covers the whole frame, cut from its middle, so it cannot be moved or sized.'));
+    if (k.cover) r.editor.appendChild(plainNote('It covers the whole frame, cut from its middle, so it cannot be moved or sized.'));
     else {
       const grid = el('<div class="af-shape-grid"></div>');
       const box = (key: string, label: string, value: number, min: number, max: number, help: string, take: (v: number) => void) => {
@@ -22756,8 +22791,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     lockBtn.setAttribute('aria-pressed', k.lock ? 'true' : 'false');
     lockBtn.setAttribute('data-af-sticker-act', 'lock');
     lockRow.appendChild(lockBtn);
-    if (S.studioLockAll) lockRow.appendChild(hint('Lock all is on, at the top, so every sticker stays where it is.'));
-    else if (k.lock) lockRow.appendChild(hint('Locked: it cannot be moved, sized, turned, flipped or deleted.'));
+    if (S.studioLockAll) lockRow.appendChild(plainNote('Lock all is on, at the top, so every sticker stays where it is.'));
+    else if (k.lock) lockRow.appendChild(plainNote('Locked: it cannot be moved, sized, turned, flipped or deleted.'));
     r.editor.appendChild(lockRow);
     itemActs(r.editor, 'data-af-sticker-act', list, k, STICKERS_MAX);
     r.editor.appendChild(toggle('Snap while moving', 'On by default. A sticker snaps to the middle, the edges, the thirds and the other stickers, with a thin line. Hold Alt, or Option on a Mac, to move it freely.', 'studioSnap'));
@@ -23621,7 +23656,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       const left = cast.filter((m) => !map[String(m.id)]);
       if (!left.length) {
-        if (!cast.length) people.appendChild(hint('Add people on the Cast tab to give one a color of their own.'));
+        if (!cast.length) people.appendChild(plainNote('Add people on the Cast tab to give one a color of their own.'));
         return;
       }
       let pick = String(left[0].id);
@@ -28287,7 +28322,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     addRow.appendChild(addOne);
     addRow.appendChild(addHere);
     box.appendChild(addRow);
-    box.appendChild(hint(notes.length >= NOTES_MAX ? 'Ten notes is the most a video can have.' : 'Add a note here starts it where the preview is. Notes are saved, so they can be used on the next video.'));
+    box.appendChild(plainNote(notes.length >= NOTES_MAX ? 'Ten notes is the most a video can have.' : 'Add a note here starts it where the preview is. Notes are saved, so they can be used on the next video.'));
   }
 
   // ---------- Projects ----------
@@ -28525,7 +28560,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       pickBox.replaceChildren();
       const list = await savedEntries();
       if (!list || !list.length) {
-        pickBox.appendChild(hint(list ? 'Nothing is saved in Saved audio yet. A message is saved after it plays, unless Keep saved audio is set to Do not keep it.' : 'Your saved audio could not be read: the backend did not answer.'));
+        pickBox.appendChild(plainNote(list ? 'Nothing is saved in Saved audio yet. A message is saved after it plays, unless Keep saved audio is set to Do not keep it.' : 'Your saved audio could not be read: the backend did not answer.'));
       } else {
         let pick = String(list[0].key);
         pickBox.appendChild(select('Saved performance', list.map((x) => ({ id: String(x.key), label: savedTitle(x) })), pick, (v) => (pick = v)));
@@ -30192,7 +30227,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     const pop = el('<div class="af-ws-pop" role="dialog" aria-label="Keyboard shortcuts" tabindex="-1" data-af-keylist><h2 class="af-ws-h">Keyboard shortcuts</h2></div>');
     pop.appendChild(keyTable());
-    pop.appendChild(hint(S.studioKeys === false ? 'They are off. Turn them on under Keyboard shortcuts in the list of parts.' : 'Turn them off under Keyboard shortcuts in the list of parts, if a key clashes with something else you use.'));
+    pop.appendChild(plainNote(S.studioKeys === false ? 'They are off. Turn them on under Keyboard shortcuts in the list of parts.' : 'Turn them off under Keyboard shortcuts in the list of parts, if a key clashes with something else you use.'));
     const row = el('<div class="af-row"></div>');
     const close = button('Close', () => hideKeyList());
     close.setAttribute('data-af-keyclose', '');
@@ -31053,7 +31088,7 @@ export function setup(ctx: Ctx, overrides?: any) {
                 sayLine(body.querySelector('[data-af-scenesaid]') as HTMLElement | null, why);
               };
               const name = (id: string) => (backList().find((b) => b.id === id) || backDefault()).name;
-              body.appendChild(hint(scenes.length > 1 ? 'Each scene has the background it is for. Pick another for one scene below.' : 'One scene. The Director starts a new one where the place or the time changes, or start one yourself below.'));
+              body.appendChild(plainNote(scenes.length > 1 ? 'Each scene has the background it is for. Pick another for one scene below.' : 'One scene. The Director starts a new one where the place or the time changes, or start one yourself below.'));
               scenes.forEach((sc, n) => {
                 const box = el('<div class="af-col af-scenebox" data-af-scene></div>');
                 box.setAttribute('data-af-scene', String(sc.i));
@@ -31994,7 +32029,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           if (runs) connBox.appendChild(runs);
         }
         const eng = engineFor(conn, conn.model);
-        connBox.appendChild(hint(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
+        connBox.appendChild(plainNote(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
         // Lumiverse's OpenRouter connection sends no format, so this is for
         // an ElevenLabs connection only.
         if (prov === 'elevenlabs') {
@@ -32011,7 +32046,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         engArea.show(engineWarnings(eng, conn, conn.model).map((text): Say => ({ kind: eng.supported ? 'warn' : 'bad', text })));
         const proxied = proxyNote(conn);
         if (proxied) {
-          const p = hint(esc(proxied));
+          const p = plainNote(esc(proxied));
           p.setAttribute('data-af-proxy', '');
           connBox.appendChild(p);
         }
@@ -32095,7 +32130,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     );
     a.appendChild(
       fold('How Auto Foley works with Lumiverse’s own voice settings', (body) => {
-        body.appendChild(hint('Auto Foley does its own reading, so most of Lumiverse’s Voice settings do not change it:'));
+        body.appendChild(plainNote('Auto Foley does its own reading, so most of Lumiverse’s Voice settings do not change it:'));
         body.appendChild(
           el(
             '<ul class="af-steps">' +
@@ -32174,6 +32209,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     p.appendChild(toggle('Save the performance to the message', 'Off by default. Auto Foley’s own player under each message already plays it again for free. On, the audio is also saved for Lumiverse’s player, which uses storage on the server.', 'saveAudio'));
     p.appendChild(keptAudioBox());
     p.appendChild(toggle('Reduce motion', 'Off by default. On, nothing in Auto Foley moves or fades. Your device’s own reduce motion setting does the same.', 'reduceMotion'));
+    p.appendChild(toggle('Show help', 'On by default. Off hides every ? and the lines that say what a part is for. Warnings still show.', 'showHelp'));
     page.appendChild(p);
     page.appendChild(audienceCard());
     page.appendChild(lookCard());
@@ -32834,7 +32870,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (now.supported) {
       const head = el('<div class="af-col" data-af-engine-now></div>');
       head.appendChild(el('<span class="af-lab">In use now: ' + esc(now.label) + '</span>'));
-      head.appendChild(hint(esc(engineAbility(now))));
+      head.appendChild(plainNote(esc(engineAbility(now))));
       head.appendChild(noteField(now));
       c.appendChild(head);
     }
@@ -32843,13 +32879,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     // engine table. With no engine in use, each is listed on its own.
     const engineFold = (e: Engine) =>
       fold(e.label, (body) => {
-        body.appendChild(hint(esc(engineAbility(e))));
+        body.appendChild(plainNote(esc(engineAbility(e))));
         body.appendChild(noteField(e));
       });
     const others = ENGINE_LIST.filter((e) => !(now.supported && e.id === now.id));
     if (now.supported) {
       const rest = fold('Other engines (' + others.length + ')', (body) => {
-        body.appendChild(hint('Their notes are not sent while Auto Foley’s connection runs ' + esc(now.label) + '.'));
+        body.appendChild(plainNote('Their notes are not sent while Auto Foley’s connection runs ' + esc(now.label) + '.'));
         for (const e of others) body.appendChild(engineFold(e));
       });
       rest.setAttribute('data-af-engine-rest', '');
