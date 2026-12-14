@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.23.0';
+const VERSION = '1.24.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -26,6 +26,7 @@ const DEFAULT_SETTINGS = {
     voiceSpeed: 1,
     soundVolume: 0.8,
     reduceMotion: false,
+    showHelp: true,
     directorOn: true,
     directorConnection: '',
     backupOn: false,
@@ -964,6 +965,7 @@ function cleanSettings(raw) {
         voiceSpeed: num(r.voiceSpeed, 0.5, 2, d.voiceSpeed),
         soundVolume: num(r.soundVolume, 0, 1, d.soundVolume),
         reduceMotion: bool(r.reduceMotion, d.reduceMotion),
+        showHelp: bool(r.showHelp, d.showHelp),
         directorOn: bool(r.directorOn, d.directorOn),
         directorConnection: str(r.directorConnection, 80),
         backupOn: bool(r.backupOn, d.backupOn),

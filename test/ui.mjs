@@ -968,6 +968,77 @@ if (section("perform")) {
 }
 
 
+if (section("Show help hides every hint")) {
+  // Off, no "?" and no line of help shows on any tab, and the warnings
+  // still do. The lines close over several frames, or at once with Reduce
+  // motion. On again, they come back. At a phone width and a laptop width.
+  const seen = () => {
+    const shown = (n) => !!n.getClientRects().length && getComputedStyle(n).visibility !== "hidden" && n.getBoundingClientRect().height > 0.5;
+    return {
+      q: [...document.querySelectorAll("#drawer .af-q")].filter(shown).length,
+      help: [...document.querySelectorAll("#drawer [data-af-help]")].filter(shown).length,
+    };
+  };
+  const count = async (page) => {
+    const sum = { q: 0, help: 0 };
+    for (const id of TABS) {
+      await toTab(page, id);
+      await page.waitForTimeout(200);
+      const n = await page.evaluate(seen);
+      sum.q += n.q;
+      sum.help += n.help;
+    }
+    return sum;
+  };
+  for (const size of SIZES) {
+    for (const still of [false, true]) {
+      const where = size.name + (still ? ", Reduce motion on" : "");
+      console.log("Show help: " + where);
+      const { context, page, errors } = await open(THEMES[0], size, 1, still ? "window.__settings.reduceMotion = true" : null);
+      const before = await count(page);
+      check(before.q > 10 && before.help > 3, where + ": with Show help on, there are \"?\" buttons and help lines to hide (" + JSON.stringify(before) + ")");
+      await toTab(page, "settings");
+      await page.waitForTimeout(200);
+      const sw = page.locator('#drawer [data-af-row="showHelp"] input[type="checkbox"]');
+      check((await sw.count()) === 1, where + ": the switch is in the panel");
+      if (await sw.count()) {
+        await page.evaluate(() => {
+          const one = [...document.querySelectorAll("#drawer [data-af-help]")].find((n) => n.getBoundingClientRect().height > 4);
+          if (one) { one.setAttribute("data-watch", ""); one.scrollIntoView({ block: "center" }); }
+        });
+        const watch = page.locator("[data-watch]").evaluate((el) => {
+          const out = [];
+          const t0 = performance.now();
+          return new Promise((r) => {
+            const step = () => {
+              out.push(Math.round(el.getBoundingClientRect().height * 10) / 10);
+              if (performance.now() - t0 < 500) requestAnimationFrame(step);
+              else r(out);
+            };
+            requestAnimationFrame(step);
+          });
+        });
+        await sw.evaluate((el) => el.click());
+        const heights = await watch;
+        await page.waitForTimeout(400);
+        const between = heights.filter((h, i) => i > 0 && h > 0.5 && h < heights[0] - 0.5).length;
+        if (still) check(between === 0, where + ": a line of help goes at once (" + heights.join(",") + ")");
+        else check(between >= 3, where + ": a line of help closes over several frames (" + heights.join(",") + ")");
+        const after = await count(page);
+        check(after.q === 0 && after.help === 0, where + ": with Show help off, no \"?\" and no help line shows on any tab (" + JSON.stringify(after) + ")");
+        await toTab(page, "settings");
+        await page.waitForTimeout(200);
+        await page.locator('#drawer [data-af-row="showHelp"] input[type="checkbox"]').evaluate((el) => el.click());
+        await page.waitForTimeout(500);
+        const back = await count(page);
+        check(back.q === before.q && back.help === before.help, where + ": on again, they all come back (" + JSON.stringify({ before, back }) + ")");
+      }
+      check(errors.length === 0, where + ": no console errors (" + errors.join(" | ") + ")");
+      await context.close();
+    }
+  }
+}
+
 if (section("no pressed button is cut off")) {
   // A pressed button goes down 2 pixels. One at the bottom edge of a box
   // that clips or scrolls loses its lower edge while it is held. Every

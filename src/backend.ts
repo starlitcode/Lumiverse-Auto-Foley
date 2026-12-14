@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.23.0';
+const VERSION = '1.24.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -190,6 +190,7 @@ interface Settings {
   voiceSpeed: number;
   soundVolume: number;
   reduceMotion: boolean;
+  showHelp: boolean;
   // The Director.
   directorOn: boolean;
   directorConnection: string;
@@ -591,6 +592,7 @@ const DEFAULT_SETTINGS: Settings = {
   voiceSpeed: 1,
   soundVolume: 0.8,
   reduceMotion: false,
+  showHelp: true,
   directorOn: true,
   directorConnection: '',
   backupOn: false,
@@ -1515,6 +1517,7 @@ function cleanSettings(raw: any): Settings {
     voiceSpeed: num(r.voiceSpeed, 0.5, 2, d.voiceSpeed),
     soundVolume: num(r.soundVolume, 0, 1, d.soundVolume),
     reduceMotion: bool(r.reduceMotion, d.reduceMotion),
+    showHelp: bool(r.showHelp, d.showHelp),
     directorOn: bool(r.directorOn, d.directorOn),
     directorConnection: str(r.directorConnection, 80),
     backupOn: bool(r.backupOn, d.backupOn),
