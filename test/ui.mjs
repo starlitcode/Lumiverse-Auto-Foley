@@ -8293,6 +8293,102 @@ if (section("watermarks")) {
   }
 }
 
+if (section("title and placement")) {
+  console.log("Title style, title place and moves, word and picture moves, template search, Duplicate on notes, no subtitle in the header");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, "Object.assign(window.__settings, { videoTitleText: 'Kestrel Bay', videoTitleInk: '#00ff66', videoInk: '#ff00ff', videoByline: '', videoEdges: 0, videoNotes: [{ text: 'Tide at noon', when: 'all', from: 0, secs: 4, place: 'bottom' }] });");
+    check(!(await page.locator(".af-brand-sub").count()), size.name + ": the header has no line under the name");
+    await openWs(page);
+    await page.waitForTimeout(1500);
+    // Where the pixels of one color are, as parts of the frame, at a time.
+    const spot = (t, kind) => page.evaluate(async ([t, kind]) => {
+      const r = document.querySelector("[data-af-scrub] input");
+      r.step = "any";
+      r.value = String(t);
+      r.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x)));
+      const c = document.querySelector("[data-af-videopreview]");
+      const W = c.width, H = c.height;
+      const d = c.getContext("2d").getImageData(0, 0, W, H).data;
+      let n = 0, sx = 0, sy = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const [rr, gg, bb] = [d[i], d[i + 1], d[i + 2]];
+        const hit = kind === "green" ? gg > 90 && gg - rr > 60 && gg - bb > 30 : rr > 180 && bb > 180 && gg < 90;
+        if (!hit) continue;
+        n++;
+        sx += (i / 4) % W;
+        sy += Math.floor(i / 4 / W);
+      }
+      return { n, x: n ? +(sx / n / W).toFixed(3) : -1, y: n ? +(sy / n / H).toFixed(3) : -1 };
+    }, [t, kind]);
+    const setNum = async (key, v) => {
+      const box = page.locator('[data-af-row="' + key + '"] input').first();
+      await box.fill(String(v));
+      await box.dispatchEvent("change");
+      await page.waitForTimeout(400);
+    };
+    const pickSeg = async (key, label) => {
+      await page.locator('[data-af-row="' + key + '"] button', { hasText: label }).first().click();
+      await page.waitForTimeout(400);
+    };
+    const pickSel = async (key, v) => {
+      await page.locator('[data-af-row="' + key + '"] select').first().selectOption(v);
+      await page.waitForTimeout(400);
+    };
+    const mid = await spot(1.2, "green");
+    check(mid.n > 200 && Math.abs(mid.y - 0.5) < 0.08 && Math.abs(mid.x - 0.5) < 0.06, size.name + ": the title is in the middle by default (" + JSON.stringify(mid) + ")");
+    await wsSec(page, "Title and ending");
+    await pickSeg("videoTitlePlace", "Top");
+    const top = await spot(1.2, "green");
+    check(top.n > 200 && top.y < 0.33, size.name + ": Top puts the title near the top (" + JSON.stringify(top) + ")");
+    await pickSeg("videoTitleAlign", "Left");
+    const left = await spot(1.2, "green");
+    check(left.x < 0.42, size.name + ": Left lines the title up on the left (" + JSON.stringify(left) + ")");
+    await setNum("videoTitleX", 20);
+    await setNum("videoTitleY", 30);
+    const moved = await spot(1.2, "green");
+    check(moved.x - left.x > 0.12 && moved.y - left.y > 0.2, size.name + ": the title moves across and down by its boxes (" + JSON.stringify(left) + " to " + JSON.stringify(moved) + ")");
+    const n = {};
+    for (const st of ["line", "none", "frame", "both", "sides"]) {
+      await pickSel("videoTitleStyle", st);
+      n[st] = (await spot(1.2, "green")).n;
+    }
+    check(n.none < n.line && n.line < n.both && n.none < n.sides && n.none < n.frame, size.name + ": each title style draws its own lines (" + JSON.stringify(n) + ")");
+    check((await page.evaluate(() => window.__settings.videoTitleStyle)) === "sides", size.name + ": the title style is saved");
+    // The words and their move.
+    await wsSec(page, "Shape and words");
+    const words0 = await spot(4.85, "pink");
+    await setNum("videoWordsX", 25);
+    await setNum("videoWordsY", -20);
+    const words1 = await spot(4.85, "pink");
+    check(words0.n > 200 && words1.x - words0.x > 0.15 && words0.y - words1.y > 0.12, size.name + ": the words move across and up by their boxes (" + JSON.stringify(words0) + " to " + JSON.stringify(words1) + ")");
+    // Template search.
+    await wsSec(page, "Templates");
+    const shown = () => page.evaluate(() => [...document.querySelectorAll("[data-af-tpl]")].filter((b) => !b.hidden).map((b) => b.getAttribute("data-af-tpl")));
+    const all = (await shown()).length;
+    await page.locator("[data-af-tplfind]").fill("pride");
+    await page.waitForTimeout(200);
+    const pride = await shown();
+    await page.locator("[data-af-tplfind]").fill("qqzzxx");
+    await page.waitForTimeout(200);
+    const none = await shown();
+    const noneSaid = await page.locator("[data-af-tplnone]").evaluate((e) => (e.hidden ? "" : e.textContent));
+    await page.locator("[data-af-tplfind]").fill("");
+    await page.waitForTimeout(200);
+    check(all > 80 && pride.length > 0 && pride.length < 20 && pride.includes("pride") && !none.length && /No template matches/.test(noneSaid) && (await shown()).length === all, size.name + ": the template search shows only matches, says when none match, and shows all again when emptied (" + pride.length + " for pride)");
+    // Duplicate on a note.
+    await wsSec(page, "Notes");
+    await page.locator("[data-af-notedup]").first().click();
+    await page.waitForTimeout(500);
+    const notes = await page.evaluate(() => window.__settings.videoNotes.map((x) => x.text));
+    check(notes.length === 2 && notes[0] === "Tide at noon" && notes[1] === "Tide at noon", size.name + ": Duplicate puts a copy of the note after it (" + JSON.stringify(notes) + ")");
+    const m = await page.evaluate(MEASURE, size.touch);
+    check(!m.overflow.length && !m.small.length, size.name + ": the rows fit. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("seek bar")) {
   console.log("The full-screen seek bar fills to its knob, and its track shows on black");
   for (const size of SIZES) {
@@ -15778,12 +15874,38 @@ if (section("template words over shapes")) {
       const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
       const lum = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
       const out = [];
-      for (const t of [2.2, 4.85, 6.25, 7.65, 9.85, 11.85, 14.25, 16.45, 18.45, 21.05]) {
+      for (const t of [1.3, 1.75, 2.2, 4.85, 6.25, 7.65, 9.85, 11.85, 14.25, 16.45, 18.45, 21.05]) {
         const A = await at(t);
         P.fillText = function () {};
         P.strokeText = function () {};
         let B;
         try { B = await at(t); } finally { P.fillText = fill; P.strokeText = stroke; }
+        // Where the letters at full strength are: each drawn once more in
+        // magenta with no shadow. Letters so close to what is behind them
+        // that they hardly change the picture are counted here, since the
+        // rest of the check reads only what changed.
+        P.strokeText = function () {};
+        P.fillText = function (...args) {
+          if (this.globalAlpha < 0.9) return;
+          this.save();
+          this.fillStyle = "#ff00ff";
+          this.shadowColor = "transparent";
+          fill.apply(this, args);
+          this.restore();
+        };
+        let M;
+        try { M = await at(t); } finally { P.fillText = fill; P.strokeText = stroke; }
+        let marked = 0, shows = 0;
+        for (let i = 0; i < M.length; i += 4) {
+          if (!(M[i] > 230 && M[i + 2] > 230 && M[i + 1] < 40) || (B[i] > 230 && B[i + 2] > 230 && B[i + 1] < 40)) continue;
+          marked++;
+          const a = lum(A, i), b = lum(B, i);
+          if ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 2) shows++;
+        }
+        if (marked >= 200 && shows / marked < 0.4) {
+          out.push({ t, share: 1 - shows / marked, n: marked, ink: "faint", behind: "" });
+          continue;
+        }
         // The ink: the most common color, in steps of 16, among the pixels
         // the words change most.
         const changed = [];

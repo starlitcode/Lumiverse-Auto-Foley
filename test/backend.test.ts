@@ -3924,3 +3924,19 @@ describe("which tab plays a reply", () => {
     expect(await claim("play:g1:m1", "tabC", "bryn")).toBe(true);
   });
 });
+
+describe("title, placement and picture settings", () => {
+  const h = host();
+  test("are kept within their choices and ranges", () => {
+    const d = h.box.cleanSettings({});
+    expect([d.videoTitleStyle, d.videoTitlePlace, d.videoTitleAlign, d.videoTitleX, d.videoWordsY, d.videoPicX, d.videoRingFill]).toEqual(["line", "middle", "center", 0, 0, 0, "solid"]);
+    const c = h.box.cleanSettings({
+      videoTitleStyle: "frame", videoTitlePlace: "top", videoTitleAlign: "right", videoTitleX: 99, videoTitleY: -80, videoWordsX: 12.6,
+      videoPicX: "-30", videoPicShape: "arch", videoMove: "circle", videoTitleInk: "#e8d8b4", videoRingFill: "linear", videoRingStops: ["#ff00aa", "nope"],
+    });
+    expect([c.videoTitleStyle, c.videoTitlePlace, c.videoTitleAlign, c.videoTitleX, c.videoTitleY, c.videoWordsX, c.videoPicX]).toEqual(["frame", "top", "right", 45, -45, 13, -30]);
+    expect([c.videoPicShape, c.videoMove, c.videoTitleInk, c.videoRingFill, c.videoRingStops]).toEqual(["arch", "circle", "#e8d8b4", "linear", ["#ff00aa"]]);
+    const bad = h.box.cleanSettings({ videoTitleStyle: "wavy", videoTitlePlace: "left", videoPicShape: "star", videoMove: "spin", videoTitleInk: "red" });
+    expect([bad.videoTitleStyle, bad.videoTitlePlace, bad.videoPicShape, bad.videoMove, bad.videoTitleInk]).toEqual(["line", "middle", "circle", "rise", ""]);
+  });
+});
