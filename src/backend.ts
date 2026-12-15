@@ -61,6 +61,9 @@ interface CastMember {
   moodPics: string[];
   // Whether the Studio's videos show their picture and mood pictures.
   videoPic: boolean;
+  // The engine settings below, before they were kept for each connection.
+  // A connection the person has no settings for yet uses these, so nothing
+  // set before is lost.
   stability: number;
   similarity: number;
   style: number;
@@ -68,6 +71,9 @@ interface CastMember {
   // More settings for the person's engine, sent only to the engine that
   // takes each one. PARAM_SPEC says which keys there are.
   params: Record<string, number | string | boolean>;
+  // Their engine settings on each connection, by connection id, so a change
+  // made for one engine leaves the others as they were.
+  tunes: Record<string, Tune>;
   // How this person speaks, for the Director, such as "gets quieter instead of louder when angry".
   note: string;
   // How words are said in their lines, one pair on each line. Only the
@@ -885,6 +891,7 @@ function narrator(): CastMember {
     style: 0,
     speed: 1,
     params: {},
+    tunes: {},
     note: 'Calm and clear. Reads what happens between the lines of dialogue.',
     sayAs: '',
     sample: '',
@@ -1188,6 +1195,33 @@ function cleanPicture(v: any): string {
 }
 
 // A person's voice on each connection. Kept for at most 20 connections.
+// A person's engine settings on one connection.
+interface Tune {
+  stability: number;
+  similarity: number;
+  style: number;
+  speed: number;
+  params: Record<string, number | string | boolean>;
+}
+// A person's engine settings for each connection, by connection id.
+function cleanTunes(v: any): Record<string, Tune> {
+  const out: Record<string, Tune> = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const k of Object.keys(v).slice(0, 20)) {
+    const id = str(k, 80);
+    const e = v[k];
+    if (!id || !e || typeof e !== 'object' || Array.isArray(e)) continue;
+    out[id] = {
+      stability: num(e.stability, 0, 1, 0.5),
+      similarity: num(e.similarity, 0, 1, 0.75),
+      style: num(e.style, 0, 1, 0),
+      speed: num(e.speed, 0.5, 2, 1),
+      params: cleanParams(e.params),
+    };
+  }
+  return out;
+}
+
 function cleanVoices(v: any): Record<string, { voice: string; voiceName: string; model: string }> {
   const out: Record<string, { voice: string; voiceName: string; model: string }> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
@@ -1304,6 +1338,7 @@ function cleanMember(m: any): CastMember | null {
     // and the panel keeps its slider in that range for an ElevenLabs voice.
     speed: num(m.speed, 0.5, 2, base.speed),
     params: cleanParams(m.params),
+    tunes: cleanTunes(m.tunes),
     note: str(m.note, NOTE_MAX),
     sayAs: str(m.sayAs, 1000),
     sample: str(m.sample, SAMPLE_MAX),

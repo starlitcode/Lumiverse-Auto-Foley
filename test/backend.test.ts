@@ -3925,6 +3925,17 @@ describe("which tab plays a reply", () => {
   });
 });
 
+describe("a person's settings for each connection", () => {
+  const h = host();
+  test("are kept by connection id, within their ranges", () => {
+    const c = h.box.cleanSettings({ cast: [{ id: "a", name: "Wren", tunes: { t1: { speed: 9, stability: 0.3, params: { temperature: 1.3, nope: 1 } }, "": { speed: 1 }, t2: "bad" } }] });
+    const m = c.cast.find((x: any) => x.id === "a");
+    expect(Object.keys(m.tunes)).toEqual(["t1"]);
+    expect(m.tunes.t1).toEqual({ stability: 0.3, similarity: 0.75, style: 0, speed: 2, params: { temperature: 1.3 } });
+    expect(h.box.cleanSettings({ cast: [{ id: "b", name: "Odo" }] }).cast.find((x: any) => x.id === "b").tunes).toEqual({});
+  });
+});
+
 describe("the opening's length", () => {
   const h = host();
   test("is 0.6 seconds by default, kept from 0 to 5, to a tenth", () => {

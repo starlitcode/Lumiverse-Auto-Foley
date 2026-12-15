@@ -172,6 +172,8 @@ On every engine but Eleven v3, the bag is played as a sound effect after the fir
 A person can speak through a connection of their own. Open them in the **Cast** tab and pick it under **Connection**. For example, the narrator can use a local Chatterbox server while the characters use ElevenLabs.
 
 - Each connection keeps its own voice and model for that person.
+- Each connection also keeps its own settings for that person: **Stability**, **Similarity**, **Speed** and everything under **More settings**. A change made on one connection leaves the others as they were, so you can move to another engine and back without setting anything again.
+- A connection you have not changed settings on yet starts from the settings the person had before 1.26.0.
 - The Director writes for Auto Foley's own connection. A line spoken by someone on another engine is fitted to that engine before it is sent.
 
 ## A model Lumiverse does not list

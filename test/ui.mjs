@@ -6013,6 +6013,62 @@ if (section("fish saved")) {
   await context.close();
 }
 
+if (section("settings for each connection")) {
+  console.log("A person's engine settings are kept for each connection, so a change for one engine leaves the others as they were");
+  const conns = [
+    { id: "t1", name: "Gemini here", provider: "google_tts", model: "gemini-3.8-flash-tts", is_default: true, has_api_key: true },
+    { id: "t2", name: "Fish here", provider: "fish_audio", model: "s2.1-pro", is_default: false, has_api_key: true },
+  ];
+  const tunes = { t1: { stability: 0.5, similarity: 0.75, style: 0, speed: 1, params: { temperature: 1.3 } }, t2: { stability: 0.5, similarity: 0.75, style: 0, speed: 1, params: { temperature: 0.4 } } };
+  const sentOn = async (connId) => {
+    const pre = "(" + ((c) => {
+      window.__ttsList = c.conns;
+      window.__settings.ttsConnection = c.connId;
+      window.__settings.cast = window.__settings.cast.map((m) => (m.id === "a" ? Object.assign({}, m, { params: { temperature: 0.9 }, tunes: c.tunes }) : m));
+    }).toString() + ")(" + JSON.stringify({ conns, connId, tunes }) + ")";
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, pre);
+    await page.evaluate(() => { window.__clipMs = 200; window.__synth = []; });
+    await toTab(page, "stage");
+    await page.waitForTimeout(150);
+    await pressMessage(page);
+    await page.waitForTimeout(2500);
+    const sent = await page.evaluate(() => (window.__synth || []).map((b) => ({ text: b.text, parameters: b.parameters || {} })));
+    await context.close();
+    return { hers: sent.find((b) => /You are late/.test(b.text || "")), errors };
+  };
+  const g = await sentOn("t1");
+  check(!!g.hers && g.hers.parameters.temperature === 1.3, "on the Gemini connection, her Gemini temperature is sent (" + JSON.stringify(g.hers && g.hers.parameters) + ")");
+  const f = await sentOn("t2");
+  check(!!f.hers && f.hers.parameters.temperature === 0.4, "on the Fish Audio connection, her Fish Audio temperature is sent (" + JSON.stringify(f.hers && f.hers.parameters) + ")");
+  check(!g.errors.length && !f.errors.length, "no page errors. " + g.errors.concat(f.errors).slice(0, 2).join(" | "));
+  // A change made on the Fish Audio connection is kept for it alone.
+  for (const size of SIZES) {
+    const where = size.name;
+    const pre = "(" + ((c) => {
+      window.__ttsList = c.conns;
+      window.__settings.ttsConnection = "t2";
+      window.__settings.cast = window.__settings.cast.map((m) => (m.id === "a" ? Object.assign({}, m, { params: { temperature: 0.9 }, tunes: { t1: c.tunes.t1 } }) : m));
+    }).toString() + ")(" + JSON.stringify({ conns, tunes }) + ")";
+    const { context, page, errors } = await open(THEMES[0], size, 1, pre);
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    await page.locator('.af-person[data-person="a"] .af-person-head').click();
+    await page.waitForTimeout(600);
+    await page.locator('.af-person[data-person="a"] [data-af-more] .af-fold').first().click();
+    await page.waitForTimeout(500);
+    const box = page.locator('.af-person[data-person="a"] [data-af-more] .af-col', { hasText: "Repetition penalty" }).locator("input").first();
+    await box.fill("1.5");
+    await box.blur();
+    await page.waitForTimeout(400);
+    const m = await page.evaluate(() => window.__settings.cast.find((x) => x.id === "a"));
+    const t = m.tunes || {};
+    check(t.t2 && t.t2.params.repetition === 1.5 && t.t2.params.temperature === 0.9, where + ": the change is kept for the Fish Audio connection, which starts from her earlier settings (" + JSON.stringify(t.t2) + ")");
+    check(t.t1 && JSON.stringify(t.t1) === JSON.stringify(tunes.t1) && JSON.stringify(m.params) === JSON.stringify({ temperature: 0.9 }), where + ": her Gemini settings and her earlier settings are left as they were (" + JSON.stringify([t.t1, m.params]) + ")");
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("connection settings")) {
   console.log("Every voice setting is the person's own or the service's default, never the one saved on the connection");
   // Fish Audio: every setting Lumiverse would take from the connection.
@@ -6062,7 +6118,7 @@ if (section("connection settings")) {
     await box.fill("999");
     await box.blur();
     await page.waitForTimeout(400);
-    const held = await page.evaluate(() => (window.__settings.cast.find((m) => m.id === "a").params || {}).chunk);
+    const held = await page.evaluate(() => (((window.__settings.cast.find((m) => m.id === "a").tunes || {}).t1 || {}).params || {}).chunk);
     check(held === 300 && (await box.inputValue()) === "300", where + ": Part length is held to 300 (" + held + ")");
     const m = await page.evaluate(MEASURE, !!size.touch);
     check(!m.overflow.length && !m.small.length, where + ": the rows fit, with tap targets big enough. " + m.overflow.concat(m.small).slice(0, 3).join("; "));

@@ -13,6 +13,7 @@ _2026-12-14_
 ### Added
 
 - **The opening, in seconds.** Under **Title and ending** in the Studio, this sets how long the video takes to fade in, as **The ending, in seconds** does for the end. It is 0.6 by default, the same fade as before. A higher number fades in more slowly, and 0 starts at once.
+- **Settings kept for each connection.** A person's **Stability**, **Similarity**, **Speed** and **More settings** are now kept for each TTS connection, as their voice and model already were. A change made for one engine, such as Fish Audio, leaves their settings for another, such as Gemini, as they were. A connection with no changes yet starts from the settings the person had before. See [Mixing engines](docs/engines.md#mixing-engines).
 
 ---
 

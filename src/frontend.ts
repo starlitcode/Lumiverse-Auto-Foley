@@ -3126,6 +3126,15 @@ function sceneMoodOf(line: { i?: number; mood?: string }, lines?: { i?: number; 
   return '';
 }
 
+// A person's engine settings on one connection.
+interface Tune {
+  stability: number;
+  similarity: number;
+  style: number;
+  speed: number;
+  params: Record<string, any>;
+}
+
 interface Member {
   // The name the panel and the players show. The Director keeps using the
   // name, which is how lines are matched to people.
@@ -3161,10 +3170,14 @@ interface Member {
   sayAs?: string;
   // What Hear a sample says in their voice. Empty uses the built-in line.
   sample?: string;
+  // The engine settings from before they were kept for each connection. A
+  // connection with no settings of its own yet uses these.
   stability: number;
   similarity: number;
   style: number;
   speed: number;
+  // Their engine settings on each connection, by connection id.
+  tunes?: Record<string, Tune>;
   note: string;
   gender: string;
   muted: boolean;
@@ -4203,6 +4216,21 @@ export function setup(ctx: Ctx, overrides?: any) {
     return own || activeConnection();
   }
 
+  // A person's engine settings on one connection: the ones kept for it, or
+  // the ones they had before settings were kept for each connection. A
+  // change on one connection leaves every other connection's as it was, so
+  // a reader can move between engines and back.
+  function tuneOf(m: Member, conn: any): Tune {
+    const own = conn && m.tunes ? m.tunes[conn.id] : null;
+    if (own) return own;
+    return { stability: m.stability, similarity: m.similarity, style: m.style, speed: m.speed, params: Object.assign({}, m.params || {}) };
+  }
+  function setTune(m: Member, conn: any, patch: Partial<Tune>) {
+    if (!conn) return;
+    m.tunes = Object.assign({}, m.tunes || {});
+    m.tunes[conn.id] = Object.assign({}, tuneOf(m, conn), patch);
+  }
+
   // A person's voice and model on one connection. Voices belong to a
   // connection, so each connection keeps its own pick. A pick from before
   // connections were told apart was always an ElevenLabs voice.
@@ -4674,8 +4702,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const style = styleFor(line, eng);
     const provider = String(conn.provider || '').toLowerCase();
     const params: any = {};
-    const speed = m ? Number(m.speed) || 1 : 1;
-    const own: Record<string, any> = (m && m.params) || {};
+    const tune = m ? tuneOf(m, conn) : null;
+    const speed = tune ? Number(tune.speed) || 1 : 1;
+    const own: Record<string, any> = (tune && tune.params) || {};
     const has = (k: string) => own[k] !== undefined && own[k] !== '';
     // Auto Foley replaces Lumiverse's TTS. Lumiverse adds what is saved on
     // the connection, and some defaults of its own, under what is sent here,
@@ -4696,8 +4725,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       // at ElevenLabs' own defaults. Lumiverse's OpenRouter connection sends
       // only the text, the voice and the speed, so none of these reach it
       // there.
-      if (m) params.stability = stabilityFor(model, m.stability, line.big);
-      if (m && /^eleven_v4/.test(model)) params.similarity_boost = m.similarity;
+      if (tune) params.stability = stabilityFor(model, tune.stability, line.big);
+      if (tune && /^eleven_v4/.test(model)) params.similarity_boost = tune.similarity;
       else over('similarity_boost', 0.75);
       over('speed', 1);
       over('use_speaker_boost', true);
@@ -19506,12 +19535,12 @@ export function setup(ctx: Ctx, overrides?: any) {
   // that takes it, and the one left at its default is not sent at all, so the
   // connection's own setting in Lumiverse applies.
   function moreSettings(m: Member, cn: any, eng: Engine): HTMLElement[] {
-    const own: Record<string, any> = m.params || {};
+    const own: Record<string, any> = tuneOf(m, cn).params || {};
     const setP = (k: string, v: any) => {
-      const next = Object.assign({}, m.params || {});
+      const next = Object.assign({}, tuneOf(m, cn).params || {});
       if (v === undefined || v === '') delete next[k];
       else next[k] = v;
-      m.params = next;
+      setTune(m, cn, { params: next });
       save();
     };
     const prov = String((cn && cn.provider) || '').toLowerCase();
@@ -19864,15 +19893,15 @@ export function setup(ctx: Ctx, overrides?: any) {
               { id: '0', label: 'Creative' },
               { id: '0.5', label: 'Natural' },
               { id: '1', label: 'Robust' },
-            ], String(stabilityFor('eleven_v3', m.stability, false)), (v) => {
-              m.stability = Number(v);
+            ], String(stabilityFor('eleven_v3', tuneOf(m, cn).stability, false)), (v) => {
+              setTune(m, cn, { stability: Number(v) });
               save();
             }, 'Eleven v3 has three settings. Creative is the most expressive and can drift. Robust is the steadiest and acts the least. Natural is the default.'),
           );
         } else {
           voiceBox.appendChild(
-            numberRow('Stability', m.stability, 0, 1, 0.05, (v) => {
-              m.stability = v;
+            numberRow('Stability', tuneOf(m, cn).stability, 0, 1, 0.05, (v) => {
+              setTune(m, cn, { stability: v });
               save();
             }, 'Lower is more expressive and varied. Higher is steadier and more even. 0.50 by default.'),
           );
@@ -19882,8 +19911,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       // Only the settings the model takes. Eleven v4 takes Similarity, and
       // Eleven v3 does not.
       if (eng.eleven && !viaOpenRouter && /^eleven_v4/.test(pick.model || cn.model || '')) {
-        g2.appendChild(numberRow('Similarity', m.similarity, 0, 1, 0.05, (v) => {
-          m.similarity = v;
+        g2.appendChild(numberRow('Similarity', tuneOf(m, cn).similarity, 0, 1, 0.05, (v) => {
+          setTune(m, cn, { similarity: v });
           save();
         }, 'How closely ElevenLabs keeps to the original voice. 0.75 by default.'));
       }
@@ -19892,9 +19921,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (!/^gemini/.test(eng.id) && !eng.eleven && !viaOpenRouter) {
         const lo = eng.speed ? eng.speed[0] : 0.5;
         const hi = eng.speed ? eng.speed[1] : 2;
-        const at = Math.min(hi, Math.max(lo, Number(m.speed) || 1));
+        const at = Math.min(hi, Math.max(lo, Number(tuneOf(m, cn).speed) || 1));
         g2.appendChild(numberRow('Speed', at, lo, hi, 0.05, (v) => {
-          m.speed = v;
+          setTune(m, cn, { speed: v });
           save();
         }, 'How fast they speak, from ' + lo + ' to ' + hi + '. 1.00 by default.'));
       }
@@ -19991,8 +20020,8 @@ export function setup(ctx: Ctx, overrides?: any) {
           const row = el('<div class="af-row"></div>');
           row.appendChild(
             button('Back to defaults', () => {
-              if (!m.params || !Object.keys(m.params).length) return alreadyLine(body, 'These are already the defaults. Nothing changed.');
-              m.params = {};
+              if (!Object.keys(tuneOf(m, cn).params || {}).length) return alreadyLine(body, 'These are already the defaults. Nothing changed.');
+              setTune(m, cn, { params: {} });
               save();
               drawVoice();
             }),
@@ -34520,7 +34549,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         lines.push(
           '  ' + role + ': added by ' + m.addedBy + (m.connection ? ', own connection ' + (connById(m.connection) ? engineFor(connById(m.connection)).id : 'gone') : '') +
             ', voice ' + (pickOf(m, connOf(m)).voice ? 'picked' : 'the connection\'s') + ', model ' + (pickOf(m, connOf(m)).model || 'the connection\'s') +
-            ', stability ' + m.stability + ', similarity ' + m.similarity + ', style ' + m.style + ', speed ' + m.speed + (m.muted ? ', not voiced' : '') +
+            (() => { const t = tuneOf(m, connOf(m)); return ', stability ' + t.stability + ', similarity ' + t.similarity + ', style ' + t.style + ', speed ' + t.speed + ', settings kept for ' + Object.keys(m.tunes || {}).length + (Object.keys(m.tunes || {}).length === 1 ? ' connection' : ' connections'); })() + (m.muted ? ', not voiced' : '') +
             (m.note ? ', has a note' : '') + (m.sample ? ', has a sample line' : ''),
         );
       });
