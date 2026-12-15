@@ -19,6 +19,7 @@ _2026-12-14_
 
 - **No limit on the Director's prompt.** A prompt of your own longer than 20,000 characters was cut short with no warning. The prompt, its notes, its questions and **Patterns to leave out** now keep what you write. [Questions people ask](docs/questions.md#setting-it-up) says which boxes have a limit, and why.
 - **A gap above the held tabs.** Scrolled down, the row of tabs now stops 8 pixels below the top edge of the drawer, with the drawer's own color above it. Before, it sat flush against the edge.
+- **Easier to read names in the Blue template.** The names, captions and the line under the title in the **Blue** template are a lighter blue, so they stand out more from the dark blue behind them. A video made with Blue before looks a little different if you use the template again.
 
 ### Fixed
 
