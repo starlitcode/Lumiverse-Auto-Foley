@@ -46,7 +46,7 @@ Each tab of the panel has a page of its own:
 
 ## Reporting a problem
 
-First check [Questions people ask](questions.md). If your problem is not there:
+First check [Questions people ask](questions.md) and [When something goes wrong](troubleshooting.md). If your problem is not there:
 
 1. Open the **Settings** tab and find **Debug info**.
 2. Tick what to include, and press **Build preview**.
