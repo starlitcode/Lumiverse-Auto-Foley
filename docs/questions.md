@@ -189,10 +189,6 @@ Lumiverse sends back only the sound of each line, with no word times. So Auto Fo
 
 Lumiverse did not answer when Auto Foley asked for your settings, or said the read failed. This can happen while Lumiverse restarts after an update, or while the page has no connection. Your changes are kept in this browser for now, and your account is asked again every 10 seconds. Once it answers, your account's settings are used. If the warning comes back every time you open Lumiverse, make a report with **Debug info**. See [Reporting a problem](getting-started.md#reporting-a-problem).
 
-**My downloaded file has a long name that ends in .bin.**
-
-The file is fine. Rename it with the right ending, such as `.mp3` or `.mp4`. See [A file named with a long code and .bin](stage.md#a-file-named-with-a-long-code-and-bin).
-
 ## Sounds and music
 
 **Why are there no sound effects?**

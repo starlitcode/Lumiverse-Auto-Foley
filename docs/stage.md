@@ -49,13 +49,6 @@ Everything to keep what you heard is in the Studio: downloading the audio, a par
 
 For a file in one tap, **Quick shortcuts** on the **Studio** tab has **Download audio** and **Make a video**, with your current look. See [Quick shortcuts](studio.md#quick-shortcuts).
 
-### A file named with a long code and .bin
-
-A file downloaded with Auto Foley 1.21.0 or older, on the Lumiverse app for Android, can be saved under a long code of letters and numbers that ends in `.bin`. Since 1.21.1, each file is saved under its own name.
-
-- The file is whole. Only its name is wrong.
-- Rename it with the ending it should have: `.wav` or `.mp3` for audio, `.webm` or `.mp4` for a video, and `.json` for a backup.
-
 ## Even voice levels
 
 Voices from different providers, or different voices on one provider, can be louder or quieter than each other. **Even out voice levels**, in the **Mixer** on the Stage tab, is on by default.
