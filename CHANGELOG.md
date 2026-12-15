@@ -15,6 +15,14 @@ _2026-12-14_
 - **The opening, in seconds.** Under **Title and ending** in the Studio, this sets how long the video takes to fade in, as **The ending, in seconds** does for the end. It is 0.6 by default, the same fade as before. A higher number fades in more slowly, and 0 starts at once.
 - **Settings kept for each connection.** A person's **Stability**, **Similarity**, **Speed** and **More settings** are now kept for each TTS connection, as their voice and model already were. A change made for one engine, such as Fish Audio, leaves their settings for another, such as Gemini, as they were. A connection with no changes yet starts from the settings the person had before. See [Mixing engines](docs/engines.md#mixing-engines).
 
+### Changed
+
+- **The Director's prompt holds 40,000 characters.** It held 20,000, and the built-in prompt alone is about 17,000. The prompt, the notes after a failure, the engine notes, the Decision model's questions and **Patterns to leave out** now show a count under the box, such as "120 of 1000 characters", and stop at their limit, so nothing is cut after it is typed. [Questions people ask](docs/questions.md#setting-it-up) says why there are limits.
+
+### Fixed
+
+- **More settings for Fish Audio and Cartesia were lost.** Fish Audio's **Repetition penalty**, **Volume (dB)**, **Read numbers as words**, **Quality guard**, **Keep the voice the same across parts**, the part length and dictionary settings, and Cartesia's **Volume**, went back to their defaults after the settings were saved or Lumiverse was reloaded. They are now kept.
+
 ---
 
 ## 1.25.0
