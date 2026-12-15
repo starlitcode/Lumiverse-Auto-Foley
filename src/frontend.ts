@@ -15640,6 +15640,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   const PAT_RAISED = 'var(--lumiverse-bg-elevated,rgba(35,30,48,.96))';
   const PAT_MIX = 'color-mix(in srgb,' + PAT_RAISED + ' var(--af-box-layer,37%),transparent)';
   const STRIP_UNDER = 'var(--lumiverse-bg-deep,rgb(10,8,18))';
+  // How far below the drawer's top edge the strip is held, in pixels.
+  const STRIP_GAP = 8;
   const STRIP_HELD =
     'box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4));' +
     'background-color:' + STRIP_UNDER + ';background-image:linear-gradient(var(--af-fill-subtle),var(--af-fill-subtle));';
@@ -15673,10 +15675,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     // A browser that can tell by itself that the strip is held does it here,
     // in the same frame as the scroll. The first line is for an engine that
     // does not know scroll-state, which drops the second line whole.
-    // Held at the top of the box Lumiverse scrolls, over its padding. With
-    // top at 0 it stops that padding short of the edge, and the rows that
-    // scroll by show above it. --af-pad is that padding, set by markStuck.
-    '.af-stick{position:sticky;top:calc(-1 * var(--af-pad,0px));z-index:4;container-type:normal;container-type:scroll-state}' +
+    // Held, it stops STRIP_GAP pixels below the top edge of the box
+    // Lumiverse scrolls, so it does not sit flush against the edge. With top
+    // at 0 it would stop the box's padding short of the edge instead.
+    // --af-pad is that padding, set by markStuck. The band above it is the
+    // drawer's own color, one pixel taller than the gap, so the rows that
+    // scroll by do not show between the strip and the edge.
+    '.af-stick{position:sticky;top:calc(' + STRIP_GAP + 'px - var(--af-pad,0px));z-index:4;container-type:normal;container-type:scroll-state}' +
+    '.af-stick::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:' + (STRIP_GAP + 1) + 'px;' +
+    'background:' + STRIP_UNDER + ';opacity:0;pointer-events:none}' +
+    '.af-stick.af-stuck::before{opacity:1}' +
+    '@container scroll-state(stuck: top){.af-stick::before{opacity:1}}' +
     '.af-stick .af-tabs{transition:box-shadow .18s ease}' +
     '.af-stick.af-stuck .af-tabs{' + STRIP_HELD + '}' +
     '.af[data-af-pattern] .af-stick.af-stuck .af-tabs{' + PAT_HELD + '}' +
