@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.26.0
+
+_2026-12-14_
+
+### Added
+
+- **The opening, in seconds.** Under **Title and ending** in the Studio, this sets how long the video takes to fade in, as **The ending, in seconds** does for the end. It is 0.6 by default, the same fade as before. A higher number fades in more slowly, and 0 starts at once.
+
+---
+
 ## 1.25.0
 
 _2026-12-14_

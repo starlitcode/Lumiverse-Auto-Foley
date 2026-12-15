@@ -11188,6 +11188,20 @@ if (section("animations")) {
     const g = await at(d.page, 1);
     check(Math.abs(g.corner[0] - 128) < 30, "the default opening has faded in by then (" + JSON.stringify(g.corner) + ")");
     await d.context.close();
+    // The opening, in seconds, set to 3, from black: one second in, it is a
+    // third of the way, so the frame is still well short of the gray. Set
+    // to 0, the first frame is the gray already.
+    const s3 = await openWith(`window.__settings.videoTitleOn = false; window.__settings.videoOpenFrom = "black"; window.__settings.videoFadeIn = 3;`);
+    const h3 = await at(s3.page, 1);
+    await wsSec(s3.page, "Title and ending");
+    const row = await s3.page.evaluate(() => !!document.querySelector('[data-af-row="videoFadeIn"] input'));
+    check(row, "The opening, in seconds, is under Title and ending");
+    check(h3.corner[0] < g.corner[0] - 40, "The opening, in seconds, set to 3: one second in, it is still fading in (" + JSON.stringify([h3.corner, g.corner]) + ")");
+    await s3.context.close();
+    const s0 = await openWith(`window.__settings.videoTitleOn = false; window.__settings.videoOpenFrom = "black"; window.__settings.videoFadeIn = 0;`);
+    const h0 = await at(s0.page, 0.02);
+    check(Math.abs(h0.corner[0] - g.corner[0]) <= 4, "The opening, in seconds, set to 0: the first frame shows the video at once (" + JSON.stringify([h0.corner, g.corner]) + ")");
+    await s0.context.close();
     const o = await openWith(`window.__settings.videoTitleOn = false;` + anims({ open: { id: "iris", secs: 2, delay: 0 } }));
     const f = await at(o.page, 1);
     check(Math.abs(f.corner[0] - g.corner[0] * 0.9) <= 4 && Math.abs(f.mid[0] - 128) < 30, "Opening with Iris: half way, the corners are the gray at 90% and the middle shows (" + JSON.stringify([f.corner, f.mid, g.corner]) + ")");

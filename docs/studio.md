@@ -649,7 +649,7 @@ The pictures move on their own during a transition. A person on screen in both l
 
 | Place | Default |
 | --- | --- |
-| Opening, Ending | A short fade in and a fade out. **Behind the opening** and **Behind the ending** pick what shows around them. Ending takes as long as **The ending, in seconds**. |
+| Opening, Ending | A short fade in and a fade out. **Behind the opening** and **Behind the ending** pick what shows around them. The fade in takes as long as **The opening, in seconds**. Ending takes as long as **The ending, in seconds**. |
 | Between lines | The transition under **Moving between lines**. Moves the pictures, names and words as one. |
 | Scene change | The same as between lines, where a new scene starts. |
 | Background on a scene change | A slow fade. |
@@ -706,7 +706,8 @@ With the switch off, a place that uses one goes back to its default. **Reduce mo
 - **Which side it lines up on**: **Left**, **Center** (the default) or **Right**. The line under the title, and the line under that, line up with it.
 - **Move across, in percent** and **Move up or down, in percent**: 0 by default, from -45 to 45, for a place in between. See [Placing the parts](#placing-the-parts).
 - **A line under the title** and its color, font, fill and shadow. Its color is the title's color by default.
-- **The ending, in seconds**: 1.5 by default. 0 ends at once.
+- **The opening, in seconds**: how long the video takes to fade in. 0.6 by default. A higher number fades in more slowly. 0 starts at once. The fade lies over the start of the video, the title or the first line, so it adds no time. With an animation picked for the opening, the animation's own **Length** is used instead.
+- **The ending, in seconds**: how long the video takes to fade out after the last line. 1.5 by default. A higher number fades out more slowly, and makes the video that much longer. 0 ends at once.
 - **Behind the opening** and **Behind the ending**: what shows around the video while it comes in and while it goes, with or without an animation picked for them. A template and a saved look set both.
   - **A darker shade of the background**, the default. The frame comes in from a darker shade of the first scene's background, and goes to a darker shade of the last one's. The shape of an animation such as **Through a star** shows against it. It is never black unless the background is.
   - **The background**. The background is there from the first frame to the last, and only what is on it comes in or goes: the words, the pictures and the stickers. With **Through a star**, only the parts of the words inside the star show, so the star's own edge is not seen.

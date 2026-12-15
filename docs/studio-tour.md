@@ -281,7 +281,7 @@ The preview is at the top. The settings are under it and scroll on their own. **
 | Background | A color, a picture, or a design of shapes. |
 | Moving between lines | The transition from one line to the next. |
 | Animations | How each part comes in and goes out. See [Animations](studio.md#animations). |
-| Title and ending | The title at the start, and the fade at the end. |
+| Title and ending | The title at the start, and the fades at the start and the end. |
 | Sounds | Sound captions, such as [thunder]. |
 | Notes | Short lines of text over the video. |
 | Watermarks | Your name or a logo on the video. |
