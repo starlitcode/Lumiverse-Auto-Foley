@@ -35,7 +35,7 @@ Someone the AI added has no voice picked. The first time they speak, Auto Foley 
   - **Neutral** picks a voice the provider marks neutral. When there is none, it avoids voices marked female or male. Some providers, such as Gemini, mark every voice female or male, so there Neutral picks the same way as Any.
   - The Director sets **Neutral** for someone new only when the story says they are nonbinary, such as "they" for one person.
 - **Connection.** Shown when you have more than one TTS connection. Empty uses Auto Foley's. See [Mixing engines](engines.md#mixing-engines).
-- **Voice.** From that connection. Empty uses the connection's own voice. Press **Hear a sample** to compare voices. Each connection keeps its own voice for this person.
+- **Voice.** From that connection. Empty uses the connection's own voice. Press **Hear a sample** to compare voices. Each connection keeps its own voice for this person, and its own settings, such as **Speed** and **More settings**.
 - **Or type a voice name or ID.** For a voice the list does not show, such as one you made or cloned, a Gemini voice name, or a voice file on a Chatterbox server. A name or ID that matches a voice in the list picks that voice. Anything else is sent as you typed it. It is saved when you leave the box.
 - **Model.** Empty uses the connection's model. The line under it names the engine and what it can do. See [Voice engines](engines.md).
 - **Or type a model ID**, under **Model**. For a model Lumiverse does not list yet. It replaces the model picked above, for this person. See [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list).

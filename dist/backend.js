@@ -290,6 +290,7 @@ function narrator() {
         style: 0,
         speed: 1,
         params: {},
+        tunes: {},
         note: 'Calm and clear. Reads what happens between the lines of dialogue.',
         sayAs: '',
         sample: '',
@@ -581,7 +582,26 @@ function cleanPicture(v) {
     const t = typeof v === 'string' ? v : '';
     return t.length <= 60000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(t) ? t : '';
 }
-// A person's voice on each connection. Kept for at most 20 connections.
+// A person's engine settings for each connection, by connection id.
+function cleanTunes(v) {
+    const out = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v))
+        return out;
+    for (const k of Object.keys(v).slice(0, 20)) {
+        const id = str(k, 80);
+        const e = v[k];
+        if (!id || !e || typeof e !== 'object' || Array.isArray(e))
+            continue;
+        out[id] = {
+            stability: num(e.stability, 0, 1, 0.5),
+            similarity: num(e.similarity, 0, 1, 0.75),
+            style: num(e.style, 0, 1, 0),
+            speed: num(e.speed, 0.5, 2, 1),
+            params: cleanParams(e.params),
+        };
+    }
+    return out;
+}
 function cleanVoices(v) {
     const out = {};
     if (!v || typeof v !== 'object' || Array.isArray(v))
@@ -707,6 +727,7 @@ function cleanMember(m) {
         // and the panel keeps its slider in that range for an ElevenLabs voice.
         speed: num(m.speed, 0.5, 2, base.speed),
         params: cleanParams(m.params),
+        tunes: cleanTunes(m.tunes),
         note: str(m.note, NOTE_MAX),
         sayAs: str(m.sayAs, 1000),
         sample: str(m.sample, SAMPLE_MAX),
