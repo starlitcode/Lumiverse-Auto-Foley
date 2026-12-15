@@ -21,6 +21,7 @@ _2026-12-14_
 
 ### Fixed
 
+- **Rows under a switch could close in one step.** On a busy phone, the rows under a switch, the folds with an arrow and the parts that come and go in the panel sometimes ran part of the way and then vanished. They now open and close smoothly to the end.
 - **More settings for Fish Audio and Cartesia were lost.** Fish Audio's **Repetition penalty**, **Volume (dB)**, **Read numbers as words**, **Quality guard**, **Keep the voice the same across parts**, the part length and dictionary settings, and Cartesia's **Volume**, went back to their defaults after the settings were saved or Lumiverse was reloaded. They are now kept.
 
 ---

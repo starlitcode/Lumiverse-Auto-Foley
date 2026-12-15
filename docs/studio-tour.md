@@ -237,6 +237,9 @@ Yes. **Hide and bleep words** covers it on screen and bleeps it in the sound. **
 **I lost my look.**
 **Undo** takes back changes one step at a time. A template you only tried was never saved. **Videos you made** can bring back the look of any of your last 30 videos.
 
+**How do I make the fades slower?**
+Under **Title and ending**, raise **The opening, in seconds** or **The ending, in seconds**. A higher number fades more slowly. The opening fades over the start, so it adds no time. The ending comes after the last line, so it makes the video that much longer. 0 starts or ends at once.
+
 **Is my work saved?**
 Yes. Every setting is saved to your account as you change it. It is the same on every device.
 
