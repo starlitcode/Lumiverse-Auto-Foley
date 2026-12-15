@@ -2309,6 +2309,7 @@ html[data-af-still] .af-q { transition: none; }
   background: var(--lumiverse-input-bg, var(--af-fill)); color: var(--af-text); font: 13px/1.5 var(--lumiverse-font-family, system-ui);
   transition: border-color var(--af-fast), box-shadow var(--af-fast);
 }
+input.af-field[readonly], textarea.af-field[readonly] { caret-color: transparent !important; }
 input.af-field:focus, textarea.af-field:focus { outline: none; border-color: var(--af-accent); box-shadow: 0 0 0 2px var(--af-accent-soft); }
 /* The Debug info box keeps its plain edge while typed in or pointed at, as
    in Auto Retry, and so does the full-size editor Expand opens it in. */
@@ -16056,8 +16057,13 @@ export function setup(ctx, overrides) {
             ta.classList.add('af-debugarea');
         ta.value = initial;
         ta.setAttribute('aria-label', label);
-        if (!done)
+        // A viewer, opened with no done, is read only, with no cursor, since a
+        // cursor says it can be typed in. Important, since a theme that colors
+        // the cursor in every box often marks that rule important too.
+        if (!done) {
             ta.readOnly = true;
+            ta.style.setProperty('caret-color', 'transparent', 'important');
+        }
         box.appendChild(ta);
         if (max && done)
             box.appendChild(counter(ta, max).node);
