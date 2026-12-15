@@ -18,6 +18,7 @@ _2026-12-14_
 ### Changed
 
 - **No limit on the Director's prompt.** A prompt of your own longer than 20,000 characters was cut short with no warning. The prompt, its notes, its questions and **Patterns to leave out** now keep what you write. [Questions people ask](docs/questions.md#setting-it-up) says which boxes have a limit, and why.
+- **A gap above the held tabs.** Scrolled down, the row of tabs now stops 8 pixels below the top edge of the drawer, with the drawer's own color above it. Before, it sat flush against the edge.
 
 ### Fixed
 
