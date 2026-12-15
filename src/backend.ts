@@ -2339,14 +2339,14 @@ type FaceWords = { face: string; at: number; n: number };
 type OwnFace = { face: string; words: string };
 const OWN_FACES_MAX = 200;
 const OWN_FACES_TEXT_MAX = 4000;
-// The longest prompt, note, question and pattern list kept. The panel's
-// boxes stop at the same numbers, so nothing is cut after it is typed.
-// The built-in prompt is about 17,000 characters, so the prompt's limit
-// leaves room for a long one of the reader's own.
-const PROMPT_MAX = 40000;
-const DIRECTOR_NOTE_MAX = 2000;
-const QUESTION_MAX = 1000;
-const SKIPS_MAX = 8000;
+// The Director's prompt, notes, questions and patterns have no limit in the
+// panel. These caps only keep a saved setting from growing without end, and
+// sit far above any real text: the built-in prompt is about 17,000
+// characters.
+const PROMPT_MAX = 200000;
+const DIRECTOR_NOTE_MAX = 20000;
+const QUESTION_MAX = 10000;
+const SKIPS_MAX = 50000;
 function ownFaceList(text: string): OwnFace[] {
   const out: OwnFace[] = [];
   for (const raw of String(text || '').split('\n')) {

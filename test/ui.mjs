@@ -2799,29 +2799,19 @@ if (section("connection list")) {
 }
 
 if (section("director limits")) {
-  console.log("The Director's prompt, notes and patterns show their limit, and the count follows Back to built-in");
+  console.log("The Director's prompt, notes and patterns have no limit, while the voice boxes do");
   for (const size of SIZES) {
     const { context, page, errors } = await open(THEMES[0], size);
     const where = size.name;
     await toTab(page, "director");
     await page.waitForTimeout(400);
-    const prompt = await page.evaluate(() => {
-      const ta = document.querySelector('textarea[aria-label="The Director’s prompt"]');
-      const count = ta && ta.parentElement.querySelector(".af-count");
-      return { max: ta ? ta.maxLength : -1, len: ta ? ta.value.length : -1, count: count ? count.textContent : "" };
+    const boxes = await page.evaluate(() => {
+      const prompt = document.querySelector('textarea[aria-label="The Director’s prompt"]');
+      const notes = Array.from(document.querySelectorAll("[data-af-engine-note] textarea"));
+      return { prompt: prompt ? prompt.maxLength + ":" + !!prompt.parentElement.querySelector(".af-count") : "none", notes: notes.map((t) => t.maxLength + ":" + !!t.closest(".af-col").querySelector(".af-count")) };
     });
-    check(prompt.max === 40000 && prompt.count === prompt.len + " of 40000 characters", where + ": the prompt holds 40000 characters and counts them (" + JSON.stringify(prompt) + ")");
-    const boxes = await page.evaluate(() => Array.from(document.querySelectorAll("[data-af-engine-note] textarea")).map((t) => t.maxLength + ":" + !!t.closest(".af-col").querySelector(".af-count")));
-    check(boxes.length > 0 && boxes.every((b) => b === "2000:true"), where + ": each engine note stops at 2000 and shows a count (" + boxes.slice(0, 3).join(" ") + ")");
-    const note = page.locator("[data-af-engine-note] textarea").first();
-    const built = await note.inputValue();
-    await note.fill("Short.");
-    await page.waitForTimeout(300);
-    const field = page.locator("[data-af-engine-note]").first();
-    check((await field.locator(".af-count").textContent()) === "6 of 2000 characters", where + ": typing updates the count");
-    await field.locator("button", { hasText: "Back to built-in" }).click();
-    await page.waitForTimeout(500);
-    check((await field.locator(".af-count").textContent()) === built.length + " of 2000 characters", where + ": Back to built-in brings the count back to the built-in note's length (" + (await field.locator(".af-count").textContent()) + ")");
+    check(boxes.prompt === "-1:false", where + ": the Director's prompt has no limit and no count (" + boxes.prompt + ")");
+    check(boxes.notes.length > 0 && boxes.notes.every((b) => b === "-1:false"), where + ": the engine notes have no limit and no count (" + boxes.notes.slice(0, 3).join(" ") + ")");
     const m = await page.evaluate(MEASURE, size.touch);
     check(!m.overflow.length, where + ": nothing runs off the side. " + m.overflow.slice(0, 2).join("; "));
     check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));

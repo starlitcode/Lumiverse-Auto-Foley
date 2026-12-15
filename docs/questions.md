@@ -46,13 +46,16 @@ Open the chat, then the Settings tab, and press **Turn off here**. See [Turning 
 
 **Why do some boxes have a character limit?**
 
-Everything you type in Auto Foley is saved to your Lumiverse account, and much of it is sent to a model. A limit keeps both of these working:
+The boxes about a person's voice have a limit, to keep what you write short. A short note works better than a long one:
 
-- **Saving stays quick.** Your settings are saved each time you change one, and loaded on every device you use. A very long paste would make each save slower.
-- **A model is not sent too much.** Acting notes, the Director's prompt and its notes go to the Director with every reply. A model charges for each word it is sent, and some refuse a request that is too long.
-- **Nothing is cut later.** A box with a limit shows a count under it, such as "120 of 1000 characters". It stops taking text at the limit, so what you see is what is saved.
+- **Acting notes** (1,000 characters) go to the Director with every reply. A few clear points are easier for it to follow than a page.
+- **Gemini style** and **Fish Audio direction** (300 characters each) are sent with every line that person says. A voice service charges for each character it is sent, so a long one costs more on every line.
+- **Sample line** (300 characters) is one line to try the voice with.
+- **Pronunciations** (4,000 characters) is a list, one name on each line.
 
-The limits leave plenty of room. The Director's prompt holds 40,000 characters, more than twice the length of the built-in one. Acting notes hold 1,000, and a Sample line holds 300.
+Each of these boxes shows a count under it, such as "120 of 1000 characters". It stops taking text at the limit, so what you see is what is saved.
+
+The Director's prompt, its notes and **Patterns to leave out** have no limit, so you can write as much as you need there.
 
 ## Voices and engines
 
@@ -95,6 +98,16 @@ What a listener would hear: how fast they talk, how loud, where they stop. Commo
 **One voice is much louder than the others.**
 
 **Even out voice levels**, in the Mixer on the Stage tab, turns louder voices down. It is on by default. See [Even voice levels](stage.md#even-voice-levels).
+
+**Why do I not see every setting?**
+
+Auto Foley shows only the settings that a person's voice service can use:
+
+- **Each engine has its own settings.** Stability and Similarity are for ElevenLabs. **Gemini style** shows for Gemini 3.8, and **Fish Audio direction** for Fish Audio.
+- **Through OpenRouter, fewer settings show.** Lumiverse sends OpenRouter only the text, the voice, the speed and Gemini's style. So Stability, Similarity, Language, the audio format and Fish Audio's own settings are hidden there.
+- **Some settings are folded away.** Open **More settings** on a person's card, in the Cast tab.
+
+See [What each engine can do](engines.md#what-each-engine-can-do) and [Through OpenRouter](engines.md#through-openrouter).
 
 **How do I make the voices faster?**
 
