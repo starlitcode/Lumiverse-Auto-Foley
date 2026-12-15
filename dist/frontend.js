@@ -15287,13 +15287,11 @@ export function setup(ctx, overrides) {
                 // between.
                 void box.offsetWidth;
                 // Ease-out, so it moves on the first frame and lands softly. The
-                // fade and the slide take as long as the space, so it is seen until
-                // the end.
+                // fade and the slide follow the space, so it is seen until the end.
                 const ease = '220ms ease-out';
-                box.style.transition = ['height', 'opacity', 'transform', 'margin-top', 'margin-bottom', 'padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width'].map((p) => p + ' ' + ease).join(',');
+                box.style.transition = ['height', 'margin-top', 'margin-bottom', 'padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width'].map((p) => p + ' ' + ease).join(',');
                 box.style.height = '0px';
-                box.style.opacity = '0';
-                box.style.transform = 'translateY(-4px)';
+                fadeWithHeight(box, box.offsetHeight, 0, parseFloat(how.opacity) || 0, 0, 0, -4, 0, () => !ran);
                 box.style.paddingTop = '0px';
                 box.style.paddingBottom = '0px';
                 box.style.borderTopWidth = '0px';
@@ -15397,10 +15395,18 @@ export function setup(ctx, overrides) {
                 // between.
                 void box.offsetWidth;
                 const ease = '240ms cubic-bezier(.2,.8,.28,1)';
-                const moves = ['transform'].concat(open ? ['height', 'padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width', 'margin-top', 'margin-bottom'] : []);
-                // The fade starts a moment late, as reveal's does, so it is still
-                // faint while the space opens.
-                st.transition = moves.map((p) => p + ' ' + ease).join(',') + ',opacity 200ms ease-out 60ms';
+                if (open) {
+                    // The fade and the slide follow the space, as reveal's do, so the
+                    // words come in over the last three quarters of it.
+                    st.transition = ['height', 'padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width', 'margin-top', 'margin-bottom'].map((p) => p + ' ' + ease).join(',');
+                    for (const k of Object.keys(goal))
+                        if (k !== 'opacity' && k !== 'transform')
+                            st[k] = goal[k];
+                    fadeWithHeight(box, 0, tall, 0, parseFloat(goal.opacity) || 1, -4, 0, 0.25, () => !ended && box._afArrive === run);
+                    return;
+                }
+                // The fade starts a moment late, so it is still faint while it slides.
+                st.transition = 'transform ' + ease + ',opacity 200ms ease-out 60ms';
                 for (const k of Object.keys(goal))
                     st[k] = goal[k];
             };
@@ -15524,6 +15530,32 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
+    // The fade and the 4 pixel slide of an open or a close follow its height.
+    // Chrome moves an opacity or a transform on a drawing thread of its own,
+    // which keeps going while the page is busy, and a height only moves when
+    // the page is free. On a busy phone the words faded out while the box
+    // stayed full height, and the box then closed in a rush. So each frame sets
+    // them from how far the height has gone, and they stop wherever it stops.
+    // lead is the part of the travel that goes before the words start to
+    // change. The loop ends once live says the move is over.
+    function fadeWithHeight(box, fromH, toH, fromO, toO, fromY, toY, lead, live) {
+        const step = () => {
+            try {
+                if (!live() || !box.isConnected)
+                    return;
+                const span = toH - fromH;
+                const p = span ? Math.max(0, Math.min(1, (box.offsetHeight - fromH) / span)) : 1;
+                const q = lead > 0 ? Math.max(0, (p - lead) / (1 - lead)) : p;
+                box.style.opacity = String(fromO + (toO - fromO) * q);
+                box.style.transform = 'translateY(' + (fromY + (toY - fromY) * q) + 'px)';
+                requestAnimationFrame(step);
+            }
+            catch (_) { }
+        };
+        box.style.opacity = String(fromO);
+        box.style.transform = 'translateY(' + fromY + 'px)';
+        requestAnimationFrame(step);
+    }
     // Opens or closes a part over several frames: its height moves, so the rows
     // under it move too, and it fades and slides 4 pixels. Overflow is hidden
     // only while it moves, so a focus ring or a box edge is never cut off once
@@ -15563,25 +15595,25 @@ export function setup(ctx, overrides) {
             box.style[gap.side] = -gap.px + 'px';
         // Read the layout between the two, or there is nothing to travel between.
         void box.offsetWidth;
+        let ended = false;
+        const live = () => !ended && anyBox._afRun === run;
         if (open) {
             const ease = '240ms cubic-bezier(.2,.8,.28,1)';
-            box.style.transition = 'height ' + ease + ',transform ' + ease + ',opacity 200ms ease-out 60ms' + (gap ? ',margin ' + ease : '');
+            box.style.transition = 'height ' + ease + (gap ? ',margin ' + ease : '');
             box.style.height = goal + 'px';
-            box.style.opacity = '1';
-            box.style.transform = 'none';
+            // The words come in over the last three quarters of the space.
+            fadeWithHeight(box, fromH, goal, open && wasHidden ? 0 : fromO, 1, wasHidden ? -4 : 0, 0, 0.25, live);
             if (gap)
                 box.style[gap.side] = '0px';
         }
         else {
             const ease = '220ms ease-out';
-            box.style.transition = 'height ' + ease + ',opacity ' + ease + ',transform ' + ease + (gap ? ',margin ' + ease : '');
+            box.style.transition = 'height ' + ease + (gap ? ',margin ' + ease : '');
             box.style.height = '0px';
-            box.style.opacity = '0';
-            box.style.transform = 'translateY(-4px)';
+            fadeWithHeight(box, fromH, 0, fromO, 0, 0, -4, 0, live);
             if (gap)
                 box.style[gap.side] = -gap.px + 'px';
         }
-        let ended = false;
         const end = (e) => {
             if (e && (e.target !== box || e.propertyName !== 'height'))
                 return;

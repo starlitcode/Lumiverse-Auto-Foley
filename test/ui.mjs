@@ -577,6 +577,54 @@ if (shots) mkdirSync(shots, { recursive: true });
 // CHROMIUM_PATH names a browser to use, as setup.sh reports.
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 
+// Decodes a PNG far enough to read its pixels, for checks that read what
+// Chrome drew in a screencast frame.
+function decodePixels(buf) {
+  const zlib = require("node:zlib");
+  let pos = 8, width = 0, height = 0, depth = 0, color = 0;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString("ascii", pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4);
+      depth = data[8]; color = data[9];
+    } else if (type === "IDAT") idat.push(data);
+    else if (type === "IEND") break;
+    pos += 12 + len;
+  }
+  if (depth !== 8 || (color !== 6 && color !== 2)) return null;
+  const ch = color === 6 ? 4 : 3;
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = width * ch;
+  const out = Buffer.alloc(height * stride);
+  const px = [];
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const line = raw.subarray(y * (stride + 1) + 1, y * (stride + 1) + 1 + stride);
+    for (let i = 0; i < stride; i++) {
+      const a = i >= ch ? out[y * stride + i - ch] : 0;
+      const b = y > 0 ? out[(y - 1) * stride + i] : 0;
+      const c = i >= ch && y > 0 ? out[(y - 1) * stride + i - ch] : 0;
+      let v = line[i];
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += (a + b) >> 1;
+      else if (filter === 4) {
+        const pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c);
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      out[y * stride + i] = v & 255;
+    }
+    for (let x = 0; x < width; x++) {
+      const o = y * stride + x * ch;
+      px.push({ r: out[o], g: out[o + 1], b: out[o + 2] });
+    }
+  }
+  return px;
+}
+
 async function open(theme, size, zoom = 1, pre = null) {
   const context = await browser.newContext({
     viewport: { width: size.width, height: size.height },
@@ -1531,6 +1579,83 @@ if (section("saved looks")) {
     check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
+}
+
+// A busy phone draws a fade on its own thread but moves a height only on
+// the page's. The check watches the frames Chrome draws, with the page held
+// busy for 300ms just after the tap: the rows under a switch must not be
+// mostly faded while their space has hardly moved. An open needs no check,
+// since the box clips its rows while it opens.
+if (section("fade with the height")) {
+  console.log("The rows under a switch fade with their height, even on a busy page");
+  const { context, page, errors } = await open(THEMES[0], { name: "phone", width: 390, height: 4000, touch: true });
+  await page.addStyleTag({ content:
+    "[data-probe-in] *{background:#ff00ff!important;color:#ff00ff!important;border-color:#ff00ff!important}" +
+    "[data-probe-next],[data-probe-next] *{background:#00ff00!important;color:#00ff00!important}" +
+    "[data-probe-head],[data-probe-head] *{background:#0000ff!important;color:#0000ff!important}" });
+  await toTab(page, "settings");
+  await page.waitForTimeout(250);
+  await page.evaluate(() => document.querySelector('[data-af-row="applauseOn"] .af-box').click());
+  await page.waitForTimeout(800);
+  const marked = await page.evaluate(() => {
+    const box = document.querySelector('[data-af-row="applauseOn"] .af-box');
+    const sw = box.closest('[data-af-row="applauseOn-switch"]');
+    const sub = sw && sw.nextElementSibling;
+    const wrap = sw && sw.parentElement;
+    // Whatever is drawn next below the rows: the next row of this card, or
+    // the next card.
+    let next = null;
+    for (let n = wrap; n && !next; n = n.parentElement) next = n.nextElementSibling;
+    if (!sub || !next) return JSON.stringify({ sw: !!sw, sub: !!sub, wrap: wrap && wrap.className });
+    sub.setAttribute("data-probe-in", "");
+    sw.setAttribute("data-probe-head", "");
+    next.setAttribute("data-probe-next", "");
+    const r = sw.getBoundingClientRect();
+    return r.top > 150 && r.top < innerHeight - 700 ? true : "switch at " + Math.round(r.top);
+  });
+  const cdp = await context.newCDPSession(page);
+  const frames = [];
+  cdp.on("Page.screencastFrame", async (f) => {
+    frames.push(Buffer.from(f.data, "base64"));
+    try { await cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }); } catch (_) {}
+  });
+  await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+  await page.waitForTimeout(250);
+  await page.evaluate(() => {
+    document.querySelector('[data-af-row="applauseOn"] .af-box').click();
+    setTimeout(() => { const t = performance.now(); while (performance.now() - t < 300) {} }, 20);
+  });
+  await page.waitForTimeout(1000);
+  await cdp.send("Page.stopScreencast");
+  // The space is read as the gap from the switch's line to the next card,
+  // since the panel can scroll as the rows shut.
+  const read = frames.map((buf) => {
+    const w = buf.readUInt32BE(16);
+    const px = decodePixels(buf);
+    if (!px) return null;
+    let words = 0, line = -1, top = -1;
+    for (let i = 0; i < px.length; i++) {
+      const p = px[i];
+      if (Math.abs(p.r - p.b) < 40) words = Math.max(words, Math.min(p.r, p.b) - p.g);
+      if (line < 0 && p.g > 235 && p.r < 40 && p.b < 40) line = Math.floor(i / w);
+      if (top < 0 && p.b > 235 && p.r < 40 && p.g < 40) top = Math.floor(i / w);
+    }
+    return { words, line: line - top, top };
+  }).filter((x) => x && x.top >= 0 && x.line > 0);
+  const bad = [];
+  let span = 0;
+  if (read.length >= 3) {
+    const a = read[0], z = read[read.length - 1];
+    span = Math.abs(z.line - a.line);
+    for (const f of read) {
+      const moved = span ? Math.abs(f.line - a.line) / span : 1;
+      const shown = a.words > z.words ? (f.words - z.words) / (a.words - z.words) : 1;
+      if (shown < 0.5 && moved < 0.2) bad.push(Math.round(shown * 100) + "% shown at " + Math.round(moved * 100) + "% of the way");
+    }
+  } else bad.push("too few frames: " + read.length);
+  check(marked === true && span > 60 && !bad.length, "closing the rows on a busy page, they do not fade ahead of their space (" + marked + ", span " + span + ") " + bad.slice(0, 3).join("; "));
+  check(!errors.length, "no errors. " + errors.slice(0, 2).join("; "));
+  await context.close();
 }
 
 if (section("smooth close")) {
