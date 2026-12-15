@@ -3925,6 +3925,42 @@ describe("which tab plays a reply", () => {
   });
 });
 
+describe("More settings", () => {
+  const h = host();
+  test("every setting the panel writes is kept when the settings are saved", () => {
+    const src = readFileSync(new URL("../src/frontend.ts", import.meta.url), "utf8");
+    const at = src.indexOf("function moreSettings(");
+    const body = src.slice(at, src.indexOf("\n  }\n", at));
+    const keys = [...new Set([...body.matchAll(/(?:num|wholeBox|words|longWords)\('([a-zA-Z_]+)'|setP\('([a-zA-Z_]+)'/g)].map((m) => m[1] || m[2]))];
+    expect(keys.length).toBeGreaterThan(15);
+    const lost = keys.filter((k) => ![1, true, "x"].some((v) => {
+      const c = h.box.cleanSettings({ cast: [{ id: "a", name: "Wren", params: { [k]: v } }] });
+      return k in c.cast.find((x: any) => x.id === "a").params;
+    }));
+    expect(lost).toEqual([]);
+  });
+});
+
+describe("the limits on the Director's texts", () => {
+  const h = host();
+  test("a long prompt of the reader's own is kept whole, up to 40,000 characters", () => {
+    expect(h.box.cleanSettings({ prompt: "a".repeat(30000) }).prompt.length).toBe(30000);
+    expect(h.box.cleanSettings({ prompt: "a".repeat(50000) }).prompt.length).toBe(40000);
+  });
+  test("the panel's boxes stop at the numbers the backend keeps", () => {
+    const front = readFileSync(new URL("../src/frontend.ts", import.meta.url), "utf8");
+    const back = readFileSync(new URL("../src/backend.ts", import.meta.url), "utf8");
+    const val = (src: string, name: string) => Number((src.match(new RegExp("const " + name + " = (\\d+);")) || [])[1]);
+    for (const name of ["PROMPT_MAX", "DIRECTOR_NOTE_MAX", "QUESTION_MAX", "SKIPS_MAX"]) {
+      expect(val(front, name)).toBeGreaterThan(0);
+      expect(val(front, name)).toBe(val(back, name));
+    }
+    expect(h.box.cleanSettings({ askNotes: { refused: "a".repeat(3000) } }).askNotes.refused.length).toBe(val(back, "DIRECTOR_NOTE_MAX"));
+    expect(h.box.cleanSettings({ decisionQuestions: { who: "a".repeat(3000) } }).decisionQuestions.who.length).toBe(val(back, "QUESTION_MAX"));
+    expect(h.box.cleanSettings({ skipPatterns: "a".repeat(9000) }).skipPatterns.length).toBe(val(back, "SKIPS_MAX"));
+  });
+});
+
 describe("a person's settings for each connection", () => {
   const h = host();
   test("are kept by connection id, within their ranges", () => {

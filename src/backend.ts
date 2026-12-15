@@ -1277,6 +1277,19 @@ const PARAM_SPEC: Record<string, { type: 'num' | 'text' | 'bool'; lo?: number; h
   exaggeration: { type: 'num', lo: 0.25, hi: 2 },
   cfg_weight: { type: 'num', lo: 0, hi: 1 },
   seed: { type: 'num', lo: 0, hi: 2147483647 },
+  // Fish Audio's, with the ranges the panel holds them to. Volume is in dB
+  // on Fish Audio and a multiplier on Cartesia, so it takes the wider range.
+  repetition: { type: 'num', lo: 1, hi: 2 },
+  volume: { type: 'num', lo: -20, hi: 20 },
+  readNumbers: { type: 'bool' },
+  qualityGuard: { type: 'bool' },
+  context: { type: 'bool' },
+  chunk: { type: 'num', lo: 100, hi: 300 },
+  minChunk: { type: 'num', lo: 0, hi: 100 },
+  maxTokens: { type: 'num', lo: 1, hi: 4096 },
+  earlyStop: { type: 'num', lo: 0, hi: 1 },
+  dictId: { type: 'text', max: 128 },
+  dictVersion: { type: 'text', max: 128 },
 };
 function cleanParams(v: any): Record<string, number | string | boolean> {
   const out: Record<string, number | string | boolean> = {};
@@ -1399,7 +1412,7 @@ const KEEP_AUDIO_CHOICES = [0, 50, 100, 250, 500];
 function cleanNotes(v: any): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object') return out;
-  for (const k of ['refused', 'empty', 'shape', 'changed']) if (typeof v[k] === 'string') out[k] = v[k].slice(0, 2000);
+  for (const k of ['refused', 'empty', 'shape', 'changed']) if (typeof v[k] === 'string') out[k] = v[k].slice(0, DIRECTOR_NOTE_MAX);
   return out;
 }
 
@@ -1413,7 +1426,7 @@ const DECISION_QUESTIONS: Record<string, string> = {
 function cleanQuestions(v: any): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of Object.keys(DECISION_QUESTIONS)) if (typeof v[k] === 'string' && v[k].trim()) out[k] = v[k].slice(0, 1000);
+  for (const k of Object.keys(DECISION_QUESTIONS)) if (typeof v[k] === 'string' && v[k].trim()) out[k] = v[k].slice(0, QUESTION_MAX);
   return out;
 }
 
@@ -1473,7 +1486,7 @@ function cleanConnModels(v: any): Record<string, string> {
 function cleanEngineNotes(v: any): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of ENGINE_IDS) if (typeof v[k] === 'string') out[k] = v[k].slice(0, 2000);
+  for (const k of ENGINE_IDS) if (typeof v[k] === 'string') out[k] = v[k].slice(0, DIRECTOR_NOTE_MAX);
   return out;
 }
 
@@ -1626,7 +1639,7 @@ function cleanSettings(raw: any): Settings {
     intimateOn: bool(r.intimateOn, d.intimateOn),
     findSpeakers: bool(r.findSpeakers, d.findSpeakers),
     bigMoments: bool(r.bigMoments, d.bigMoments),
-    prompt: str(r.prompt, 20000),
+    prompt: str(r.prompt, PROMPT_MAX),
     decisionsOn: bool(r.decisionsOn, d.decisionsOn),
     decisionConnection: str(r.decisionConnection, 80),
     decisionSure: Math.round(num(r.decisionSure, 10, 95, d.decisionSure)),
@@ -1668,7 +1681,7 @@ function cleanSettings(raw: any): Settings {
     emojisOn: bool(r.emojisOn, d.emojisOn),
     quotedWords: bool(r.quotedWords, d.quotedWords),
     ownFaces: str(r.ownFaces, OWN_FACES_TEXT_MAX),
-    skipPatterns: str(r.skipPatterns, 8000),
+    skipPatterns: str(r.skipPatterns, SKIPS_MAX),
     speechMarks: pick(r.speechMarks, ['auto', 'single'] as const, 'auto'),
     asterisks: pick(r.asterisks, ['narration', 'thought', 'skip'] as const, 'narration'),
     parens: pick(r.parens, ['narration', 'thought', 'skip'] as const, 'narration'),
@@ -2326,6 +2339,14 @@ type FaceWords = { face: string; at: number; n: number };
 type OwnFace = { face: string; words: string };
 const OWN_FACES_MAX = 200;
 const OWN_FACES_TEXT_MAX = 4000;
+// The longest prompt, note, question and pattern list kept. The panel's
+// boxes stop at the same numbers, so nothing is cut after it is typed.
+// The built-in prompt is about 17,000 characters, so the prompt's limit
+// leaves room for a long one of the reader's own.
+const PROMPT_MAX = 40000;
+const DIRECTOR_NOTE_MAX = 2000;
+const QUESTION_MAX = 1000;
+const SKIPS_MAX = 8000;
 function ownFaceList(text: string): OwnFace[] {
   const out: OwnFace[] = [];
   for (const raw of String(text || '').split('\n')) {

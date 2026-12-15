@@ -44,6 +44,16 @@ Follow the steps in [Chatterbox](engines.md#chatterbox) or [OmniVoice, through O
 
 Open the chat, then the Settings tab, and press **Turn off here**. See [Turning it off in one chat](settings.md#turning-it-off-in-one-chat).
 
+**Why do some boxes have a character limit?**
+
+Everything you type in Auto Foley is saved to your Lumiverse account, and much of it is sent to a model. A limit keeps both of these working:
+
+- **Saving stays quick.** Your settings are saved each time you change one, and loaded on every device you use. A very long paste would make each save slower.
+- **A model is not sent too much.** Acting notes, the Director's prompt and its notes go to the Director with every reply. A model charges for each word it is sent, and some refuse a request that is too long.
+- **Nothing is cut later.** A box with a limit shows a count under it, such as "120 of 1000 characters". It stops taking text at the limit, so what you see is what is saved.
+
+The limits leave plenty of room. The Director's prompt holds 40,000 characters, more than twice the length of the built-in one. Acting notes hold 1,000, and a Sample line holds 300.
+
 ## Voices and engines
 
 **How do I give a character a voice?**
