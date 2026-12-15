@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.25.0';
+const VERSION = '1.26.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -3033,7 +3033,7 @@ const BUILT_IN_ANIMS = [
 // The places an animation is used, in the frame and in the text. Each has a
 // default, which is what it did before an animation was picked for it.
 const ANIM_PLACES = [
-    { id: 'open', label: 'Opening', kind: 'frame', dflt: 'A short fade in', help: 'How the video starts. Behind the opening, under Title and ending, picks what shows around it.' },
+    { id: 'open', label: 'Opening', kind: 'frame', dflt: 'A short fade in', help: 'How the video starts. With no animation picked, it fades in over The opening, in seconds. Behind the opening, under Title and ending, picks what shows around it.' },
     { id: 'end', label: 'Ending', kind: 'frame', dflt: 'A fade out', help: 'How the video ends, over The ending, in seconds. Behind the ending picks what shows around it.' },
     { id: 'between', label: 'Between lines', kind: 'frame', dflt: 'The transition under Moving between lines', help: 'The words, pictures and names together, from one line to the next.' },
     { id: 'scene', label: 'Scene change', kind: 'frame', dflt: 'The same as between lines', help: 'In place of Between lines, where a new scene starts.' },
@@ -3463,6 +3463,7 @@ const DEFAULTS = {
     videoMoveSecs: 0.5,
     videoTitleOn: true,
     videoTitleText: '',
+    videoFadeIn: 0.6,
     videoFadeOut: 1.5,
     videoOpenFrom: 'shade',
     videoEndTo: 'shade',
@@ -9093,7 +9094,10 @@ export function setup(ctx, overrides) {
         const kEnd = eu && fadeOut > 0 ? (t - (intro + total)) / fadeOut : 0;
         const opening = !!ou && kOpen < 1;
         const ending = !opening && !!eu && kEnd > 0;
-        const fadeIn = ou ? 0 : Math.max(0, 1 - t / 0.6);
+        // The opening fade lies over the start, the title or the first line,
+        // rather than adding time before it.
+        const fadeInSecs = Math.min(5, Math.max(0, numOr(S.videoFadeIn, 0.6)));
+        const fadeIn = ou || fadeInSecs <= 0 ? 0 : Math.max(0, 1 - t / fadeInSecs);
         const fadeEnd = !eu && fadeOut > 0 ? Math.max(0, Math.min(1, (t - (intro + total)) / fadeOut)) : 0;
         const atStart = opening || (!ending && fadeIn > 0 && fadeIn >= fadeEnd);
         const around = aroundChoice(atStart ? S.videoOpenFrom : S.videoEndTo);
@@ -24919,7 +24923,7 @@ export function setup(ctx, overrides) {
         'videoWordShadow', 'videoWordShadowInk', 'videoWordShadowDark', 'videoWordShadowSoft', 'videoWordShadowFar',
         'videoBox', 'videoBoxColor', 'videoBoxClear', 'videoBoxRound', 'videoBoxWidth', 'videoOwnColors', 'videoKindColors', 'videoBackRules', 'videoQuiet', 'videoQuietStrength',
         'videoNameShadow', 'videoNameShadowInk', 'videoNameShadowDark', 'videoNameShadowSoft', 'videoNameShadowFar', 'videoEdges', 'videoEdgeColor', 'videoMove', 'videoMoveSecs',
-        'videoAnims', 'videoTitleOn', 'videoFadeOut', 'videoOpenFrom', 'videoEndTo', 'videoCaptions',
+        'videoAnims', 'videoTitleOn', 'videoFadeIn', 'videoFadeOut', 'videoOpenFrom', 'videoEndTo', 'videoCaptions',
     ];
     const LOOKS_MAX = 20;
     // A look holds one background: the one in use, with its design and
@@ -34538,10 +34542,16 @@ export function setup(ctx, overrides) {
             const byFill = gradientRows('videoBylineFill', 'Fill of the line', 'One color by default. A gradient runs across the line.', settingFill('Byline'), look);
             const byShadow = shadowRows('Byline', 'A shadow behind the line', look);
             b.appendChild(toggle('Title at the start', 'On by default. The title shows for two seconds before the first line.', 'videoTitleOn', look, () => [titleRow, titleInk, titleFill, titleLook, titlePlace, titleAlign, ...moveRows('videoTitleX', 'videoTitleY', look), byRow, byFont, byInk, byFill, byShadow]));
+            const fadeInRow = numberRow('The opening, in seconds', numOr(S.videoFadeIn, 0.6), 0, 5, 0.1, (v) => {
+                set({ videoFadeIn: v });
+                look();
+            }, '0.6 by default. Higher fades in more slowly. 0 starts at once.');
+            fadeInRow.setAttribute('data-af-row', 'videoFadeIn');
+            b.appendChild(fadeInRow);
             b.appendChild(numberRow('The ending, in seconds', numOr(S.videoFadeOut, 1.5), 0, 5, 0.5, (v) => {
                 set({ videoFadeOut: v });
                 look();
-            }, '1.5 by default. 0 ends at once.'));
+            }, '1.5 by default. Higher fades out more slowly. 0 ends at once.'));
             const behind = [
                 { id: 'shade', label: 'A darker shade of the background' },
                 { id: 'back', label: 'The background' },

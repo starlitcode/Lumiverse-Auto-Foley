@@ -3925,6 +3925,17 @@ describe("which tab plays a reply", () => {
   });
 });
 
+describe("the opening's length", () => {
+  const h = host();
+  test("is 0.6 seconds by default, kept from 0 to 5, to a tenth", () => {
+    expect(h.box.cleanSettings({}).videoFadeIn).toBe(0.6);
+    expect(h.box.cleanSettings({ videoFadeIn: 2.34 }).videoFadeIn).toBe(2.3);
+    expect(h.box.cleanSettings({ videoFadeIn: 9 }).videoFadeIn).toBe(5);
+    expect(h.box.cleanSettings({ videoFadeIn: -1 }).videoFadeIn).toBe(0);
+    expect(h.box.cleanSettings({ videoFadeIn: "slow" }).videoFadeIn).toBe(0.6);
+  });
+});
+
 describe("title, placement and picture settings", () => {
   const h = host();
   test("are kept within their choices and ranges", () => {

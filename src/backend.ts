@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.25.0';
+const VERSION = '1.26.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -442,6 +442,7 @@ interface Settings {
   videoMoveSecs: number;
   videoTitleOn: boolean;
   videoTitleText: string;
+  videoFadeIn: number;
   videoFadeOut: number;
   // What shows around the opening and the ending: the background, a
   // darker shade of it, or black.
@@ -808,6 +809,7 @@ const DEFAULT_SETTINGS: Settings = {
   videoMoveSecs: 0.5,
   videoTitleOn: true,
   videoTitleText: '',
+  videoFadeIn: 0.6,
   videoFadeOut: 1.5,
   videoOpenFrom: 'shade',
   videoEndTo: 'shade',
@@ -1491,7 +1493,7 @@ const LOOK_KEYS = [
   'videoWordShadow', 'videoWordShadowInk', 'videoWordShadowDark', 'videoWordShadowSoft', 'videoWordShadowFar',
   'videoBox', 'videoBoxColor', 'videoBoxClear', 'videoBoxRound', 'videoBoxWidth', 'videoOwnColors', 'videoKindColors', 'videoBackRules', 'videoQuiet', 'videoQuietStrength',
   'videoNameShadow', 'videoNameShadowInk', 'videoNameShadowDark', 'videoNameShadowSoft', 'videoNameShadowFar', 'videoEdges', 'videoEdgeColor', 'videoMove', 'videoMoveSecs',
-  'videoTitleOn', 'videoFadeOut', 'videoOpenFrom', 'videoEndTo', 'videoCaptions', 'videoAnims',
+  'videoTitleOn', 'videoFadeIn', 'videoFadeOut', 'videoOpenFrom', 'videoEndTo', 'videoCaptions', 'videoAnims',
 ];
 // At most 20 looks, each cleaned the same way the settings are.
 function cleanLooks(v: any): Settings['videoLooks'] {
@@ -1767,6 +1769,7 @@ function cleanSettings(raw: any): Settings {
     videoMoveSecs: Math.round(num(r.videoMoveSecs, 0.1, 2, d.videoMoveSecs) * 10) / 10,
     videoTitleOn: bool(r.videoTitleOn, d.videoTitleOn),
     videoTitleText: str(r.videoTitleText, 120).trim(),
+    videoFadeIn: Math.round(num(r.videoFadeIn, 0, 5, d.videoFadeIn) * 10) / 10,
     videoFadeOut: Math.round(num(r.videoFadeOut, 0, 5, d.videoFadeOut) * 10) / 10,
     videoOpenFrom: pick(r.videoOpenFrom, ['back', 'shade', 'black'] as const, d.videoOpenFrom),
     videoEndTo: pick(r.videoEndTo, ['back', 'shade', 'black'] as const, d.videoEndTo),
