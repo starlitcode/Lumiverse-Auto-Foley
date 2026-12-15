@@ -1,6 +1,6 @@
 # Questions people ask
 
-Please read this page before you ask for help. Most questions people ask are answered here, in a few lines each. Each answer links to the page with the full detail.
+Please read this page before you ask for help. Most questions people ask are answered here, in a few lines each. Each answer links to the page with the full detail. When nothing plays, or a line has no acting, see [When something goes wrong](troubleshooting.md): it lists what to check, in order.
 
 ## Setting it up
 
