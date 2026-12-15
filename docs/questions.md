@@ -146,10 +146,6 @@ A message is directed once, and then its saved script is used. Press **Direct ag
 
 The Log on the Stage tab says why. The usual reasons: you moved to another chat, another tab or device played it, Auto Retry was retrying it, or Auto Foley is off in that chat. See [Playing on its own](settings.md#playing-on-its-own).
 
-**My downloaded file has a long name that ends in .bin.**
-
-The file is fine. Rename it with the right ending, such as `.mp3` or `.mp4`. See [A file named with a long code and .bin](stage.md#a-file-named-with-a-long-code-and-bin).
-
 ## Sounds and music
 
 **Why are there no sound effects?**
