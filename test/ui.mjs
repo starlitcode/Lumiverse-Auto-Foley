@@ -8952,10 +8952,15 @@ if (section("workspace motion")) {
     const seen = opening.filter((f) => f.op > 0.01);
     const ups = seen.slice(1).map((f, n) => f.op - seen[n].op);
     const fading = seen.filter((f) => f.op < 0.98).length;
+    // How long it takes, in milliseconds, from the first frame it shows to
+    // the last one still fading. A busy machine draws fewer frames in that
+    // time, so the time is read rather than the number of frames.
+    const lastFading = seen.filter((f) => f.op < 0.98).pop();
+    const fadeMs = seen.length && lastFading ? lastFading.t - seen[0].t : 0;
     check(seen.length > 0 && seen[0].drawn && seen[0].boxes.indexOf("none") < 0, say + ": it shows only once it is drawn, with its preview in it");
     // One frame dropped by a busy machine doubles a step, so up to 0.35;
     // a fade that jumps shows steps of half or more.
-    check(ups.every((d) => d > -0.01 && d < 0.35) && fading >= 6 && seen[seen.length - 1].op > 0.99, say + ": it fades in over several frames, a little more each frame (" + fading + " frames, largest step " + Math.max(0, ...ups).toFixed(2) + ")");
+    check(ups.every((d) => d > -0.01 && d < 0.35) && fading >= 3 && fadeMs >= 120 && seen[seen.length - 1].op > 0.99, say + ": it fades in over several frames, a little more each frame (" + fading + " frames over " + Math.round(fadeMs) + " ms, largest step " + Math.max(0, ...ups).toFixed(2) + ")");
     const ys = seen.map((f) => f.y);
     check(ys.every((v, n) => n === 0 || v <= ys[n - 1] + 0.01) && Math.max(...ys) <= 9 && Math.abs(ys[ys.length - 1]) < 0.01, say + ": it slides up a few pixels into place (" + ys.slice(0, 4).map((v) => v.toFixed(1)).join(" ") + ")");
     // No frame is held up while it fades: work done as it shows makes the
