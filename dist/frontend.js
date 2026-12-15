@@ -971,12 +971,6 @@ function sayWith(text, lists) {
 // ---- your own faces ----
 // How many characters the list holds.
 const OWN_FACES_TEXT_MAX = 4000;
-// The longest prompt, note, question and pattern list the backend keeps.
-// Each box stops at its number and shows a count under it.
-const PROMPT_MAX = 40000;
-const DIRECTOR_NOTE_MAX = 2000;
-const QUESTION_MAX = 1000;
-const SKIPS_MAX = 8000;
 // The words of a text, counted the way the backend counts them when it
 // checks the Director kept every word: tags left out, accents taken off,
 // and anything that is not a letter or a number between words.
@@ -15981,15 +15975,6 @@ export function setup(ctx, overrides) {
     // "120 of 1000 characters". The box stops taking text at the limit, so
     // nothing is cut after it is typed. Near the limit the count is in the
     // warning color.
-    const countPaints = new WeakMap();
-    // Puts text in a box from code, such as a built-in text, and brings its
-    // count up to date, since only typing fires the box's own input event.
-    function setBoxText(box, v) {
-        box.value = v;
-        const paint = countPaints.get(box);
-        if (paint)
-            paint();
-    }
     function counter(box, max) {
         box.maxLength = max;
         const node = el('<p class="af-note af-count" aria-live="polite"></p>');
@@ -16002,7 +15987,6 @@ export function setup(ctx, overrides) {
                 node.removeAttribute('data-near');
         };
         box.addEventListener('input', paint);
-        countPaints.set(box, paint);
         paint();
         return { node, paint };
     }
@@ -21587,7 +21571,7 @@ export function setup(ctx, overrides) {
                 else
                     next[n.id] = v;
                 set({ askNotes: next });
-            }, { rows: 3, max: DIRECTOR_NOTE_MAX, help: 'The note sent with the next ask after this failure. Empty sends no note for it. Back to built-in puts the built-in note back.' });
+            }, { rows: 3, help: 'The note sent with the next ask after this failure. Empty sends no note for it. Back to built-in puts the built-in note back.' });
             const back = button('Back to built-in', async () => {
                 if (sameText(f.querySelector('textarea').value, builtInNotes[n.id] || ''))
                     return alreadyLine(f, 'This is already the built-in note. Nothing changed.');
@@ -21596,7 +21580,8 @@ export function setup(ctx, overrides) {
                 const next = Object.assign({}, S.askNotes || {});
                 delete next[n.id];
                 set({ askNotes: next });
-                setBoxText(f.querySelector('textarea'), builtInNotes[n.id] || '');
+                const ta = f.querySelector('textarea');
+                ta.value = builtInNotes[n.id] || '';
             });
             f.appendChild(back);
             return f;
@@ -21647,7 +21632,7 @@ export function setup(ctx, overrides) {
                     else
                         next[q.id] = v;
                     set({ decisionQuestions: next });
-                }, { rows: 3, max: QUESTION_MAX, help: q.help });
+                }, { rows: 3, help: q.help });
                 f.setAttribute('data-af-question', q.id);
                 f.appendChild(button('Back to built-in', async () => {
                     if (sameText(f.querySelector('textarea').value, builtInQuestions[q.id] || ''))
@@ -21657,7 +21642,7 @@ export function setup(ctx, overrides) {
                     const next = Object.assign({}, S.decisionQuestions || {});
                     delete next[q.id];
                     set({ decisionQuestions: next });
-                    setBoxText(f.querySelector('textarea'), builtInQuestions[q.id] || '');
+                    f.querySelector('textarea').value = builtInQuestions[q.id] || '';
                 }));
                 return f;
             });
@@ -21681,8 +21666,6 @@ export function setup(ctx, overrides) {
         const ta = el('<textarea class="af-field af-mono af-tall" spellcheck="false" aria-label="The Director’s prompt"></textarea>');
         ta.value = S.prompt || builtInPrompt;
         pr.appendChild(ta);
-        const promptCount = counter(ta, PROMPT_MAX);
-        pr.appendChild(promptCount.node);
         const prRow = el('<div class="af-row"></div>');
         prRow.appendChild(expandButton('The Director’s prompt', ta));
         const stateText = el('<span class="af-note af-grow"></span>');
@@ -21694,7 +21677,7 @@ export function setup(ctx, overrides) {
             }
             if (!(await askSure('Back to the built-in prompt', 'Your own version of the Director’s prompt is replaced by the built-in one. There is no undo.', 'Use the built-in prompt', 'danger')))
                 return;
-            setBoxText(ta, builtInPrompt);
+            ta.value = builtInPrompt;
             set({ prompt: '' });
             paintPromptState();
         });
@@ -35150,7 +35133,7 @@ export function setup(ctx, overrides) {
                 const mine = v.trim() === builtInSkips.trim() ? '' : v;
                 set({ skipPatterns: mine });
                 checkSkips(v, said);
-            }, { rows: 7, cls: 'af-mono', max: SKIPS_MAX, help: 'One pattern on each line. Text that matches is not read. /pattern/flags works too.' });
+            }, { rows: 7, cls: 'af-mono', help: 'One pattern on each line. Text that matches is not read. /pattern/flags works too.' });
             f.setAttribute('data-af-skips', '');
             const back = button('Use defaults', async () => {
                 if (sameText(f.querySelector('textarea').value, builtInSkips))
@@ -35158,7 +35141,8 @@ export function setup(ctx, overrides) {
                 if (!(await askSure('Use the default patterns', 'Your own patterns are replaced by the built-in ones. There is no undo.', 'Use defaults', 'danger')))
                     return;
                 set({ skipPatterns: '' });
-                setBoxText(f.querySelector('textarea'), builtInSkips);
+                const ta = f.querySelector('textarea');
+                ta.value = builtInSkips;
                 checkSkips(builtInSkips, said);
             });
             f.appendChild(back);
@@ -35688,7 +35672,7 @@ export function setup(ctx, overrides) {
                 else
                     next[e.id] = v;
                 set({ engineNotes: next });
-            }, { rows: 4, max: DIRECTOR_NOTE_MAX, help: 'Sent to the Director with the rules when this engine speaks. Empty sends the built-in note.' });
+            }, { rows: 4, help: 'Sent to the Director with the rules when this engine speaks. Empty sends the built-in note.' });
             f.setAttribute('data-af-engine-note', e.id);
             f.appendChild(button('Back to built-in', async () => {
                 if (sameText(f.querySelector('textarea').value, builtInEngineNotes[e.id] || ''))
@@ -35698,7 +35682,8 @@ export function setup(ctx, overrides) {
                 const next = Object.assign({}, S.engineNotes || {});
                 delete next[e.id];
                 set({ engineNotes: next });
-                setBoxText(f.querySelector('textarea'), builtInEngineNotes[e.id] || '');
+                const ta = f.querySelector('textarea');
+                ta.value = builtInEngineNotes[e.id] || '';
             }));
             return f;
         };

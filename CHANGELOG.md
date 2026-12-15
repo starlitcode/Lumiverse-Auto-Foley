@@ -17,7 +17,7 @@ _2026-12-14_
 
 ### Changed
 
-- **The Director's prompt holds 40,000 characters.** It held 20,000, and the built-in prompt alone is about 17,000. The prompt, the notes after a failure, the engine notes, the Decision model's questions and **Patterns to leave out** now show a count under the box, such as "120 of 1000 characters", and stop at their limit, so nothing is cut after it is typed. [Questions people ask](docs/questions.md#setting-it-up) says why there are limits.
+- **No limit on the Director's prompt.** A prompt of your own longer than 20,000 characters was cut short with no warning. The prompt, its notes, its questions and **Patterns to leave out** now keep what you write. [Questions people ask](docs/questions.md#setting-it-up) says which boxes have a limit, and why.
 
 ### Fixed
 
