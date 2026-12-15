@@ -83,6 +83,14 @@ The voice model does not know that tag, or Auto Foley thinks it is a different m
 
 Yes. Pick a **Connection** on a person's card. See [Mixing engines](engines.md#mixing-engines).
 
+**Do I lose a person's settings when I switch voice services?**
+
+No. Each person keeps their voice, model, **Stability**, **Similarity**, **Speed** and **More settings** for each connection. Switch to another connection and back, and their settings are as you left them. See [Mixing engines](engines.md#mixing-engines).
+
+**The narrator's voice gets higher or lower from one paragraph to the next.**
+
+A voice service makes each line on its own, so two lines in one voice can come out a little different. Keep **Read narration paragraphs as one take** on. It is under **Narration** on the Settings tab, and on by default. Paragraphs of narration next to each other are then read in one take. See [Narration paragraphs as one take](settings.md#narration-paragraphs-as-one-take).
+
 **A line was read with no acting.**
 
 The Director changed a word in it, so the line was read as written. **Now playing** shows a note under it. See [The Director](director.md#steps).
@@ -90,6 +98,10 @@ The Director changed a word in it, so the line was read as written. **Now playin
 **The wrong person says a line.**
 
 Add the other names the story uses for them under **Also called** on their card. A Decision model can also help pick speakers. See [How speakers are found](director.md#how-speakers-are-found).
+
+**Do I need the Director to know who speaks?**
+
+No. Auto Foley reads the text first, such as "said Wren" or a name before a line, and that costs nothing. A Decision model can pick speakers for the quotes still open. With **Use the Director** off, a quote with no clue goes to the character the message is posted under. See [How speakers are found](director.md#how-speakers-are-found).
 
 **What should I write in Acting notes?**
 
@@ -168,6 +180,14 @@ A message is directed once, and then its saved script is used. Press **Direct ag
 **A reply did not autoplay.**
 
 The Log on the Stage tab says why. The usual reasons: you moved to another chat, another tab or device played it, Auto Retry was retrying it, or Auto Foley is off in that chat. See [Playing on its own](settings.md#playing-on-its-own).
+
+**The lit words do not match the voice.**
+
+Lumiverse sends back only the sound of each line, with no word times. So Auto Foley works out when each word is said from the sound itself, by its syllables and its pauses. A held note, a long laugh or a very fast line can put a word a little early or late. To turn the lit words off, switch off **Light up words in the chat** on the Settings tab. See [Lit words in the chat](stage.md#lit-words-in-the-chat).
+
+**It says it could not read my settings from my account.**
+
+Lumiverse did not answer when Auto Foley asked for your settings, or said the read failed. This can happen while Lumiverse restarts after an update, or while the page has no connection. Your changes are kept in this browser for now, and your account is asked again every 10 seconds. Once it answers, your account's settings are used. If the warning comes back every time you open Lumiverse, make a report with **Debug info**. See [Reporting a problem](getting-started.md#reporting-a-problem).
 
 **My downloaded file has a long name that ends in .bin.**
 

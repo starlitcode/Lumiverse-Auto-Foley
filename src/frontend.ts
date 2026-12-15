@@ -14685,7 +14685,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         // A page that does not animate still hands it over.
         const t = setTimeout(() => {
           timers.delete(t);
-          finish();
+          if (!waitWhileMoving(box, 'height', finish)) finish();
         }, 600);
         timers.add(t);
       } catch (_) {
@@ -14784,7 +14784,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       // A page that does not animate still puts the styles back.
       const t = setTimeout(() => {
         timers.delete(t);
-        end();
+        if (!waitWhileMoving(box, open ? 'height' : 'transform', () => end())) end();
       }, 700);
       timers.add(t);
     } catch (_) {}
@@ -14856,6 +14856,23 @@ export function setup(ctx: Ctx, overrides?: any) {
   function cropOut(crop: HTMLElement) {
     void leave(crop).then(() => crop.remove());
   }
+  // Each change that animates has a timer that ends it on a page that does
+  // not animate. The timer starts when the styles are set, but a busy page,
+  // such as a phone saving a setting, starts the change late. The timer can
+  // then come due while the change still runs, and ending it there makes it
+  // jump the rest of the way in one frame. This waits for that run to end
+  // instead. It returns true when it waits.
+  function waitWhileMoving(node: Element, prop: string, done: () => void): boolean {
+    try {
+      const runs = typeof (node as any).getAnimations === 'function' ? (node as any).getAnimations() : [];
+      const run = runs.find((a: any) => a.transitionProperty === prop && a.playState === 'running');
+      if (!run) return false;
+      run.finished.then(done, done);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
   // Opens or closes a part over several frames: its height moves, so the rows
   // under it move too, and it fades and slides 4 pixels. Overflow is hidden
   // only while it moves, so a focus ring or a box edge is never cut off once
@@ -14919,7 +14936,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       clear();
     };
     box.addEventListener('transitionend', end);
-    setTimeout(() => end(), 500);
+    setTimeout(() => {
+      if (!waitWhileMoving(box, 'height', () => end())) end();
+    }, 500);
   }
 
   // Warnings that come and go as settings change. The box opens and closes
@@ -31287,6 +31306,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         { kind: 'say', title: 'Can I get an MP3?', text: 'Download audio saves a WAV file, which keeps the sound exactly. Any audio converter turns it into an MP3.' },
         { kind: 'say', title: 'Can I keep a name out?', text: 'Yes. Hide and bleep words covers it on screen and bleeps it in the sound. Show names, under Speakers, takes the names off the screen.' },
         { kind: 'say', title: 'I lost my look.', text: 'Undo takes back changes one step at a time. A template you only tried was never saved. Videos you made can bring back the look of any of your last 30 videos.' },
+        { kind: 'say', title: 'How do I make the fades slower?', text: 'Under Title and ending, raise The opening, in seconds, or The ending, in seconds. A higher number fades more slowly. The opening fades over the start, so it adds no time. The ending comes after the last line, so it makes the video that much longer. 0 starts or ends at once.' },
         { kind: 'say', title: 'Is my work saved?', text: 'Yes. Every setting is saved to your account as you change it, and it is the same on every device.' },
         { kind: 'say', title: 'Still stuck?', text: 'Then read the Studio guide on GitHub, linked from the drawer’s Studio tab. It has every part in detail. Ask for help only after that.' },
         { kind: 'quiz', q: 'Make a video will not start. What is the most likely cause?', options: ['No performance is open, only the example', 'The video is too long', 'Your account is full'], right: 0, why: 'The example cannot be saved. Open a performance first.' },

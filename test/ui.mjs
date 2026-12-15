@@ -2798,6 +2798,33 @@ if (section("connection list")) {
   }
 }
 
+if (section("smooth on a busy page")) {
+  console.log("Rows under a switch close smoothly even when the page is busy right after the tap, as a phone often is");
+  const { context, page, errors } = await open(THEMES[0], SIZES[0]);
+  await toTab(page, "settings");
+  await page.waitForTimeout(400);
+  for (const busy of [0, 450, 650]) {
+    const r = await page.evaluate(async (busy) => {
+      const row = document.querySelector('[data-af-row="skipOn"]');
+      const box = row.querySelector('input[role="switch"]');
+      const sub = row.querySelector(".af-sub");
+      if (!box.checked) { box.click(); await new Promise((d) => setTimeout(d, 900)); }
+      const hs = [];
+      const watch = () => new Promise((done) => { const t0 = performance.now(); const tick = () => { hs.push(sub.hidden ? -1 : Math.round(sub.getBoundingClientRect().height)); if (performance.now() - t0 < 1400) requestAnimationFrame(tick); else done(); }; requestAnimationFrame(tick); });
+      // Busy right after the tap, the way a slow phone is while it saves.
+      box.addEventListener("change", () => { const e = performance.now() + busy; while (performance.now() < e) {} }, { once: true });
+      box.click();
+      await watch();
+      let snap = 0;
+      for (let i = 1; i < hs.length; i++) if (hs[i] === -1 && hs[i - 1] > 8) snap = hs[i - 1];
+      return { snap, frames: hs.filter((h) => h > 0).length };
+    }, busy);
+    check(r.snap === 0 && r.frames >= 6, "busy for " + busy + " ms: the rows close over several frames, with no jump at the end (" + JSON.stringify(r) + ")");
+  }
+  check(!errors.length, "no console errors. " + errors.slice(0, 2).join("; "));
+  await context.close();
+}
+
 if (section("director limits")) {
   console.log("The Director's prompt, notes and patterns have no limit, while the voice boxes do");
   for (const size of SIZES) {
