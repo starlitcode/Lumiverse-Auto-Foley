@@ -6,7 +6,7 @@ Read this page before you ask for help with the Studio. Almost every question pe
 
 - The Studio turns a performance into a video, or saves it as a sound file.
 - A performance is a message that Auto Foley played and kept.
-- It opens over Lumiverse, with a large preview of the video.
+- It opens over Lumiverse with a large preview of the video.
 - **Templates** gives the video a whole look with one press.
 - The other parts, such as **Background** and **Stickers**, change one thing at a time.
 - **Make a video** saves the video the preview shows. **Download audio** saves only the sound.
@@ -34,7 +34,7 @@ Nothing. The video and the audio are made on your device, from audio you already
 
 Tamsin Reed has a performance of a quiet scene at a harbor. She wants a short video of it for her phone.
 
-1. She opens the Studio. The preview shows her performance, with the built-in look.
+1. She opens the Studio. The preview shows her performance with the built-in look.
 2. Under **Shape and words**, she picks **Tall**, since the video is for a phone held upright.
 3. Under **Templates**, she presses **Moods**, then **Pink stationery**. The preview tries it. She presses **Use this template**.
 4. Under **Animations**, she opens **Pick by look** under **Lines**, and presses the card for **Rise**. Each line now rises in.
@@ -117,7 +117,7 @@ Give the video a look with a template, then change its parts.
 - **Shape and words**: Wide, Tall or Square, and the font, size and fill of the words.
 - **Add a font**: up to 8 fonts of your own. Check that the license allows videos you post.
 - **Speakers**: names, pictures, their shape and border, and colors. The two **Move** boxes put the pictures anywhere. **Show names** off keeps names out.
-- **Background**: a color, a gradient or a picture.
+- **Background**: a color, gradient or picture.
 - **Title and ending**: the title's color, its style, such as a line under it or a box behind it, and where it sits.
 
 <details><summary>The quiz, with answers</summary>
@@ -186,7 +186,7 @@ Save the video, or only the sound.
 Keep a setup for later, and take back mistakes.
 
 - **New project** keeps the look, the performance and the trim. An open project saves each change.
-- **Save this look** keeps only the look, to use on another performance.
+- **Save this look** keeps only the look to use on another performance.
 - **Undo** and **Redo**. On a phone, Redo is in **More**.
 - **Focus** hides everything but the preview.
 - **Keyboard shortcuts**, on a laptop.
@@ -275,13 +275,13 @@ The preview is at the top. The settings are under it and scroll on their own. **
 
 | Part | What it changes |
 | --- | --- |
-| Projects | Saves how a video is made, to open again later. Lists the videos you made, to open their look again. See [Projects](studio.md#projects) and [Videos you made](studio.md#videos-you-made). |
+| Projects | Saves how a video is made to open again later. Lists the videos you made to open their look again. See [Projects](studio.md#projects) and [Videos you made](studio.md#videos-you-made). |
 | Saved audio | The performance the video uses. |
 | The performance and scenes | Trims the start and end, and picks a background for each scene. |
 | Templates | The whole look at once. See [Templates](studio.md#templates). |
 | Shape and words | Wide or tall, and how the words look and show. |
 | Speakers | Pictures and names. |
-| Background | A color, a picture, or a design of shapes. |
+| Background | A color, picture or design of shapes. |
 | Moving between lines | The transition from one line to the next. |
 | Animations | How each part comes in and goes out. See [Animations](studio.md#animations). |
 | Title and ending | The title at the start, and the fades at the start and the end. |
@@ -289,7 +289,7 @@ The preview is at the top. The settings are under it and scroll on their own. **
 | Notes | Short lines of text over the video. |
 | Watermarks | Your name or a logo on the video. |
 | Stickers | Pictures of your own on the video. See [Stickers](studio.md#stickers). |
-| Saved looks | Looks you saved, to use again. |
+| Saved looks | Looks you saved to use again. |
 | Sound effects and music | How loud each is in the video. |
 | Audio | The sound file Download audio saves. |
 | Hide and bleep words | Words covered on screen and bleeped in the sound. |

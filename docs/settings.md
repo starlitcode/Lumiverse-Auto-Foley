@@ -47,7 +47,7 @@ On the **Settings** tab:
 - **Wait before autoplay**, under it, waits a few seconds first. This gives another extension time to change the reply, such as Auto Refine.
 - **Prepare replies ahead** directs each reply in the background, with Autoplay off. Play then starts at once.
 - With **Wait before autoplay** at 0, the default, Autoplay and **Prepare replies ahead** wait until a new reply has not changed for 1.5 seconds, and at most 10 seconds, before the Director is asked. A Play you press starts at once.
-- With Auto Refine on, its word swaps change a reply just after it ends. Auto Foley waits for those, so the Director is asked once, for the words that stay. A full refine takes longer than that wait. When it changes a reply that was already directed, the reply is directed again, which is a second Director call. Set **Wait before autoplay** longer than your refines take to avoid it.
+- With Auto Refine on, its word swaps change a reply just after it ends. Auto Foley waits for those, so the Director is asked once for the words that stay. A full refine takes longer than that wait. When it changes a reply that was already directed, the reply is directed again, which is a second Director call. Set **Wait before autoplay** longer than your refines take to avoid it.
 - With Auto Retry on, Autoplay and **Prepare replies ahead** follow what it does:
   - While Auto Retry checks whether a reply needs a retry, Auto Foley waits for its answer, for up to 3 seconds.
   - A reply Auto Retry is going to retry or continue is not played or directed. The new reply it gets is played. The Log says so.
@@ -113,7 +113,7 @@ The colors are saved with your settings, under your account.
 
 ## Show help
 
-**Show help** shows the **?** beside each setting and the lines that say what a part is for. It is on by default, in the **Playing** card.
+**Show help** shows the **?** beside each setting and the lines that say what a part is for. It is on by default in the **Playing** card.
 
 - Turn it off once you know what each part does, for a shorter panel.
 - Off hides every **?**, the description it opens, and every line that only explains a part.
@@ -168,7 +168,7 @@ In short:
 The steps:
 
 1. The Director marks each line as usual, with sounds and notes for each paragraph.
-2. Narration lines next to each other are then joined into one line, with a blank line between paragraphs.
+2. Narration lines next to each other are then joined into one line with a blank line between paragraphs.
 3. The joined line is sent to the voice as one take, and shows as one line on the Stage.
 
 A paragraph stays a line of its own when something belongs to it alone:
@@ -255,7 +255,7 @@ Auto Foley sorts the text of a message into five kinds. Each kind has a choice u
 
 #### In short
 
-- Quote marks are not always speech. A story can put a few words in quotes for emphasis, a title or a word being talked about.
+- Quote marks are not always speech. A story can put quotes around a few words for emphasis, or around a title or a word being talked about.
 - With **Read quoted words inside a sentence as narration** on, such words are read with the narration around them, quote marks and all.
 - It is under **Quoted text**, and on by default. It shows while **Quoted text** is **Read as speech** and **Undecorated text** is **Read as narration**.
 - It works the same for every quote mark that counts as speech: `"straight"`, `“curly”`, `«guillemets»`, `„low”` and `「corner」` quotes, and `'single'` and `‘curly single’` quotes when **Quote marks, single quotes too** is picked.
@@ -265,7 +265,7 @@ Auto Foley sorts the text of a message into five kinds. Each kind has a choice u
 Quoted text is read with the narration when all of these are true:
 
 1. It is one to three words.
-2. It has no punctuation of its own, such as a comma, a dash or a question mark. A hyphen inside a word, as in `"Ice-Cream"`, does not count.
+2. It has no punctuation of its own, such as a comma, dash or question mark. A hyphen inside a word, as in `"Ice-Cream"`, does not count.
 3. It is in the middle of a sentence, not at its start.
 4. No speech verb, such as said, asked or told, comes before it. The verb can be up to three words back when the words between are like `him`, `at Pell` or `softly`, as in `told him "no"` or `shouted at Pell "duck"`.
 5. The words after it are not a speaker and a speech verb, such as `she said` or `said Wren`.
@@ -287,7 +287,7 @@ Anything else in quote marks is speech.
 
 #### What to know
 
-- A short line of speech in the middle of a sentence with no speech verb, such as `a quiet "thanks" came from the back`, is read by the narrator. The word is still read, in the narrator's voice.
+- A short line of speech in the middle of a sentence with no speech verb, such as `a quiet "thanks" came from the back`, is read by the narrator. The word is still read in the narrator's voice.
 - A message played before keeps the script it was given. Press **Direct again** on the Stage tab to read it with the new setting.
 
 ### A quote split by a speech tag
@@ -420,7 +420,7 @@ How a face is found:
 
 The order:
 
-1. Your own faces are checked first, before the built-in faces. So `xD = laughs` reads `xD` as "laughs", where the built-in faces would leave it out.
+1. Your own faces are checked first before the built-in faces. So `xD = laughs` reads `xD` as "laughs", where the built-in faces would leave it out.
 2. They are used with **Send emojis to the voice** on or off. With it on, a face with no words is still left out.
 3. The longest face is matched first, so `:3c` is found before `:3`.
 

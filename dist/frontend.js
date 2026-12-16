@@ -485,7 +485,7 @@ function noTagsWhy(conn, model) {
     if (provider === 'openai_tts' && OTHER_SERVER_MODELS.test(m))
         return what + m + ' does not. Run Chatterbox-Turbo or OmniVoice on your server, and set the model on the connection to match.';
     if (provider === 'openai_tts')
-        return what + 'This connection is not a Chatterbox-Turbo or OmniVoice server. If it is one, pick it under What this connection runs, in the Settings tab.';
+        return what + 'This connection is not a Chatterbox-Turbo or OmniVoice server. If it is one, pick it under What this connection runs in the Settings tab.';
     return what + 'This connection is not one of them: ElevenLabs, Fish Audio, Gemini or Chatterbox-Turbo.';
 }
 // Turns a tag into the vocal sound it names, so [laughs softly], [laughing]
@@ -966,9 +966,6 @@ function sayWith(text, lists) {
         .map((part, k) => (k % 2 ? part : part.replace(re, (_m, before, word) => before + (to.get(String(word).toLowerCase().replace(/\s+/g, ' ')) || word))))
         .join('');
 }
-// ---- your own faces ----
-// How many characters the list holds.
-const OWN_FACES_TEXT_MAX = 4000;
 // The words of a text, counted the way the backend counts them when it
 // checks the Director kept every word: tags left out, accents taken off,
 // and anything that is not a letter or a number between words.
@@ -3032,7 +3029,7 @@ const BUILT_IN_ANIMS = [
 // The places an animation is used, in the frame and in the text. Each has a
 // default, which is what it did before an animation was picked for it.
 const ANIM_PLACES = [
-    { id: 'open', label: 'Opening', kind: 'frame', dflt: 'A short fade in', help: 'How the video starts. With no animation picked, it fades in over The opening, in seconds. Behind the opening, under Title and ending, picks what shows around it.' },
+    { id: 'open', label: 'Opening', kind: 'frame', dflt: 'A short fade in', help: 'How the video starts. With no animation picked, it fades in. Its time is set in The opening, in seconds. What shows around it is set in Behind the opening, under Title and ending.' },
     { id: 'end', label: 'Ending', kind: 'frame', dflt: 'A fade out', help: 'How the video ends, over The ending, in seconds. Behind the ending picks what shows around it.' },
     { id: 'between', label: 'Between lines', kind: 'frame', dflt: 'The transition under Moving between lines', help: 'The words, pictures and names together, from one line to the next.' },
     { id: 'scene', label: 'Scene change', kind: 'frame', dflt: 'The same as between lines', help: 'In place of Between lines, where a new scene starts.' },
@@ -3171,7 +3168,7 @@ function sampleSends(eng) {
         return 'It sends the sample line, and beside it their Gemini style, if they have one. Gemini follows it and does not read it aloud.';
     if (eng.id === 'fish')
         return 'It sends the sample line. Their Fish Audio direction, if they have one, goes at the start in square brackets. Fish Audio follows it and does not read it aloud.';
-    return 'It sends the sample line, with its tags fitted to their engine.';
+    return 'It sends the sample line with its tags fitted to their engine.';
 }
 // The description of the Sample line. The part on angle brackets is said
 // only on an engine that takes its tags in them.
@@ -3723,7 +3720,7 @@ export function setup(ctx, overrides) {
     function bothAutoplayWarning() {
         const area = noticeArea();
         const box = area.box;
-        const paint = () => area.show(hostVoice && hostVoice.ttsEnabled && hostVoice.ttsAutoPlay ? [{ kind: 'warn', text: 'Lumiverse’s own Auto-play responses is on too, so new replies would be read twice. Turn it off in Lumiverse’s Settings, on the Voice tab.' }] : []);
+        const paint = () => area.show(hostVoice && hostVoice.ttsEnabled && hostVoice.ttsAutoPlay ? [{ kind: 'warn', text: 'Lumiverse’s own Auto-play responses is on too, so new replies would be read twice. Turn it off in Lumiverse’s Settings on the Voice tab.' }] : []);
         paint();
         loadHostVoice().then(() => {
             if (box.isConnected)
@@ -4936,7 +4933,7 @@ export function setup(ctx, overrides) {
             }
         }
         // A busy voice service, or a connection that dropped, is waited out up
-        // to Wait out a provider that will not take the call. A refused key or an
+        // to Times to ask again when the provider is busy. A refused key or an
         // empty account is said at once, since waiting cannot change it.
         let madeAgain = false;
         const limitKey = String((conn && conn.id) || body.connection_id || '');
@@ -12446,7 +12443,7 @@ export function setup(ctx, overrides) {
             const said = busy
                 ? 'Auto Foley is directing this message. Press to stop.'
                 : held
-                    ? 'This reply is still being written. It plays when it is done. Press to let it go.'
+                    ? 'This reply is still being written. It plays when it is done. Press to cancel it.'
                     : playing && !paused
                         ? 'Stop Auto Foley'
                         : playing && paused
@@ -12837,7 +12834,7 @@ export function setup(ctx, overrides) {
             return SAVED_NO_ANSWER;
         if (lineWhy)
             return lineWhy;
-        return 'The audio for this is gone. A voice changed since also makes a line new.';
+        return 'The audio for this is gone. A line is also made again when its voice was changed.';
     }
     async function joinedSaved(key) {
         let sc = null;
@@ -13622,7 +13619,7 @@ export function setup(ctx, overrides) {
             setText(live().querySelector('[data-af-savedfile]'), savedFileName(e) + '.wav');
         });
         const nameRow = el('<div class="af-col"></div>');
-        nameRow.appendChild(labelRow('Name', 'Empty uses whose script it is. Downloads and videos of it are saved under this name.', nameId));
+        nameRow.appendChild(labelRow('Name', 'Empty uses the speaker\u2019s name, such as Mara\u2019s script. Downloads and videos of it are saved under this name.', nameId));
         nameRow.appendChild(name);
         moreIn.appendChild(nameRow);
         const folders = savedFolders();
@@ -18097,7 +18094,7 @@ export function setup(ctx, overrides) {
             wholeRow('widgetSize', 'How big it is', 28, 96, 44, (v) => {
                 set({ widgetSize: v });
                 syncWidget();
-            }, 'How wide the button is, in pixels. 44 is about a comfortable thumb. Larger is easier to hit on a phone, smaller keeps it out of the way.'),
+            }, 'How wide the button is, in pixels. 44 fits a thumb on most phones. Larger is easier to hit on a phone, smaller keeps it out of the way.'),
         ]));
         if (S.widgetOn && widgetFailed)
             c.appendChild(notice('warn', 'The floating player could not be added. Check that Auto Foley has the UI panels permission (ui_panels), in Lumiverse under Extensions.'));
@@ -20540,7 +20537,7 @@ export function setup(ctx, overrides) {
                 }
                 drawn = true;
                 body.replaceChildren();
-                body.appendChild(hint('Optional. A video shows the one that fits the line. The moods and their words are under Moods for pictures, at the top of this tab.'));
+                body.appendChild(hint('Optional. A video shows the one that fits the line. The moods and their words are under Moods for pictures at the top of this tab.'));
                 for (const mood of moodsNow()) {
                     const f = mood.id;
                     const label = mood.name;
@@ -20728,10 +20725,10 @@ export function setup(ctx, overrides) {
             out.push(personSwitch('Steady loudness', 'On by default. Keeps lines at the same loudness.', own.normalize !== false, (v) => setP('normalize', v ? undefined : false)));
             out.push(personSwitch('Read numbers as words', 'On by default. Reads 42 as forty-two, and dates and units the same way.', own.readNumbers !== false, (v) => setP('readNumbers', v ? undefined : false)));
             out.push(personSwitch('Quality guard', 'Off by default. Asks Fish Audio to catch a bad take. Some models do not have it.', own.qualityGuard === true, (v) => setP('qualityGuard', v ? true : undefined)));
-            out.push(personSwitch('Keep the voice the same across parts', 'On by default. A long line is made in parts, and each part hears the one before it.', own.context !== false, (v) => setP('context', v ? undefined : false)));
+            out.push(personSwitch('Keep the voice the same across parts', 'On by default. A long line is made in parts, and each part is sent with the part before it, so the voice stays the same.', own.context !== false, (v) => setP('context', v ? undefined : false)));
             out.push(wholeBox('chunk', 'Part length', 100, 300, 300, 'How many characters Fish Audio makes at a time, from 100 to 300. 300 by default.'));
             out.push(wholeBox('minChunk', 'Shortest part', 0, 100, 50, 'The fewest characters before a new part starts. 50 by default.'));
-            out.push(wholeBox('maxTokens', 'Most audio per part (tokens)', 1, 4096, 1024, '1024 by default. A low number can cut a line short.'));
+            out.push(wholeBox('maxTokens', 'Most audio per part (tokens)', 1, 4096, 1024, '1024 by default. A token here is a small piece of audio. A low number can cut a line short.'));
             out.push(num('earlyStop', 'Early stop', 0, 1, 0.05, 1, 'Fish Audio\u2019s early stop setting for work done in batches. 1 by default.'));
             out.push(words('dictId', 'Dictionary ID', '', 'Optional. A pronunciation dictionary you published on Fish Audio. Needs the version too.', 128));
             out.push(words('dictVersion', 'Dictionary version', '', 'The version ID of that dictionary.', 128));
@@ -21039,7 +21036,7 @@ export function setup(ctx, overrides) {
                     ], String(stabilityFor('eleven_v3', tuneOf(m, cn).stability, false)), (v) => {
                         setTune(m, cn, { stability: Number(v) });
                         save();
-                    }, 'Eleven v3 has three settings. Creative is the most expressive and can drift. Robust is the steadiest and acts the least. Natural is the default.'));
+                    }, 'Eleven v3 has three settings. Creative is the most expressive, and the voice can change partway through. Robust is the steadiest and acts the least. Natural is the default.'));
                 }
                 else {
                     voiceBox.appendChild(numberRow('Stability', tuneOf(m, cn).stability, 0, 1, 0.05, (v) => {
@@ -21076,7 +21073,7 @@ export function setup(ctx, overrides) {
             if (m.kind !== 'narrator' && eng.supported) {
                 const moodModel = pick.model || cn.model;
                 const mf = fold('Voices for moods', (body) => {
-                    body.appendChild(hint('Optional. A line in one of these moods is said in the voice picked for it. The moods are under Moods for pictures, at the top of this tab.'));
+                    body.appendChild(hint('Optional. A line in one of these moods is said in the voice picked for it. The moods are under Moods for pictures at the top of this tab.'));
                     const byMood = () => (m.moodVoices && m.moodVoices[cn.id]) || {};
                     const rows = [];
                     const optsFor = (id) => {
@@ -21539,11 +21536,11 @@ export function setup(ctx, overrides) {
     let decisionWhy = '';
     const SAMPLER_FIELDS = [
         { id: 'temperature', label: 'Temperature', min: 0, max: 2, step: '0.05', help: 'Higher gives more varied choices, lower gives more predictable ones. The Director follows its rules better a little lower than for roleplay.' },
-        { id: 'top_p', label: 'Top P', min: 0, max: 1, step: '0.01', help: 'Keeps only the likeliest words, up to this share of the chance. 1 keeps them all. Lower keeps fewer.' },
+        { id: 'top_p', label: 'Top P', min: 0, max: 1, step: '0.01', help: 'Lower makes the Director pick only from its likeliest words. 1 keeps them all.' },
         { id: 'top_k', label: 'Top K', min: 0, max: 500, step: '1', help: 'Cuts the choices down to this many, by count. 0 leaves them all in. Some providers ignore it.' },
         { id: 'min_p', label: 'Min P', min: 0, max: 1, step: '0.01', help: 'Drops any word less likely than this share of the likeliest word. 0 keeps them all. Some providers ignore it.' },
         { id: 'max_tokens', label: 'Longest answer (tokens)', min: 1, max: 200000, step: '1', help: 'The most tokens the Director may write. Too low, and its answer is cut off and the message is read as written. Blank uses the connection\u2019s own.' },
-        { id: 'max_context', label: 'Context size (tokens)', min: 512, max: 2000000, step: '1', help: 'The context size sent to the provider. Blank leaves it to the connection, which is nearly always right.' },
+        { id: 'max_context', label: 'Context size (tokens)', min: 512, max: 2000000, step: '1', help: 'The most text the model reads at once, in tokens (a token is a piece of a word). Blank uses the connection\u2019s own setting.' },
         { id: 'frequency_penalty', label: 'Frequency penalty', min: -2, max: 2, step: '0.05', help: 'Makes a word less likely the more often it has been used. 0 is off. The Director repeats your words on purpose, so leave it blank.' },
         { id: 'presence_penalty', label: 'Presence penalty', min: -2, max: 2, step: '0.05', help: 'Makes a word less likely once it has been used at all. 0 is off. Best left blank here.' },
         { id: 'repetition_penalty', label: 'Repetition penalty', min: 0, max: 2, step: '0.01', help: 'Makes repeated words less likely. 1 is off. Best left blank here.' },
@@ -21661,7 +21658,7 @@ export function setup(ctx, overrides) {
             ]));
             rows.push(warnBox);
             rows.push(toggle('Find new speakers', 'On by default. Someone who speaks and is not in the cast is added to it, and given a voice nobody else uses.', 'findSpeakers'));
-            rows.push(toggle('Big moments', 'On by default. The Director can mark an emotional peak, such as a scream. On ElevenLabs, that line gets a looser, more expressive voice. The audience can cheer on it.', 'bigMoments', () => paintWarn()));
+            rows.push(toggle('Big moments', 'On by default. The Director can mark an emotional peak, such as a scream. On ElevenLabs, that line gets a voice with more feeling (lower stability). The audience can cheer on it.', 'bigMoments', () => paintWarn()));
             rows.push(big.box);
             return rows;
         }));
@@ -21742,8 +21739,8 @@ export function setup(ctx, overrides) {
                 body.appendChild(samplerRow(f));
         }));
         page.appendChild(model);
-        const again = card('Asking again', 'What happens when a call fails. A refused call costs nothing. An answer that came back costs a call each time it is asked for again.');
-        again.appendChild(select('Wait out a provider that will not take the call', ['0', '1', '2', '3', '4', '5'].map((n) => ({ id: n, label: n === '0' ? 'Do not wait' : n + (n === '1' ? ' time' : ' times') })), String(S.rateWaits), (v) => set({ rateWaits: Number(v) }), 'How many times to wait and ask again when the voice service or the Director’s provider is busy, rate-limited or loading. 2 by default. A refused key or an empty account is never asked again.'));
+        const again = card('Asking again', 'What happens when a call fails. A call the provider turns down costs nothing. A call that gets an answer is paid for, so asking again after an answer costs again.');
+        again.appendChild(select('Times to ask again when the provider is busy', ['0', '1', '2', '3', '4', '5'].map((n) => ({ id: n, label: n === '0' ? 'Do not wait' : n + (n === '1' ? ' time' : ' times') })), String(S.rateWaits), (v) => set({ rateWaits: Number(v) }), 'How many times to wait and ask again when the voice service or the Director’s provider is busy, rate-limited or loading. 2 by default. A refused key or an empty account is never asked again.'));
         again.appendChild(select('Ask again when the Director’s answer fails', ['0', '1', '2', '3'].map((n) => ({ id: n, label: n === '0' ? 'Do not ask again' : n + (n === '1' ? ' time' : ' times') })), String(S.retryDirector), (v) => set({ retryDirector: Number(v) }), 'For an answer that is empty, not in the shape asked for, a refusal, or one that changed the words of most lines. 1 by default. Each one is another call to the Director.'));
         const NOTE_PARTS = [
             { id: 'refused', label: 'After a refusal' },
@@ -22055,8 +22052,8 @@ export function setup(ctx, overrides) {
             ], String(S.soundSeconds || 0), (v) => set({ soundSeconds: Number(v) }), 'How long a made sound is. Let ElevenLabs choose is the default. Longer sounds cost more credits.'),
         ]));
         page.appendChild(src);
-        const mus = card('Scene music', 'Music for the mood of the scene, under the voices and sounds. The Director picks the mood, and changes it when the scene turns.');
-        mus.appendChild(toggle('Scene music', 'Off by default. Its volume is in the Mixer, on the Stage tab.', 'musicOn', undefined, () => [
+        const mus = card('Scene music', 'Music for the mood of the scene, under the voices and sounds. The Director picks the mood, and changes it when the mood of the scene changes.');
+        mus.appendChild(toggle('Scene music', 'Off by default. Its volume is in the Mixer on the Stage tab.', 'musicOn', undefined, () => [
             select('Where music comes from', [
                 { id: 'both', label: 'Your library, then Freesound' },
                 { id: 'library', label: 'Your library only' },
@@ -22672,7 +22669,7 @@ export function setup(ctx, overrides) {
         const del = button('Delete', async () => {
             if (list.length < 2)
                 return;
-            if (!(await askSure('Delete ' + bk.name, 'Delete the background ' + bk.name + '? Scenes that used it get the one for every other scene. ' + (ws ? 'Undo brings it back until you close the Studio.' : 'There is no undo.'), 'Delete', true)))
+            if (!(await askSure('Delete ' + bk.name, 'Delete the background ' + bk.name + '? Scenes that used it get the default background. ' + (ws ? 'Undo brings it back until you close the Studio.' : 'There is no undo.'), 'Delete', true)))
                 return;
             const at = list.indexOf(bk);
             if (at >= 0)
@@ -22786,7 +22783,7 @@ export function setup(ctx, overrides) {
             inner.appendChild(places);
             const now = isDefault ? 'every' : bk.use === 'hand' ? 'hand' : 'match';
             const use = select('Use it for', [
-                { id: 'every', label: 'Every scene nothing else is for' },
+                { id: 'every', label: 'Default, for every other scene' },
                 { id: 'match', label: 'Scenes that match the choices below' },
                 { id: 'hand', label: 'Only scenes I pick it for' },
             ], now, (v) => {
@@ -22916,7 +22913,7 @@ export function setup(ctx, overrides) {
             row.setAttribute('data-af-byeye', '');
             return row;
         };
-        return toggle(label, 'On by default, soft and dark, as it always was.', k, onChange, () => [
+        return toggle(label, 'On by default, soft and dark.', k, onChange, () => [
             colorRow(k + 'Ink', 'Color of the shadow', 'Black by default.', '--af-none', '#000000', 'Use the built-in color', onChange),
             bye(slider('How dark', numOr(S[k + 'Dark'], 65), 0, 100, 5, (v) => (v ? v + '%' : 'None'), (v) => {
                 set({ [k + 'Dark']: v });
@@ -32168,7 +32165,7 @@ export function setup(ctx, overrides) {
             keepSaid('The timeline is locked. Unlock it to cut or trim.');
             return true;
         }
-        if (lineSel.size > 1 && !(await askSure('Cut it out', lineSel.size + ' parts are cut out of the video and the audio. Put back, on the timeline, or Undo brings them back.', 'Cut them out')))
+        if (lineSel.size > 1 && !(await askSure('Cut it out', lineSel.size + ' parts are cut out of the video and the audio. Press Put back on the timeline, or Undo, to bring them back.', 'Cut them out')))
             return true;
         cutUndo.push(Array.from(cutOut(sh)));
         setCutOut(sh, Array.from(cutOut(sh)).concat(Array.from(lineSel)));
@@ -32660,7 +32657,7 @@ export function setup(ctx, overrides) {
         [MOD + ' and S', 'Say that everything is saved'],
         ['\\', 'Focus: only the preview, or back'],
         ['?', 'This list'],
-        ['Escape', 'Close a pop-up, then full screen, then let go of the shape or sticker picked, then focus, then the Studio'],
+        ['Escape', 'Close a pop-up, then full screen, then unselect the shape or sticker, then focus, then the Studio'],
     ];
     function drawKeyHelp(b) {
         b.appendChild(toggle('Keyboard shortcuts', 'On by default. Turn off if a key clashes with something else you use. Every action also has a button.', 'studioKeys'));
@@ -32816,7 +32813,7 @@ export function setup(ctx, overrides) {
                 },
                 { kind: 'do', title: 'Play the preview', sec: 'show', at: ['[data-af-studio="play"]'], text: 'This button plays the preview from where it is. Press it again to pause.', task: 'Press Play the preview.', done: 'Good. It plays. Press it again when you want it to stop.', check: () => !!previewRun },
                 {
-                    kind: 'do', title: 'Where', sec: 'show', at: ['[data-af-scrub]'], text: 'Where is the moment the preview shows. Drag it to check any moment of the video.', task: 'Drag Where to another moment.', done: 'Correct. Every change you make shows at that moment at once.',
+                    kind: 'do', title: 'Where', sec: 'show', at: ['[data-af-scrub]'], text: 'The Where slider is the moment the preview shows. Drag it to check any moment of the video.', task: 'Drag Where to another moment.', done: 'Correct. Every change you make shows at that moment at once.',
                     begin: () => {
                         if (previewRun)
                             stopPreview();
@@ -32844,7 +32841,7 @@ export function setup(ctx, overrides) {
                 { kind: 'say', title: 'Lesson 2: Your performance', text: 'A video needs a performance. The example is only for practice. In this lesson you learn how to open your own, and how to cut it.' },
                 { kind: 'say', title: 'Where it comes from', sec: 'saved', at: ['[data-af-saved]'], text: 'The last message you played is in the Studio already. An older one is here, under Saved audio. Press Open in the Studio on it. Nothing is spoken again, so it costs nothing.' },
                 { kind: 'say', title: 'Find and sort', sec: 'saved', at: ['[data-af-saved] input[type="search"]', '[data-af-saved]'], text: 'Find a saved script searches names and lines. Sort puts them in order. Under More on a script, you can give it a name or put it in a folder. A named script is kept past the 300 newest.' },
-                { kind: 'say', title: 'The performance and scenes', sec: 'show', at: ['[data-af-card="studio-show"]'], text: 'This part fills in once a performance is open. Which parts go in has a switch for each part, so you can leave lines out. Trim cuts the start and the end. Both are for this performance only.' },
+                { kind: 'say', title: 'The performance and scenes', sec: 'show', at: ['[data-af-card="studio-show"]'], text: 'This part fills in once a performance is open. Under Which parts go in, each part has a switch, so you can leave lines out. Trim cuts the start and the end. Both are for this performance only.' },
                 { kind: 'say', title: 'Trim from the preview', sec: 'show', at: ['[data-af-studio="trimstart"]', '[data-af-scrub]'], text: 'With a performance open, Start here and End here sit under the preview. Move Where to a moment, then press one. Clear the trim keeps it all again. The trim cuts the audio too.' },
                 { kind: 'say', title: 'Scenes', sec: 'show', at: ['[data-af-card="studio-show"]'], text: 'A long performance can have scenes. Each scene can have its own background. With a performance open, Scenes under this part shows where each one starts, and Start a scene there adds one.' },
                 { kind: 'quiz', q: 'How do you put an older message in the Studio?', options: ['Press Open in the Studio on it, under Saved audio', 'Copy its text into the Studio', 'Press Make a video first'], right: 0, why: 'Saved audio lists every saved message. Open in the Studio puts it in the Studio, and costs nothing.' },
@@ -32868,11 +32865,11 @@ export function setup(ctx, overrides) {
                         return true;
                     },
                 },
-                { kind: 'say', title: 'Compare side by side', sec: 'templates', at: ['[data-af-section] .af-btn'], text: 'Compare side by side shows two to four choices at once, on the same frame. Press a picture to use it. It is also under Saved looks, Background, and the font in Shape and words.' },
+                { kind: 'say', title: 'Compare side by side', sec: 'templates', at: ['[data-af-section] .af-btn'], text: 'Compare side by side shows two to four choices at once on the same frame. Press a picture to use it. It is also under Saved looks, Background, and the font in Shape and words.' },
                 { kind: 'say', title: 'Shape and words', sec: 'shape', at: PART, text: 'Shape picks Wide for a screen, Tall for a phone held upright, or Square. Under it are the font, the size and the fill of the words, and where they show.' },
                 { kind: 'say', title: 'Your own fonts', sec: 'shape', at: PART, text: 'Add a font adds a font file from your device. Check that its license allows videos you post. You can keep up to 8 fonts.' },
                 { kind: 'say', title: 'Speakers', sec: 'speakers', at: PART, text: 'Here you choose how each speaker shows: a name, a picture and its shape, a border or none, and the colors. The two Move boxes put the pictures anywhere. Show names off keeps names out of the video and the file names.' },
-                { kind: 'say', title: 'Background', sec: 'background', at: PART, text: 'Pick a color, a gradient or a picture to go behind the words. You can keep several backgrounds, and give each scene its own.' },
+                { kind: 'say', title: 'Background', sec: 'background', at: PART, text: 'Pick a color, gradient or picture to go behind the words. You can keep several backgrounds, and give each scene its own.' },
                 { kind: 'say', title: 'Title and ending', sec: 'title', at: PART, text: 'Type a title to show at the start. Pick its color, its style, such as a line under it or a box behind it, and where it sits. How long the ending lasts, and what shows behind the opening and the ending, is here too.' },
                 { kind: 'quiz', q: 'You pressed a template and like it. What keeps it?', options: ['Use this template', 'Closing the Studio', 'Pressing the same template again'], right: 0, why: 'A press only tries a template. Use this template keeps it. Closing the Studio puts your old look back.' },
                 { kind: 'quiz', q: 'The video is for a phone held upright. Which shape do you pick?', options: ['Tall', 'Wide', 'Square'], right: 0, why: 'Tall fits a phone held upright. Wide fits a screen.' },
@@ -32923,7 +32920,7 @@ export function setup(ctx, overrides) {
                 { kind: 'say', title: 'MP4 or WebM', at: ['[data-af-studio="video"]'], text: 'A recent Chrome or Safari saves an MP4, which phones and sharing sites play. Other browsers save a WebM. Some phones need a press to carry on: press Go on with the video if it shows.' },
                 { kind: 'say', title: 'Download audio', sec: 'audio', at: ['[data-af-studio="dlall"]'], text: 'Download audio saves only the sound, as a WAV file. Under Audio, pick One file, or A file for each part, which saves a ZIP.' },
                 { kind: 'say', title: 'Download this part', sec: 'audio', at: PART, text: 'Download this part saves only the part playing now, exactly as the voice service sent it.' },
-                { kind: 'say', title: 'Videos you made', sec: 'projects', at: ['[data-af-card="Videos you made"]'], text: 'Each video you make is listed here, with the look it used. Open in the Studio on one brings that look back. The video file itself is not kept here. It is on your device.' },
+                { kind: 'say', title: 'Videos you made', sec: 'projects', at: ['[data-af-card="Videos you made"]'], text: 'Each video you make is listed here with the look it used. Open in the Studio on one brings that look back. The video file itself is not kept here. It is on your device.' },
                 { kind: 'quiz', q: 'What look does Make a video use?', options: ['The look the preview shows', 'The built-in look only', 'The look of your last video'], right: 0, why: 'Make a video records what the preview shows.' },
                 { kind: 'quiz', q: 'You only want the sound. Which button?', options: ['Download audio', 'Make a video', 'Save this look'], right: 0, why: 'Download audio saves the sound with no video.' },
                 { kind: 'quiz', q: 'Where is the video file after Make a video ends?', options: ['On your device, where your downloads go', 'Under Videos you made', 'In the chat'], right: 0, why: 'The file is saved to your device. Videos you made keeps only how it was made.' },
@@ -32944,7 +32941,7 @@ export function setup(ctx, overrides) {
                     text: (at) => (at && at.getAttribute('data-af-ws') === 'keys' ? 'On a keyboard, Space plays and pauses, the arrow keys move, and Ctrl and Z undoes. This button lists every key.' : 'A phone has no keyboard, so there are no shortcuts here. On a laptop, Keyboard shortcuts at the top lists them.'),
                 },
                 { kind: 'quiz', q: 'You changed something by mistake. What takes it back?', options: ['Undo', 'Closing the Studio', 'New project'], right: 0, why: 'Undo takes back the last change, step by step.' },
-                { kind: 'quiz', q: 'What does a project keep?', options: ['The look, the performance and the trim', 'Only the video file', 'Your whole chat'], right: 0, why: 'A project keeps how a video is made, to open again later. It never keeps the video file.' },
+                { kind: 'quiz', q: 'What does a project keep?', options: ['The look, the performance and the trim', 'Only the video file', 'Your whole chat'], right: 0, why: 'A project keeps how a video is made to open again later. It never keeps the video file.' },
             ],
         },
         {
@@ -32952,13 +32949,13 @@ export function setup(ctx, overrides) {
             title: 'Questions people ask',
             goal: 'The answers to what people ask most. Read this before you ask anyone.',
             steps: [
-                { kind: 'say', title: 'Lesson 8: Questions people ask', text: 'People ask the same questions again and again. The answers are here. Read them before you ask the person who made this. They have answered each one a hundred times, and they are tired of it. So am I.' },
+                { kind: 'say', title: 'Lesson 8: Questions people ask', text: 'People ask the same questions again and again. The answers are here. Read them before you ask the person who made this. They have answered each one many times, and they are tired of it. So am I.' },
                 { kind: 'say', title: 'Where is my video?', text: 'On your device, where your browser or app saves downloads. In the Lumiverse app on Android, that is Downloads, in the Lumiverse folder.' },
                 { kind: 'say', title: 'Why can I not press Make a video?', text: 'It needs a performance. The example cannot be saved. Play a message in a chat, or open one from Saved audio.' },
                 { kind: 'say', title: 'Why is there no sound?', text: 'The example has no sound. Open your own performance to hear it. On some phones, the sound starts only after you press the screen.' },
                 { kind: 'say', title: 'Does it cost money?', text: 'No. The video and the audio are made on your device, from audio you already heard. Nothing is sent anywhere. Opening a saved message costs nothing.' },
                 { kind: 'say', title: 'Why is it so slow?', text: 'Make a video records the video while it plays, so it takes as long as the performance and a few seconds more. Keep the Studio open and wait.' },
-                { kind: 'say', title: 'Where did my old message go?', text: 'Saved audio keeps messages played while Keep saved audio is on, up to the size set there. The oldest go first. Give one a name or a folder to keep it.' },
+                { kind: 'say', title: 'Where did my old message go?', text: 'Saved audio keeps messages played while Keep saved audio is on, up to the size set there. The oldest are deleted first. Give one a name or a folder to keep it.' },
                 { kind: 'say', title: 'Can I get an MP3?', text: 'Download audio saves a WAV file, which keeps the sound exactly. Any audio converter turns it into an MP3.' },
                 { kind: 'say', title: 'Can I keep a name out?', text: 'Yes. Hide and bleep words covers it on screen and bleeps it in the sound. Show names, under Speakers, takes the names off the screen.' },
                 { kind: 'say', title: 'I lost my look.', text: 'Undo takes back changes one step at a time. A template you only tried was never saved. Videos you made can bring back the look of any of your last 30 videos.' },
@@ -32972,7 +32969,7 @@ export function setup(ctx, overrides) {
     ];
     const lessonQuiz = (l) => l.steps.map((s, i) => (s.kind === 'quiz' ? i : -1)).filter((i) => i >= 0);
     const marks = () => (S.lessonMarks && typeof S.lessonMarks === 'object' ? S.lessonMarks : {});
-    const lessonRemark = (right, of) => (right >= of ? 'Full marks. Fine. I am impressed.' : right * 2 >= of ? 'You passed. Read again the steps you got wrong.' : 'No. That is not good enough. Take this lesson again, and read this time.');
+    const lessonRemark = (right, of) => (right >= of ? 'Full marks. Fine. I am impressed.' : right * 2 >= of ? 'You passed. Read the steps you got wrong again.' : 'No. That is not good enough. Take this lesson again, and read this time.');
     // Where the performance was shown before the lessons, to show it there
     // again after.
     let tourWas = null;
@@ -33425,7 +33422,7 @@ export function setup(ctx, overrides) {
             setText(t.title, 'Report card');
             const done = LESSONS.filter((L) => m[L.id]);
             const full = LESSONS.filter((L) => m[L.id] && m[L.id].right >= m[L.id].of);
-            para(full.length === LESSONS.length ? 'Every lesson, full marks. You know my Studio now. Go make something.' : done.length === LESSONS.length ? 'Every lesson is done. Take again the ones without full marks.' : 'Not finished. ' + (LESSONS.length - done.length) + ' of ' + LESSONS.length + ' lessons are left.', 'data-af-tourtext');
+            para(full.length === LESSONS.length ? 'Every lesson, full marks. You know my Studio now. Go make something.' : done.length === LESSONS.length ? 'Every lesson is done. Take the ones without full marks again.' : 'Not finished. ' + (LESSONS.length - done.length) + ' of ' + LESSONS.length + ' lessons are left.', 'data-af-tourtext');
             const card = el('<ul class="af-ws-report" data-af-report></ul>');
             for (const L of LESSONS) {
                 const mk = m[L.id];
@@ -34202,8 +34199,8 @@ export function setup(ctx, overrides) {
                 set({ studioGap: v });
                 studioBuild(true);
             }, '0 by default. A short pause, such as 0.3, adds a silence between lines, as in an audiobook.'));
-            b.appendChild(toggle('As you heard it', 'On by default. Uses your Voices and Sounds volumes and Even voice levels. Off: each part as the voice service sent it.', 'studioAsHeard', () => studioBuild(true)));
-            b.appendChild(toggle('Even out the loudness', 'On by default. The loudest moment is set just under the most a file can hold, so the file is neither too quiet nor clipped.', 'studioLoud', () => studioBuild(true)));
+            b.appendChild(toggle('As you heard it', 'On by default. Uses your Voices and Sounds volumes and Even out voice levels. Off: each part as the voice service sent it.', 'studioAsHeard', () => studioBuild(true)));
+            b.appendChild(toggle('Even out the loudness', 'On by default. The loudest moment is set just under the most a file can hold, so the file is not too quiet, and the loudest part does not crackle.', 'studioLoud', () => studioBuild(true)));
         });
         // ---- audio ----
         const ac = card('Audio', 'A WAV file keeps the sound exactly as it was. Any audio program can save it as MP3.');
@@ -34536,7 +34533,7 @@ export function setup(ctx, overrides) {
                             refreshSection();
                         },
                     }).el);
-                b.appendChild(toggle('Use backgrounds for scenes', 'On by default. Each scene uses the background its Use it for matches. Off, every scene uses the one for every other scene. A template turns it off.', 'videoBackRules', () => look()));
+                b.appendChild(toggle('Use backgrounds for scenes', 'On by default. Each scene uses the background whose Use it for fits it. Off, every scene uses the default background. A template turns it off.', 'videoBackRules', () => look()));
                 b.appendChild(toggle('Show rain and snow', 'Off by default. Faint rain or snow falls over a scene whose place names it. Reduce motion holds it still on screen.', 'videoWeather', () => look()));
                 const bk = backNow();
                 const colorBox = el('<div class="af-sub"><div class="af-under"></div></div>');
@@ -34652,7 +34649,7 @@ export function setup(ctx, overrides) {
                     designing = v === 'design';
                     paintDesignMode();
                     look();
-                }, 'A soft dark blue gradient by default, A color of your own. Dark is lit a little in your theme’s accent.');
+                }, 'A soft dark blue gradient by default. Dark adds a little of your theme’s accent color.');
                 sel.setAttribute('data-af-row', 'videoBack');
                 b.appendChild(sel);
                 colorBox.hidden = bk.kind !== 'color' && bk.kind !== 'design';
@@ -34778,13 +34775,13 @@ export function setup(ctx, overrides) {
             const openRow = select('Behind the opening', behind, aroundChoice(S.videoOpenFrom), (v) => {
                 set({ videoOpenFrom: v });
                 look();
-            }, 'A darker shade of the background by default. The background picks it to stay, with only what is on it coming in.');
+            }, 'A darker shade of the background by default. Pick The background to keep the background still, so only what is on it fades in.');
             openRow.setAttribute('data-af-row', 'videoOpenFrom');
             b.appendChild(openRow);
             const endRow = select('Behind the ending', behind, aroundChoice(S.videoEndTo), (v) => {
                 set({ videoEndTo: v });
                 look();
-            }, 'A darker shade of the background by default. The background picks it to stay, with only what is on it going.');
+            }, 'A darker shade of the background by default. Pick The background to keep the background still, so only what is on it fades out.');
             endRow.setAttribute('data-af-row', 'videoEndTo');
             b.appendChild(endRow);
         }));
@@ -34879,7 +34876,7 @@ export function setup(ctx, overrides) {
                 look();
             }),
             toggle('Bleep them in the audio', 'On by default. A tone covers each hidden word, in the video and in downloaded audio.', 'censorBleep', () => studioBuild(true)),
-            hint('When each word is said is worked out from where the voice is, so it is close, not exact. The bleep starts a little early and ends a little late to cover the whole word.'),
+            hint('When each word is said is worked out from the loud and quiet parts of the sound, so it can be a little off. The bleep starts a little early and ends a little late to cover the whole word.'),
         ]));
         sec('hide', 'Hide and bleep words', (b) => b.appendChild(cc));
         studioRefs = {
@@ -34970,11 +34967,11 @@ export function setup(ctx, overrides) {
                 ? 'No chat is open, so there is nothing to switch off here. Open a chat and this is ready.'
                 : temp
                     ? off
-                        ? 'Auto Foley is off in this temporary chat. Every other chat carries on as it is. This lasts while the chat is open and is not remembered, since the chat itself is not kept.'
+                        ? 'Auto Foley is off in this temporary chat. Every other chat still plays as usual. This lasts while the chat is open and is not remembered, since the chat itself is not kept.'
                         : 'Switch Auto Foley off for this temporary chat. This lasts while the chat is open and is not remembered, since the chat itself is not kept.'
                     : off
-                        ? 'Auto Foley is switched off in this chat. Nothing plays here, and its messages have no buttons. Every other chat carries on as it is. This is remembered on your account.'
-                        : 'Switch Auto Foley off in this chat alone. Nothing plays here, and its messages get no buttons. Every other chat carries on as it is.';
+                        ? 'Auto Foley is switched off in this chat. Nothing plays here, and its messages have no buttons. Every other chat still plays as usual. This is remembered on your account.'
+                        : 'Switch Auto Foley off in this chat alone. Nothing plays here, and its messages get no buttons. Every other chat still plays as usual.';
             const n = (Array.isArray(S.chatsOff) ? S.chatsOff.length : 0) + tempOff.size;
             count.textContent = n + (n === 1 ? ' chat switched off' : ' chats switched off');
             many.hidden = !n;
@@ -35225,8 +35222,8 @@ export function setup(ctx, overrides) {
                 { id: '5', label: '5 seconds' },
                 { id: '10', label: '10 seconds' },
                 { id: '20', label: '20 seconds' },
-            ], String(S.autoplayDelay || 0), (v) => set({ autoplayDelay: Number(v) }), 'At once by default, once the reply has gone 1.5 seconds with no change. A longer wait gives another extension more time.'),
-            toggle('Read your own messages', 'Off by default. Your own messages are performed too, in your persona’s voice. The button on a message always works.', 'readOwnMessages'),
+            ], String(S.autoplayDelay || 0), (v) => set({ autoplayDelay: Number(v) }), 'At once by default, once the reply has not changed for 1.5 seconds. A longer wait gives another extension more time.'),
+            toggle('Read your own messages', 'Off by default. Your own messages are performed too in your persona’s voice. The button on a message always works.', 'readOwnMessages'),
         ].concat(bothAutoplayWarning())));
         p.appendChild(toggle('Prepare replies ahead', 'Off by default. With Autoplay off, each new reply is directed in the background, so pressing Play starts at once. It costs a Director call for every reply, played or not.', 'prepareAhead', (on) => {
             if (!on)
@@ -35301,17 +35298,16 @@ export function setup(ctx, overrides) {
         }, 'How text read as narration is played. Read aloud uses the Narrator’s voice, and is the default. Sounds only plays the sounds of what happens with no narrator. Skip leaves narration out.'));
         // Only matters while narration is read aloud, so it shows only then.
         const joinUnder = el('<div class="af-sub" data-af-joinnarration></div>');
-        joinUnder.appendChild(toggle('Read narration paragraphs as one take', 'On by default. Paragraphs in a row are read together, so the voice stays the same. A message already directed changes on Direct again.', 'joinNarration'));
+        joinUnder.appendChild(toggle('Read narration paragraphs as one take', 'On by default. Paragraphs in a row are read together, so the voice stays the same. A message already directed keeps its lines until you press Direct again.', 'joinNarration'));
         joinUnder.hidden = S.narration !== 'read';
         r.appendChild(joinUnder);
         r.appendChild(toggle('Send emojis to the voice', 'Off by default, so emojis are left out. Some voice services read an emoji out by its name. Turn it on if yours acts them well.', 'emojisOn'));
         {
-            const faces = area('Your own faces', S.ownFaces || '', (v) => set({ ownFaces: v.slice(0, OWN_FACES_TEXT_MAX) }), {
+            const faces = area('Your own faces', S.ownFaces || '', (v) => set({ ownFaces: v }), {
                 rows: 3,
                 cls: 'af-mono',
-                max: OWN_FACES_TEXT_MAX,
                 placeholder: '\\o/ = hooray',
-                help: 'One on each line. \\o/ = hooray reads the face as hooray. A face on its own is left out.',
+                help: 'One on each line. \\o/ = hooray reads the face as hooray. A face with no = and words after it is left out.',
             });
             faces.setAttribute('data-af-ownfaces', '');
             r.appendChild(faces);
@@ -35326,14 +35322,14 @@ export function setup(ctx, overrides) {
             say.setAttribute('data-af-sayas', '');
             r.appendChild(say);
         }
-        r.appendChild(toggle('Leave out trackers and status blocks', 'On by default. Tables, tracker lines such as Mood: Tense or Time: 9:40 PM, lines that start with an emoji, folded blocks and bars are not read. The patterns are below.', 'skipOn', undefined, () => {
+        r.appendChild(toggle('Leave out trackers and status blocks', 'On by default. Tables, tracker lines such as Mood: Tense or Time: 9:40 PM, lines that start with an emoji, blocks that open and close, and bars drawn with block characters are not read. The patterns are below.', 'skipOn', undefined, () => {
             const cur = S.skipPatterns || builtInSkips;
             const said = el('<div class="af-col"></div>');
             const f = area('Patterns to leave out', cur, (v) => {
                 const mine = v.trim() === builtInSkips.trim() ? '' : v;
                 set({ skipPatterns: mine });
                 checkSkips(v, said);
-            }, { rows: 7, cls: 'af-mono', help: 'One pattern on each line. Text that matches is not read. /pattern/flags works too.' });
+            }, { rows: 7, cls: 'af-mono', help: 'One pattern on each line. Text that matches is not read. /pattern/flags, a regular expression (a code for matching text), works too.' });
             f.setAttribute('data-af-skips', '');
             const back = button('Use defaults', async () => {
                 if (sameText(f.querySelector('textarea').value, builtInSkips))
@@ -35799,7 +35795,7 @@ export function setup(ctx, overrides) {
         ], String(S.keepAudio), (v) => {
             set({ keepAudio: Number(v) });
             paintKept();
-        }, 'Up to 100 MB by default. Each spoken line is kept in your account, so a message played again, even after you leave the chat or Lumiverse, spends nothing. The oldest goes first.'));
+        }, 'Up to 100 MB by default. Each spoken line is kept in your account, so a message played again, even after you leave the chat or Lumiverse, spends nothing. The oldest is deleted first.'));
         const row = el('<div class="af-row"></div>');
         const said = el('<span class="af-note af-grow" data-af="kept"></span>');
         const clear = button('Clear saved audio', async () => {
@@ -36150,7 +36146,7 @@ export function setup(ctx, overrides) {
         // Only the first letter is made small, so names such as Freesound keep
         // their capital.
         const nameOf = (ids) => RESETS.filter((p) => ids.indexOf(p.id) >= 0).map((p) => p.label.charAt(0).toLowerCase() + p.label.slice(1)).join(', ');
-        const sameNote = already.length ? ' Already at their defaults, so left alone: ' + nameOf(already) + '.' : '';
+        const sameNote = already.length ? ' Already at their defaults, so not changed: ' + nameOf(already) + '.' : '';
         chosen = chosen.filter((x) => already.indexOf(x) < 0);
         if (!chosen.length) {
             resetArmed = false;

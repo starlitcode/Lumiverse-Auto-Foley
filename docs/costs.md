@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | The Director | Once for each new message, with **Use the Director** on, as it starts | The provider of the Director's connection |
 | The voice | Each line spoken that has no saved audio. A line said together is sent once for each voice. See [Lines said together](director.md#lines-said-together). | Your voice service |
-| The Decision model | Once for each new message, with **Use a Decision model** on. Off by default. | The provider of the Decision connection |
+| The Decision model | Once for each new message with **Use a Decision model** on. Off by default. | The provider of the Decision connection |
 | A sound made by ElevenLabs | With **Where they come from** on its default, only when Freesound has nothing or no Freesound key is saved | ElevenLabs |
 | A message changed after it was directed | It changed, such as by Auto Refine's rewrite or your own edit, and plays again. It is directed again, and its changed lines are voiced again. See [Playing on its own](settings.md#playing-on-its-own). | The Director's provider and your voice service |
 | **Direct again** | You press it | The Director's provider |
@@ -74,7 +74,7 @@ So with the settings it starts with, the Director costs at most 2 calls for one 
 - Set **Ask again when the Director's answer fails** to **Do not ask again**. A failed answer is then read as written.
 - Turn off **Use the Director** to pay for the voice only.
 - Short **Acting notes** make each call smaller.
-- Pick **Freesound only** under **Where they come from**, on the Sounds tab. See [Where new sounds come from](sounds.md#where-new-sounds-come-from).
+- Pick **Freesound only** under **Where they come from** on the Sounds tab. See [Where new sounds come from](sounds.md#where-new-sounds-come-from).
 - A local voice engine, such as Chatterbox or OpenVox, costs nothing per line. See [Voice engines](engines.md).
 
 ---

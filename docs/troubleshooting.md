@@ -1,13 +1,13 @@
 # When something goes wrong
 
-Use this page when Auto Foley does not play, or plays in a way you did not expect. It lists what to check, in order. For short answers, see [Questions people ask](questions.md) first.
+Use this page when Auto Foley does not play, or plays in a way you did not expect. It lists what to check in order. For short answers, see [Questions people ask](questions.md) first.
 
 ## Start here
 
 Three things on the panel tell you the most:
 
-1. **The Log**, on the Stage tab. Anything that went wrong has a line that says why. See [The Log](stage.md#the-log).
-2. **Check my setup**, on the Settings tab. It says what is ready and what is missing: the chat, the TTS connection and its voices, the Director, the Decision model and the sound keys. It speaks nothing, so it costs nothing.
+1. **The Log** on the Stage tab. Anything that went wrong has a line that says why. See [The Log](stage.md#the-log).
+2. **Check my setup** on the Settings tab. It says what is ready and what is missing: the chat, the TTS connection and its voices, the Director, the Decision model and the sound keys. It speaks nothing, so it costs nothing.
 3. **The notice at the top of a tab.** A permission you refused is named there, with what it stops. See [The permissions it asks for](privacy.md#the-permissions-it-asks-for).
 
 ## Nothing plays

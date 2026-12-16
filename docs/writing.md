@@ -23,11 +23,11 @@
 - **Gemini style** shows on Gemini 3.8 direct and through OpenRouter.
 - **Fish Audio direction** shows on a Fish Audio connection, and for a Fish Audio model through OpenRouter. OpenRouter does not pass it on, so there Auto Foley writes it at the start of each line, as a tag.
 
-The Director's own prompt can be changed too, in the Director tab. See [The prompt](director.md#the-prompt).
+The Director's own prompt can be changed too in the Director tab. See [The prompt](director.md#the-prompt).
 
 ## Steps
 
-1. Pick the person's voice first, in the Cast tab. Press **Hear a sample** to compare voices. A designed or cloned voice can fit the person better, but test it. See [With a custom voice](#with-a-custom-voice).
+1. Pick the person's voice first in the Cast tab. Press **Hear a sample** to compare voices. A designed or cloned voice can fit the person better, but test it. See [With a custom voice](#with-a-custom-voice).
 2. Write **Acting notes** in plain words: how they act, and what changes when they feel something. For example: "answers in as few words as they can, sighs before bad news".
 3. On Gemini 3.8 or Fish Audio, write how they always sound in **Gemini style** or **Fish Audio direction**, under **More settings**.
 4. Play a message and listen.
@@ -130,7 +130,7 @@ Gemini 3.8 can make a voice from a few words you write. Google calls it Voice De
 
 **Steps**
 
-1. Look at Gemini's own voices first, with **Hear a sample** in the Cast tab. Google also has a larger library of ready voices in AI Studio. One may already fit.
+1. Look at Gemini's own voices first with **Hear a sample** in the Cast tab. Google also has a larger library of ready voices in AI Studio. One may already fit.
 2. Open [Generate speech in Google AI Studio](https://aistudio.google.com/generate-speech) and choose Voice Design.
 3. Write the description, in this order:
    - who they are, in a few words
@@ -257,7 +257,7 @@ Dace is a guard who hates his job.
 
 ## Notes for each voice engine
 
-Each engine has a short note the Director reads, on how that engine reads tags. Change it only when the Director keeps doing something the engine handles badly.
+Each engine has a short note the Director reads on how that engine reads tags. Change it only when the Director keeps doing something the engine handles badly.
 
 - Write a rule the Director can follow, such as "Use at most two tags in a line."
 - Keep it short. It is sent with every script.

@@ -87,6 +87,9 @@ Two skills are available. Load them before starting work.
   - `SECURITY.md` and `docs/privacy.md`, against the permissions in `spindle.json`.
   - Every link and anchor in the docs.
   - Comments, tests and docs that still describe something removed.
+  - After a rename shown to people, the old name in comments, docs, the
+    unit tests and the browser checks. A test that matches a label by its
+    text fails only when it runs.
   - Names that nothing uses, and names only the tests use.
   - The README and the descriptions in `spindle.json` and `package.json`.
   - How the two extensions work together, such as the event Auto Retry sends
@@ -143,7 +146,8 @@ Two skills are available. Load them before starting work.
   "fade with the height" reads the frames Chrome draws.
 - Only the voice boxes have a character limit, as a guide: Acting notes,
   the Gemini style, the Fish direction and the Sample line. The Director's
-  prompt, notes, questions, patterns and both Pronunciations lists have none.
+  prompt, notes, questions, patterns, Your own faces and both Pronunciations
+  lists have none.
 - `test/host-calls.test.ts` needs a `try {` within 60 lines above every
   `spindle.x.y(` call. Keep comments above the `try`, not between it and the call.
 - The built-in prompt, notes, Decision questions and patterns carry a mark

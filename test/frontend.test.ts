@@ -454,7 +454,7 @@ describe("the chat's title", () => {
 
 describe("defaults that change after a release", () => {
   const { movedFor, movedRowMark, MOVED_DEFAULTS, markText } = __testing as any;
-  const row = { key: "keepAudio", was: 100, label: "Keep made audio", why: "the new default keeps more." };
+  const row = { key: "keepAudio", was: 100, label: "Keep saved audio", why: "the new default keeps more." };
   test("only a reader still on the old value, who has not answered, is told", () => {
     expect(movedFor({ keepAudio: 100 }, "", [row]).length).toBe(1);
     expect(movedFor({ keepAudio: 250 }, "", [row]).length).toBe(0);

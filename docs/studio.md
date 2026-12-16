@@ -6,7 +6,7 @@
 - It opens over Lumiverse in a workspace of its own, with the preview large and the settings beside it. See [The workspace](#the-workspace).
 - It holds the last message you played, or one opened from **Saved audio** with **Open in the Studio**.
 - **Saved audio**, one of its parts, is a gallery of everything saved, with names, folders, find and sort. See [Saved audio](#saved-audio).
-- **Saved looks** keeps a video's look under a name, to use again.
+- **Saved looks** keeps a video's look under a name to use again.
 - **Compare side by side** shows two to four templates, saved looks, backgrounds or fonts on the frame the preview shows, so you can compare them before you pick one. See [Compare side by side](#compare-side-by-side).
 - You choose which parts go in, where it starts and ends, a pause between parts, and how loud they are.
 - **Audio** saves one WAV file, or a ZIP with a WAV for each part.
@@ -60,7 +60,7 @@ The file is saved as an MP4 or a WebM, named with the chat's name and the day.
 
 ### In short
 
-- The Studio opens over Lumiverse, in a workspace of its own.
+- The Studio opens over Lumiverse in a workspace of its own.
 - With the **App manipulation** permission, it covers the whole screen. Without it, it opens in Lumiverse's extension window, as large as Lumiverse allows, and says how to get full screen.
 - On a laptop, the parts of the Studio are listed on the left, the preview is in the middle, and the settings of the part picked are on the right. **Hide the list** makes more room for the preview.
 - On a phone, the preview is at the top, and the settings are under it. **Part of the Studio** picks which settings show. The settings scroll, and the preview stays in view.
@@ -106,7 +106,7 @@ Nothing. The workspace is drawn on your device.
 
 ### An example
 
-Tamsin edits a video on a laptop, with **App manipulation** granted.
+Tamsin edits a video on a laptop with **App manipulation** granted.
 
 1. She presses **Open the Studio**. The Studio covers the screen.
 2. She picks **Background** on the left, and picks a shape on the preview.
@@ -212,19 +212,19 @@ Nothing leaves your device but the project itself, which is saved to your accoun
 
 ### In short
 
-- Each video you make in the Studio is listed under **Projects**, in **Videos you made**.
+- Each video you make in the Studio is listed under **Projects** in **Videos you made**.
 - A row shows when the video was made and its file name.
 - **Open in the Studio** on a row puts back the look that video used, and its saved performance.
-- **Undo** puts back the look from before, in one step.
+- **Undo** puts back the look from before in one step.
 - The video file is never kept. Only a record of how it was made.
-- The newest 30 are kept, on your account.
+- The newest 30 are kept on your account.
 
 ### Steps
 
 1. Make a video with **Make a video**. Once the video is saved, it is added to the top of **Videos you made**.
 2. Change the look as much as you like.
 3. To go back to a video's look, pick **Projects** in the Studio and press **Open in the Studio** on its row.
-4. Every Studio setting that video used is put back. Its saved performance opens, with the trim and the scene changes it had.
+4. Every Studio setting that video used is put back. Its saved performance opens with the trim and the scene changes it had.
 5. To go back to the look from before, press **Undo** once.
 6. **Delete** on a row takes it off the list. It asks first. The video file you saved stays where it is.
 
@@ -247,7 +247,7 @@ It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are
 2. He uses the **Storybook page** template and presses **Make a video**. The video is saved as `auto-foley Liesl Thornquist 2026-12-03.mp4`.
 3. He uses **Eighties sunset** to try a new look.
 4. He picks **Projects**. Under **Videos you made**, the row says `auto-foley Liesl Thornquist 2026-12-03.mp4` and **Made Dec 3, 9:14 PM**.
-5. He presses **Open in the Studio**. The Storybook page look comes back, with Liesl's performance. The line above the list says "The look of auto-foley Liesl Thornquist 2026-12-03.mp4 is open. Undo puts your look back."
+5. He presses **Open in the Studio**. The Storybook page look comes back with Liesl's performance. The line above the list says "The look of auto-foley Liesl Thornquist 2026-12-03.mp4 is open. Undo puts your look back."
 6. He presses **Undo**. Eighties sunset is back.
 
 ### Details
@@ -289,7 +289,7 @@ It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are
 
 ## Older performances
 
-The Studio holds the last message you played since the page was opened. A message played before that is in **Saved audio**, in the Studio, while **Keep saved audio** is on.
+The Studio holds the last message you played since the page was opened. A message played before that is in **Saved audio** in the Studio, while **Keep saved audio** is on.
 
 1. Find the message under **Saved audio**.
 2. Press **Open in the Studio**.
@@ -318,7 +318,7 @@ These choices change both the audio and the video. The first two are under **The
 
 ## Audio
 
-- **Download audio**, at the top of the Studio, saves the whole performance, with the parts and trim chosen.
+- **Download audio**, at the top of the Studio, saves the whole performance with the parts and trim chosen.
 - **Save as**: **One file** by default. **A file for each part** saves a ZIP, with the parts numbered in order and named by who says them. With **Show names** off, they are named "line", "narration" or "sound".
 - **Download this part**, under **Audio**, saves the part playing now, exactly as the voice service sent it. A part with a hidden word in it is saved bleeped, as a WAV.
 
@@ -546,7 +546,7 @@ Red, Orange, Yellow, Green, Blue, Indigo, Violet and Pink share one simple layou
 
 Each template sets every setting that changes the drawn frame, and **Music** under **The performance**, so nothing is left from the look before. It also turns on **Colors of their own in the video** with its own colors, and turns off **Use backgrounds for scenes**, so a template looks the same on every account, whatever your general colors and other backgrounds are. Templates use only built-in transitions. Switching templates fades the preview from one frame to the next over 0.2 seconds, which Reduce motion turns off.
 
-If a later update changes the templates, **Templates** says so, to someone who used a template before. **Got it** puts that notice away. An update that only adds templates does not show it.
+If a later update changes the templates, **Templates** says so to someone who used a template before. **Got it** puts that notice away. An update that only adds templates does not show it.
 
 ### Shape and words
 
@@ -682,7 +682,7 @@ The built-in animations are calm. None of them flashes, and each is checked fram
 
 Some effects flash or flicker, so they are hidden until you turn them on.
 
-1. Turn on **Show effects that flash**, at the top of **Animations**. It is off by default.
+1. Turn on **Show effects that flash** at the top of **Animations**. It is off by default.
 2. A question asks first: "These effects flash or flicker. They can be hard on the eyes, and they can trigger seizures in people with photosensitive epilepsy. Turn them on only if that is safe for you and for the people who will watch your video." **Turn them on** turns them on. **Keep them off** leaves the switch off.
 3. The dropdowns then also list **Effects that flash**, each marked with a warning sign: Film flicker, Candle flicker, Strobe, Lightning, Camera flash, Glitch, Blinking cursor, Flicker, Frame drops, Inversion and Shake. Each has **Strength, in percent** and **Speed**.
 4. While the video uses one, **Animations** and the space under the preview say "This video uses an effect that flashes."
@@ -743,7 +743,7 @@ Shapes and stickers are placed by dragging them on the preview. See [A design of
 
 ### Saved looks
 
-**Saved looks** keeps the look of a video under a name, to use again.
+**Saved looks** keeps the look of a video under a name to use again.
 
 - **Save this look**: type a name, then press it. The look holds the shape, words, captions, pictures, edges, transition and ending, and one background: the one in use, with its design and settings.
 - **Use** puts a saved look back. If it is already the look in use, it says so.
@@ -830,7 +830,7 @@ Tamsin's video uses **Book**, the built-in font.
 ### Details
 
 - **Templates**: pressing a picture tries the template on the preview, and the picture says **Trying**. **Use this template** and **Go back to my look** show under the pictures, the same as under the list. Leaving **Templates** or closing the Studio puts your look back, and a template you try is not saved. See [Templates](#templates).
-- **Saved looks**: shows with two or more saved looks. Pressing a picture is the same as its **Use** button. A look in another shape of video shows in its own shape, with dark bars around it.
+- **Saved looks**: shows with two or more saved looks. Pressing a picture is the same as its **Use** button. A look in another shape of video shows in its own shape with dark bars around it.
 - **Background**: shows with two or more backgrounds. Each picture shows one background behind the whole frame. Pressing one makes it the default background, and picks it under **Background to change**.
 - **Font**: the built-in fonts, and your own fonts under **Your fonts**.
 - The pictures follow the preview. After you move its bar or change a setting, they are drawn again a moment later. They are not drawn again while the preview plays.
@@ -892,7 +892,7 @@ Every shape but a text box can have an outline: **Color of the outline**, white 
 
 ### What it sends
 
-Nothing. The design is drawn on your device. It is saved with your settings, on your account.
+Nothing. The design is drawn on your device. It is saved with your settings on your account.
 
 ### An example
 
@@ -969,7 +969,7 @@ With two or more backgrounds, **Compare side by side**, under the list, shows th
 
 ### What it sends
 
-- With two or more backgrounds, with **Show rain and snow** on, or with [Background sound](background-sound.md) on, the Director's rules have `"scenes": true` and the list of moods, each with its name and what it is for. The list is **Scene moods**, on the Sounds tab. See [Changing the moods](music.md#changing-the-moods). It sends back a `"scene"`, a few words naming the place, on the line a scene starts, with a `"mood"`. The prompt asks it to put the time of day or the weather in the place too, when the text says it, such as "ferry deck, before dawn, drizzle". See [The prompt](director.md#the-prompt).
+- With two or more backgrounds, with **Show rain and snow** on, or with [Background sound](background-sound.md) on, the Director's rules have `"scenes": true` and the list of moods, each with its name and what it is for. The list is **Scene moods** on the Sounds tab. See [Changing the moods](music.md#changing-the-moods). It sends back a `"scene"`, a few words naming the place, on the line a scene starts, with a `"mood"`. The prompt asks it to put the time of day or the weather in the place too, when the text says it, such as "ferry deck, before dawn, drizzle". See [The prompt](director.md#the-prompt).
 - With one background and the other two off, nothing more is sent, so nothing more is spent.
 - Changes you make in **Scenes** are kept with the performance in **Saved audio**. They are not sent anywhere else.
 
@@ -1036,7 +1036,7 @@ Your backgrounds are kept as a list, each with its own id, name and settings. On
 ### In short
 
 - **Two speakers on screen**: when two people take turns speaking in a scene, both pictures show side by side. The one speaking is at full strength, and the other is a little dimmer.
-- **A picture for each mood**: a person can have a picture for each mood, on the Cast tab. The list of moods is yours to change. A line is shown with the picture for its mood.
+- **A picture for each mood**: a person can have a picture for each mood on the Cast tab. The list of moods is yours to change. A line is shown with the picture for its mood.
 - Both are in **Speakers**, under **Show pictures**, and on by default.
 - Neither asks a model anything, so neither costs anything.
 - With no mood pictures, and one person speaking at a time, there is one picture: the main picture of the person speaking.
@@ -1054,7 +1054,7 @@ Nothing. The mood is worked out on your device, from the line. The pictures are 
 
 ### An example
 
-Brisa and Tollan are made-up characters, in one scene. Both have a picture, and Tollan has an **Angry** picture.
+Brisa and Tollan are made-up characters in one scene. Both have a picture, and Tollan has an **Angry** picture.
 
 1. Brisa speaks. One picture shows: Brisa's.
 2. Tollan answers: "[angrily] Give the map back." Both pictures now show, side by side: Brisa's moves from the middle to the left, and Tollan's fades in on the right. Tollan's is at full strength, and it is his **Angry** picture, since the tag says angrily. Brisa's is a little dimmer.
@@ -1065,7 +1065,7 @@ Brisa and Tollan are made-up characters, in one scene. Both have a picture, and 
 ### Details
 
 
-- **How the quiet one looks**, under **Two speakers on screen**: **Fade**, by default, makes the one not speaking partly see-through, so it blends into the background. **Darken** darkens it. **Smaller** makes it a little smaller, with a light fade. **No change** leaves it as it is. **How strong, in percent** is 45 by default. The change from one speaker to the other follows the line's transition.
+- **How the quiet one looks**, under **Two speakers on screen**: **Fade**, by default, makes the one not speaking partly see-through, so it blends into the background. **Darken** darkens it. **Smaller** makes it a little smaller with a light fade. **No change** leaves it as it is. **How strong, in percent** is 45 by default. The change from one speaker to the other follows the line's transition.
 - Two people are shown when they are the last two to speak in the scene, and both have a picture. A new scene starts again from one.
 - The first of the two to speak is on the left.
 - Names show under each picture, cut short with an ellipsis if there is no room.
@@ -1251,7 +1251,7 @@ Odile Fenwick has a design with a lantern on it, and a sticker of a fox.
 - While a shape or sticker is picked, its own controls are the preview, the list it is in, and the boxes and buttons under the list. A press anywhere else in the Studio, or around it, lets go of it. A press that moves more than 10 pixels, such as a scroll, lets go of nothing. A question or a description that opens over the Studio does not let go either.
 - Letting go changes nothing and saves nothing, so it is not a step for **Undo**.
 - A shape or sticker is moved, sized or turned only while its own part is open: a sticker while **Stickers** is open, and a shape while **Background** is open on its background. Anywhere else, a press on it only opens that part, and the next press moves it. This is so nothing is moved by mistake.
-- A lock always wins, in every part. A locked shape or sticker, or every one while **Lock all** is on, is never moved, sized or turned: not by a drag, the dots, two fingers or the arrow keys, and not by **Back to its own shape**, **Center across**, **Flip across**, **Flip up and down** or **Fill the frame**. Those buttons are grayed out while it is locked.
+- A lock always wins in every part. A locked shape or sticker, or every one while **Lock all** is on, is never moved, sized or turned: not by a drag, the dots, two fingers or the arrow keys, and not by **Back to its own shape**, **Center across**, **Flip across**, **Flip up and down** or **Fill the frame**. Those buttons are grayed out while it is locked.
 - A locked one shows a padlock at the top right of its outline in place of the dots. When you try to move, size or turn it, the line under the preview says "This shape is locked. Unlock it to move it.", or with Lock all on, "Lock all is on. Turn it off to move shapes and stickers." It is said once for each try.
 - **Keep the shape while sizing** is on by default, and is kept on your account. With it on, the width or height snaps to another one's, and the other side follows. Hold Shift on a computer to stretch it that once.
 - **Back to its own shape** gives a shape the width and height it is added with, and a sticker its picture's own shape at the width it has. It sets the turn to 0. Its middle stays where it is, and **Flip across** and **Flip up and down** stay as they are. One **Undo** takes it back.

@@ -13427,7 +13427,6 @@ if (section("editing on the preview")) {
         const s = window.__settings.videoStickers[0];
         return { cx: r.left + s.x * r.width, cy: r.top + s.y * r.height, w: s.w };
       });
-      if (process.env.UI_DBG) await page.evaluate(() => { const c = document.querySelector("[data-af-videopreview]"); for (const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) c.addEventListener(t, (e) => console.log(t + " " + e.pointerId + " " + Math.round(e.clientX) + " " + document.querySelector('[data-af-studio="said"]').textContent), true); });
       const pt = (id, dx) => ({ x: w0.cx + dx, y: w0.cy, id, radiusX: 2, radiusY: 2, force: 1 });
       // Both fingers to the left of its middle, since it sits near the
       // right edge, and the left one moves further left.

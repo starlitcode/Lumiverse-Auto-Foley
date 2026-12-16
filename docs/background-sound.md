@@ -6,9 +6,9 @@
 - It is apart from **Scene music**. Each can be on without the other.
 - It is off by default. Turn it on in the **Sounds** tab.
 - The Director names the place on the line a scene starts, and up to three sounds for it, such as dryers and rain. Each is loud, medium or faint. The loops play together until the place changes.
-- The loop comes from your sound library. With none that fits, one can be found on Freesound, with your Freesound key. It is free, and it is kept in your library.
+- The loop comes from your sound library. With none that fits, one can be found on Freesound with your Freesound key. It is free, and it is kept in your library.
 - It fades in and out, goes down while someone speaks, and pauses with the performance.
-- Its volume is **Background** in the Mixer, on the Stage tab.
+- Its volume is **Background** in the Mixer on the Stage tab.
 - The Log says which loop plays, and why it was picked.
 
 ## Steps
@@ -17,7 +17,7 @@
 2. To have loops found for you, save a Freesound key on the same tab, and leave **Where background sound comes from** on **Your library, then Freesound**.
 3. To use your own loop, upload it under **Your sound library**. Pick **Not music, a background sound** under **Music for**. Type the places it is for in its trigger words, such as `harbor, docks`.
 4. Play a message. The Log says which loop plays for which place.
-5. Set how loud it is with **Background** in the Mixer, on the Stage tab.
+5. Set how loud it is with **Background** in the Mixer on the Stage tab.
 
 ## Several sounds at once
 
@@ -33,7 +33,7 @@
 2. A background sound in your library whose trigger words are all in the place is used. When more than one fits, the longest trigger words win. Your own uploads and links come before found ones.
 3. Otherwise, a background sound whose name holds at least half of the place's words is used.
 4. Otherwise, with **Where background sound comes from** set to **Your library, then Freesound**, Freesound is searched for the place's first words with "ambience" after them, such as "tin roof shed rain ambience". If nothing is found, fewer words are tried.
-5. A loop found on Freesound is between 20 seconds and 4 minutes long. It is kept in your library, marked as a background sound, with the place as its trigger words. The same place then plays it again, with no search.
+5. A loop found on Freesound is between 20 seconds and 4 minutes long. It is kept in your library, marked as a background sound, with the place as its trigger words. The same place then plays it again with no search.
 
 - Small words such as "the" and "in" are left out when places and names are compared.
 - A background sound is never played as a sound effect or as music.
