@@ -1658,6 +1658,54 @@ if (section("fade with the height")) {
   await context.close();
 }
 
+// Rows under a switch taller than the room left on screen open mostly out
+// of sight. Moved over their whole height, everything that can be seen
+// happened in the first frame or two. Only the part in sight is moved, so
+// what is seen moves a little each frame. Read where the next row is, held
+// to the bottom of the screen, on every frame.
+if (section("tall rows open where they can be seen")) {
+  console.log("Tall rows under a switch open and close smoothly where they can be seen");
+  for (const [label, width, height, touch] of [["phone", 390, 860, true], ["laptop", 1280, 900, false]]) {
+    const { context, page, errors } = await open(THEMES[0], { name: label, width, height, touch });
+    await page.addStyleTag({ content: '[data-af-row="applauseOn-switch"] + * > *:first-child{min-height:1600px!important}' });
+    await toTab(page, "settings");
+    await page.waitForTimeout(250);
+    const out = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const box = document.querySelector('[data-af-row="applauseOn"] .af-box');
+      const sw = document.querySelector('[data-af-row="applauseOn-switch"]');
+      const sub = sw.nextElementSibling;
+      if (!sub.hidden) { box.click(); await wait(800); }
+      sw.scrollIntoView({ block: "start" });
+      await wait(100);
+      let next = null;
+      for (let n = sw.parentElement; n && !next; n = n.parentElement) next = n.nextElementSibling;
+      const rec = async () => {
+        const ys = [];
+        const t0 = performance.now();
+        while (performance.now() - t0 < 600) {
+          await new Promise((r) => requestAnimationFrame(r));
+          ys.push(Math.min(innerHeight, next.getBoundingClientRect().top));
+        }
+        return ys;
+      };
+      box.click();
+      const opened = await rec();
+      box.click();
+      const shut = await rec();
+      return { opened, shut };
+    });
+    for (const [way, ys] of [["opening", out.opened], ["closing", out.shut]]) {
+      const steps = ys.slice(1).map((v, i) => v - ys[i]).filter((d) => Math.abs(d) > 0.5);
+      const travel = Math.abs(ys[ys.length - 1] - ys[0]);
+      const biggest = steps.length ? Math.max(...steps.map(Math.abs)) : 0;
+      check(travel > 100 && steps.length >= 6 && biggest <= travel * 0.4, label + ": " + way + " tall rows, what can be seen moves a little each frame (" + steps.map(Math.round).join(",") + ")");
+    }
+    check(!errors.length, label + ": no errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
 // A height moved by a CSS transition follows the clock. When the page is
 // busy for a moment just after a tap, the next frame shows where the clock
 // says it should be, often the end, and the rows under it jump there. Each
