@@ -1658,6 +1658,55 @@ if (section("fade with the height")) {
   await context.close();
 }
 
+// A height moved by a CSS transition follows the clock. When the page is
+// busy for a moment just after a tap, the next frame shows where the clock
+// says it should be, often the end, and the rows under it jump there. Each
+// frame moves the rows a little instead, so a busy moment only pauses them.
+// Read every frame: where the row under them starts, while they close and
+// open with the page held busy just after the tap.
+if (section("keep moving after a busy moment")) {
+  console.log("The rows under a switch keep moving after a busy moment");
+  for (const [busy, after] of [[300, 20], [150, 20], [300, 60]]) {
+    const { context, page, errors } = await open(THEMES[0], { name: "phone", width: 390, height: 4000, touch: true });
+    await toTab(page, "settings");
+    await page.waitForTimeout(250);
+    await page.evaluate(() => document.querySelector('[data-af-row="applauseOn"] .af-box').click());
+    await page.waitForTimeout(800);
+    const found = await page.evaluate(() => {
+      const sw = document.querySelector('[data-af-row="applauseOn-switch"]');
+      const wrap = sw && sw.parentElement;
+      let next = null;
+      for (let n = wrap; n && !next; n = n.parentElement) next = n.nextElementSibling;
+      if (!next) return false;
+      next.setAttribute("data-probe-next", "");
+      window.__ys = [];
+      const loop = () => {
+        window.__ys.push([performance.now(), document.querySelector("[data-probe-next]").getBoundingClientRect().top]);
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+      return true;
+    });
+    for (const way of ["close", "open"]) {
+      const t = await page.evaluate(([busy, after]) => {
+        const t = performance.now();
+        document.querySelector('[data-af-row="applauseOn"] .af-box').click();
+        setTimeout(() => { const s = performance.now(); while (performance.now() - s < busy) {} }, after);
+        return t;
+      }, [busy, after]);
+      await page.waitForTimeout(900);
+      const ys = await page.evaluate((t) => window.__ys.filter((y) => y[0] >= t).map((y) => y[1]), t);
+      const steps = ys.slice(1).map((v, i) => v - ys[i]).filter((d) => Math.abs(d) > 0.5);
+      const travel = Math.abs(ys[ys.length - 1] - ys[0]);
+      const biggest = steps.length ? Math.max(...steps.map(Math.abs)) : 0;
+      check(found && travel > 20 && steps.length >= 6 && biggest <= travel * 0.45,
+        "busy for " + busy + " ms, " + after + " ms after the tap: the " + way + " moves a little each frame (" + steps.map(Math.round).join(",") + ")");
+    }
+    check(!errors.length, "no errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
 if (section("smooth close")) {
   console.log("Who is voiced closes to the end with no jump in the last frame");
   for (const size of SIZES) {

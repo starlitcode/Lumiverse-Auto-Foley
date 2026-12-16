@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.26.0';
+const VERSION = '1.26.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -15283,37 +15283,18 @@ export function setup(ctx, overrides) {
                 box.style.opacity = how.opacity;
                 box.style.pointerEvents = 'none';
                 box.setAttribute('data-af-leaving', '');
-                // Read the layout between the two, or there is nothing to travel
-                // between.
-                void box.offsetWidth;
                 // Ease-out, so it moves on the first frame and lands softly. The
-                // fade and the slide follow the space, so it is seen until the end.
-                const ease = '220ms ease-out';
-                box.style.transition = ['height', 'margin-top', 'margin-bottom', 'padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width'].map((p) => p + ' ' + ease).join(',');
-                box.style.height = '0px';
-                fadeWithHeight(box, box.offsetHeight, 0, parseFloat(how.opacity) || 0, 0, 0, -4, 0, () => !ran);
-                box.style.paddingTop = '0px';
-                box.style.paddingBottom = '0px';
-                box.style.borderTopWidth = '0px';
-                box.style.borderBottomWidth = '0px';
+                // fade and the slide go with the space, so it is seen until the end.
                 // The gap beside it in its list closes too, or the last few pixels
                 // go all at once.
-                box.style.marginTop = gap && gap.side === 'marginTop' ? -gap.px + 'px' : '0px';
-                box.style.marginBottom = gap && gap.side === 'marginBottom' ? -gap.px + 'px' : '0px';
-                const end = (e) => {
-                    if (e.target !== box || e.propertyName !== 'height')
-                        return;
-                    box.removeEventListener('transitionend', end);
-                    finish();
-                };
-                box.addEventListener('transitionend', end);
-                // A page that does not animate still hands it over.
-                const t = setTimeout(() => {
-                    timers.delete(t);
-                    if (!waitWhileMoving(box, 'height', finish))
-                        finish();
-                }, 600);
-                timers.add(t);
+                const moves = [
+                    ['height', Math.max(0, tall - edges), 0],
+                    ['marginTop', parseFloat(how.marginTop) || 0, gap && gap.side === 'marginTop' ? -gap.px : 0],
+                    ['marginBottom', parseFloat(how.marginBottom) || 0, gap && gap.side === 'marginBottom' ? -gap.px : 0],
+                ];
+                for (const k of ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'])
+                    moves.push([k, parseFloat(how[k]) || 0, 0]);
+                stepFold(box, moves, [parseFloat(how.opacity) || 0, 0, 0, -4, 0], 220, [0, 0, 0.58, 1], finish);
             }
             catch (_) {
                 finish();
@@ -15391,20 +15372,20 @@ export function setup(ctx, overrides) {
             const go = () => {
                 if (ended || box._afArrive !== run || !box.isConnected)
                     return;
+                if (open) {
+                    // The fade and the slide go with the space, as reveal's do, so the
+                    // words come in over the last three quarters of it.
+                    const moves = [];
+                    for (const k of Object.keys(goal))
+                        if (k !== 'opacity' && k !== 'transform')
+                            moves.push([k, parseFloat(st[k]) || 0, parseFloat(goal[k]) || 0]);
+                    stepFold(box, moves, [0, parseFloat(goal.opacity) || 1, -4, 0, 0.25], 240, [0.2, 0.8, 0.28, 1], () => end());
+                    return;
+                }
                 // Read the layout between the two, or there is nothing to travel
                 // between.
                 void box.offsetWidth;
                 const ease = '240ms cubic-bezier(.2,.8,.28,1)';
-                if (open) {
-                    // The fade and the slide follow the space, as reveal's do, so the
-                    // words come in over the last three quarters of it.
-                    st.transition = ['height', 'padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width', 'margin-top', 'margin-bottom'].map((p) => p + ' ' + ease).join(',');
-                    for (const k of Object.keys(goal))
-                        if (k !== 'opacity' && k !== 'transform')
-                            st[k] = goal[k];
-                    fadeWithHeight(box, 0, tall, 0, parseFloat(goal.opacity) || 1, -4, 0, 0.25, () => !ended && box._afArrive === run);
-                    return;
-                }
                 // The fade starts a moment late, so it is still faint while it slides.
                 st.transition = 'transform ' + ease + ',opacity 200ms ease-out 60ms';
                 for (const k of Object.keys(goal))
@@ -15412,7 +15393,7 @@ export function setup(ctx, overrides) {
             };
             requestAnimationFrame(() => requestAnimationFrame(go));
             const end = (e) => {
-                if (e && (e.target !== box || e.propertyName !== (open ? 'height' : 'transform')))
+                if (e && (e.target !== box || e.propertyName !== 'transform'))
                     return;
                 if (ended)
                     return;
@@ -15424,11 +15405,15 @@ export function setup(ctx, overrides) {
                 for (const k of keys)
                     st[k] = was[k];
             };
+            // An open is moved by stepFold, which ends it. A tile beside others
+            // only fades and slides, with a transition, and a page that does not
+            // animate still puts its styles back.
+            if (open)
+                return;
             box.addEventListener('transitionend', end);
-            // A page that does not animate still puts the styles back.
             const t = setTimeout(() => {
                 timers.delete(t);
-                if (!waitWhileMoving(box, open ? 'height' : 'transform', () => end()))
+                if (!waitWhileMoving(box, 'transform', () => end()))
                     end();
             }, 700);
             timers.add(t);
@@ -15530,31 +15515,102 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // The fade and the 4 pixel slide of an open or a close follow its height.
-    // Chrome moves an opacity or a transform on a drawing thread of its own,
-    // which keeps going while the page is busy, and a height only moves when
-    // the page is free. On a busy phone the words faded out while the box
-    // stayed full height, and the box then closed in a rush. So each frame sets
-    // them from how far the height has gone, and they stop wherever it stops.
-    // lead is the part of the travel that goes before the words start to
-    // change. The loop ends once live says the move is over.
-    function fadeWithHeight(box, fromH, toH, fromO, toO, fromY, toY, lead, live) {
-        const step = () => {
+    // Moves a part that opens or closes, one frame at a time, from the styles
+    // it has to the ones it is going to, and fades and slides its words with
+    // it. A CSS transition runs on the clock: when a busy page holds up the
+    // frames for a moment, the next frame shows where the clock says the part
+    // should be, which can be the end, and it opens or shuts in one step. Each
+    // frame here moves it by the time since the last frame, but never by more
+    // than FOLD_FRAME_MS, so a frame held up only pauses the move.
+    //
+    // moves is a list of style names with the pixels each goes from and to.
+    // The words go from fromO to toO in opacity and from fromY to toY in a
+    // slide, over the part of the travel after lead. curve is a cubic bezier
+    // curve. done runs once, at the end, unless another move takes the part
+    // first. A page that draws no frames, such as a tab in the background, is
+    // given the end at once.
+    const FOLD_FRAME_MS = 34;
+    function curveAt(c, x) {
+        if (x <= 0)
+            return 0;
+        if (x >= 1)
+            return 1;
+        const [x1, y1, x2, y2] = c;
+        const at = (a, b, t) => 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t;
+        let lo = 0, hi = 1, t = x;
+        for (let i = 0; i < 24; i++) {
+            t = (lo + hi) / 2;
+            if (at(x1, x2, t) < x)
+                lo = t;
+            else
+                hi = t;
+        }
+        return at(y1, y2, t);
+    }
+    function stepFold(box, moves, fade, ms, curve, done) {
+        const any = box;
+        const token = {};
+        any._afStep = token;
+        const [fromO, toO, fromY, toY, lead] = fade;
+        const put = (k) => {
+            const e = curveAt(curve, k);
+            for (const [name, a, b] of moves)
+                box.style[name] = a + (b - a) * e + 'px';
+            const q = lead > 0 ? Math.max(0, (e - lead) / (1 - lead)) : e;
+            box.style.opacity = String(fromO + (toO - fromO) * q);
+            box.style.transform = 'translateY(' + (fromY + (toY - fromY) * q) + 'px)';
+        };
+        let spent = 0;
+        let last = 0;
+        let frames = 0;
+        let ended = false;
+        const end = () => {
+            if (ended || any._afStep !== token)
+                return;
+            ended = true;
+            any._afStep = null;
+            put(1);
+            done();
+        };
+        const step = (now) => {
             try {
-                if (!live() || !box.isConnected)
+                if (ended || any._afStep !== token)
                     return;
-                const span = toH - fromH;
-                const p = span ? Math.max(0, Math.min(1, (box.offsetHeight - fromH) / span)) : 1;
-                const q = lead > 0 ? Math.max(0, (p - lead) / (1 - lead)) : p;
-                box.style.opacity = String(fromO + (toO - fromO) * q);
-                box.style.transform = 'translateY(' + (fromY + (toY - fromY) * q) + 'px)';
+                frames++;
+                if (last)
+                    spent += Math.min(FOLD_FRAME_MS, Math.max(0, now - last));
+                last = now;
+                if (spent >= ms || !box.isConnected)
+                    return end();
+                put(spent / ms);
                 requestAnimationFrame(step);
             }
-            catch (_) { }
+            catch (_) {
+                end();
+            }
         };
-        box.style.opacity = String(fromO);
-        box.style.transform = 'translateY(' + fromY + 'px)';
+        put(0);
         requestAnimationFrame(step);
+        // No frame at all for a long while means a page that does not draw. A
+        // page that is only busy draws again, and its frames carry on the move.
+        let seen = -1;
+        const watch = () => {
+            if (ended || any._afStep !== token)
+                return;
+            if (frames === seen || document.hidden)
+                return end();
+            seen = frames;
+            const t = setTimeout(() => {
+                timers.delete(t);
+                watch();
+            }, 1500);
+            timers.add(t);
+        };
+        const t = setTimeout(() => {
+            timers.delete(t);
+            watch();
+        }, 1500);
+        timers.add(t);
     }
     // Opens or closes a part over several frames: its height moves, so the rows
     // under it move too, and it fades and slides 4 pixels. Overflow is hidden
@@ -15568,6 +15624,7 @@ export function setup(ctx, overrides) {
                 box.style[k] = '';
         };
         if (calm()) {
+            anyBox._afStep = null;
             box.hidden = !open;
             clear();
             return;
@@ -15593,34 +15650,10 @@ export function setup(ctx, overrides) {
         // the height does.
         if (gap && open && wasHidden)
             box.style[gap.side] = -gap.px + 'px';
-        // Read the layout between the two, or there is nothing to travel between.
-        void box.offsetWidth;
-        let ended = false;
-        const live = () => !ended && anyBox._afRun === run;
-        if (open) {
-            const ease = '240ms cubic-bezier(.2,.8,.28,1)';
-            box.style.transition = 'height ' + ease + (gap ? ',margin ' + ease : '');
-            box.style.height = goal + 'px';
-            // The words come in over the last three quarters of the space.
-            fadeWithHeight(box, fromH, goal, open && wasHidden ? 0 : fromO, 1, wasHidden ? -4 : 0, 0, 0.25, live);
-            if (gap)
-                box.style[gap.side] = '0px';
-        }
-        else {
-            const ease = '220ms ease-out';
-            box.style.transition = 'height ' + ease + (gap ? ',margin ' + ease : '');
-            box.style.height = '0px';
-            fadeWithHeight(box, fromH, 0, fromO, 0, 0, -4, 0, live);
-            if (gap)
-                box.style[gap.side] = -gap.px + 'px';
-        }
-        const end = (e) => {
-            if (e && (e.target !== box || e.propertyName !== 'height'))
-                return;
-            if (ended)
-                return;
-            ended = true;
-            box.removeEventListener('transitionend', end);
+        const moves = [['height', fromH, goal]];
+        if (gap)
+            moves.push([gap.side, parseFloat(box.style[gap.side]) || 0, open ? 0 : -gap.px]);
+        const end = () => {
             // A later change owns the styles now.
             if (anyBox._afRun !== run)
                 return;
@@ -15628,11 +15661,11 @@ export function setup(ctx, overrides) {
                 box.hidden = true;
             clear();
         };
-        box.addEventListener('transitionend', end);
-        setTimeout(() => {
-            if (!waitWhileMoving(box, 'height', () => end()))
-                end();
-        }, 500);
+        // Opening, the words come in over the last three quarters of the space.
+        if (open)
+            stepFold(box, moves, [wasHidden ? 0 : fromO, 1, wasHidden ? -4 : 0, 0, 0.25], 240, [0.2, 0.8, 0.28, 1], end);
+        else
+            stepFold(box, moves, [fromO, 0, 0, -4, 0], 220, [0, 0, 0.58, 1], end);
     }
     function noticeArea() {
         const box = el('<div class="af-col"></div>');
