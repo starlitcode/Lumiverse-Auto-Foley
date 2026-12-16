@@ -258,9 +258,9 @@ The Director tab shows the whole prompt. You can change any of it.
 {"lines":[{"i":0,"speaker":"Narrator","text":"...","style":"","before":"","after":"","big":false,"sung":false,"mood":"","scene":""}],"new_speakers":[{"name":"","voice_type":"any","about":""}]}
 ```
 
-The built-in prompt follows the same approach as Auto Refine's:
+The built-in prompt's main points:
 
-- **The user sets the tone.** A scene comes out at the strength it went in. The Director adds no drama and takes none away.
+- **Play the page as written.** A scene is read at the volume it was written at. The Director adds no drama and takes none away.
 - **Reading the room.** Tags come from the page: the mood the narration sets, and each person's note in the cast. People sound like people in quiet scenes, fights and sex scenes, at the strength the page is written at.
 - **Worn-out tags.** It names the habits that make tagged speech sound fake, such as `[sighs]` on every line, `[chuckles]` after every joke, `[seductively]` all through a sex scene, or tags picked by gender, so the Director avoids them.
 - **Be specific.** A tag names what is happening to this person on this page, such as `[through a yawn]` or `[mouth full]`, rather than something that would fit any scene.
@@ -284,6 +284,8 @@ What it does and does not do:
 - When the Director follows it, the message is read as written, with no tags and no sounds.
 - A prompt of your own carries only what you put in it.
 - **Intimate sounds** are for sex scenes between adults, and the prompt says so.
+
+Each person who uses Auto Foley is responsible for what they write and make with it.
 
 ---
 
