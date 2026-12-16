@@ -41,11 +41,11 @@ Unless **Keep saved audio**, in the Settings tab, is set to **Do not keep it**:
 - A line is made again only when something about it changed, such as the voice, the model or the words.
 - The last 300 scripts are kept. The oldest are deleted first.
 - **Up to 100 MB** is the default. When the total passes it, the oldest lines are deleted first.
-- **Clear saved audio**, under it, deletes them all, with their entries in **Saved audio**. It asks first, and says how many entries go.
+- **Clear saved audio**, under it, deletes them all with their entries in **Saved audio**. It asks first, and says how many entries go.
 
 ## Downloads and videos
 
-Everything to keep what you heard is in the Studio: downloading the audio, a part, or a video. **Open the Studio**, on the drawer's **Studio** tab, opens it. **Download or make a video**, under **Now playing**, takes you to that tab, where **Download audio** and **Make a video** work in one tap without opening the Studio. For an older message, press **Open in the Studio** on it under [Saved audio](studio.md#saved-audio), in the Studio. See [The Studio](studio.md).
+Everything to keep what you heard is in the Studio: downloading the audio, a part, or a video. **Open the Studio**, on the drawer's **Studio** tab, opens it. **Download or make a video**, under **Now playing**, takes you to that tab, where **Download audio** and **Make a video** work in one tap without opening the Studio. For an older message, press **Open in the Studio** on it under [Saved audio](studio.md#saved-audio) in the Studio. See [The Studio](studio.md).
 
 For a file in one tap, **Quick shortcuts** on the **Studio** tab has **Download audio** and **Make a video**, with your current look. See [Quick shortcuts](studio.md#quick-shortcuts).
 
@@ -134,7 +134,7 @@ In the player:
 - **Voices** and **Sounds** set the two volumes.
 - **Autoplay**, **Sounds**, **Narrator** and **Applause** turn those settings on or off.
 - **Who is voiced** lists the cast, like the people in a voice call:
-  - The people in the message come first, in the order they speak. The rest of the cast is behind **Everyone else**, with how many there are. With no message yet, everyone is listed.
+  - The people in the message come first in the order they speak. The rest of the cast is behind **Everyone else**, with how many there are. With no message yet, everyone is listed.
   - The person speaking has a green ring around their picture, and **Speaking** under their name. The ring fades in and stays for the whole line. It goes while the message is paused.
   - Someone not voiced has a dimmed picture with a red microphone on it, and **Not voiced** under their name.
   - Everyone else has nothing extra, and the kind of part they are under their name.
@@ -162,9 +162,9 @@ In the player:
 
 **Follow the spoken word** sits under **Light up words in the chat**, and shows only while that is on. It is off by default.
 
-1. Turn it on, on the Settings tab.
+1. Turn it on in the Settings tab.
 2. Play a message. When the lit word is near the top or the bottom of the chat, or out of sight, the chat scrolls so the word is a third of the way down.
-3. Scroll the chat by hand, with the mouse wheel, your finger, the chat's scroll bar or a key such as Page Down. The chat then stays where you put it, until the next message plays.
+3. Scroll the chat by hand, with the mouse wheel, your finger, the chat's scroll bar or a key such as Page Down. The chat then stays where you put it until the next message plays.
 
 - The chat scrolls smoothly. With **Reduce motion** on, from the panel or the device, it jumps instead.
 - Only the box the chat scrolls in moves. Nothing inside another extension's part of the page is scrolled.

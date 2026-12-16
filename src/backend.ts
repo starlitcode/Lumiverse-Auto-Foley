@@ -1680,7 +1680,7 @@ function cleanSettings(raw: any): Settings {
     skipOn: bool(r.skipOn, d.skipOn),
     emojisOn: bool(r.emojisOn, d.emojisOn),
     quotedWords: bool(r.quotedWords, d.quotedWords),
-    ownFaces: str(r.ownFaces, OWN_FACES_TEXT_MAX),
+    ownFaces: str(r.ownFaces, PROMPT_MAX),
     skipPatterns: str(r.skipPatterns, SKIPS_MAX),
     speechMarks: pick(r.speechMarks, ['auto', 'single'] as const, 'auto'),
     asterisks: pick(r.asterisks, ['narration', 'thought', 'skip'] as const, 'narration'),
@@ -2338,7 +2338,6 @@ function dropFaces(text: string): string {
 type FaceWords = { face: string; at: number; n: number };
 type OwnFace = { face: string; words: string };
 const OWN_FACES_MAX = 200;
-const OWN_FACES_TEXT_MAX = 4000;
 // The Director's prompt, notes, questions and patterns have no limit in the
 // panel. These caps only keep a saved setting from growing without end, and
 // sit far above any real text: the built-in prompt is about 17,000
@@ -4762,7 +4761,7 @@ async function askDecisions(
         out.decided.push('"' + textOf(i) + '" is ' + pickName + ', ' + pct(conf) + ' sure. Used.' + also);
       } else {
         unsure++;
-        const why = own && known && conf >= sure ? ' Left to the Director, since one of your own characters needs ' + s.decisionSureOwn + '% in a reply.' : '. Left to the Director.';
+        const why = own && known && conf >= sure ? ' The Director picks the speaker, since one of your own characters needs ' + s.decisionSureOwn + '% in a reply.' : '. The Director picks the speaker.';
         out.decided.push('"' + textOf(i) + '" is ' + pickName + (known ? ', ' + pct(conf) + ' sure' : '') + (why.charAt(0) === '.' ? why : '.' + why) + also);
       }
     } else if (key.indexOf('sound_') === 0) {
@@ -4862,13 +4861,13 @@ function keepScript(userId: string, script: Script) {
 }
 const keptSaveSaid = new Set<string>();
 
-// Scripts, the directed messages, are kept in the account too, with Keep made audio on, so
+// Scripts, the directed messages, are kept in the account too, with Keep saved audio on, so
 // a message played again after Lumiverse restarts asks the Director nothing.
 const SCRIPTS_FILE = 'scripts.json';
 const scriptsRead: Record<string, boolean> = {};
-// The list is marked read only after a read that worked, with Keep made
+// The list is marked read only after a read that worked, with Keep saved
 // audio on. Until then nothing is written over the file, so a read that
-// failed, or one skipped while Keep made audio was off, never costs the
+// failed, or one skipped while Keep saved audio was off, never costs the
 // scripts already saved. Gives back whether the list is read.
 async function readKeptScripts(userId: string, s: Settings): Promise<boolean> {
   if (scriptsRead[userId]) return true;
@@ -4917,7 +4916,7 @@ async function saveKeptScripts(userId: string): Promise<string> {
 // the connection, the voice, the model, the words with their tags, and the
 // settings. The same line asked for again is played from here, and nothing is
 // spent. A changed voice or setting is a new fingerprint, so only that line is
-// made again. The oldest go first once the total passes Keep made audio.
+// made again. The oldest go first once the total passes Keep saved audio.
 const CLIP_INDEX = 'clips/index.json';
 // The most one kept line can be: about 3 minutes of WAV at 44.1 kHz.
 const CLIP_MAX_BYTES = 16 * 1024 * 1024;
@@ -4941,14 +4940,14 @@ const clipLists: Record<string, ClipEntry[]> = {};
 
 // Why a line cannot be kept, before any of it is read. Empty when it can.
 function clipPutWrong(s: Settings, sig: string, mime: string): any {
-  if (!s.keepAudio) return { type: 'clip_kept', ok: false, error: 'Keep made audio is off, so the line was not kept.' };
-  if (!/^[a-z0-9]{6,40}$/.test(sig)) return { type: 'clip_kept', ok: false, error: 'The line could not be kept: its fingerprint was not valid.' };
+  if (!s.keepAudio) return { type: 'clip_kept', ok: false, error: 'Keep saved audio is set to Do not keep it, so the line was not kept.' };
+  if (!/^[a-z0-9]{6,40}$/.test(sig)) return { type: 'clip_kept', ok: false, error: 'The line could not be kept: its saved name was not valid.' };
   if (!mime) return { type: 'clip_kept', ok: false, error: 'The line could not be kept: what was sent is not audio.' };
   return null;
 }
 
 // Keeps one whole line by its fingerprint, and lets the oldest go once the
-// total passes Keep made audio.
+// total passes Keep saved audio.
 async function keepClipBytes(userId: string | undefined, s: Settings, sig: string, mime: string, bytes: Uint8Array): Promise<any> {
   if (!bytes.length) return { type: 'clip_kept', ok: false, error: 'The line could not be kept: it had no sound in it.' };
   if (bytes.length > CLIP_MAX_BYTES)
@@ -6967,8 +6966,8 @@ async function makeEleven(userId: string | undefined, s: Settings, desc: string)
   if (!key) return { error: 'No ElevenLabs key is saved.' };
   const body: any = { text: desc, prompt_influence: 0.4 };
   if (s.soundSeconds >= 0.5) body.duration_seconds = s.soundSeconds;
-  // A busy answer is waited out, up to Wait out a provider that will not take
-  // the call. Each wait is capped at 30 seconds, since a sound is wanted while
+  // A busy answer is waited out, up to Times to ask again when the provider
+  // is busy. Each wait is capped at 30 seconds, since a sound is wanted while
   // the message is still playing.
   let res: any;
   let status = 0;

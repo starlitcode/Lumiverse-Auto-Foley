@@ -29,7 +29,7 @@ A sound you added by link is played by your browser from that address, so that s
 
 Earlier messages in the chat are not sent anywhere.
 
-With **Change the character’s expression as they speak** on, the expressions saved on the open chat's characters are read from Lumiverse, to show the one that fits each line. They are not sent anywhere, and not kept.
+With **Change the character’s expression as they speak** on, the expressions saved on the open chat's characters are read from Lumiverse to show the one that fits each line. They are not sent anywhere, and not kept.
 
 ## What is kept
 
@@ -45,7 +45,7 @@ All of this is kept by Lumiverse, under your account, in the storage Lumiverse g
 - Projects in the Studio, if you make them, each in a file of its own with a list of their names. A project holds Studio settings and the id of the saved performance it uses, not audio or pictures.
 - A record of each video you make in the Studio, the newest 30, each in a file of its own with a list of them. A record holds when the video was made, its file name, the Studio settings it used and the id of the saved performance it used. The file name can hold the chat's or the speaker's name, as the video file does. The video itself is never kept. See [Videos you made](studio.md#videos-you-made).
 - A picture taken from a character or persona in Lumiverse, when you press **Use pictures from Lumiverse** or **Use their Lumiverse picture**, 320 pixels on a side like a picture you choose.
-- Your sound library: sounds found on Freesound, with their credit, sounds made by ElevenLabs, your uploads, and your links. A music track is kept here too, with the mood it is marked with.
+- Your sound library: sounds found on Freesound, with their credit, sounds made by ElevenLabs, your uploads, and your links. A music track is kept here too with the mood it is marked with.
 - Unless **Keep saved audio** is set to **Do not keep it**, which it is not by default: each spoken line, up to the size you pick, and the last 300 scripts, with their text. **Clear saved audio** deletes them, and **Do not keep it** stops it.
 
 Your Freesound and ElevenLabs keys are kept in Lumiverse's secure storage, under your account.

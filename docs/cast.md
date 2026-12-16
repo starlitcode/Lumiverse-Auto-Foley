@@ -98,7 +98,7 @@ And:
 - **Delete** asks first. Any pictures people have for that mood are taken out with it, from your account too. One mood is always left.
 - **Back to built-in** puts the built-in moods and their words back. It asks first. Pictures for moods that are not built in are taken out.
 - A renamed mood keeps its pictures, since each mood is kept by an id of its own.
-- A list can have up to 40 moods, with up to 30 words each.
+- A list can have up to 40 moods with up to 30 words each.
 
 ### A person's pictures
 
@@ -196,7 +196,7 @@ A character in Lumiverse can have expressions: a picture for each emotion, which
 
 - Turn on **Change the character’s expression as they speak**, on the Settings tab, under **Look**. It is off by default.
 - Each line a character says is matched to a mood, the same way as for a mood picture. See [How a line's mood is found](#how-a-lines-mood-is-found).
-- Lumiverse then shows that character's expression for the mood, while the line plays.
+- Lumiverse then shows that character's expression for the mood while the line plays.
 - It asks no model, so it spends nothing.
 
 ### Steps
@@ -336,7 +336,7 @@ Groups sort the cast on the Cast tab, such as one group for each story. They cha
 4. Press **Save**. **Cancel** closes the editor and changes nothing.
 5. Tap a group's name to open or close it.
 
-- **Edit** opens the same editor, to change the name or who is in it.
+- **Edit** opens the same editor to change the name or who is in it.
 - You can also open a person and pick their group under **Group**.
 - Nothing in the editor is selected when it opens, so a phone keeps its keyboard down until you tap the name box.
 - **Delete** asks first. The people in it stay in the cast, outside any group.
@@ -386,7 +386,7 @@ With a large cast, **Find someone**, at the top of the Cast tab, lists only the 
 
 1. Type part of a name in the box.
 2. Only the people whose name, display name or other names hold what you typed are listed, with how many match.
-3. Clear the box to see everyone again, in their groups.
+3. Clear the box to see everyone again in their groups.
 
 - Capital letters do not matter.
 - People cannot be moved while the list shows only some of them.

@@ -22,7 +22,7 @@ It works only with voice models that act out voice tags, such as `[sighs]`: Elev
 
 Auto Foley is a replacement for Lumiverse's own TTS, with more options. By using it, you accept that:
 
-- It reads your messages with its own player and its own settings, in place of Lumiverse's.
+- It reads your messages with its own player and its own settings in place of Lumiverse's.
 - It speaks through your TTS connections in Lumiverse. It uses its own voice settings, not the ones saved on the connection. For example, it asks for a higher sound quality. See [Sound quality, and where it replaces Lumiverse's TTS](docs/engines.md#sound-quality-and-where-it-replaces-lumiverses-tts).
 - A voice can sound different than with Lumiverse's own TTS. This is on purpose.
 
@@ -36,9 +36,9 @@ Auto Foley is a replacement for Lumiverse's own TTS, with more options. By using
    ```
 
 3. Turn on Auto Foley and grant its permissions.
-4. To see it, open the drawer and choose the **Foley** tab, with a headphones icon. **Play**, under **Now playing** on the Stage tab, performs the latest reply.
+4. To see it, open the drawer and choose the **Foley** tab with a headphones icon. **Play**, under **Now playing** on the Stage tab, performs the latest reply.
 
-You also need a TTS connection in Lumiverse, under **Connections**, in the TTS section. Auto Foley speaks through it, so its key stays in Lumiverse.
+You also need a TTS connection in Lumiverse, under **Connections** in the TTS section. Auto Foley speaks through it, so its key stays in Lumiverse.
 
 Once a message has been performed, a small player sits under its text, with Back, Play, Next and Stop. A button on every message and a floating player over the chat can be turned on in the Settings tab. See [Getting started](docs/getting-started.md) and [The Settings tab](docs/settings.md).
 
@@ -95,7 +95,7 @@ Read [Questions people ask](docs/questions.md) first. Questions it does not answ
 
 ## Made for adults
 
-Auto Foley is for adults, 18 and older. It is not for sexual content involving minors, and I do not support anyone using it for that. I do not help anyone who tells me they are under 18, with anything. [The one thing it does not direct](docs/director.md#the-one-thing-it-does-not-direct) says exactly how the built-in prompt handles it.
+Auto Foley is for adults, 18 and older. It is not for sexual content involving minors, and I do not support anyone using it for that. I do not help anyone who tells me they are under 18 with anything. [The one thing it does not direct](docs/director.md#the-one-thing-it-does-not-direct) says exactly how the built-in prompt handles it.
 
 ## Credits
 

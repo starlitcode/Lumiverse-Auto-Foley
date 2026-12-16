@@ -616,10 +616,10 @@ describe("writing styles and text not meant to be heard", () => {
     expect(h.box.splitSegments('Brin waved o7 and left.', { ownFaces: 'o7 = "salute" (stiff) *now* [loud]' }).map((x: any) => x.text)).toEqual(["Brin waved salute stiff now loud and left."]);
     // A face such as =) keeps its own "=".
     expect(h.box.splitSegments("Pell smiled =) then.", { ownFaces: "=) = cheerful" }).map((x: any) => x.text)).toEqual(["Pell smiled cheerful then."]);
-    // Kept with the account, held to 4000 characters.
+    // Kept with the account, and kept whole: the list has no character limit.
     expect(h.box.cleanSettings({}).ownFaces).toBe("");
     expect(h.box.cleanSettings({ ownFaces: "\\o/ = hooray" }).ownFaces).toBe("\\o/ = hooray");
-    expect(h.box.cleanSettings({ ownFaces: "x".repeat(5000) }).ownFaces.length).toBe(4000);
+    expect(h.box.cleanSettings({ ownFaces: "x".repeat(50000) }).ownFaces.length).toBe(50000);
   });
 
   test("emojis in a line are not sent to the voice", () => {
@@ -1351,7 +1351,7 @@ describe("keeping made audio", () => {
     expect(await has()).toEqual([]);
   });
 
-  test("nothing is kept or found with Keep made audio off", async () => {
+  test("nothing is kept or found with Keep saved audio set to Do not keep it", async () => {
     const h = host();
     await h.ask({ type: "save", settings: { keepAudio: 0 } });
     expect((await h.ask({ type: "clip_put", sig: "abc123def", mime: "audio/mpeg", base64: b64(100) })).find((m) => m.type === "clip_kept").ok).toBe(false);
@@ -1926,7 +1926,7 @@ describe("the Decision model", () => {
     await h.ask({ type: "save", settings: { decisionsOn: true, decisionSure: 80, cast: [{ id: "a", name: "Mara Vell", kind: "character" }, { id: "b", name: "Tobin", kind: "npc" }] } });
     const second = (await h.ask(Object.assign({}, msg, { messageId: "m3" }))).find((m) => m.type === "script").script;
     expect(second.decided[0]).toContain("used at 80% sure");
-    expect(second.decided).toContain('"Go." is Tobin, 65% sure. Left to the Director.');
+    expect(second.decided).toContain('"Go." is Tobin, 65% sure. The Director picks the speaker.');
     expect(second.log.join(" ")).toContain("picked the speaker for 0 of 2");
   });
 
@@ -3696,7 +3696,7 @@ describe("the Decision model and the reader's own characters", () => {
   test("in a reply, a line goes to the reader's own character only at 80% or more", async () => {
     const half = await run(0.55, reply);
     expect(half.sent.find((l: any) => l.i === 1).speaker).not.toBe("Wren");
-    expect(half.script.decided).toContain('"Better now," is Wren, 55% sure. Left to the Director, since one of your own characters needs 80% in a reply.');
+    expect(half.script.decided).toContain('"Better now," is Wren, 55% sure. The Director picks the speaker, since one of your own characters needs 80% in a reply.');
     expect(half.script.decided[0]).toBe("fast-judge answered. An answer is used at 50% sure or more, and at 80% for one of your own characters in a reply.");
     const sure = await run(0.85, reply);
     expect(sure.sent.find((l: any) => l.i === 1).speaker).toBe("Wren");

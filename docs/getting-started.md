@@ -11,7 +11,7 @@
 ## Steps
 
 1. **Add a TTS connection in Lumiverse**, if you do not have one. Open **Connections**, go to the TTS section, and add one with your key. For Chatterbox on your own computer, see [Chatterbox](engines.md#chatterbox).
-2. **Pick the model.** On the connection, choose one that acts: Eleven v3 or v4, Fish Audio S3 Pro, S2.1 Pro or Drama 3, Gemini 3.8 Flash TTS, Chatterbox-Turbo, OmniVoice, or Cartesia Sonic 3. You can also pick a model for each person later, in the Cast tab. Only models that act are offered there. Lumiverse does not list Fish Audio S3 Pro yet. To use it, type `s3-pro` under **Or type a model ID** on the Settings tab.
+2. **Pick the model.** On the connection, choose one that acts: Eleven v3 or v4, Fish Audio S3 Pro, S2.1 Pro or Drama 3, Gemini 3.8 Flash TTS, Chatterbox-Turbo, OmniVoice, or Cartesia Sonic 3. You can also pick a model for each person later in the Cast tab. Only models that act are offered there. Lumiverse does not list Fish Audio S3 Pro yet. To use it, type `s3-pro` under **Or type a model ID** on the Settings tab.
 3. **Open the Foley tab** in the drawer. Go to **Settings** and check that **TTS connection** shows yours. The line under it says what its engine can do.
 4. **Press Check my setup** on the Settings tab. It says what is ready and what is missing. It speaks nothing, so it spends no voice credits.
 5. **Perform a message.** Press **Play** under **Now playing** on the Stage tab. It performs the latest reply. For any other message, turn on **A button on every message** in the Settings tab. The first time, the Director reads it, and the Stage tab shows each part as it plays.
@@ -24,10 +24,10 @@
 3. If the Decision model is on, it picks who says each quoted line.
 4. The Director, a second AI model, marks each line with voice tags and sounds. A voice tag, such as `[sighs]`, tells the voice how to say the line.
 5. Auto Foley checks that no words changed. A line with changed words is read as written: spoken as it is in the message, with no voice tags or sounds.
-6. Each line is changed to suit the speaker's voice engine, then spoken through their connection, with their voice.
+6. Each line is changed to suit the speaker's voice engine, then spoken through their connection with their voice.
 7. Sounds play from your library, or are found on Freesound or made by ElevenLabs. See [Sounds](sounds.md#where-new-sounds-come-from).
 
-The Stage tab shows each step, with a time that counts up while it waits. See [The Stage tab](stage.md).
+The Stage tab shows each step with a time that counts up while it waits. See [The Stage tab](stage.md).
 
 ## What it costs
 

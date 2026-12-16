@@ -36,7 +36,7 @@ A sung line on an engine that cannot sing is spoken.
 
 ## What it sends
 
-Auto Foley replaces Lumiverse's own TTS. It speaks through your TTS connections, with settings of its own. A voice can sound different than with Lumiverse's own TTS. See [Sound quality, and where it replaces Lumiverse's TTS](#sound-quality-and-where-it-replaces-lumiverses-tts).
+Auto Foley replaces Lumiverse's own TTS. It speaks through your TTS connections with settings of its own. A voice can sound different than with Lumiverse's own TTS. See [Sound quality, and where it replaces Lumiverse's TTS](#sound-quality-and-where-it-replaces-lumiverses-tts).
 
 Each line goes to Lumiverse's own TTS feature, which sends it on to the voice service, with:
 
@@ -53,7 +53,7 @@ Each line goes to Lumiverse's own TTS feature, which sends it on to the voice se
 
 ### In short
 
-- Auto Foley replaces Lumiverse's TTS where the two overlap. It uses your TTS connections in Lumiverse, with its own player and its own settings.
+- Auto Foley replaces Lumiverse's TTS where the two overlap. It uses your TTS connections in Lumiverse with its own player and its own settings.
 - It asks each voice service for its best quality, as the service's own docs describe it, and not a choice Lumiverse made on its own.
 - Auto Foley does not use the voice settings saved on a TTS connection in Lumiverse. It sends each person's own settings from the Cast tab, or the voice service's own defaults.
 - Most engines send WAV. WAV is a sound file that is not compressed (made smaller), so the audio is exactly as the voice made it. MP3 is smaller, and leaves out some detail. ElevenLabs' best formats need a paid plan, so it sends MP3 at ElevenLabs' own default, unless you pick another format. See [ElevenLabs audio format](#elevenlabs-audio-format).
@@ -207,7 +207,7 @@ Empty the box to go back to the model saved in Lumiverse.
 
 ### An example
 
-Corin Ashdale's connection is Fish Audio, with S2.1 Pro saved in Lumiverse. Fish Audio has S3 Pro, and Lumiverse does not list it yet.
+Corin Ashdale's connection is Fish Audio with S2.1 Pro saved in Lumiverse. Fish Audio has S3 Pro, and Lumiverse does not list it yet.
 
 1. On the Settings tab, Corin types `s3-pro` under **Or type a model ID**.
 2. The line under it reads **Engine: Fish Audio S2, S3 or Drama 3**.
@@ -254,7 +254,7 @@ Corin Ashdale's connection is Fish Audio, with S2.1 Pro saved in Lumiverse. Fish
 - Fish Audio's docs say latency `normal` gives the best quality, and `balanced` is used when none is sent. Lumiverse shows `normal` as the default, but sends a latency only when one is saved on the connection. So Auto Foley always asks for `normal`.
 - Auto Foley also asks for WAV, which Fish's docs call its highest quality. WAV is not compressed, so the audio is exactly as Fish made it.
 - A **Fish Audio direction** saved on the connection in Lumiverse is not used. Each person's own direction, in the Cast tab, is used instead.
-- Every Fish Audio setting Lumiverse shows is under **More settings** on each person, in the Cast tab. One left as it is uses Fish Audio's own default, the same number the box shows. See [The Cast tab](cast.md#fish-audio-settings).
+- Every Fish Audio setting Lumiverse shows is under **More settings** on each person in the Cast tab. One left as it is uses Fish Audio's own default, the same number the box shows. See [The Cast tab](cast.md#fish-audio-settings).
 
 #### Drama 3
 
@@ -292,7 +292,7 @@ An **OpenRouter TTS** connection in Lumiverse can run ElevenLabs, Fish Audio and
 - Lumiverse sends OpenRouter only the text, the voice, the speed and, on Gemini 3.8, the style. So through OpenRouter, Stability, Similarity, Speed, Language and Fish Audio's own settings are not shown, since they cannot be sent. Big moments only let the audience cheer.
 - A person's **More settings** has **Gemini style**, for Gemini 3.8, and **Fish Audio direction**, for Fish Audio. OpenRouter does not pass the direction on, so Auto Foley writes it at the start of each of their lines, as a tag.
 - Each model has its own voices on OpenRouter. ElevenLabs has 21, such as `george`, `sarah` and `river`. Gemini has its 30. Auto Foley picks from the model's own list.
-- Fish Audio on OpenRouter has no list of voices. Type a Fish Audio voice ID under **Or type a voice name or ID**, in the Cast tab. With none, the voice saved on the connection in Lumiverse is used.
+- Fish Audio on OpenRouter has no list of voices. Type a Fish Audio voice ID under **Or type a voice name or ID** in the Cast tab. With none, the voice saved on the connection in Lumiverse is used.
 
 ### Chatterbox
 
@@ -365,7 +365,7 @@ Cartesia is a voice service with its own key. In Lumiverse, add a TTS connection
 - Cartesia's docs say six feelings work the best: `neutral`, `calm`, `angry`, `content`, `sad` and `scared`. Feelings work best with the voices Cartesia marks **Emotive**, and in English. Cartesia says feelings are still in beta, which means they are still being tested.
 - Cartesia's docs say a feeling works only when it fits the words. The Director is told to pick only a feeling the line already carries.
 - Speed goes from 0.6 to 1.5.
-- Volume and language are under **More settings** on each person, in the Cast tab.
+- Volume and language are under **More settings** on each person in the Cast tab.
 - A feeling saved on the connection in Lumiverse is not used. A line with no feeling of its own is sent with none.
 - Models older than Sonic 3 take no tags, so Auto Foley does not use them.
 
@@ -373,7 +373,7 @@ An example: the Director writes `[wearily] [exhales] Home at last. [laughs]`. Ca
 
 ## What the voice costs
 
-Lumiverse sends back only the audio, with no price. Auto Foley counts what it sends instead.
+Lumiverse sends back only the audio with no price. Auto Foley counts what it sends instead.
 
 - **Voice price, per million characters** is in the Settings tab, under **TTS connection**. Type your voice service's price.
 - Now playing says how many characters were sent for new audio in the message, such as "Voice: 1,240 characters, about 0.037."
@@ -384,9 +384,9 @@ Lumiverse sends back only the audio, with no price. Auto Foley counts what it se
 
 ## Proxies
 
-A proxy is a service that sits between Lumiverse and the voice service, and passes each request on. Auto Foley does not call a TTS service itself. Lumiverse makes the call, to the address saved on the connection. So a proxy set up in Lumiverse works with Auto Foley. The two exceptions are at the end of this section.
+A proxy is a service that sits between Lumiverse and the voice service, and passes each request on. Auto Foley does not call a TTS service itself. Lumiverse makes the call to the address saved on the connection. So a proxy set up in Lumiverse works with Auto Foley. The two exceptions are at the end of this section.
 
-A proxy may drop or change some settings on the way, such as stability, the style or the latency. A voice can then sound different than on a direct connection. When a connection for ElevenLabs, Fish Audio, Gemini, OpenRouter or Cartesia has an address that is not the service's own, the Settings tab says so, under the engine. If a voice sounds wrong, play the same line through a direct connection to compare, before reporting a problem.
+A proxy may drop or change some settings on the way, such as stability, the style or the latency. A voice can then sound different than on a direct connection. When a connection for ElevenLabs, Fish Audio, Gemini, OpenRouter or Cartesia has an address that is not the service's own, the Settings tab says so, under the engine. If a voice sounds wrong, play the same line through a direct connection to compare before reporting a problem.
 
 - **TTS connections.** An ElevenLabs, Fish Audio, Gemini or OpenRouter connection can point at a proxy address in Lumiverse. Auto Foley finds the engine from the connection's provider and model. The address is only read to warn that it is not the service's own, and to find Chatterbox or OmniVoice, as below.
 - **The Director and the Decision model.** They are asked through your Lumiverse connections, so a proxy on those works too.
@@ -412,7 +412,7 @@ A voice service can limit how many lines your account asks for in a minute or in
 - For a limit per day, Auto Foley does not wait. It says so at once, with the limit, and that Gemini's resets at midnight Pacific time. The performance stops there. See [When a limit stops a performance](#when-a-limit-stops-a-performance).
 - For a limit per minute, or one that is not named, Auto Foley waits for the time the service names, up to about a minute, then asks again. Every other line on the same connection waits too, and the player says it is waiting.
 - **Times to ask again when the provider is busy**, on the Settings tab, says how many times it waits. It is 2 by default.
-- If a limit that is not named is still there after that, the Log says the limit may be for the day, and the performance stops there. For the next five minutes, a line on that connection that hits the limit again stops at once, with no wait. As soon as one line comes back with audio, this ends.
+- If a limit that is not named is still there after that, the Log says the limit may be for the day, and the performance stops there. For the next five minutes, a line on that connection that hits the limit again stops at once with no wait. As soon as one line comes back with audio, this ends.
 - When a voice service, such as ElevenLabs or Cartesia, was asked for more lines at the same time than your plan allows, Auto Foley waits, then asks again. The wait ends as soon as a line is done, so the other lines do not wait for it.
 - The Director and the Decision model say the same about credits and limits.
 - On Google's lowest paid level, a Gemini voice model can allow as few as 10 lines a minute and 100 a day. Google AI Studio shows yours on its **Rate limit** page. Each line Auto Foley speaks is one request.
@@ -422,7 +422,7 @@ A voice service can limit how many lines your account asks for in a minute or in
 
 #### When a limit stops a performance
 
-Waiting cannot fix three things: a limit per day, an account out of credits, and a limit still there after the waits. When a line meets one of them, the performance stops at that line.
+Waiting cannot fix a limit per day or an account out of credits. It also cannot fix a limit that is still there after the waits. When a line meets one of these, the performance stops at that line.
 
 - The lines after it are not asked for, so the message does not play with gaps.
 - The Log says why once. The status line says which line it stopped at.

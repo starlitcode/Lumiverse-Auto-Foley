@@ -10,7 +10,7 @@ A TTS connection in Lumiverse (TTS means text to speech: a service that turns te
 
 **Where is Auto Foley in Lumiverse?**
 
-Open the drawer and pick the **Foley** tab, with the headphones icon. See [Install](../README.md#install).
+Open the drawer and pick the **Foley** tab with the headphones icon. See [Install](../README.md#install).
 
 **How do I know what is missing?**
 
@@ -26,7 +26,7 @@ Auto Foley only works with voice models that act out tags. Older models, such as
 
 **Do I put my voice key into Auto Foley?**
 
-No. The key stays on your TTS connection in Lumiverse. Auto Foley only asks for a key of its own for new sound effects, from Freesound or ElevenLabs. See [The keys](sounds.md#the-keys).
+No. The key stays on your TTS connection in Lumiverse. Auto Foley only asks for a key of its own for new sound effects from Freesound or ElevenLabs. See [The keys](sounds.md#the-keys).
 
 **Does it replace Lumiverse's own TTS?**
 
@@ -46,7 +46,7 @@ Open the chat, then the Settings tab, and press **Turn off here**. See [Turning 
 
 **Why do some boxes have a character limit?**
 
-The boxes about a person's voice have a limit, to keep what you write short. A short note works better than a long one:
+The boxes about a person's voice have a limit to keep what you write short. A short note works better than a long one:
 
 - **Acting notes** (1,000 characters) go to the Director with every reply. A few clear points are easier for it to follow than a page.
 - **Gemini style** and **Fish Audio direction** (300 characters each) are sent with every line that person says. A voice service charges for each character it is sent, so a long one costs more on every line.
@@ -116,7 +116,7 @@ Auto Foley shows only the settings that a person's voice service can use:
 
 - **Each engine has its own settings.** Stability and Similarity are for ElevenLabs. **Gemini style** shows for Gemini 3.8, and **Fish Audio direction** for Fish Audio.
 - **Through OpenRouter, fewer settings show.** Lumiverse sends OpenRouter only the text, the voice, the speed and Gemini's style. So Stability, Similarity, Language, the audio format and Fish Audio's own settings are hidden there.
-- **Some settings are under More settings.** Open **More settings** on a person's card, in the Cast tab.
+- **Some settings are under More settings.** Open **More settings** on a person's card in the Cast tab.
 
 See [What each engine can do](engines.md#what-each-engine-can-do) and [Through OpenRouter](engines.md#through-openrouter).
 
@@ -136,7 +136,7 @@ No. If your model uses a thinking tag that is not on the list, add its name unde
 
 **Is Auto Foley free?**
 
-Auto Foley itself is free. The Director (a second AI model) and the voice can cost money, from your own providers. See [What costs money](costs.md#in-short).
+Auto Foley itself is free. The Director (a second AI model) and the voice can cost money from your own providers. See [What costs money](costs.md#in-short).
 
 **Does playing a message again cost money?**
 
@@ -182,7 +182,7 @@ The Log on the Stage tab says why. The usual reasons: you moved to another chat,
 
 **Why do the lit words not match the voice?**
 
-Lumiverse sends back only the sound of each line, with no word times. So Auto Foley works out when each word is said from the sound itself, by its syllables and its pauses. A held note, a long laugh or a very fast line can put a word a little early or late. To turn the lit words off, switch off **Light up words in the chat** on the Settings tab. See [Lit words in the chat](stage.md#lit-words-in-the-chat).
+Lumiverse sends back only the sound of each line with no word times. So Auto Foley works out when each word is said from the sound itself, by its syllables and its pauses. Held notes, long laughs and very fast lines can put a word a little early or late. To turn the lit words off, switch off **Light up words in the chat** on the Settings tab. See [Lit words in the chat](stage.md#lit-words-in-the-chat).
 
 **Why does it say it could not read my settings from my account?**
 

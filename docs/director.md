@@ -144,7 +144,7 @@ The same rules are used in Auto Retry and Auto Refine.
 
 ### In short
 
-- When the text says several people say a line at once, the Director lists the others who say it, in `"together"`.
+- When the text says several people say a line at once, the Director lists the others who say it in `"together"`.
 - The line is made in each of their voices, and the voices are mixed into one clip.
 - Each voice starts a few hundredths of a second after the one before, and stands a little to the left or right, as a group of people would.
 - The mix is no louder than one voice.
@@ -221,7 +221,7 @@ A Decision model answers questions with a choice or a chance. It writes no text.
 
 With **Use a Decision model** on:
 
-- It picks who says each quoted line, from up to 12 people in the cast. People named in the message come first, then whoever posted it, then, in a group chat, the members shown in Lumiverse's group bar. When it is less sure than **How sure it must be**, the Director picks the speaker instead.
+- It picks who says each quoted line from up to 12 people in the cast. People named in the message come first, then whoever posted it, then, in a group chat, the members shown in Lumiverse's group bar. When it is less sure than **How sure it must be**, the Director picks the speaker instead.
 - With sounds on, it gives the chance that each narration line describes a sound. The Director is told these chances. With **Only sounds the text shows** on, a line at or over **How sure it must be** keeps its sounds.
 - **How sure it must be** is 50% by default, from 10% to 95%. It sits under **Use a Decision model**.
 - **How sure for your own characters** is 80% by default, under it. A reply is mostly the other characters speaking. So in a reply, a line goes to one of your personas only at this or higher, unless the text names them. Below it, the Director picks the speaker. In your own message, **How sure it must be** applies.
@@ -251,7 +251,7 @@ The Director tab shows the whole prompt. You can change any of it.
 - **Back to the built-in prompt** puts the built-in one back. It asks first, since there is no undo. When the prompt is already the built-in one, it says so and changes nothing.
 - When an update changes the built-in prompt, notes, questions or patterns, and you have your own version of one, a notice on every tab says so. Your version is not changed. **Got it** hides the notice. On the built-in text, you get the new wording with no notice.
 - When an update changes a default setting you were on, a notice says what changed and why. **Take it** moves you to the new default. **Keep mine** leaves your value.
-- The message and the cast are always sent with it, as JSON. Your prompt should say what to do with them, and ask for the same JSON answer.
+- The message and the cast are always sent with it as JSON. Your prompt should say what to do with them, and ask for the same JSON answer.
 - The answer has to be JSON in this shape, or the message is read as written:
 
 ```json

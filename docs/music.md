@@ -6,7 +6,7 @@
 - It is off by default. Turn it on in the **Sounds** tab.
 - The Director picks the mood of each scene, and changes it when the mood of the scene changes.
 - The music comes from your sound library. A track is marked with a mood under **Music for**.
-- With no track for a mood, one can be found on Freesound, with your Freesound key. It is free, and it is kept in your library.
+- With no track for a mood, one can be found on Freesound with your Freesound key. It is free, and it is kept in your library.
 - The music goes down while someone speaks, pauses with the performance, and fades out at the end.
 - Its volume is **Music** in the Mixer.
 
@@ -96,7 +96,7 @@ In a fast scene or a group chat, the mood can turn often, and the music then cha
 1. Type a number of seconds in the box, under **Scene music** on the Sounds tab. It is held from 0 to 600 when you leave the box.
 2. When the music changes to a mood, the time starts.
 3. A mood the Director picks before that time is up is not played. The music stays on the mood it has. The Log says so, and how many seconds are left.
-4. Once the time is up, the music changes at the next line, to the mood the Director picked last.
+4. Once the time is up, the music changes at the next line to the mood the Director picked last.
 
 - The time carries on from one message to the next, so it also holds the music between replies in a group chat.
 - The Studio holds the moods the same way, counted along the performance.
@@ -106,7 +106,7 @@ In a fast scene or a group chat, the mood can turn often, and the music then cha
 
 **Music**, under **The performance** in the Studio, keeps the music in the audio and the video. It is on by default.
 
-- The same track that played is used for each mood, at the **Music** volume. It fades in and out over a second, and goes down under voices.
+- The same track that played is used for each mood at the **Music** volume. It fades in and out over a second, and goes down under voices.
 - It is only added while **Scene music** is on.
 - A performance opened from **Saved audio** gets the least played track for each mood, since which one played before is not saved.
 - **A file for each part** has no music, since music is not one of the parts.
