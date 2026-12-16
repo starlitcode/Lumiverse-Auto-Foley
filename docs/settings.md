@@ -16,7 +16,7 @@ Every setting on the Settings tab has a **?** beside it that says what it does. 
 
 ## Turning it off in one chat
 
-Use this for a chat you want to read in silence while every other chat carries on.
+Use this for a chat you want to read in silence while every other chat still plays as usual.
 
 1. Open the chat.
 2. Open the **Settings** tab.
@@ -27,7 +27,7 @@ In that chat:
 
 - Nothing plays or is prepared on its own.
 - Its messages have no button and no player.
-- The pill at the top of the panel says **Off here**, and the line under the title says Auto Foley is switched off here.
+- The label at the top of the panel says **Off here**, and the line under the title says Auto Foley is switched off here.
 - A press of the floating player or an Extras entry does nothing. The Stage tab says why, or a notification does while the panel is closed.
 
 The button changes to **Turn on here**. Press it to switch Auto Foley back on in that chat.
@@ -43,14 +43,14 @@ On the **Settings** tab:
 
 - **Autoplay new replies** performs each reply when it finishes.
   - A reply that finishes while another plays waits, and plays next. In a group chat, @mentioning several characters finishes one reply while the one before it plays. The Log says when a reply waits.
-  - **Stop** lets the waiting replies go too.
+  - **Stop** also cancels the replies that are waiting.
 - **Wait before autoplay**, under it, waits a few seconds first. This gives another extension time to change the reply, such as Auto Refine.
 - **Prepare replies ahead** directs each reply in the background, with Autoplay off. Play then starts at once.
-- With **Wait before autoplay** at 0, the default, Autoplay and **Prepare replies ahead** wait until a new reply has gone 1.5 seconds with no change, and at most 10 seconds, before the Director is asked. A Play you press starts at once.
+- With **Wait before autoplay** at 0, the default, Autoplay and **Prepare replies ahead** wait until a new reply has not changed for 1.5 seconds, and at most 10 seconds, before the Director is asked. A Play you press starts at once.
 - With Auto Refine on, its word swaps change a reply just after it ends. Auto Foley waits for those, so the Director is asked once, for the words that stay. A full refine takes longer than that wait. When it changes a reply that was already directed, the reply is directed again, which is a second Director call. Set **Wait before autoplay** longer than your refines take to avoid it.
 - With Auto Retry on, Autoplay and **Prepare replies ahead** follow what it does:
-  - While Auto Retry judges a reply, Auto Foley waits for its answer, for up to 3 seconds.
-  - A reply Auto Retry is going to retry or continue is not played or directed. The reply it gets back is. The Log says so.
+  - While Auto Retry checks whether a reply needs a retry, Auto Foley waits for its answer, for up to 3 seconds.
+  - A reply Auto Retry is going to retry or continue is not played or directed. The new reply it gets is played. The Log says so.
   - If Auto Retry calls the retry off, such as when you press **Cancel**, the reply plays after all.
   - A reroll Auto Retry adds with **Several tries at once** is played like any new reply.
 - **Read your own messages** performs your messages too, with Autoplay on.
@@ -67,7 +67,7 @@ A reply you continue with Lumiverse's **Continue** is directed again and played 
 
 With Autoplay on, a reply plays only in the chat it came from. If you move to another chat while it waits, it is not played, and the Log says so.
 
-With the same chat open in two tabs, or on two devices, a reply plays in one of them. The first to finish its wait plays it, and a tab you are looking at goes before one in the background. The others leave it, and the Log says another tab or device is playing it. Press Play there to hear it, which uses the saved audio. **Get replies ready ahead** works the same way, apart from autoplay, so a tab that only gets replies ready never keeps another from playing.
+With the same chat open in two tabs, or on two devices, a reply plays in one of them. The first to finish its wait plays it, and a tab you are looking at goes before one in the background. The other tabs do not play it, and the Log says another tab or device is playing it. Press Play there to hear it, which uses the saved audio. **Prepare replies ahead** works the same way. A tab that only prepares replies does not stop another tab from playing them.
 
 Your browser may block sound until you tap the page. Auto Foley then waits, and the Stage tab says so. Press Play, or the button on the message, to start.
 
@@ -140,7 +140,7 @@ Thinking a model writes in the message is never read aloud. The same nine format
 
 - The tag names in the first three forms are `think`, `thinking`, `thought`, `thoughts`, `reasoning`, `reflection`, `scratchpad` and `analysis`.
 - **Extra thinking tag names**, on the Settings tab, is for a model that uses a tag not listed above. Write one name per line, or several with commas. A name starts with a letter, and holds letters, digits, `_`, `-` or `:`, up to 40 characters. Brackets or pipes typed around it are taken off. Up to 20 names are kept. It applies to the first three forms.
-- A closer with no opener means the opener was in the prompt. Everything before it is thinking.
+- A closing thinking tag with no opening tag means the model started thinking before the message. Everything before the tag is thinking.
 - A **Prefix** and **Suffix** saved on a connection, in Lumiverse's **Reasoning** settings, are recognized too.
 
 ### Everything else left out
@@ -157,7 +157,7 @@ Thinking a model writes in the message is never read aloud. The same nine format
 
 #### Narration paragraphs as one take
 
-**Read narration paragraphs as one take** sits under **Narration**, and shows while it is **Read aloud**. It is on by default.
+**Read narration paragraphs as one take** sits under **Narration**, and shows while it is **Read aloud**. It is on by default. A take is one piece of audio the voice service makes.
 
 In short:
 
@@ -225,7 +225,7 @@ A message directed before the switch changed keeps its lines. **Direct again** r
 The tracker labels are: location, place, time, date, day, weather, season, mood, emotion, feeling, outfit, clothing, wearing, inventory, status, trust, relationship, arousal, position, thought, goal, objective, quest, condition, injury, scene, note, present, appearance and tracker. Up to two words can come before the label, such as `Wren's Mood:`. A line of dialogue, such as `Bram: Run!`, is still read. Auto Retry and Auto Refine use the same list.
 
 - Each one is a pattern in the box under the switch. Change them, or add your own, one on each line.
-- A pattern can be written as `/pattern/flags`. A pattern that could stall Auto Foley, or that matches nothing, is not used, and the box says why.
+- A pattern can be written as `/pattern/flags`, a regular expression (a code for matching text). A pattern that could freeze Auto Foley, or that matches nothing, is not used, and the box says why.
 - **Use defaults** puts the built-in patterns back. It asks first.
 
 ## Quoted, asterisked and undecorated text
@@ -266,16 +266,16 @@ Quoted text is read with the narration when all of these are true:
 
 1. It is one to three words.
 2. It has no punctuation of its own, such as a comma, a dash or a question mark. A hyphen inside a word, as in `"Ice-Cream"`, does not count.
-3. The narration before it goes on into it, so it does not start a sentence.
+3. It is in the middle of a sentence, not at its start.
 4. No speech verb, such as said, asked or told, comes before it. The verb can be up to three words back when the words between are like `him`, `at Pell` or `softly`, as in `told him "no"` or `shouted at Pell "duck"`.
 5. The words after it are not a speaker and a speech verb, such as `she said` or `said Wren`.
 6. The quote marks have a space before them, and a space or punctuation after them.
 
-Called with a word between it and the quote names something, so `called him "Skipper"` is read with the narration. `called "over here"` is speech.
+After **called**, a quote is read with the narration when a word comes between them, as in `called him "Skipper"`. A quote right after called, as in `called "over here"`, is speech.
 
 Rule 6 is for languages written without spaces, such as Japanese, and languages that join a word to the closing mark, such as Korean. Quoted text in them stays speech.
 
-Anything else in quote marks is speech, as before.
+Anything else in quote marks is speech.
 
 #### An example
 
@@ -396,7 +396,7 @@ With **Read as narration**, line 3 is read by the Narrator. With **Skip**, it is
 
 **Send emojis to the voice** is off by default, so emojis in a line are left out. Some voice services read an emoji out by its name. Turn it on if yours acts them well. A music note, such as 🎵, still marks a line as sung either way.
 
-Faces typed with punctuation go the same way. A voice can read one out as its marks. These are the built-in faces:
+Faces typed with punctuation are left out too. A voice can read one out as its marks. These are the built-in faces:
 
 - Faces typed sideways, such as `;-)`, `:D`, `:'(`, `>:(`, `<3`, `xD` and `\o/`.
 - Faces such as `^_^`, `T_T`, `-_-`, `o.O`, `>///<` and `0///0`.
@@ -415,7 +415,7 @@ How a face is found:
 
 **Your own faces** is a box under **Send emojis to the voice**. Type one face on each line.
 
-- A face on its own, such as `uwu`, is left out of what is spoken.
+- A face with no ` = ` and words after it, such as `uwu`, is left out of what is spoken.
 - A face, then ` = `, then words, such as `\o/ = hooray`, is read as those words.
 
 The order:
@@ -451,7 +451,7 @@ The message `Brin passed the test \o/ uwu` is read as "Brin passed the test hoor
 | **Quote marks (Auto)**, the default | `"double"`, `“curly”`, `«guillemets»`, `„low quotes“`, `「corner brackets」`, and a line that starts with a dash |
 | **Quote marks, single quotes too** | All of the above, and `'single quotes'`. An apostrophe, as in `don't`, does not count. |
 
-A line that starts with a dash is quoted text up to the next dash, and the undecorated text after that dash runs to the next one or to the end of the line.
+A line that starts with a dash is quoted text up to the next dash. After that dash, it is undecorated text, up to the next dash or the end of the line.
 
 ## Pronunciations
 
@@ -476,9 +476,8 @@ A line that starts with a dash is quoted text up to the next dash, and the undec
 - A word put in by a pair is not changed again by another pair.
 - Tags in square brackets are never changed.
 - Pairs go in after the Director has written the line, and after its words were checked. The Director never sees them.
-- The lit words in the chat keep time with the words the voice says, for a pair with one word on the left.
+- The lit words in the chat light up at the same time as the words the voice says, for a pair with one word on the left.
 - Saved audio is made again for a line whose words change, since the voice is sent different words.
-- The list for everyone holds up to 4000 characters, and each person's up to 1000.
 
 On Gemini 3.8, a right side between slashes, such as `Ysmere = /Iz-meer/`, is read as a phonetic spelling. Other voices read the slashes as written, so use plain letters there.
 

@@ -54,7 +54,7 @@ The boxes about a person's voice have a limit, to keep what you write short. A s
 
 Each of these boxes shows a count under it, such as "120 of 1000 characters". It stops taking text at the limit, so what you see is what is saved.
 
-The Director's prompt, its notes, **Patterns to leave out** and both **Pronunciations** lists have no limit, so you can write as much as you need there.
+The Director's prompt, its notes, **Patterns to leave out**, **Your own faces** and both **Pronunciations** lists have no limit, so you can write as much as you need there.
 
 ## Voices and engines
 
@@ -92,7 +92,7 @@ A voice service makes each line on its own, so two lines in one voice can come o
 
 **Why was a line read with no acting?**
 
-The Director changed a word in it, so the line was read as written. **Now playing** shows a note under it. See [The Director](director.md#steps).
+The Director changed a word in it, so the line was read as written: spoken as it is in the message, with no voice tags or sounds. **Now playing** shows a note under it. See [The Director](director.md#steps).
 
 **Why does the wrong person say a line?**
 
@@ -100,7 +100,7 @@ Add the other names the story uses for them under **Also called** on their card.
 
 **Do I need the Director to know who speaks?**
 
-No. Auto Foley reads the text first, such as "said Wren" or a name before a line, and that costs nothing. A Decision model can pick speakers for the quotes still open. With **Use the Director** off, a quote with no clue goes to the character the message is posted under. See [How speakers are found](director.md#how-speakers-are-found).
+No. Auto Foley reads the text first, such as "said Wren" or a name before a line, and that costs nothing. A Decision model can pick speakers for the quotes that have no speaker yet. With **Use the Director** off, a quote with no clue goes to the character the message is posted under. See [How speakers are found](director.md#how-speakers-are-found).
 
 **What should I write in Acting notes?**
 
@@ -108,7 +108,7 @@ What a listener would hear: how fast they talk, how loud, where they stop. Commo
 
 **Why is one voice much louder than the others?**
 
-**Even out voice levels**, in the Mixer on the Stage tab, turns louder voices down. It is on by default. See [Even voice levels](stage.md#even-voice-levels).
+**Even out voice levels**, in the Mixer on the Stage tab, turns louder voices down. It is on by default. See [Even out voice levels](stage.md#even-out-voice-levels).
 
 **Why do I not see every setting?**
 
@@ -116,7 +116,7 @@ Auto Foley shows only the settings that a person's voice service can use:
 
 - **Each engine has its own settings.** Stability and Similarity are for ElevenLabs. **Gemini style** shows for Gemini 3.8, and **Fish Audio direction** for Fish Audio.
 - **Through OpenRouter, fewer settings show.** Lumiverse sends OpenRouter only the text, the voice, the speed and Gemini's style. So Stability, Similarity, Language, the audio format and Fish Audio's own settings are hidden there.
-- **Some settings are folded away.** Open **More settings** on a person's card, in the Cast tab.
+- **Some settings are under More settings.** Open **More settings** on a person's card, in the Cast tab.
 
 See [What each engine can do](engines.md#what-each-engine-can-do) and [Through OpenRouter](engines.md#through-openrouter).
 
@@ -162,7 +162,7 @@ Your browser blocks sound until you tap the page once. Press **Play**, or the bu
 
 **Why does it say a limit was reached, or error 429?**
 
-Your voice service limits how many lines you can ask for in a minute or a day. A limit per minute is waited out. A limit per day is not: Gemini's resets at midnight Pacific time. See [When a service says a limit was reached](engines.md#when-a-service-says-a-limit-was-reached).
+Your voice service limits how many lines you can ask for in a minute or a day. For a limit per minute, Auto Foley waits and asks again. For a limit per day, it does not wait. Gemini's resets at midnight Pacific time. See [When a service says a limit was reached](engines.md#when-a-service-says-a-limit-was-reached).
 
 **Why is the message read as written after the Director takes too long?**
 
@@ -208,7 +208,7 @@ On a sound from Freesound, press **Find another**. It costs nothing. See [Your l
 
 **Can I post a video that uses Freesound sounds?**
 
-By default, only sounds you may use anywhere are taken, with their credit shown. See [The settings](sounds.md#the-settings).
+By default, only sounds whose license allows any use (CC0 and CC BY) are used, with their credit shown. See [The settings](sounds.md#the-settings).
 
 **How do I get music under the scene?**
 

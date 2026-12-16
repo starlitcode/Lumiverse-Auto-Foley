@@ -135,7 +135,7 @@ Gemini 3.8 can make a voice from a few words you write. Google calls it Voice De
 3. Write the description, in this order:
    - who they are, in a few words
    - their age, such as "in his late 20s"
-   - how high or low the voice sits, and how it sounds: bright or dark, breathy or clear, thin or full
+   - how high or low the voice is, and how it sounds: bright or dark, breathy or clear, thin or full
    - the accent, if they have one
    - how they usually talk: fast or slow, and whether the pitch moves a lot or stays level
 4. Fill in the other boxes if they are shown: gender, pitch (low, medium or high), accent, and language. The language is the one they speak, such as English (`en-US`), even with an accent.
@@ -148,7 +148,7 @@ Gemini 3.8 can make a voice from a few words you write. Google calls it Voice De
 **What to leave out of the description**
 
 - Moods, such as angry, scared or flirty.
-- Stock words such as gravelly, husky or sultry. Say where the voice sits and how it sounds instead. See [Words to leave out](#words-to-leave-out).
+- Stock words such as gravelly, husky or sultry. Say how high or low the voice is, and how it sounds, instead. See [Words to leave out](#words-to-leave-out).
 - Animal or creature words for someone who talks like a person. "Wolf" or "dragon" can add growls to every line.
 - Real people, and "sounds like" a famous voice.
 - Names, `{{user}}` and `{{char}}`.

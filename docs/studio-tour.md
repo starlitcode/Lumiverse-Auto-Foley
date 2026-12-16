@@ -229,7 +229,7 @@ A recent Chrome or Safari saves an MP4. Other browsers can only save a WebM.
 **Download audio** saves a WAV file, which keeps the sound exactly. Any audio converter turns it into an MP3.
 
 **Where did my old message go?**
-**Saved audio** keeps messages played while **Keep saved audio** is on, up to the size set there, and the 300 newest scripts. The oldest go first. Give a script a name, or put it in a folder, to keep it.
+**Saved audio** keeps messages played while **Keep saved audio** is on, up to the size set there, and the 300 newest scripts. The oldest are deleted first. Give a script a name, or put it in a folder, to keep it.
 
 **Can I keep a name out of the video?**
 Yes. **Hide and bleep words** covers it on screen and bleeps it in the sound. **Show names**, under **Speakers**, takes names off the screen.
