@@ -6,14 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.26.1
+## 1.27.0
 
 _2026-12-15_
 
+### Changed
+
+- **No limit on Pronunciations.** **Pronunciations** on the Settings tab and **Pronunciations for them** on each card no longer have a character limit. A long list is kept whole.
+
 ### Fixed
 
-- **Fixed again: rows under a switch could open or close in one step.** 1.26.0 said this was fixed, but it missed one case. When the page was busy for a moment just after a tap, the rows under a switch, the folds with an arrow and the parts that come and go in the panel could still jump the rest of the way at once. A phone can be busy for a moment even when it feels fast. Each frame now moves them a little, so a busy moment only pauses them.
-- **Fixed: tall parts opened in a jump.** Rows taller than the screen also opened mostly out of sight, so the part you could see jumped open. Now only the part you can see moves, and it moves over the whole open and close.
+- **Fixed again: rows under a switch could open or close in one step.** 1.26.0 said this was fixed, but it missed one case. When the page was busy for a moment just after a tap, the rows under a switch, the folds with an arrow and the parts that come and go in the panel could still jump the rest of the way at once. A phone can be busy for a moment even when it feels fast. Each frame now moves them a little, so a busy moment only pauses them. They also start to open more slowly, so the first frame no longer looks like a jump.
+- **Tall parts opened in a jump.** Rows taller than the screen also opened mostly out of sight, so the part you could see jumped open. Now only the part you can see moves, and it moves over the whole open and close.
 
 ---
 
