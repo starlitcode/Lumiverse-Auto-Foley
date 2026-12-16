@@ -251,10 +251,13 @@ Two skills are available. Load them before starting work.
   marks each line with voice tags and sounds, and picks speakers.
 - It never changes a word. Every line is checked with `sameWords`, and a line
   that fails is read as written, with a note on the Stage tab.
-- The built-in prompt is written like Auto Refine's: XML-tagged sections, a
-  human voice with contractions and some swearing, varied sentence shapes,
-  and none of the patterns it tells the model to cut, such as "not X, not Y"
-  or a list of three. This is the one place a metaphor or a contraction is
+- The built-in prompt has a voice of its own: a director running a
+  recording session, who talks about the booth, the read and the mic. It
+  shares Auto Refine's shape (XML-tagged sections, a human voice with
+  contractions and some swearing, varied sentence shapes) but none of its
+  lines or openers, and the owner notices a copied one. It uses none of the
+  patterns it tells the model to cut, such as "not X, not Y", a list of
+  three, or a list where every item starts with "a". This is the one place a metaphor or a contraction is
   used. Docs, comments and panel text stay plain.
 - The prompt names no character and uses no `{{user}}` or `{{char}}`, so it
   suits group chats.
@@ -358,6 +361,12 @@ shown in Lumiverse.
   takes both spellings, such as `fulfill?`, and the old name of a saved
   setting is read once to move it to its new name.
 - No em dashes, and no en dash used as one.
+- No comma before a short tail that reads the same without it: "under 18
+  with anything", "the Mixer on the Stage tab". Keep the comma where the
+  tail belongs to the whole clause, or where it would read wrong without it.
+- No list where every item starts with "a" or "an", such as "a person, a
+  mood, a sound". Write "a person, mood or sound", or reword. A quoted
+  phrase and a list of literal clichés stay as written.
 - No clichés, no metaphors, no grand phrasing.
 - Never the word "ship", in any form.
 - No contractions in docs, the changelog, the README or text shown in the panel.
