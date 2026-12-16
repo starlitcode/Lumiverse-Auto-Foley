@@ -3,7 +3,7 @@
 ## In short
 
 - Auto Foley speaks through a TTS connection in Lumiverse. TTS means text to speech: a service that reads text in a voice. It can be ElevenLabs, Fish Audio, Gemini, Chatterbox, OmniVoice or Cartesia.
-- It works only with a model that acts. [Voice engines](engines.md) lists them.
+- It works only with a voice model that acts out voice tags. An engine is the voice model that speaks, such as Eleven v3. [Voice engines](engines.md) lists them.
 - Give each person in the Cast tab a voice.
 - Press **Play** on the Stage tab to perform the latest reply.
 - Stuck? Read [Questions people ask](questions.md) first.
@@ -23,7 +23,7 @@
 2. It splits the message into lines. By default, text in quotes is speech, and the rest is narration. See [Quoted, asterisked and undecorated text](settings.md#quoted-asterisked-and-undecorated-text).
 3. If the Decision model is on, it picks who says each quoted line.
 4. The Director, a second AI model, marks each line with voice tags and sounds. A voice tag, such as `[sighs]`, tells the voice how to say the line.
-5. Auto Foley checks that no words changed. A line with changed words is read as written.
+5. Auto Foley checks that no words changed. A line with changed words is read as written: spoken as it is in the message, with no voice tags or sounds.
 6. Each line is changed to suit the speaker's voice engine, then spoken through their connection, with their voice.
 7. Sounds play from your library, or are found on Freesound or made by ElevenLabs. See [Sounds](sounds.md#where-new-sounds-come-from).
 

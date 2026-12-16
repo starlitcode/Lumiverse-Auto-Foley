@@ -53,7 +53,7 @@ A call a provider turns away, such as when you asked too many times in a short t
 
 - **Ask again when the Director's answer fails**, 1 by default. The Director is asked again this many times when its answer is empty, a refusal, changed the words, or is not laid out the way Auto Foley asked for. Each ask is another call.
 - **Second Director**, off by default. When the first one fails every ask, a second connection is asked the same number of times. See [A second Director](director.md#a-second-director).
-- **Wait out a provider that will not take the call**, 2 by default. A busy voice service or Director's provider is asked again after a wait.
+- **Times to ask again when the provider is busy**, 2 by default. A busy voice service or Director's provider is asked again after a wait.
 - A voice service that sends back no audio is asked again in the same way. Whether a line with no audio is charged depends on the service.
 - A Director that does not answer within **Give up waiting after** is not asked again.
 

@@ -67,7 +67,7 @@ On Fish Audio, **More settings** has every setting Lumiverse shows for Fish Audi
 | Steady loudness | On | Keeps lines at the same loudness. S2 models only. |
 | Read numbers as words | On | Reads 42 as forty-two, and dates and units the same way. |
 | Quality guard | Off | Asks Fish Audio to catch a bad take. Some models do not have it. |
-| Keep the voice the same across parts | On | A long line is made in parts, and each part hears the one before it. |
+| Keep the voice the same across parts | On | A long line is made in parts, and each part is sent with the part before it, so the voice stays the same. |
 | Part length | 300 | How many characters Fish Audio makes at a time, from 100 to 300. |
 | Shortest part | 50 | The fewest characters before a new part starts, from 0 to 100. |
 | Most audio per part (tokens) | 1024 | A low number can cut a line short. Auto Foley holds it from 1 to 4096. |

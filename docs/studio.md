@@ -148,7 +148,7 @@ On a computer, these keys work while the Studio is open and you are not typing i
 | Arrow keys, with the preview pressed | Move the shape or sticker picked 1 pixel, or 10 with Shift |
 | Ctrl and S | Say that everything is saved |
 | ? | The list of keys |
-| Escape | Close a pop-up, then full screen, then let go of the shape or sticker picked, then focus, then the Studio. In a text box or a number box, it only leaves the box. |
+| Escape | Close a pop-up, then full screen, then unselect the shape or sticker, then focus, then the Studio. In a text box or a number box, it only leaves the box. |
 
 - **Keyboard shortcuts**, a part of the Studio, turns them off if a key clashes with something else you use. Every action also has a button. Escape still closes the Studio.
 - **Keyboard shortcuts** at the top opens the same list. On a computer with a mouse, each button's hover text says its key.
@@ -283,7 +283,7 @@ It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are
 - **New folder** makes a folder. Each folder opens and closes, and shows how many it holds. Type over its name to rename it. **Delete the folder** asks first, and the scripts in it stay, out of any folder.
 - Play and Open in the Studio use only audio that is saved, so they spend nothing. A line with no saved audio, such as one spoken with a voice you changed since, is left out, and it says so.
 - At most 300 scripts are kept. Past that, the oldest one with no name of yours and no folder goes first, so a script you named or filed stays.
-- Its lines are kept by **Keep saved audio**, which also has a size, from 50 MB to 500 MB. Past that, the oldest lines go first, even of a named script. Pick a larger size to keep more.
+- Its lines are kept by **Keep saved audio**, which also has a size, from 50 MB to 500 MB. Past that, the oldest lines are deleted first, even of a named script. Pick a larger size to keep more.
 - To delete everything at once, use **Clear saved audio** in the Settings tab. Its entries leave **Saved audio** at once.
 - An entry whose lines all went, such as after the oldest lines went to make room, says "The audio for this is gone." **Make it again** directs and speaks the message again, which costs a Director call and voice credits, and works while its chat is open. **Remove it** takes the entry out. Play and Open in the Studio say the same.
 
@@ -313,8 +313,8 @@ These choices change both the audio and the video. The first two are under **The
 - **Sound effects**: on by default. Off, only the voices are kept.
 - **Music**: on by default. It keeps the scene music that played. Off, no music is kept.
 - **Pause between parts, in seconds**: 0 by default. A short pause, such as 0.3, adds a silence between lines, as in an audiobook.
-- **As you heard it**: on by default. It uses your **Voices** and **Sounds** volumes and **Even voice levels**. Off, each part is as the voice service sent it.
-- **Even out the loudness**: on by default. The loudest moment is set just under the most a file can hold, so the file is neither too quiet nor clipped.
+- **As you heard it**: on by default. It uses your **Voices** and **Sounds** volumes and **Even out voice levels**. Off, each part is as the voice service sent it.
+- **Even out the loudness**: on by default. The loudest moment is set just under the most a file can hold, so the file is not too quiet, and the loudest part does not crackle.
 
 ## Audio
 
@@ -379,7 +379,7 @@ With no performance in the Studio, the preview shows an example clip, about 25 s
 - It has no sound. **Play the preview** plays it with no sound, and it starts again at the end until you stop it.
 - It shows each part of the look, and each kind of change between parts: the title, narration, two sound captions in a row, the same person twice, two made-up people taking turns and then a third who speaks after them, a line whose voice tag picks a mood picture, quotation marks, a second scene, and the fade at the end. Notes and hidden words show when you have them.
 - Its people, Juniper, Ansel and Bram, have pictures drawn by Auto Foley: a darker tint of their kind's color with their initial, so the border in the full color stands out. The mood picture is a lighter tint. It never uses a picture from your cast.
-- Its second scene is a calm morning in the shop. It takes a background the same way a real scene does: one whose **Use it for** has the mood calm or a place word such as morning or shop, or else the one for every other scene.
+- Its second scene is a calm morning in the shop. It takes a background the same way a real scene does: one whose **Use it for** has the mood calm or a place word such as morning or shop, or else the default background.
 - Every change you make redraws it at once, at the same moment in the clip.
 - With a performance there, **Show in the preview** picks **Your performance** or **Example**.
 - The example is never saved. **Make a video** and the downloads use your performance, and stay off while there is none.
@@ -747,7 +747,7 @@ Shapes and stickers are placed by dragging them on the preview. See [A design of
 
 - **Save this look**: type a name, then press it. The look holds the shape, words, captions, pictures, edges, transition and ending, and one background: the one in use, with its design and settings.
 - **Use** puts a saved look back. If it is already the look in use, it says so.
-- The look's background goes into your list of backgrounds, in place of the one with the same id, or added if there is none, and is used for every scene nothing else is for. Every other background, with its design and **Use it for**, stays.
+- The look's background goes into your list of backgrounds, in place of the one with the same id, or added if there is none, and becomes the default background. Every other background, with its design and **Use it for**, stays.
 - A look saved with Auto Foley 1.9.0 or older has its one background, which becomes that one entry.
 - Type over a look's name to rename it. **Delete** asks first.
 - Notes, the title you typed, **Show names** and **Show pictures** are not part of a look, so using one never changes them.
@@ -831,7 +831,7 @@ Tamsin's video uses **Book**, the built-in font.
 
 - **Templates**: pressing a picture tries the template on the preview, and the picture says **Trying**. **Use this template** and **Go back to my look** show under the pictures, the same as under the list. Leaving **Templates** or closing the Studio puts your look back, and a template you try is not saved. See [Templates](#templates).
 - **Saved looks**: shows with two or more saved looks. Pressing a picture is the same as its **Use** button. A look in another shape of video shows in its own shape, with dark bars around it.
-- **Background**: shows with two or more backgrounds. Each picture shows one background behind the whole frame. Pressing one uses it for every scene nothing else is for, and picks it under **Background to change**.
+- **Background**: shows with two or more backgrounds. Each picture shows one background behind the whole frame. Pressing one makes it the default background, and picks it under **Background to change**.
 - **Font**: the built-in fonts, and your own fonts under **Your fonts**.
 - The pictures follow the preview. After you move its bar or change a setting, they are drawn again a moment later. They are not drawn again while the preview plays.
 - On a phone and on a laptop, the pictures sit two by two. Where they have 560 pixels of width or more, such as in a window about 620 pixels wide, they sit in one row.
@@ -946,7 +946,7 @@ It reaches a few pixels, so it helps without holding the shape. **Snap while mov
 - The Director marks where a scene starts. A scene starts when the story moves somewhere new, jumps ahead in time, or the mood turns and stays turned. It does this in the call it already makes.
 - Each background says which scenes it is for: some moods, some place words, a time of day or the weather, or only scenes you pick it for.
 - **Show rain and snow** draws faint rain or snow over a scene whose place names it.
-- One background is for every scene nothing else is for.
+- One background is the default, for every scene no other background fits.
 - You can change any scene's background, start a new scene, or join one to the scene before, in the Studio.
 - One background fades into the next over about a second. A video with one scene looks the same as with one background.
 
@@ -955,7 +955,7 @@ It reaches a few pixels, so it helps without holding the shape. **Snap while mov
 1. Open **Background** in the Studio's **Video** card.
 2. Press **Add a background**. Give it a **Name**, and set it up like any background.
 3. Under **Use it for**, pick one:
-   - **Every scene nothing else is for**. This is the default background. There is always one.
+   - **Default, for every other scene**. This is the default background. There is always one.
    - **Scenes that match the choices below**, then press the moods, press a time of day or the weather, and type the place words, one per line.
    - **Only scenes I pick it for**.
 4. Play a message. With two or more backgrounds, the Director names each scene's place and mood.
@@ -977,7 +977,7 @@ With two or more backgrounds, **Compare side by side**, under the list, shows th
 
 Ilsabet has two backgrounds:
 
-- **Hall**, a red color, for **Every scene nothing else is for**.
+- **Hall**, a red color, for **Default, for every other scene**.
 - **Dock**, a blue color, for **Scenes that match the choices below**, with the mood **Calm** and the place word `dock`.
 
 She plays a message with three lines:
@@ -986,15 +986,15 @@ She plays a message with three lines:
 2. "We should not wait here much longer, the lamps are failing." No scene.
 3. "By morning the ferry had reached the far dock and the water was still." The Director sends `"scene": "ferry dock"` and `"mood": "calm"`.
 
-**Scenes** lists two scenes. The first is on **Hall**, since nothing else is for a tense long hall. The second is on **Dock**: its mood is calm, and its place has the word dock. In the video, the first two lines are on red. When the third line starts, the blue fades in over about a second.
+**Scenes** lists two scenes. The first is on **Hall**, since no other background fits a tense long hall. The second is on **Dock**: its mood is calm, and its place has the word dock. In the video, the first two lines are on red. When the third line starts, the blue fades in over about a second.
 
 She picks **Dock** for the first scene too. Now the whole video is blue, and reopening the performance from **Saved audio** keeps that.
 
 ### Details
 
 
-- **Use backgrounds for scenes**, under the list of backgrounds, is on by default. Off, every scene uses the background for every other scene, and your other backgrounds and their **Use it for** stay as they are. A template turns it off, so the template shows the same in every scene. Turn it on to use your other backgrounds again.
-- A background is picked for a scene in this order: one you picked by hand, then the background that matches best, then the one for every other scene. A place word counts most, then a time of day or the weather, then a mood. On a tie, the one higher in the list is used.
+- **Use backgrounds for scenes**, under the list of backgrounds, is on by default. Off, every scene uses the default background, and your other backgrounds and their **Use it for** stay as they are. A template turns it off, so the template shows the same in every scene. Turn it on to use your other backgrounds again.
+- A background is picked for a scene in this order: one you picked by hand, then the background that matches best, then the default background. A place word counts most, then a time of day or the weather, then a mood. On a tie, the one higher in the list is used.
 - Place words match whole words in the Director's place, with capitals and punctuation left out. `dock` matches "ferry dock", and not "docker".
 - A mood comes from the Director's scene mark, or else from the mood the music last had.
 - Scenes in a row on the same background do not fade.
@@ -1025,11 +1025,11 @@ The Director's place for a scene is read for these words. Each matches a whole w
 - The video is drawn the same each time, so the preview and the saved video match frame for frame.
 - A message directed with one background, or read as written, is one scene. Start a scene by hand, or press **Direct again** on the Stage tab once you have two backgrounds.
 - A performance not kept in **Saved audio** keeps your scene changes for this visit only. The line under the scenes says so.
-- You can have up to 12 backgrounds. Deleting one asks first, and its scenes go to the one for every other scene.
+- You can have up to 12 backgrounds. Deleting one asks first, and its scenes get the default background.
 
 ### How backgrounds are kept
 
-Your backgrounds are kept as a list, each with its own id, name and settings. One is picked for every scene nothing else is for. A picture for a background is kept in a file of its own, named by the background's id.
+Your backgrounds are kept as a list, each with its own id, name and settings. One is the default background. A picture for a background is kept in a file of its own, named by the background's id.
 
 ## Two speakers and mood pictures
 

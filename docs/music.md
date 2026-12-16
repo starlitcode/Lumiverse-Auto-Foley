@@ -4,7 +4,7 @@
 
 - **Scene music** plays music for the mood of the scene, at a low volume, under the voices and sounds.
 - It is off by default. Turn it on in the **Sounds** tab.
-- The Director picks the mood of each scene, and changes it when the scene turns.
+- The Director picks the mood of each scene, and changes it when the mood of the scene changes.
 - The music comes from your sound library. A track is marked with a mood under **Music for**.
 - With no track for a mood, one can be found on Freesound, with your Freesound key. It is free, and it is kept in your library.
 - The music goes down while someone speaks, pauses with the performance, and fades out at the end.
@@ -54,7 +54,7 @@ Each mood is kept by an id, a fixed code that does not change when you rename th
 
 ## What it sends
 
-- **To the Director**: `"music": true` and the list of moods, each with its name and what it is for, with the message. It sends back a mood on the line where the scene starts, and on any line where the mood turns. It is the same call as before, so it costs nothing extra. The rules it follows are in the `<music>` part of its prompt, which can be read and changed on the Director tab. See [The prompt](director.md#the-prompt).
+- **To the Director**: `"music": true` and the list of moods, each with its name and what it is for, with the message. It sends back a mood on the line where the scene starts, and on any line where the mood changes. It is part of the same Director call, so it costs nothing extra. The rules it follows are in the `<music>` part of its prompt, which can be read and changed on the Director tab. See [The prompt](director.md#the-prompt).
 - **To Freesound**, only when your library has no track for a mood and **Where music comes from** allows it: the Freesound search words for that mood, with your Freesound key. See [Privacy](privacy.md).
 
 Nothing is sent for music that is already in your library.

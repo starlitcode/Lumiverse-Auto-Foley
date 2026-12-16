@@ -15,16 +15,16 @@ Three things on the panel tell you the most:
 Check these in order. Stop at the first one that is wrong.
 
 1. **Auto Foley is on.** It is the first switch on the Settings tab.
-2. **It is on in this chat.** When a chat is switched off, the pill at the top of the panel says **Off here**, and the **This chat** row has a **Turn on here** button. See [Turning it off in one chat](settings.md#turning-it-off-in-one-chat).
+2. **It is on in this chat.** When a chat is switched off, the label at the top of the panel says **Off here**, and the **This chat** row has a **Turn on here** button. See [Turning it off in one chat](settings.md#turning-it-off-in-one-chat).
 3. **A TTS connection is picked, and its model acts.** A model that cannot act out tags is not used. The panel says so where you pick the connection, and names a model to pick. See [What each engine can do](engines.md#what-each-engine-can-do).
 4. **The connection works in Lumiverse.** The voice key is saved on the TTS connection in Lumiverse, not in Auto Foley. If **Check my setup** says no voices came back, check that connection in Lumiverse.
 5. **Autoplay is on, if you want replies to play by themselves.** **Autoplay new replies** is off by default. Without it, press **Play** on the Stage tab, or the button on a message. See [Playing on its own](settings.md#playing-on-its-own).
 6. **The page has been tapped once.** Your browser blocks sound until you tap the page. The Stage tab says when it is waiting for this. Press **Play** to start.
-7. **The reply was not skipped.** The Log says when a reply is not played, and why. The usual reasons:
+7. **Check whether the reply was skipped.** The Log says when a reply is not played, and why. The usual reasons:
    - You moved to another chat before it played.
    - Another tab or device played it. Press **Play** to hear it here. It uses the saved audio.
    - Auto Retry was retrying it. The reply it gets back plays instead.
-8. **Your voice service did not stop it.** A limit per minute is waited out. A limit per day is not. Gemini's resets at midnight Pacific time. See [When a service says a limit was reached](engines.md#when-a-service-says-a-limit-was-reached).
+8. **Check whether your voice service hit a limit.** For a limit per minute, Auto Foley waits and asks again. For a limit per day, it does not wait. Gemini's resets at midnight Pacific time. See [When a service says a limit was reached](engines.md#when-a-service-says-a-limit-was-reached).
 
 ## It plays, but not as expected
 

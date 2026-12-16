@@ -6,12 +6,12 @@
 - It adds voice tags, such as `[mouth full]` or `[flatly]`, where the delivery changes. It writes for the engine you use. See [Voice engines](engines.md).
 - It adds sounds for what happens in the scene.
 - It picks who says each quoted line, unless the Decision model already did.
-- It never changes a word. If it does, that line is read as written.
+- It is told never to change a word. If it changes one, that line is read as written, with no tags.
 - Its whole prompt is on the Director tab, where you can read it and change it.
 
 ## Steps
 
-1. The message is split into numbered lines. Text in double quotes is speech. Everything else is narration.
+1. The message is split into numbered lines. Each line is speech or narration, as set under **Reading messages** on the Settings tab.
 2. The Director gets the lines, the cast, and the rules from your switches.
 3. It answers with each line, marked up, and who says it.
 4. Auto Foley checks each line:
@@ -192,7 +192,7 @@ The Director tab has a note for each engine. It says how that engine reads tags,
 
 ## How speakers are found
 
-Before the Director is asked, Auto Foley reads the message for clues. A sure clue fixes the speaker. A likely one is passed to the Director as a hint, and it can choose someone else when the text points elsewhere.
+Before the Director is asked, Auto Foley reads the message for clues. A sure clue sets the speaker. A likely clue is passed to the Director as a hint. The Director can pick someone else when the text shows another speaker.
 
 **Sure:**
 
@@ -211,9 +211,9 @@ Before the Director is asked, Auto Foley reads the message for clues. A sure clu
 
 - A user name before a line in backticks that nobody in the cast has, such as `` `moth.lamp: did the bus leave` ``. The user name is not read aloud. The Decision model and the Director are told it as `written_by`, so lines under the same user name get the same speaker.
 
-Then the Decision model, when it is on, picks speakers for the quotes still open. The Director picks the rest.
+Then the Decision model, when it is on, picks speakers for the quotes that have no speaker yet. The Director picks the rest.
 
-With the Director off, no model weighs the likely clues, so each one is used as it is. A sure clue, or a pick of the Decision model, wins over it. A quote with no clue at all goes to the character the message is posted under. None of this costs anything except the Decision model, when it is on.
+With the Director off, each likely clue is used as it is. A sure clue, or the Decision model's pick, comes first. A quote with no clue at all goes to the character the message is posted under. None of this costs anything except the Decision model, when it is on.
 
 ## The Decision model
 
@@ -221,10 +221,10 @@ A Decision model answers questions with a choice or a chance. It writes no text.
 
 With **Use a Decision model** on:
 
-- It picks who says each quoted line, from up to 12 people in the cast. People named in the message come first, then whoever posted it, then, in a group chat, the members shown in Lumiverse's group bar. A pick it is less sure of than **How sure it must be** is left to the Director.
+- It picks who says each quoted line, from up to 12 people in the cast. People named in the message come first, then whoever posted it, then, in a group chat, the members shown in Lumiverse's group bar. When it is less sure than **How sure it must be**, the Director picks the speaker instead.
 - With sounds on, it gives the chance that each narration line describes a sound. The Director is told these chances. With **Only sounds the text shows** on, a line at or over **How sure it must be** keeps its sounds.
 - **How sure it must be** is 50% by default, from 10% to 95%. It sits under **Use a Decision model**.
-- **How sure for your own characters** is 80% by default, under it. A reply is mostly the other characters speaking. So in a reply, a line goes to one of your personas only at this or higher, unless the text names them. Below it, the line is left to the Director. In your own message, **How sure it must be** applies.
+- **How sure for your own characters** is 80% by default, under it. A reply is mostly the other characters speaking. So in a reply, a line goes to one of your personas only at this or higher, unless the text names them. Below it, the Director picks the speaker. In your own message, **How sure it must be** applies.
 - The Log lists every answer under **What the Decision model answered**: who it picked for each quote and how sure it was, the next two it considered, and the chance for each line. Each says whether it was used.
 - A Decision model gives numbers, not written thinking. The chances in the Log are everything it sends back.
 - If it cannot be asked, the Log says why, and the Director does the whole job. The reasons it gives: no Decision connection, none set as the default, the one picked is gone, no key saved, the permission refused, or a Lumiverse too old to have Decision connections.
@@ -234,7 +234,7 @@ For example, with **How sure it must be** at 70%, the Log can read:
 ```
 fast-judge answered. An answer is used at 70% sure or more.
 "Leave the lamp," is Corin Vale, 84% sure. Used. Next: Ottoline 12%.
-"Then who will carry it?" is Ottoline, 62% sure. Left to the Director. Next: Corin Vale 35%.
+"Then who will carry it?" is Ottoline, 62% sure. The Director picks the speaker. Next: Corin Vale 35%.
 "Rain fell hard on the shutters." describes a sound: 91%. Its sounds are kept.
 ```
 

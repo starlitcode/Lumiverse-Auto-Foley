@@ -6,7 +6,7 @@ The Stage tab shows the message being performed. This page also covers the playe
 
 - **Start here**: the first steps, with a button for each one that happens on another tab. **Got it** hides it.
 - **Now playing**: **Play** performs the latest reply. **Latest reply** and **My latest message** choose which one. It shows each part as it plays. When a message starts, the first line fades in where the hint was. After the last line, it fades out and the hint comes back. See [Playing a message again](#playing-a-message-again) and [Downloads and videos](#downloads-and-videos).
-- **Mixer**: how loud the voices, the sounds and the music are, apart from each other, and how fast the voices play. **Music** shows while [Scene music](music.md) is on, and **Background** while [Background sound](background-sound.md) is on. See [Even voice levels](#even-voice-levels) and [Voice speed](#voice-speed).
+- **Mixer**: how loud the voices, the sounds and the music are, apart from each other, and how fast the voices play. **Music** shows while [Scene music](music.md) is on, and **Background** while [Background sound](background-sound.md) is on. See [Even out voice levels](#even-out-voice-levels) and [Voice speed](#voice-speed).
 - **Log**: what happened, newest last. See [The Log](#the-log).
 
 ## The buttons of every player
@@ -39,8 +39,8 @@ Unless **Keep saved audio**, in the Settings tab, is set to **Do not keep it**:
 - With the Director off, a message is read as written and saved the same way. Turn the Director on and press **Direct again** to direct it.
 - **Now playing** says when it uses what was saved: "Saved script. The Director was not asked again." and how many lines played from saved audio. The floating player adds "saved" to the part number.
 - A line is made again only when something about it changed, such as the voice, the model or the words.
-- The last 300 scripts are kept. The oldest go first.
-- **Up to 100 MB** is the default. When the total passes it, the oldest lines go first.
+- The last 300 scripts are kept. The oldest are deleted first.
+- **Up to 100 MB** is the default. When the total passes it, the oldest lines are deleted first.
 - **Clear saved audio**, under it, deletes them all, with their entries in **Saved audio**. It asks first, and says how many entries go.
 
 ## Downloads and videos
@@ -49,7 +49,7 @@ Everything to keep what you heard is in the Studio: downloading the audio, a par
 
 For a file in one tap, **Quick shortcuts** on the **Studio** tab has **Download audio** and **Make a video**, with your current look. See [Quick shortcuts](studio.md#quick-shortcuts).
 
-## Even voice levels
+## Even out voice levels
 
 Voices from different providers, or different voices on one provider, can be louder or quieter than each other. **Even out voice levels**, in the **Mixer** on the Stage tab, is on by default.
 
@@ -93,7 +93,7 @@ The Log on the Stage tab says what happened, newest last. Anything that went wro
 - **Stop** stops the message. While the Director writes the script, Stop cancels it, and Play waits until there is something to play. See [The buttons of every player](#the-buttons-of-every-player).
 - Tap the line to go to that point of the message. In the part playing, it goes to that point in the audio.
 - A reply Lumiverse is still writing has no words yet. If you press its button, its player says **Plays when it is done**, and the reply plays once it is finished.
-  - Press the button again, or **Stop**, to let it go. The player closes.
+  - Press the button again, or **Stop**, to cancel it. The player closes.
   - A reply stopped before it is done is not played.
 - To download a message's saved audio, or make a video of it, use **Open in the Studio** in **Saved audio**.
 - It sits where Lumiverse puts its own audio player. It takes the side padding of the message text, and it is centered or to the right when your theme puts the text there.

@@ -13,17 +13,17 @@ A Lumiverse extension. It gives voice acting and sound effects to your TTS (text
 - A second model, the **Director**, marks how each line is said, with voice tags such as `[through a yawn]`, `[sighs]` or `[mid-chew]`.
 - Sounds go with what happens: a door, footsteps, a glass breaking. They can be made inside the voice or as separate sound effects.
 - Everyone who speaks gets their own voice: your personas, the characters and the NPCs. New speakers are added by the AI, or by you.
-- An optional **Decision model** picks who says each quoted line.
+- An optional **Decision model**, a fast model in Lumiverse that answers with a choice, picks who says each quoted line.
 - It never changes the words of your story. Only the copy sent to the voice gets tags.
 
-It works only with models that act: ElevenLabs v3 and v4, Fish Audio S2, S3 and Drama 3, Gemini 3.8, Chatterbox-Turbo, OmniVoice, and Cartesia Sonic 3. ElevenLabs, Fish Audio and Gemini also work through OpenRouter. See [Voice engines](docs/engines.md).
+It works only with voice models that act out voice tags, such as `[sighs]`: ElevenLabs v3 and v4, Fish Audio S2, S3 and Drama 3, Gemini 3.8, Chatterbox-Turbo, OmniVoice, and Cartesia Sonic 3. ElevenLabs, Fish Audio and Gemini also work through OpenRouter. See [Voice engines](docs/engines.md).
 
 ## It replaces Lumiverse's own TTS
 
 Auto Foley is a replacement for Lumiverse's own TTS, with more options. By using it, you accept that:
 
 - It reads your messages with its own player and its own settings, in place of Lumiverse's.
-- It speaks through your TTS connections in Lumiverse, with its own voice settings in place of the ones saved on the connection, such as how a line is said and a higher quality. See [Sound quality, and where it replaces Lumiverse's TTS](docs/engines.md#sound-quality-and-where-it-replaces-lumiverses-tts).
+- It speaks through your TTS connections in Lumiverse. It uses its own voice settings, not the ones saved on the connection. For example, it asks for a higher sound quality. See [Sound quality, and where it replaces Lumiverse's TTS](docs/engines.md#sound-quality-and-where-it-replaces-lumiverses-tts).
 - A voice can sound different than with Lumiverse's own TTS. This is on purpose.
 
 ## Install
@@ -87,7 +87,7 @@ Once a message has been performed, a small player sits under its text, with Back
 - The Director is asked through one of your connections in Lumiverse. The voice is made through your TTS connection, by Lumiverse itself, so every key for them stays in Lumiverse.
 - Your settings, cast, sounds and saved audio are kept with your Lumiverse account, not in one browser.
 - It contacts only three places itself, through Lumiverse: Freesound and ElevenLabs for sound effects, with your own keys, and a Chatterbox server you add. [Privacy](docs/privacy.md) covers the five permissions it asks for and what still works without each one.
-- The files Lumiverse loads are `dist/frontend.js` and `dist/backend.js`. They are plain, readable code. Nothing is squeezed or hidden. [Privacy](docs/privacy.md#checking-any-of-this-yourself) goes through the rest of the repo file by file.
+- The files Lumiverse loads are `dist/frontend.js` and `dist/backend.js`. They are plain, readable code. The code is not shortened (minified) or hidden. [Privacy](docs/privacy.md#checking-any-of-this-yourself) goes through the rest of the repo file by file.
 
 ## Help and feedback
 
