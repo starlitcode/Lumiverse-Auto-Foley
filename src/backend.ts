@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.26.1';
+const VERSION = '1.27.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -1353,7 +1353,7 @@ function cleanMember(m: any): CastMember | null {
     params: cleanParams(m.params),
     tunes: cleanTunes(m.tunes),
     note: str(m.note, NOTE_MAX),
-    sayAs: str(m.sayAs, 1000),
+    sayAs: str(m.sayAs, PROMPT_MAX),
     sample: str(m.sample, SAMPLE_MAX),
     gender: pick(m.gender, ['female', 'male', 'nonbinary', 'unknown'] as const, 'unknown'),
     muted: bool(m.muted, false),
@@ -1656,7 +1656,7 @@ function cleanSettings(raw: any): Settings {
     ambienceVolume: num(r.ambienceVolume, 0, 1, d.ambienceVolume),
     ambienceDip: bool(r.ambienceDip, d.ambienceDip),
     ambienceFrom: pick(r.ambienceFrom, ['library', 'both'] as const, d.ambienceFrom),
-    sayAs: str(r.sayAs, 4000),
+    sayAs: str(r.sayAs, PROMPT_MAX),
     soundSeconds: num(r.soundSeconds, 0, 30, d.soundSeconds),
     autoplayDelay: num(r.autoplayDelay, 0, 30, d.autoplayDelay),
     extraThinkTags: Array.isArray(r.extraThinkTags) ? r.extraThinkTags.map((x: any) => str(x, 40).trim()).filter(Boolean).slice(0, 20) : [],

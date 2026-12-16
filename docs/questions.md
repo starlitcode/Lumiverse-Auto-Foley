@@ -1,6 +1,6 @@
 # Questions people ask
 
-Please read this page before you ask for help. Most questions people ask are answered here, in a few lines each. Each answer links to the page with the full detail. When nothing plays, or a line has no acting, see [When something goes wrong](troubleshooting.md): it lists what to check, in order.
+Please read this page before you ask for help. Each answer is short, and links to the page with the detail.
 
 ## Setting it up
 
@@ -16,11 +16,11 @@ Open the drawer and pick the **Foley** tab, with the headphones icon. See [Insta
 
 Press **Check my setup** on the Settings tab. It says what is ready and what is missing. It speaks nothing, so it costs nothing. See [The Settings tab](settings.md#what-is-on-it).
 
-**A new reply came in, and nothing played.**
+**Why did nothing play when a new reply came in?**
 
 **Autoplay new replies** is off by default. Press **Play** on the Stage tab, or turn on **Autoplay new replies** on the Settings tab. See [Playing on its own](settings.md#playing-on-its-own).
 
-**It says my model cannot be used.**
+**Why does it say my model cannot be used?**
 
 Auto Foley only works with voice models that act out tags. Older models, such as ElevenLabs models before v3 or Fish Audio S1, are not used. The message names a model to pick instead. See [What each engine can do](engines.md#what-each-engine-can-do).
 
@@ -32,7 +32,7 @@ No. The key stays on your TTS connection in Lumiverse. Auto Foley only asks for 
 
 Yes. It reads messages with its own player and its own settings. See [It replaces Lumiverse's own TTS](../README.md#it-replaces-lumiverses-own-tts).
 
-**My model is not in Lumiverse's list, such as Fish Audio S3 Pro.**
+**What if my model is not in Lumiverse's list, such as Fish Audio S3 Pro?**
 
 Type its name under **Or type a model ID** on the Settings tab. For S3 Pro, type `s3-pro`. See [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list).
 
@@ -51,11 +51,10 @@ The boxes about a person's voice have a limit, to keep what you write short. A s
 - **Acting notes** (1,000 characters) go to the Director with every reply. A few clear points are easier for it to follow than a page.
 - **Gemini style** and **Fish Audio direction** (300 characters each) are sent with every line that person says. A voice service charges for each character it is sent, so a long one costs more on every line.
 - **Sample line** (300 characters) is one line to try the voice with.
-- **Pronunciations** (4,000 characters) is a list, one name on each line.
 
 Each of these boxes shows a count under it, such as "120 of 1000 characters". It stops taking text at the limit, so what you see is what is saved.
 
-The Director's prompt, its notes and **Patterns to leave out** have no limit, so you can write as much as you need there.
+The Director's prompt, its notes, **Patterns to leave out** and both **Pronunciations** lists have no limit, so you can write as much as you need there.
 
 ## Voices and engines
 
@@ -67,7 +66,7 @@ Open the **Cast** tab, open their card, and pick a **Voice**. Press **Hear a sam
 
 Yes. On the Cast tab, type its name or ID in the **Voice** box and leave the box. A voice the list does not show is sent as you typed it. See [A card](cast.md#a-card).
 
-**Someone new got a voice I did not pick.**
+**Why did someone new get a voice I did not pick?**
 
 When the AI adds a new speaker, Auto Foley gives them a voice from your connection that nobody else in the cast uses. Pick another on their card. See [How people join](cast.md#how-people-join).
 
@@ -75,7 +74,7 @@ When the AI adds a new speaker, Auto Foley gives them a voice from your connecti
 
 Auto Foley does not use the voice settings saved on the connection in Lumiverse. It sends each person's settings from the Cast tab, or the voice service's own defaults. See [Settings saved on the connection](engines.md#settings-saved-on-the-connection).
 
-**The voice reads a tag out loud, such as "sigh".**
+**Why does the voice read a tag out loud, such as "sigh"?**
 
 The voice model does not know that tag, or Auto Foley thinks it is a different model. Check that the model acts, and that **What this connection runs** or **What this model runs** names the right engine. A Chatterbox server must run Chatterbox-Turbo. See [Chatterbox](engines.md#chatterbox) and [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list).
 
@@ -87,15 +86,15 @@ Yes. Pick a **Connection** on a person's card. See [Mixing engines](engines.md#m
 
 No. Each person keeps their voice, model, **Stability**, **Similarity**, **Speed** and **More settings** for each connection. Switch to another connection and back, and their settings are as you left them. See [Mixing engines](engines.md#mixing-engines).
 
-**The narrator's voice gets higher or lower from one paragraph to the next.**
+**Why does the narrator's voice get higher or lower from one paragraph to the next?**
 
 A voice service makes each line on its own, so two lines in one voice can come out a little different. Keep **Read narration paragraphs as one take** on. It is under **Narration** on the Settings tab, and on by default. Paragraphs of narration next to each other are then read in one take. See [Narration paragraphs as one take](settings.md#narration-paragraphs-as-one-take).
 
-**A line was read with no acting.**
+**Why was a line read with no acting?**
 
 The Director changed a word in it, so the line was read as written. **Now playing** shows a note under it. See [The Director](director.md#steps).
 
-**The wrong person says a line.**
+**Why does the wrong person say a line?**
 
 Add the other names the story uses for them under **Also called** on their card. A Decision model can also help pick speakers. See [How speakers are found](director.md#how-speakers-are-found).
 
@@ -107,7 +106,7 @@ No. Auto Foley reads the text first, such as "said Wren" or a name before a line
 
 What a listener would hear: how fast they talk, how loud, where they stop. Common voice words make every line sound the same. [Words to leave out](writing.md#words-to-leave-out) lists them. See [Writing for each voice engine](writing.md).
 
-**One voice is much louder than the others.**
+**Why is one voice much louder than the others?**
 
 **Even out voice levels**, in the Mixer on the Stage tab, turns louder voices down. It is on by default. See [Even voice levels](stage.md#even-voice-levels).
 
@@ -125,7 +124,7 @@ See [What each engine can do](engines.md#what-each-engine-can-do) and [Through O
 
 Change **Voice speed** in the Mixer on the Stage tab. See [Voice speed](stage.md#voice-speed).
 
-**A name is said wrong.**
+**How do I fix a name that is said wrong?**
 
 Add a pair such as `Ysmere = Iz-meer` under **Pronunciations** on the Settings tab. See [Pronunciations](settings.md#pronunciations).
 
@@ -157,35 +156,35 @@ Type your prices on the Director tab and the Settings tab. **Now playing** then 
 
 ## When it does not play
 
-**There is no sound until I tap the page.**
+**Why is there no sound until I tap the page?**
 
 Your browser blocks sound until you tap the page once. Press **Play**, or the button on the message. See [Playing on its own](settings.md#playing-on-its-own).
 
-**It says a limit was reached, or error 429.**
+**Why does it say a limit was reached, or error 429?**
 
 Your voice service limits how many lines you can ask for in a minute or a day. A limit per minute is waited out. A limit per day is not: Gemini's resets at midnight Pacific time. See [When a service says a limit was reached](engines.md#when-a-service-says-a-limit-was-reached).
 
-**The Director takes too long, then the message is read as written.**
+**Why is the message read as written after the Director takes too long?**
 
 The Director waits 2 minutes by default, then gives up. Change **Give up waiting after** on the Director tab. See [How long it waits](director.md#how-long-it-waits).
 
-**The Director refused.**
+**What if the Director refused?**
 
 It is asked again, then a **Second Director** if you set one. After that, the message is read as written. See [When the Director refuses](director.md#when-the-director-refuses).
 
-**I changed a setting, and the message sounds the same.**
+**Why does the message sound the same after I changed a setting?**
 
 A message is directed once, and then its saved script is used. Press **Direct again** on the Stage tab. See [Playing a message again](stage.md#playing-a-message-again).
 
-**A reply did not autoplay.**
+**Why did a reply not autoplay?**
 
 The Log on the Stage tab says why. The usual reasons: you moved to another chat, another tab or device played it, Auto Retry was retrying it, or Auto Foley is off in that chat. See [Playing on its own](settings.md#playing-on-its-own).
 
-**The lit words do not match the voice.**
+**Why do the lit words not match the voice?**
 
 Lumiverse sends back only the sound of each line, with no word times. So Auto Foley works out when each word is said from the sound itself, by its syllables and its pauses. A held note, a long laugh or a very fast line can put a word a little early or late. To turn the lit words off, switch off **Light up words in the chat** on the Settings tab. See [Lit words in the chat](stage.md#lit-words-in-the-chat).
 
-**It says it could not read my settings from my account.**
+**Why does it say it could not read my settings from my account?**
 
 Lumiverse did not answer when Auto Foley asked for your settings, or said the read failed. This can happen while Lumiverse restarts after an update, or while the page has no connection. Your changes are kept in this browser for now, and your account is asked again every 10 seconds. Once it answers, your account's settings are used. If the warning comes back every time you open Lumiverse, make a report with **Debug info**. See [Reporting a problem](getting-started.md#reporting-a-problem).
 
@@ -203,7 +202,7 @@ Make one at freesound.org, then paste it on the Sounds tab. See [The keys](sound
 
 Yes. Press **Upload a sound** on the Sounds tab, and give it trigger words, such as `glass`. See [Your library](sounds.md#your-library).
 
-**The sound played was wrong.**
+**What if the wrong sound played?**
 
 On a sound from Freesound, press **Find another**. It costs nothing. See [Your library](sounds.md#your-library).
 
@@ -215,11 +214,11 @@ By default, only sounds you may use anywhere are taken, with their credit shown.
 
 Turn on **Scene music** on the Sounds tab. It is off by default. See [Scene music](music.md#steps).
 
-**An old message has no music or background sound.**
+**Why does an old message have no music or background sound?**
 
 It was directed before you turned them on. Press **Direct again** on it. This costs one Director call. See [Scene music limits](music.md#limits).
 
-**Background sound is not in my video.**
+**Why is background sound not in my video?**
 
 The Studio's downloads and videos do not include background sound. See [Background sound limits](background-sound.md#limits).
 

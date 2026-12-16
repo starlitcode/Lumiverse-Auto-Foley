@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.26.1';
+const VERSION = '1.27.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -919,8 +919,6 @@ function hiddenWords(words, list) {
 const SAY_MAX = 200;
 // How many characters each list holds: the one for everyone, and each
 // person's own.
-const SAY_TEXT_MAX = 4000;
-const SAY_PERSON_MAX = 1000;
 function sayList(text) {
     const out = [];
     for (const raw of String(text || '').split('\n')) {
@@ -15294,7 +15292,7 @@ export function setup(ctx, overrides) {
                 ];
                 for (const k of ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'])
                     moves.push([k, parseFloat(how[k]) || 0, 0]);
-                stepFold(box, moves, [parseFloat(how.opacity) || 0, 0, 0, -4, 0], 220, [0, 0, 0.58, 1], finish);
+                stepFold(box, moves, [parseFloat(how.opacity) || 0, 0, 0, -4, 0], 220, [0, 0, 0.58, 1], finish, true);
             }
             catch (_) {
                 finish();
@@ -15379,7 +15377,7 @@ export function setup(ctx, overrides) {
                     for (const k of Object.keys(goal))
                         if (k !== 'opacity' && k !== 'transform')
                             moves.push([k, parseFloat(st[k]) || 0, parseFloat(goal[k]) || 0]);
-                    stepFold(box, moves, [0, parseFloat(goal.opacity) || 1, -4, 0, 0.25], 240, [0.2, 0.8, 0.28, 1], () => end());
+                    stepFold(box, moves, [0, parseFloat(goal.opacity) || 1, -4, 0, 0.25], 300, [0, 0, 0.58, 1], () => end(), true);
                     return;
                 }
                 // Read the layout between the two, or there is nothing to travel
@@ -15527,7 +15525,8 @@ export function setup(ctx, overrides) {
     // The words go from fromO to toO in opacity and from fromY to toY in a
     // slide, over the part of the travel after lead. curve is a cubic bezier
     // curve. done runs once, at the end, unless another move takes the part
-    // first. A page that draws no frames, such as a tab in the background, is
+    // first. whole moves all of it, for a part added or taken away, which can
+    // be scrolled to as it moves. A page that draws no frames, such as a tab in the background, is
     // given the end at once.
     // How much of a moving part can be seen, in CSS pixels. room is from its
     // top down to the lowest edge it can be seen above: the bottom of the box
@@ -15573,6 +15572,10 @@ export function setup(ctx, overrides) {
     // A little more than the room is moved, so the edge of what is set at once
     // is never in sight.
     const SEEN_SPARE = 24;
+    // The heights moving right now, so a part can count the room that a part
+    // above it gives up, or takes, as both move. A row that opens as the rows
+    // above it close rides up into sight while it opens.
+    const moving = new Set();
     const FOLD_FRAME_MS = 34;
     function curveAt(c, x) {
         if (x <= 0)
@@ -15591,7 +15594,7 @@ export function setup(ctx, overrides) {
         }
         return at(y1, y2, t);
     }
-    function stepFold(box, moves, fade, ms, curve, done) {
+    function stepFold(box, moves, fade, ms, curve, done, whole = false) {
         const any = box;
         const token = {};
         any._afStep = token;
@@ -15601,15 +15604,33 @@ export function setup(ctx, overrides) {
         // what is out of sight below is taken off first, as far as the box can
         // still scroll, so nothing in sight moves when it goes.
         const tall = moves.find((m) => m[0] === 'height');
-        if (tall) {
+        if (tall && !whole) {
             try {
                 const seen = seenRoom(box);
                 if (seen) {
+                    // What the parts above it in the same box give up, or take.
+                    const top = box.getBoundingClientRect().top;
+                    for (const m of moving) {
+                        // One that another move took over, or that left the page, is done.
+                        if (m.node._afStep !== m.token || !m.node.isConnected) {
+                            moving.delete(m);
+                            continue;
+                        }
+                        if (m.node === box || m.node.contains(box) || box.contains(m.node))
+                            continue;
+                        if (m.node.getBoundingClientRect().top < top)
+                            seen.room += m.from - m.to;
+                    }
+                    // Only a part mostly out of sight: a short one moves whole, the
+                    // same as it always did.
                     const edge = seen.room + SEEN_SPARE;
-                    if (tall[2] > tall[1] && tall[2] > edge)
-                        tall[2] = Math.max(tall[1], edge);
-                    else if (tall[1] > tall[2])
-                        tall[1] -= Math.max(0, Math.min(tall[1] - Math.max(tall[2], edge), seen.below));
+                    const travel = Math.abs(tall[2] - tall[1]);
+                    if (edge < travel / 2) {
+                        if (tall[2] > tall[1])
+                            tall[2] = Math.max(tall[1], edge);
+                        else
+                            tall[1] -= Math.max(0, Math.min(tall[1] - Math.max(tall[2], edge), seen.below));
+                    }
                 }
             }
             catch (_) { }
@@ -15622,6 +15643,9 @@ export function setup(ctx, overrides) {
             box.style.opacity = String(fromO + (toO - fromO) * q);
             box.style.transform = 'translateY(' + (fromY + (toY - fromY) * q) + 'px)';
         };
+        const mine = tall ? { node: box, from: tall[1], to: tall[2], token: token } : null;
+        if (mine)
+            moving.add(mine);
         let spent = 0;
         let last = 0;
         let frames = 0;
@@ -15631,6 +15655,8 @@ export function setup(ctx, overrides) {
                 return;
             ended = true;
             any._afStep = null;
+            if (mine)
+                moving.delete(mine);
             put(1);
             done();
         };
@@ -15642,8 +15668,16 @@ export function setup(ctx, overrides) {
                 if (last)
                     spent += Math.min(FOLD_FRAME_MS, Math.max(0, now - last));
                 last = now;
-                if (spent >= ms || !box.isConnected)
+                if (!box.isConnected)
                     return end();
+                // The last frame is drawn at the end itself, and let go on the next.
+                // Let go straight from the frame before, it would step the last pixel
+                // or two in a frame of its own.
+                if (spent >= ms) {
+                    put(1);
+                    requestAnimationFrame(end);
+                    return;
+                }
                 put(spent / ms);
                 requestAnimationFrame(step);
             }
@@ -15725,7 +15759,7 @@ export function setup(ctx, overrides) {
         };
         // Opening, the words come in over the last three quarters of the space.
         if (open)
-            stepFold(box, moves, [wasHidden ? 0 : fromO, 1, wasHidden ? -4 : 0, 0, 0.25], 240, [0.2, 0.8, 0.28, 1], end);
+            stepFold(box, moves, [wasHidden ? 0 : fromO, 1, wasHidden ? -4 : 0, 0, 0.25], 300, [0, 0, 0.58, 1], end);
         else
             stepFold(box, moves, [fromO, 0, 0, -4, 0], 220, [0, 0, 0.58, 1], end);
     }
@@ -21151,9 +21185,9 @@ export function setup(ctx, overrides) {
         };
         drawVoice();
         const sayBox = area('Pronunciations for them', String(m.sayAs || ''), (v) => {
-            m.sayAs = v.slice(0, SAY_PERSON_MAX);
+            m.sayAs = v;
             save();
-        }, { rows: 2, cls: 'af-mono', max: SAY_PERSON_MAX, placeholder: 'Ysmere = Iz-meer', help: 'Only in their lines, one on each line. It comes before Pronunciations on the Settings tab.' });
+        }, { rows: 2, cls: 'af-mono', placeholder: 'Ysmere = Iz-meer', help: 'Only in their lines, one on each line. It comes before Pronunciations on the Settings tab.' });
         sayBox.setAttribute('data-af-saythem', '');
         inner.appendChild(sayBox);
         const speakBox = area('Acting notes', m.note, (v) => {
@@ -35283,10 +35317,9 @@ export function setup(ctx, overrides) {
             r.appendChild(faces);
         }
         {
-            const say = area('Pronunciations', S.sayAs || '', (v) => set({ sayAs: v.slice(0, SAY_TEXT_MAX) }), {
+            const say = area('Pronunciations', S.sayAs || '', (v) => set({ sayAs: v }), {
                 rows: 3,
                 cls: 'af-mono',
-                max: SAY_TEXT_MAX,
                 placeholder: 'Ysmere = Iz-meer',
                 help: 'One on each line, such as Ysmere = Iz-meer. The voice says the words on the right. The chat keeps the written word.',
             });
