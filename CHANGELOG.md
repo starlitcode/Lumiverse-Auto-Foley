@@ -12,6 +12,7 @@ _2026-12-15_
 
 ### Changed
 
+- **The Director's built-in prompt has a voice of its own.** Its opening and a few lines read like Auto Refine's prompts. They are rewritten as a director running a recording session. It asks for the same things as before. If you changed the prompt and kept your own version, the panel tells you the built-in one changed.
 - **No limit on Pronunciations or Your own faces.** **Pronunciations** on the Settings tab, **Pronunciations for them** on each card, and **Your own faces** no longer have a character limit. A long list is kept whole.
 
 ### Fixed
