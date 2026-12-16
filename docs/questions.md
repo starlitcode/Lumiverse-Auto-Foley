@@ -12,7 +12,7 @@ A TTS connection in Lumiverse (TTS means text to speech: a service that turns te
 
 Open the drawer and pick the **Foley** tab with the headphones icon. See [Install](../README.md#install).
 
-**How do I know what is missing?**
+**How do I check that my setup is ready?**
 
 Press **Check my setup** on the Settings tab. It says what is ready and what is missing. It speaks nothing, so it costs nothing. See [The Settings tab](settings.md#what-is-on-it).
 
@@ -164,9 +164,9 @@ Your browser blocks sound until you tap the page once. Press **Play**, or the bu
 
 Your voice service limits how many lines you can ask for in a minute or a day. For a limit per minute, Auto Foley waits and asks again. For a limit per day, it does not wait. Gemini's resets at midnight Pacific time. See [When a service says a limit was reached](engines.md#when-a-service-says-a-limit-was-reached).
 
-**Why is the message read as written after the Director takes too long?**
+**Why was a message read with no acting after the Director took a while?**
 
-The Director waits 2 minutes by default, then gives up. Change **Give up waiting after** on the Director tab. See [How long it waits](director.md#how-long-it-waits).
+The Director waits 2 minutes by default, then gives up, and the message is read as it is, with no voice tags or sounds. Change **Give up waiting after** on the Director tab. See [How long it waits](director.md#how-long-it-waits).
 
 **What if the Director refused?**
 
