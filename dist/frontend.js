@@ -2307,8 +2307,11 @@ html[data-af-still] .af-q { transition: none; }
 input.af-field[readonly], textarea.af-field[readonly] { caret-color: transparent !important; }
 input.af-field:focus, textarea.af-field:focus { outline: none; border-color: var(--af-accent); box-shadow: 0 0 0 2px var(--af-accent-soft); }
 /* The Debug info box keeps its plain edge while typed in or pointed at, as
-   in Auto Retry, and so does the full-size editor Expand opens it in. */
-textarea.af-field.af-debugarea:focus { border-color: var(--af-line); box-shadow: none; }
+   in Auto Retry. So does the big editor Expand opens, as in Auto Retry and
+   Auto Refine: it is one box filling the screen, so a mark for focus or for
+   the pointer draws a colored line around the whole window, and it comes and
+   goes with every tap on and off the text. */
+textarea.af-field.af-debugarea:focus, textarea.af-field.af-bigta:focus, textarea.af-field.af-bigta:focus-visible { outline: none; border-color: var(--af-line); box-shadow: none; }
 select.af-field { cursor: pointer; }
 /* A pressed dropdown keeps its plain edge, as in Auto Retry and Auto Refine:
    the list opening is what shows it was pressed. */
@@ -2331,8 +2334,9 @@ input.af-field[type=search]::-webkit-search-cancel-button {
 textarea.af-field { resize: vertical; min-height: 64px; }
 textarea.af-mono, .af-mono { font-family: var(--lumiverse-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; }
 textarea.af-tall { min-height: 260px; }
-/* A Debug info box takes no mark on hover either, the same as on focus. */
-@media (hover: hover) { .af-field:hover:not(:focus):not(:disabled):not(.af-debugarea) { border-color: var(--af-accent-line); } }
+/* A Debug info box and the big editor take no mark on hover either, the
+   same as on focus. */
+@media (hover: hover) { .af-field:hover:not(:focus):not(:disabled):not(.af-debugarea):not(.af-bigta) { border-color: var(--af-accent-line); } }
 
 .af-seg { display: flex; border-radius: var(--af-r); overflow: hidden; border: 1px solid var(--af-line); }
 .af-segbtn {
@@ -2885,7 +2889,7 @@ const BUILT_IN_SCENE_MOODS = [
     { id: 'sad', name: 'Sad', about: 'Loss, hurt or grief.', search: 'sad piano music' },
     { id: 'tense', name: 'Tense', about: 'Something could go wrong. Arguments, threats and waiting.', search: 'tense suspense music' },
     { id: 'scary', name: 'Scary', about: 'Fear and horror. Something is out there.', search: 'horror dark ambient music' },
-    { id: 'action', name: 'Action', about: 'A fight, a chase or a race against time.', search: 'action battle music' },
+    { id: 'action', name: 'Action', about: 'Fights, chases and races against time.', search: 'action battle music' },
     { id: 'mysterious', name: 'Mysterious', about: 'Something hidden, strange or not yet known.', search: 'mysterious ambient music' },
 ];
 const SCENE_MOODS_MAX = 30;
@@ -3631,6 +3635,11 @@ export function setup(ctx, overrides) {
     // copy once it answers, so a hand-edited file is used as the backend reads
     // it and not as it was written.
     let fromFile = null;
+    // What Lumiverse said about a failed read or save, as a sentence to add.
+    function saidWhy(why) {
+        const w = String(why == null ? '' : why).trim().replace(/[.\s]+$/, '');
+        return w ? ' Lumiverse said: ' + w + '.' : '';
+    }
     function sendSave() {
         // A save that did not reach the account is said once: nothing else
         // on screen shows it. The backend warns itself when it answers no.
@@ -3663,7 +3672,7 @@ export function setup(ctx, overrides) {
                 again();
             }
             else if (!r || !r.ok) {
-                log('Your settings could not be saved to your account.', 'bad');
+                log('Your settings could not be saved to your account.' + saidWhy(r && r.why), 'bad');
                 again();
             }
             else {
@@ -15467,7 +15476,7 @@ export function setup(ctx, overrides) {
     }
     // Several at once, such as the people picked in the cast.
     const leaveAll = (nodes) => Promise.all(nodes.map((n) => leave(n))).then(() => { });
-    // Something added, such as a person, a mood, a sound or a folder, comes in
+    // Something added, such as a person, mood, sound or folder, comes in
     // as leave takes one out, in reverse: its space opens over several
     // frames, so what is under it moves down with it, while it fades in and
     // slides 4 pixels down into place. The box opens around it and cuts it off
@@ -22839,7 +22848,7 @@ export function setup(ctx, overrides) {
         const wrap = el('<div class="af-col" data-af-row="backList"></div>');
         const list = backList();
         const bk = backNow();
-        // fresh is set after an add, a copy or a delete: the boxes for the
+        // fresh is set after something is added, copied or deleted: the boxes for the
         // background now picked fade in where the last one's were.
         const after = (fresh) => {
             designSel = '';
@@ -36019,7 +36028,26 @@ export function setup(ctx, overrides) {
             parts.push('Left out ' + unread.join(', ') + ': the one already on your account could not be read, so it was not written over. Try again in a moment.');
         if (!r || !r.ok)
             parts.push((r && r.error) || 'The pictures, fonts and projects could not be put back: the backend did not answer.');
-        if (!done.length && !skip.length && r && r.ok)
+        // The project folders in the file, added to the ones here. A folder that
+        // is already here, by its id, is left as it is. They are settings of the
+        // panel's own, so the panel keeps them, not the backend.
+        let folders = 0;
+        if (r && r.ok && files && Array.isArray(files.folders)) {
+            const here = projectFolders().slice();
+            for (const f of files.folders) {
+                const id = String((f && f.id) || '').slice(0, 40).replace(/[^a-z0-9_-]/gi, '');
+                const name = String((f && f.name) || '').slice(0, 60).trim();
+                if (!id || !name || here.some((x) => x.id === id) || here.length >= 30)
+                    continue;
+                here.push({ id, name, open: !(f && f.open === false) });
+                folders++;
+            }
+            if (folders) {
+                set({ projectFolders: here });
+                parts.push('Put back ' + folders + (folders === 1 ? ' project folder.' : ' project folders.'));
+            }
+        }
+        if (!done.length && !skip.length && !folders && r && r.ok)
             parts.push('The file holds no pictures, fonts or projects.');
         transferSaid = parts.filter(Boolean).join(' ');
         transferAt = Date.now();
@@ -36560,10 +36588,19 @@ export function setup(ctx, overrides) {
             if (!changed.length)
                 lines.push('  (none)');
             // Words the reader wrote, which can hold names, are counted, never
-            // shown: the words to hide, a video's own title, its notes, the names
-            // of groups and the ids of chats.
+            // shown: the words to hide, how names are said, their own faces and
+            // patterns, the notes and questions they changed, a video's own title,
+            // its notes, the names of groups and the ids of chats.
+            const lines_ = (v) => { const n = String(v || '').split(/\n/).filter((x) => x.trim()).length; return n + (n === 1 ? ' entry' : ' entries'); };
+            const changedOf = (v) => { const n = v && typeof v === 'object' ? Object.keys(v).length : 0; return 'your own for ' + n + (n === 1 ? ' entry' : ' entries'); };
             const PRIVATE = {
-                censorWords: (v) => { const n = String(v || '').split(/\n/).filter((x) => x.trim()).length; return n + (n === 1 ? ' entry' : ' entries'); },
+                censorWords: lines_,
+                sayAs: lines_,
+                ownFaces: lines_,
+                skipPatterns: lines_,
+                engineNotes: changedOf,
+                askNotes: changedOf,
+                decisionQuestions: changedOf,
                 videoTitleText: (v) => String(v || '').length + ' characters',
                 videoNotes: (v) => (Array.isArray(v) ? v.length : 0) + ' notes',
                 groups: (v) => (Array.isArray(v) ? v.length : 0) + ' groups',
@@ -36631,7 +36668,7 @@ export function setup(ctx, overrides) {
                 lines.push('last script: ' + sc.lines.length + ' lines, ' + (sc.directed ? 'directed' : 'read as written'));
                 sc.lines.forEach((l) => {
                     lines.push('  ' + (l.i + 1) + ': ' + l.kind + ', ' + (l.tags || []).length + ' tags, ' + ((l.inSounds || []).length + (l.before ? 1 : 0) + (l.after ? 1 : 0)) + ' sounds' +
-                        (l.big ? ', big moment' : '') + (l.note ? ', note: ' + l.note : ''));
+                        (l.big ? ', big moment' : '') + (l.note ? ', note: ' + withRoles(l.note, roles) : ''));
                 });
             }
             lines.push('playing: ' + (show ? 'part ' + (show.index + 1) + ' of ' + show.items.length + (paused ? ', paused' : '') : 'no'));
@@ -36760,7 +36797,7 @@ export function setup(ctx, overrides) {
         if (!alive || !r)
             return;
         if (r.type === 'failed')
-            return loadAgain(LOAD_FAILED, true);
+            return loadAgain(LOAD_FAILED + saidWhy(r.why), true);
         if (r.type !== 'state')
             return;
         accountAnswered = true;

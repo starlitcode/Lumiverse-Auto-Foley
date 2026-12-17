@@ -4317,7 +4317,7 @@ async function saveKeptScripts(userId) {
         // Never written over a list that was not read.
         if (!(await readKeptScripts(userId, s)))
             return 'Your saved scripts could not be read from your account, so nothing was changed.';
-        return (await writeJson(SCRIPTS_FILE, scripts[userId] || [], userId || undefined)) ? '' : 'Your saved scripts could not be saved to your account.';
+        return (await writeJson(SCRIPTS_FILE, scripts[userId] || [], userId || undefined)) ? '' : 'Your saved scripts could not be saved to your account.' + writeSaid(userId || undefined);
     }
     catch (e) {
         return e instanceof ReadFailed ? e.message : 'Your saved scripts could not be saved: ' + String((e && e.message) || e);
@@ -5202,6 +5202,10 @@ const FS_KEY_NAME = 'freesound.org';
 // A read that failed, as apart from a file that is not there. Whatever
 // was being read is left as it is: nothing is written over it.
 class ReadFailed extends Error {
+    constructor(what, why) {
+        super(what + saidWhy(why));
+        this.why = String(why == null ? '' : why);
+    }
 }
 const READ_FAILED = 'Auto Foley could not read your settings from your account. Nothing was changed. Reload the page to try again.';
 // Reads a file that something is written back over. A missing file is
@@ -5241,7 +5245,7 @@ async function readJsonStrict(path, userId, what = READ_FAILED) {
     }
     catch (e) {
         logWarn('could not check ' + path + ': ' + String((e && e.message) || e));
-        throw new ReadFailed(what);
+        throw new ReadFailed(what, (e && e.message) || e);
     }
     if (!exists)
         return null;
@@ -5254,7 +5258,7 @@ async function readJsonStrict(path, userId, what = READ_FAILED) {
         if (typeof spindle.userStorage.exists !== 'function' && /not found|no such|enoent/i.test(String((e && e.message) || e)))
             return null;
         logWarn('could not read ' + path + ': ' + String((e && e.message) || e));
-        throw new ReadFailed(what);
+        throw new ReadFailed(what, (e && e.message) || e);
     }
     if (!raw)
         return null;
@@ -5280,15 +5284,29 @@ async function readJson(path, userId) {
         return null;
     }
 }
+// What Lumiverse said when the last write for an account failed, so the
+// message about it can give the reason. Kept per account.
+const writeWhy = new Map();
 async function writeJson(path, value, userId) {
     try {
         await spindle.userStorage.write(path, JSON.stringify(value), userId);
+        writeWhy.delete(String(userId || ''));
         return true;
     }
     catch (e) {
-        logWarn('could not save ' + path + ': ' + String((e && e.message) || e));
+        const why = String((e && e.message) || e);
+        logWarn('could not save ' + path + ': ' + why);
+        writeWhy.set(String(userId || ''), why);
         return false;
     }
+}
+// The reason as a sentence to add to a message, or '' when none is known.
+function saidWhy(why) {
+    const w = String(why == null ? '' : why).trim().replace(/[.\s]+$/, '');
+    return w ? ' Lumiverse said: ' + w + '.' : '';
+}
+function writeSaid(userId) {
+    return saidWhy(writeWhy.get(String(userId || '')));
 }
 // The picture behind a video, as a data URL, in a file of its own. It is
 // made on the reader's device, at most 1920 pixels on its long side.
@@ -5677,7 +5695,7 @@ const BUILT_IN_SCENE_MOODS = [
     { id: 'sad', name: 'Sad', about: 'Loss, hurt or grief.', search: 'sad piano music' },
     { id: 'tense', name: 'Tense', about: 'Something could go wrong. Arguments, threats and waiting.', search: 'tense suspense music' },
     { id: 'scary', name: 'Scary', about: 'Fear and horror. Something is out there.', search: 'horror dark ambient music' },
-    { id: 'action', name: 'Action', about: 'A fight, a chase or a race against time.', search: 'action battle music' },
+    { id: 'action', name: 'Action', about: 'Fights, chases and races against time.', search: 'action battle music' },
     { id: 'mysterious', name: 'Mysterious', about: 'Something hidden, strange or not yet known.', search: 'mysterious ambient music' },
 ];
 const SCENE_MOODS_MAX = 30;
@@ -6776,11 +6794,11 @@ async function panelRequest(p, userId) {
             case 'save': {
                 const clean = cleanSettings(p.settings);
                 const ok = await saveSettings(userId, clean);
-                answer({ type: 'saved', ok, settings: clean });
+                answer({ type: 'saved', ok, settings: clean, why: ok ? '' : writeWhy.get(String(userId || '')) || '' });
                 if (ok)
                     await dropLeftBgs(clean, userId, cleanHeld(p.hold));
                 if (!ok)
-                    notify('warning', 'Your Auto Foley settings could not be saved. They will be lost when the page reloads.', userId);
+                    notify('warning', 'Your Auto Foley settings could not be saved. They will be lost when the page reloads.' + writeSaid(userId), userId);
                 return;
             }
             case 'direct_stop': {
@@ -7190,7 +7208,7 @@ async function panelRequest(p, userId) {
                 if (text.length > PROJECT_MAX_CHARS)
                     return answer({ type: 'project_saved', ok: false, error: 'This project is too large to save. Take out some shapes or notes.' });
                 if (!(await writeJson(projectFile(id), Object.assign({ id, name }, body), userId)))
-                    return answer({ type: 'project_saved', ok: false, error: 'The project could not be saved to your account.' });
+                    return answer({ type: 'project_saved', ok: false, error: 'The project could not be saved to your account.' + writeSaid(userId) });
                 const was = list.find((x) => x.id === id);
                 const entry = {
                     id, name: was ? was.name : name, folder: typeof p.folder === 'string' ? str(p.folder, 40).replace(/[^a-z0-9_-]/gi, '') : was ? was.folder : '', at: Date.now(), keptKey: body.keptKey,
@@ -7199,7 +7217,7 @@ async function panelRequest(p, userId) {
                 };
                 const next = list.filter((x) => x.id !== id).concat([entry]);
                 if (!(await writeJson(PROJECT_INDEX, next, userId)))
-                    return answer({ type: 'project_saved', ok: false, error: 'The list of projects could not be saved to your account.' });
+                    return answer({ type: 'project_saved', ok: false, error: 'The list of projects could not be saved to your account.' + writeSaid(userId) });
                 return answer({ type: 'project_saved', ok: true, id, list: next });
             }
             case 'project_edit': {
@@ -7213,7 +7231,7 @@ async function panelRequest(p, userId) {
                 if (typeof p.folder === 'string')
                     e.folder = str(p.folder, 40).replace(/[^a-z0-9_-]/gi, '');
                 const ok = await writeJson(PROJECT_INDEX, list, userId);
-                return answer({ type: 'project_edited', ok, list, error: ok ? '' : 'The change could not be saved to your account.' });
+                return answer({ type: 'project_edited', ok, list, error: ok ? '' : 'The change could not be saved to your account.' + writeSaid(userId) });
             }
             case 'project_dup': {
                 const list = await projectIndex(userId);
@@ -7228,10 +7246,10 @@ async function panelRequest(p, userId) {
                 const id = newProjectId(list);
                 const name = (e.name + ' copy').slice(0, 80);
                 if (!(await writeJson(projectFile(id), Object.assign({}, v, { id, name }), userId)))
-                    return answer({ type: 'project_duped', ok: false, error: 'The copy could not be saved to your account.' });
+                    return answer({ type: 'project_duped', ok: false, error: 'The copy could not be saved to your account.' + writeSaid(userId) });
                 const next = list.concat([Object.assign({}, e, { id, name, at: Date.now() })]);
                 const ok = await writeJson(PROJECT_INDEX, next, userId);
-                return answer({ type: 'project_duped', ok, id, list: next, error: ok ? '' : 'The list of projects could not be saved to your account.' });
+                return answer({ type: 'project_duped', ok, id, list: next, error: ok ? '' : 'The list of projects could not be saved to your account.' + writeSaid(userId) });
             }
             case 'project_drop': {
                 const list = await projectIndex(userId);
@@ -7242,7 +7260,7 @@ async function panelRequest(p, userId) {
                 catch (_) { }
                 const next = list.filter((x) => x.id !== id);
                 const ok = await writeJson(PROJECT_INDEX, next, userId);
-                return answer({ type: 'project_dropped', ok, list: next, error: ok ? '' : 'The project could not be deleted from your account.' });
+                return answer({ type: 'project_dropped', ok, list: next, error: ok ? '' : 'The project could not be deleted from your account.' + writeSaid(userId) });
             }
             case 'video_list':
                 return answer({ type: 'videos', ok: true, list: await videoIndex(userId) });
@@ -7264,7 +7282,7 @@ async function panelRequest(p, userId) {
                 if (JSON.stringify(rec).length > PROJECT_MAX_CHARS)
                     return answer({ type: 'video_saved', ok: false, error: 'The look of this video is too large to keep. Take out some shapes or notes.' });
                 if (!(await writeJson(videoFile(id), rec, userId)))
-                    return answer({ type: 'video_saved', ok: false, error: 'The record of this video could not be saved to your account.' });
+                    return answer({ type: 'video_saved', ok: false, error: 'The record of this video could not be saved to your account.' + writeSaid(userId) });
                 const entry = {
                     id, at: Date.now(), file, keptKey: body.keptKey,
                     backs: (body.look.videoBacks || []).map((b) => b.id), marks: (body.look.videoMarks || []).map((m) => m.id),
@@ -7277,7 +7295,7 @@ async function panelRequest(p, userId) {
                         await spindle.userStorage.delete(videoFile(id), userId);
                     }
                     catch (_) { }
-                    return answer({ type: 'video_saved', ok: false, error: 'The list of videos you made could not be saved to your account.' });
+                    return answer({ type: 'video_saved', ok: false, error: 'The list of videos you made could not be saved to your account.' + writeSaid(userId) });
                 }
                 for (const old of list.slice(VIDEOS_MAX - 1)) {
                     try {
@@ -7340,7 +7358,9 @@ async function panelRequest(p, userId) {
                 // and scripts are never in it.
                 try {
                     const s = await loadSettings(userId);
-                    const out = { backgrounds: {}, marks: {}, stickers: {}, moods: {}, fonts: [], projects: [] };
+                    // The folders the projects sit in go too, so a project put back
+                    // lands in its folder rather than under Not in a folder.
+                    const out = { backgrounds: {}, marks: {}, stickers: {}, moods: {}, fonts: [], projects: [], folders: s.projectFolders };
                     const bgIds = (await bgIndex(userId)).concat(s.videoBacks.map((b) => b.id));
                     for (const id of bgIds.filter((x, i) => bgIds.indexOf(x) === i)) {
                         const pic = await readVideoBgStrict(id, userId);
@@ -7989,7 +8009,7 @@ async function panelRequest(p, userId) {
         logWarn('panel request ' + type + ' failed: ' + String((e && e.message) || e));
         // A read that failed says so in its own words, and nothing was saved.
         if (e instanceof ReadFailed)
-            answer({ type: 'failed', of: type, readFailed: true, error: e.message });
+            answer({ type: 'failed', of: type, readFailed: true, error: e.message, why: e.why });
         else
             answer({ type: 'failed', of: type, error: 'Something went wrong in Auto Foley\'s backend: ' + String((e && e.message) || e) });
     }
