@@ -149,7 +149,7 @@ function answer(msg) {
       // restarts for an update, for as many tries as set.
       if (window.__loadSilent > 0) { window.__loadSilent--; window.__loadAsks = (window.__loadAsks || 0) + 1; return; }
       // An account whose settings cannot be read, for as many tries as set.
-      if (window.__loadFails > 0) { window.__loadFails--; window.__loadAsks = (window.__loadAsks || 0) + 1; return reply({ type: 'failed', of: 'load', readFailed: true, error: 'Auto Foley could not read your settings from your account. Nothing was changed. Reload the page to try again.' }); }
+      if (window.__loadFails > 0) { window.__loadFails--; window.__loadAsks = (window.__loadAsks || 0) + 1; return reply({ type: 'failed', of: 'load', readFailed: true, error: 'Auto Foley could not read your settings from your account. Nothing was changed. Reload the page to try again. Lumiverse said: EIO: the disk is busy.', why: 'EIO: the disk is busy' }); }
       window.__loadAsks = (window.__loadAsks || 0) + 1;
       return reply({ type: 'state', fresh: window.__fresh !== false, settings: window.__settings, sounds: window.__sounds, hasKey: true, hasFsKey: !!window.__fsKeyNote, fsKeyNote: window.__fsKeyNote || '', builtInPrompt: '<the_director>\\nYou direct.\\n</the_director>', builtInSkips: '^[ \\\\t]*\\\\|.*\\\\|[ \\\\t]*$\\n【[^】\\\\n]*】', version: '0', decisions: true });
     case 'save': window.__saves = (window.__saves || 0) + 1; window.__hold = msg.hold; window.__settings = msg.settings; return reply({ type: 'saved', ok: true, settings: msg.settings });
@@ -814,7 +814,8 @@ if (section("scale")) {
 if (section("perform")) {
   console.log("Performing a message from its button");
   // CORS proxy refused, so Debug info can be seen to name it.
-  const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, "window.__granted = ['generation', 'decisions', 'ui_panels', 'app_manipulation'];");
+  // A Pronunciations list that names the cast, which Debug info counts.
+  const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, "window.__granted = ['generation', 'decisions', 'ui_panels', 'app_manipulation']; window.__settings.sayAs = 'Ysolde = YIZ-old\\nWyn = WIN';");
   const btn = page.locator('#mount [data-af-slot="message"]');
   check((await btn.count()) === 1, "the message gets one Auto Foley button");
   check((await btn.getAttribute("class")).includes("_actionBtn_ab12c_3"), "the button wears the host button's class");
@@ -949,6 +950,7 @@ if (section("perform")) {
   check(/\ntime: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(UTC[+-]\d+(:\d\d)?\)\n/.test(report), "its time is the reader's own, with the zone (" + (report.match(/\ntime: [^\n]*/) || [""])[0] + ")");
   check(report.includes("cors_proxy = MISSING"), "a missing permission is named");
   check(!/Ysolde|Ferryman|Wyn/.test(report), "no cast name is in the report");
+  check(/\n  sayAs: 2 entries\n/.test(report), "the Pronunciations list is counted, not shown (" + (report.match(/\n  sayAs[^\n]*/) || [""])[0] + ")");
   check(report.includes("[npc 1] now has the voice"), "a Log line that names someone uses their role instead");
   check(!report.includes("You are late"), "no message text is in the report");
   await page.evaluate(() => Array.from(document.querySelectorAll('.af-between')).find((r) => r.textContent.startsWith('The last script')).querySelector('.af-box').click());
@@ -5021,22 +5023,27 @@ if (section("bug report edge")) {
   for (const size of SIZES) {
     const { context, page, errors } = await open(THEMES[0], size);
     // A box that does light up, so a screenshot that shows no change is
-    // known to be able to show one.
+    // known to be able to show one: the Director prompt on its card.
     await toTab(page, "director");
     await page.waitForTimeout(250);
-    await page.locator('.af-card:has(textarea.af-tall) .af-btn:has-text("Expand")').click();
-    await page.waitForTimeout(400);
-    check(await edgeOnFocus(page, ".af-bigbox textarea", false), size.name + ": the Director prompt at full size does light up when focused, so the screenshots can show it");
+    await page.locator("textarea.af-tall").first().scrollIntoViewIfNeeded();
+    check(await edgeOnFocus(page, "textarea.af-tall", false), size.name + ": the Director prompt on its card lights up when focused, so the screenshots can show it");
     if (!size.touch) {
-      await page.evaluate(() => document.querySelector(".af-bigbox textarea").blur());
-      const b = await page.locator(".af-bigbox textarea").boundingBox();
+      await page.evaluate(() => document.querySelector("textarea.af-tall").blur());
+      const b = await page.locator("textarea.af-tall").first().boundingBox();
       await page.mouse.move(1, 1);
       await page.waitForTimeout(400);
-      const away = await drawn(page, ".af-bigbox textarea");
+      const away = await drawn(page, "textarea.af-tall");
       await page.mouse.move(b.x + b.width / 2, b.y + 40);
       await page.waitForTimeout(400);
-      check(!away.equals(await drawn(page, ".af-bigbox textarea")), size.name + ": and lights up when pointed at, so the screenshots can show that too");
+      check(!away.equals(await drawn(page, "textarea.af-tall")), size.name + ": and lights up when pointed at, so the screenshots can show that too");
     }
+    // The same prompt at full size takes no mark: a mark there draws a line
+    // around the whole window, which comes and goes with every tap.
+    await page.evaluate(() => document.querySelector("textarea.af-tall").blur());
+    await page.locator('.af-card:has(textarea.af-tall) .af-btn:has-text("Expand")').click();
+    await page.waitForTimeout(400);
+    check(!(await edgeOnFocus(page, ".af-bigbox textarea", !size.touch)), size.name + ": the Director prompt opened with Expand looks the same when focused" + (size.touch ? "" : " or pointed at"));
     await page.locator('.af-bigbox .af-btn:has-text("Cancel")').click();
     await page.waitForTimeout(400);
     await toTab(page, "settings");
@@ -9677,6 +9684,7 @@ if (section("account read fails")) {
   const early = await page.evaluate(() => ({ saves: window.__saves || 0, told: (window.__sent || []).filter((m) => m.type === "notify" && /could not read your settings/.test(m.text)).length }));
   check(early.saves === 0, "nothing is saved to the account while it cannot be read (" + early.saves + " saves)");
   check(early.told === 1, "the reader is told once (" + early.told + ")");
+  check(await page.evaluate(() => (window.__sent || []).some((m) => m.type === "notify" && /could not read your settings.*Lumiverse said: EIO: the disk is busy\./.test(m.text))), "and the warning gives the reason Lumiverse gave");
   await page.waitForTimeout(10500);
   check((await page.evaluate(() => window.__loadAsks || 0)) >= 2, "it asks again after 10 seconds");
   check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
@@ -12430,7 +12438,9 @@ if (section("built-in animations")) {
 if (section("full backup")) {
   console.log("A full backup holds pictures, fonts and projects, says its size, and a file put back says what it restored and skipped");
   for (const size of SIZES) {
-    const { context, page, errors } = await open(THEMES[0], size, 1, `window.__settings.exportParts = ["settings", "files"]; window.__settings.importParts = ["files"];`);
+    // The backup carries a project folder too, which a project kept in it can
+    // name, so its projects come back inside it.
+    const { context, page, errors } = await open(THEMES[0], size, 1, `window.__settings.exportParts = ["settings", "files"]; window.__settings.importParts = ["files"]; window.__backupFiles = { backgrounds: {}, marks: {}, stickers: { k9: "data:image/png;base64,AAAA" }, moods: {}, fonts: [], projects: [], folders: [{ id: "f1", name: "Harbor clips", open: true }] };`);
     await page.click('.af-tab[data-tab="settings"]');
     await page.waitForTimeout(400);
     const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }).catch(() => null), page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Export to file").click())]);
@@ -12453,6 +12463,8 @@ if (section("full backup")) {
     await page.waitForTimeout(900);
     const after = await page.evaluate(() => document.body.textContent);
     check(/Put back 1 sticker/.test(after), size.name + ": putting a backup back says what was restored");
+    const folders = await page.evaluate(() => window.__settings.projectFolders || []);
+    check(folders.length === 1 && folders[0].id === "f1" && folders[0].name === "Harbor clips" && /1 project folder/.test(after), size.name + ": and its project folders come back, and it says so (" + JSON.stringify(folders) + ")");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }

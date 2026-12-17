@@ -56,8 +56,8 @@ Once a message has been performed, a small player sits under its text, with Back
 
 **Start here**
 
-- [Getting started](docs/getting-started.md): set it up and perform your first message
 - [Questions people ask](docs/questions.md): short answers to the questions people ask most, with links to the detail
+- [Getting started](docs/getting-started.md): set it up and perform your first message
 - [When something goes wrong](docs/troubleshooting.md): what to check, in order, when nothing plays or a line has no acting
 - [The Studio: lessons and guide](docs/studio-tour.md): make a video of a performance, and answers to common questions
 - [The Stage tab](docs/stage.md): now playing, the Mixer, the Log, the players and the lit words

@@ -38,7 +38,7 @@ Type its name under **Or type a model ID** on the Settings tab. For S3 Pro, type
 
 **How do I use Chatterbox or OpenVox on my own computer?**
 
-Follow the steps in [Chatterbox](engines.md#chatterbox) or [OmniVoice, through OpenVox](engines.md#omnivoice-through-openvox).
+Each has its own steps, on the page about voice engines. See [Chatterbox](engines.md#chatterbox) or [OmniVoice, through OpenVox](engines.md#omnivoice-through-openvox).
 
 **How do I turn it off in one chat only?**
 
@@ -55,6 +55,8 @@ The boxes about a person's voice have a limit to keep what you write short. A sh
 Each of these boxes shows a count under it, such as "120 of 1000 characters". It stops taking text at the limit, so what you see is what is saved.
 
 The Director's prompt, its notes, **Patterns to leave out**, **Your own faces** and both **Pronunciations** lists have no limit, so you can write as much as you need there.
+
+See [How much a box holds](cast.md#how-much-a-box-holds).
 
 ## Voices and engines
 

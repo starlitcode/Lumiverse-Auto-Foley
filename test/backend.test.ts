@@ -2534,9 +2534,16 @@ describe("a read that fails never writes", () => {
     const out = await h.ask({ type: "load" });
     const failed = out.find((m: any) => m.type === "failed");
     expect(failed && failed.readFailed).toBe(true);
-    expect(failed.error).toBe("Auto Foley could not read your settings from your account. Nothing was changed. Reload the page to try again.");
+    expect(failed.error).toBe("Auto Foley could not read your settings from your account. Nothing was changed. Reload the page to try again. Lumiverse said: EIO: the disk is busy.");
     await h.ask(msg);
     expect(h.files.get(settingsKey)).toBe(before);
+  });
+
+  test("settings that cannot be saved say the reason Lumiverse gave", async () => {
+    const h = host({ failWrite: (p) => p === "settings.json" });
+    const out = await h.ask({ type: "save", settings: { autoplay: true } });
+    expect(out.find((m: any) => m.type === "saved").ok).toBe(false);
+    expect(h.toasts.some((t: any) => /could not be saved.*Lumiverse said: ENOSPC: the disk is full\./.test(t.text || t.message || ""))).toBe(true);
   });
 
   test("saved scripts that cannot be read are not written over", async () => {
@@ -3424,8 +3431,11 @@ describe("full backup", () => {
     await a.ask({ type: "mark_pic_put", id: "w1", picture: pic }, "u1");
     await a.ask({ type: "font_upload", name: "Lantern.ttf", base64: a.box.toBase64(font) }, "u1");
     await a.ask({ type: "project_put", name: "Quay", project: { look: {}, keptKey: "", trim: { from: 0, to: 0 }, hand: {} } }, "u1");
+    await a.ask({ type: "save", settings: { videoBacks: [{ id: "main", kind: "picture" }], videoStickers: [{ id: "k1" }], videoMarks: [{ id: "w1", pic: true }], projectFolders: [{ id: "f1", name: "Harbor clips", open: true }] } }, "u1");
     const got = (await a.ask({ type: "backup_files" }, "u1")).find((m: any) => m.type === "backup_files");
     expect(got.ok).toBe(true);
+    // The folders the projects sit in, so they come back inside them.
+    expect(got.files.folders).toEqual([{ id: "f1", name: "Harbor clips", open: true }]);
     expect(Object.keys(got.files.backgrounds)).toEqual(["main"]);
     expect(Object.keys(got.files.stickers)).toEqual(["k1"]);
     expect(Object.keys(got.files.marks)).toEqual(["w1"]);
@@ -3629,7 +3639,7 @@ describe("projects", () => {
     const out = await h.ask({ type: "project_put", name: "Two", project: { look, keptKey: "" } });
     const failed = out.find((m: any) => m.type === "failed");
     expect(failed && failed.readFailed).toBe(true);
-    expect(failed.error).toBe("Your projects could not be read from your account. Nothing was changed.");
+    expect(failed.error).toBe("Your projects could not be read from your account. Nothing was changed. Lumiverse said: EIO: the disk is busy.");
     expect(h.files.get(key)).toBe(before);
     const many = host();
     for (let k = 0; k < 100; k++) await many.ask({ type: "project_put", name: "P" + k, project: { look, keptKey: "" } });
@@ -3703,7 +3713,7 @@ describe("videos made", () => {
     const out = await h.ask({ type: "video_put", file: "two.mp4", video: { look, keptKey: "" } }, "u1");
     const failed = out.find((m: any) => m.type === "failed");
     expect(failed && failed.readFailed).toBe(true);
-    expect(failed.error).toBe("The list of videos you made could not be read from your account. Nothing was changed.");
+    expect(failed.error).toBe("The list of videos you made could not be read from your account. Nothing was changed. Lumiverse said: EIO: the disk is busy.");
     expect(out.some((m: any) => m.type === "video_saved")).toBe(false);
     expect(h.files.get("u1/videos/index.json")).toBe(before);
     expect([...h.files.keys()].filter((k) => k.startsWith("u1/videos/")).length).toBe(2);

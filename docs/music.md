@@ -32,7 +32,7 @@ The Director picks from the **Scene moods** list, under **Scene music** on the S
 | Sad | Loss, hurt or grief. | sad piano music |
 | Tense | Something could go wrong. Arguments, threats and waiting. | tense suspense music |
 | Scary | Fear and horror. Something is out there. | horror dark ambient music |
-| Action | A fight, a chase or a race against time. | action battle music |
+| Action | Fights, chases and races against time. | action battle music |
 | Mysterious | Something hidden, strange or not yet known. | mysterious ambient music |
 
 ### Changing the moods
