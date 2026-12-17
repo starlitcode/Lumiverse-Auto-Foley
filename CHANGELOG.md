@@ -17,7 +17,7 @@ _2026-12-17_
 
 ### Changed
 
-- **The Cast page says who gets a voice picked for them.** It said only people the AI added got a voice picked. Anyone but the narrator with no voice picked gets one the first time they speak, including people you add. **Questions people ask** now answers whether you have to pick a voice for everyone. Asked about by a Discord user.
+- **An empty Voice says a voice will be picked.** On a card with no voice picked, **Voice** said **The connection's voice**. Anyone but the narrator gets a voice of their own the first time they speak, so it now says **Picked when they first speak**. The narrator still says **The connection's voice**. The Cast page also said only people the AI added got a voice picked, and now says it is anyone, including people you add. **Questions people ask** answers whether you have to pick a voice for everyone. Asked about by a Discord user.
 - **Rows pass behind the held tabs.** When you scroll, the rows pass behind the row of tabs held at the top and show in the small gap above it, up to the top edge. Before, they stopped at a hard line under a solid band.
 
 ### Fixed

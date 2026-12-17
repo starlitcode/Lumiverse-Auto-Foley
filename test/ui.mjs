@@ -6952,6 +6952,16 @@ if (section("new person")) {
     await name.fill("Wrenna Quill");
     await page.waitForTimeout(200);
     check(((await card.locator(".af-person-name b").textContent()) || "") === "Wrenna Quill", size.name + ": typing a name changes the header as it is typed");
+    // With no voice picked, someone new gets one the first time they speak,
+    // and the card says so. The narrator uses the connection's own voice.
+    const empty = await page.evaluate(() => {
+      const c = [...document.querySelectorAll('.af-person[data-open="true"]')].pop();
+      const n = document.querySelector('.af-person[data-kind="narrator"]');
+      const sel = c.querySelector('[data-af-row="castVoice"] select');
+      return { head: c.querySelector(".af-person-name span").textContent, first: sel && sel.options[0] ? sel.options[0].textContent : "", narrator: n ? n.querySelector(".af-person-name span").textContent : "" };
+    });
+    check(empty.head === "Picked when they first speak" && empty.first === "Picked when they first speak", size.name + ": with no voice picked, the card says a voice is picked when they first speak (" + JSON.stringify(empty) + ")");
+    check(empty.narrator === "The connection’s voice", size.name + ": the narrator with no voice picked says it uses the connection's voice (" + JSON.stringify(empty) + ")");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
