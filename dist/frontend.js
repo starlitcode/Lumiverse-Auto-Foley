@@ -4467,14 +4467,20 @@ export function setup(ctx, overrides) {
             return narratorName();
         return shownName(memberFor(String(line.speaker || ''))) || String(line.speaker || '');
     }
-    // Someone the AI added has no voice yet. They get one from the
-    // connection's voices that matches their gender and nobody in the cast
-    // uses, so two new people never sound the same.
+    // Anyone but the narrator with no voice yet, whether the AI added them
+    // or the reader did, gets one from the connection's voices that matches
+    // their gender and nobody in the cast uses, so two people never sound
+    // the same. The narrator uses the connection's own voice.
     // Lines are made ahead, several at once, so two lines of one new person
     // can ask together. One pick is made for each person, and every line waits
     // for it. Two picks would give the lines two voices, and the line made
     // with the voice not kept would be made again on the next play.
     const picking = new Map();
+    // What an empty Voice means for this person, as the card and its list
+    // say it.
+    function noVoiceLabel(m) {
+        return m.kind === 'narrator' ? 'The connection’s voice' : 'Picked when they first speak';
+    }
     function voiceForNew(m, conn) {
         if (!conn || pickOf(m, conn).voice)
             return Promise.resolve();
@@ -20083,7 +20089,7 @@ export function setup(ctx, overrides) {
             c.querySelector('.af-person-name b').textContent = name || 'No name yet';
             c.querySelector('.af-person-head .af-avatar').innerHTML = faceHtml(m, name);
             const pick = pickOf(m, connOf(m));
-            c.querySelector('.af-person-name span').textContent = m.muted ? 'Not voiced' : pick.voiceName || pick.voice || 'The connection’s voice';
+            c.querySelector('.af-person-name span').textContent = m.muted ? 'Not voiced' : pick.voiceName || pick.voice || noVoiceLabel(m);
             // The label beside the name follows Who they are as it changes.
             c.setAttribute('data-kind', m.kind);
             const badgeNow = c.querySelector('.af-person-head .af-badge');
@@ -21109,7 +21115,7 @@ export function setup(ctx, overrides) {
             // changes while it loads. The picked voice keeps the same words in the
             // list as it had before the list came.
             const first = cn ? pickOf(m, cn) : { voice: '', voiceName: '', model: '' };
-            const firstLabel = first.voice ? first.voiceName || first.voice : 'The connection’s voice';
+            const firstLabel = first.voice ? first.voiceName || first.voice : noVoiceLabel(m);
             const vwrap = el('<div class="af-selwrap"><select class="af-field" id="' + vid + '"><option value="' + esc(first.voice) + '" selected>' + esc(firstLabel) + '</option></select></div>');
             const vs = vwrap.firstElementChild;
             voiceField.appendChild(vwrap);
@@ -21149,7 +21155,7 @@ export function setup(ctx, overrides) {
             }
             const fillVoices = (got) => {
                 const now = pickOf(m, cn);
-                const opts = [{ id: '', label: 'The connection’s voice' }].concat(got.voices.map((v) => ({ id: String(v.id), label: String(v.id) === now.voice ? firstLabel : String(v.name || v.id) + (v.gender ? ' (' + v.gender + ')' : '') })));
+                const opts = [{ id: '', label: noVoiceLabel(m) }].concat(got.voices.map((v) => ({ id: String(v.id), label: String(v.id) === now.voice ? firstLabel : String(v.name || v.id) + (v.gender ? ' (' + v.gender + ')' : '') })));
                 if (now.voice && !opts.some((o) => o.id === now.voice))
                     opts.push({ id: now.voice, label: firstLabel });
                 vs.innerHTML = opts.map((o) => '<option value="' + esc(o.id) + '"' + (o.id === now.voice ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('');

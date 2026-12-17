@@ -68,7 +68,7 @@ Yes. On the Cast tab, type its name or ID in the **Voice** box and leave the box
 
 **Do I have to pick a voice for everyone in the cast?**
 
-No. Leave **Voice** on **The connection's voice**. The first time that person speaks, Auto Foley picks one of your connection's voices that nobody else in the cast uses. It looks for one that matches their **Voice type**, and their **Acting notes** when the voice list has descriptions. The voice is saved on their card, and you can change it. This works for people you add and people the AI adds. The narrator is different: with no voice picked, the narrator uses the connection's own voice. See [How people join](cast.md#how-people-join).
+No. Leave **Voice** on **Picked when they first speak**. The first time that person speaks, Auto Foley picks one of your connection's voices that nobody else in the cast uses. It looks for one that matches their **Voice type**, and their **Acting notes** when the voice list has descriptions. The voice is saved on their card, and you can change it. This works for people you add and people the AI adds. The narrator is different: with no voice picked, the narrator uses the connection's own voice. See [How people join](cast.md#how-people-join).
 
 **Why did someone new get a voice I did not pick?**
 
