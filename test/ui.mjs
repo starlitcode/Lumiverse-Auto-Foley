@@ -4982,7 +4982,7 @@ if (section("dropdown press")) {
 }
 
 if (section("bug report edge")) {
-  console.log("The Debug info box keeps its plain edge when focused or pointed at, on the card and at full size");
+  console.log("The Debug info box lights up like other boxes on the card, and keeps its plain edge at full size");
   // What is drawn along the edge, from four thin screenshots around the
   // border, before and after it takes focus. Only the edge: focus moves the
   // cursor and can scroll the text inside, which is not what this is about.
@@ -5051,8 +5051,21 @@ if (section("bug report edge")) {
     await page.locator('.af-btn:has-text("Build preview")').click();
     await page.waitForTimeout(200);
     await page.locator('textarea[aria-label="Debug info"]').scrollIntoViewIfNeeded();
-    check(!(await edgeOnFocus(page, 'textarea.af-debugarea[aria-label="Debug info"]', !size.touch)), size.name + ": the Debug info box on the card looks the same when focused" + (size.touch ? "" : " or pointed at"));
-    await page.locator('.af-card:has(textarea.af-debugarea) .af-btn:has-text("Expand")').click();
+    // The Debug info box is typed in, to take out anything private, so it
+    // lights up like every other box.
+    check(await edgeOnFocus(page, 'textarea[aria-label="Debug info"]', false), size.name + ": the Debug info box on the card lights up when focused");
+    if (!size.touch) {
+      await page.evaluate(() => document.querySelector('textarea[aria-label="Debug info"]').blur());
+      const b = await page.locator('textarea[aria-label="Debug info"]').boundingBox();
+      await page.mouse.move(1, 1);
+      await page.waitForTimeout(400);
+      const away = await drawn(page, 'textarea[aria-label="Debug info"]');
+      await page.mouse.move(b.x + b.width / 2, b.y + 40);
+      await page.waitForTimeout(400);
+      check(!away.equals(await drawn(page, 'textarea[aria-label="Debug info"]')), size.name + ": and lights up when pointed at");
+      await page.mouse.move(1, 1);
+    }
+    await page.locator('.af-card:has(textarea[aria-label="Debug info"]) .af-btn:has-text("Expand")').click();
     await page.waitForTimeout(400);
     check(!(await edgeOnFocus(page, ".af-bigbox textarea", !size.touch)), size.name + ": the Debug info box opened with Expand looks the same when focused" + (size.touch ? "" : " or pointed at"));
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
@@ -12354,7 +12367,7 @@ if (section("result lines go away")) {
     check(after.text === "" && faded >= 3, where + ": and goes when the box is edited, fading over several frames (" + JSON.stringify({ after, faded }) + ")");
     check(Math.abs(after.h - built.h) < 1 || seen.filter((f, i) => i && f.h !== seen[i - 1].h).length >= 3, where + ": its space does not jump (" + JSON.stringify(seen.map((f) => f.h)) + ")");
     // Copy is a short word that goes by itself.
-    await press(page.locator('.af-card:has(textarea.af-debugarea) .af-btn:has-text("Copy")'));
+    await press(page.locator('.af-card:has(textarea[aria-label="Debug info"]) .af-btn:has-text("Copy")'));
     await page.waitForTimeout(300);
     const copied = await status();
     await page.waitForTimeout(4400);

@@ -2311,12 +2311,11 @@ html[data-af-still] .af-q { transition: none; }
 }
 input.af-field[readonly], textarea.af-field[readonly] { caret-color: transparent !important; }
 input.af-field:focus, textarea.af-field:focus { outline: none; border-color: var(--af-accent); box-shadow: 0 0 0 2px var(--af-accent-soft); }
-/* The Debug info box keeps its plain edge while typed in or pointed at, as
-   in Auto Retry. So does the big editor Expand opens, as in Auto Retry and
-   Auto Refine: it is one box filling the screen, so a mark for focus or for
-   the pointer draws a colored line around the whole window, and it comes and
-   goes with every tap on and off the text. */
-textarea.af-field.af-debugarea:focus, textarea.af-field.af-bigta:focus, textarea.af-field.af-bigta:focus-visible { outline: none; border-color: var(--af-line); box-shadow: none; }
+/* The big editor Expand opens keeps its plain edge while typed in or pointed
+   at, as in Auto Retry and Auto Refine: it is one box filling the screen, so
+   a mark for focus or for the pointer draws a colored line around the whole
+   window, and it comes and goes with every tap on and off the text. */
+textarea.af-field.af-bigta:focus, textarea.af-field.af-bigta:focus-visible { outline: none; border-color: var(--af-line); box-shadow: none; }
 select.af-field { cursor: pointer; }
 /* A pressed dropdown keeps its plain edge, as in Auto Retry and Auto Refine:
    the list opening is what shows it was pressed. */
@@ -2339,9 +2338,8 @@ input.af-field[type=search]::-webkit-search-cancel-button {
 textarea.af-field { resize: vertical; min-height: 64px; }
 textarea.af-mono, .af-mono { font-family: var(--lumiverse-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; }
 textarea.af-tall { min-height: 260px; }
-/* A Debug info box and the big editor take no mark on hover either, the
-   same as on focus. */
-@media (hover: hover) { .af-field:hover:not(:focus):not(:disabled):not(.af-debugarea):not(.af-bigta) { border-color: var(--af-accent-line); } }
+/* The big editor takes no mark on hover either, the same as on focus. */
+@media (hover: hover) { .af-field:hover:not(:focus):not(:disabled):not(.af-bigta) { border-color: var(--af-accent-line); } }
 
 .af-seg { display: flex; border-radius: var(--af-r); overflow: hidden; border: 1px solid var(--af-line); }
 .af-segbtn {
@@ -16418,9 +16416,7 @@ export function setup(ctx, overrides) {
     // covers what was opened. Escape or a tap outside keeps what was typed,
     // as Done does. Cancel closes it without the text.
     let closeBig = null;
-    // plain gives the editor the Debug info box's plain edge, with no mark when
-    // it is focused.
-    function openBig(label, initial, done, max, plain) {
+    function openBig(label, initial, done, max) {
         if (closeBig)
             closeBig();
         const over = el('<div class="af-over"></div>');
@@ -16428,8 +16424,6 @@ export function setup(ctx, overrides) {
         box.appendChild(el('<h3 class="af-cardh"><span></span></h3>'));
         box.querySelector('.af-cardh span').textContent = label;
         const ta = el('<textarea class="af-field af-mono af-bigta" spellcheck="false"></textarea>');
-        if (plain)
-            ta.classList.add('af-debugarea');
         ta.value = initial;
         ta.setAttribute('aria-label', label);
         // A viewer, opened with no done, is read only, with no cursor, since a
@@ -16506,7 +16500,7 @@ export function setup(ctx, overrides) {
             if (onChange)
                 onChange(v);
             t.dispatchEvent(new Event('input', { bubbles: true }));
-        }, t.maxLength > 0 ? t.maxLength : undefined, t.classList.contains('af-debugarea')));
+        }, t.maxLength > 0 ? t.maxLength : undefined));
         big.setAttribute('aria-label', 'Open ' + label + ' at full size');
         return big;
     }
@@ -36730,7 +36724,7 @@ export function setup(ctx, overrides) {
             });
             c.appendChild(labelRow(part.label, '', undefined, box));
         }
-        const area = el('<textarea class="af-field af-mono af-debugarea" rows="8" spellcheck="false" aria-label="Debug info" placeholder="Press Build preview to fill this, then edit out anything private before copying."></textarea>');
+        const area = el('<textarea class="af-field af-mono" rows="8" spellcheck="false" aria-label="Debug info" placeholder="Press Build preview to fill this, then edit out anything private before copying."></textarea>');
         const status = el('<p class="af-status"></p>');
         const row = el('<div class="af-row"></div>');
         row.appendChild(button('Build preview', async () => {
