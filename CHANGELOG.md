@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.28.2
+
+_2026-12-17_
+
+### Changed
+
+- **The two Pronunciations boxes are explained.** **Questions people ask** now says why there is a **Pronunciations** box on the Settings tab and a **Pronunciations for them** box on each person's card, and which one is used.
+
+### Fixed
+
+- **Closing a group with a person open in it no longer jumps.** When a group near the end of the Cast tab was closed with a person's card open in it, the groups under it rose into sight first. Then everything above it dropped all at once. Now the rows above and below move together. Opening the group again also no longer moves the rows above it.
+
+---
+
 ## 1.28.1
 
 _2026-12-17_
