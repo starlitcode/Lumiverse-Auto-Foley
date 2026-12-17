@@ -22,6 +22,8 @@ _2026-12-17_
 
 ### Fixed
 
+- **Buttons and data in a reply were read aloud.** A block with a dash in its tag name, such as choice buttons an extension adds under a reply, was read as narration. Such a block is now never read, with what is inside it. Reported by a Discord user.
+- **Tapping outside the big editor threw away what you typed.** Tapping outside the box, or pressing Escape, closed it without saving. Now both keep what you typed, as **Done** does. Only **Cancel** throws it away. Reported by a Discord user.
 - **A tapped tab or button sometimes did not go down.** On a phone, a quick tap could open the tab or press the button without the key moving, most often just after an update or after the page sat idle. The key now goes down on every tap and springs back up.
 - **Start again could delete all saved audio.** With **Keep saved audio** on, Start again with only another part picked, such as Chats or Cast, cleared the saved list in memory. The next message that played then wrote over every saved script. Saved audio is now only touched when its own part is picked.
 - **Start again could say nothing was changed when it had.** If your fonts, sounds or clips could not be read part way through, it said "Nothing was changed" after some parts had already been reset. Everything is now read before anything changes.

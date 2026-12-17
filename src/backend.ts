@@ -2176,6 +2176,12 @@ function cleanForVoice(raw: string, extra?: string[], bound?: ThinkPair[], skips
   // A style or script block is never read, even one that is never closed,
   // since its text is code: colors, gradients and the like.
   t = t.replace(/<(style|script)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ');
+  // A block with a hyphen in its tag name, such as <note-card>...</note-card>,
+  // is never read, with what is inside it. HTML has no element names with a
+  // hyphen, so such a name was made up by an extension or a preset, which asks
+  // the model to write data or buttons into the reply: choices to click,
+  // stats or saved state. Lumiverse draws it as a widget, not as story text.
+  t = t.replace(/<([a-zA-Z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)+)\b[^<>]{0,2000}>[\s\S]{0,20000}?<\/\1\s*>/g, ' ');
   // An HTML tag of any length, by its shape: a name, then attributes whose
   // quoted values may hold any character, > included. A long style, such as
   // a gradient on colored text, goes with the tag.

@@ -136,6 +136,10 @@ Add a pair such as `Ysmere = Iz-meer` under **Pronunciations** on the Settings t
 
 No. If your model uses a thinking tag that is not on the list, add its name under **Extra thinking tag names**. See [Thinking](settings.md#thinking).
 
+**Why does it read a tracker or status block out loud?**
+
+Some presets have the model write a tracker at the end of every reply, inside a tag of its own, such as `<story_state>`. Add the name of the tag around the whole tracker under **Extra thinking tag names** on the Settings tab. One name covers everything inside it, so the tags inside do not need adding. See [Thinking](settings.md#thinking).
+
 ## Costs
 
 **Is Auto Foley free?**

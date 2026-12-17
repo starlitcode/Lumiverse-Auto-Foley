@@ -252,6 +252,15 @@ describe("reading a message", () => {
   const h = host();
   const split = (t: string) => h.box.splitSegments(t).map((s: any) => s.kind + ":" + s.text);
 
+  test("a block with a hyphen in its tag name is not read, with what is inside it", () => {
+    // Choices, stats or saved state an extension or a preset has the model
+    // write into the reply, drawn as a widget and not as story text.
+    expect(split('Ilse set the lantern down. "Stay."\n\n<path-pick>Follow the river</path-pick>\n<path-pick data-n="2">Wait for dawn</path-pick>\n<tally-box>{"coins": 4}</tally-box>')).toEqual([
+      "narration:Ilse set the lantern down.",
+      "speech:Stay.",
+    ]);
+  });
+
   test("quotes are speech and the rest is narration, in order", () => {
     expect(split('Ilse set the lantern down. "You came back." *She did not look up.* "Why?"')).toEqual([
       "narration:Ilse set the lantern down.",
