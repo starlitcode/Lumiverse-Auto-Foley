@@ -12,11 +12,12 @@ _2026-12-16_
 
 ### Added
 
-- **Matches Lumiverse's Glass effects.** With **Glass effects** on in Lumiverse's Theme settings, the row of tabs held at the top of the panel has the same see-through color as the drawer, in place of a solid block. The descriptions and the big editor stay solid and get the same larger shadow as Lumiverse's own pop-ups, and the dimmed page behind the editor is blurred. With **Liquid glass** on, the row of tabs takes the liquid tint, and the descriptions and the big editor turn to glass. The Studio stays as it is.
+- **Matches Lumiverse's Glass effects.** With **Glass effects** on in Lumiverse's Theme settings, the row of tabs held at the top of the panel is see-through like the drawer, in place of a solid block. The rows that scroll under it are blurred, as Lumiverse blurs what is behind the drawer. The descriptions and the big editor stay solid and get the same larger shadow as Lumiverse's own pop-ups, and the dimmed page behind the editor is blurred. With **Liquid glass** on, the row of tabs takes the liquid tint, and the descriptions and the big editor turn to glass. The Studio stays as it is.
 - **A time limit for each line.** A voice service that does not answer a line within 3 minutes is given up on, and the Log says so. Before, a service that stopped answering left the line waiting with no end.
 
 ### Fixed
 
+- **A tapped tab or button sometimes did not go down.** On a phone, a quick tap could open the tab or press the button without the key moving, most often just after an update or after the page sat idle. The key now goes down on every tap and springs back up.
 - **Start again could delete all saved audio.** With **Keep saved audio** on, Start again with only another part picked, such as Chats or Cast, cleared the saved list in memory. The next message that played then wrote over every saved script. Saved audio is now only touched when its own part is picked.
 - **Start again could say nothing was changed when it had.** If your fonts, sounds or clips could not be read part way through, it said "Nothing was changed" after some parts had already been reset. Everything is now read before anything changes.
 - **A sound that could not be deleted or changed said nothing.** The row came back, or the new text stayed in the box, with no message. Now the Log and a warning say so, and the row and text go back to what is saved.
