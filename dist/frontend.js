@@ -16405,17 +16405,22 @@ export function setup(ctx, overrides) {
         }));
         const cancel = button(done ? 'Cancel' : 'Close', () => shut());
         row.appendChild(cancel);
-        if (done)
-            row.appendChild(button('Done', () => {
-                const v = ta.value;
-                shut();
+        // Keeps what was typed, as Done does.
+        const keep = () => {
+            const v = ta.value;
+            shut();
+            if (done)
                 done(v);
-            }, 'af-primary'));
+        };
+        if (done)
+            row.appendChild(button('Done', keep, 'af-primary'));
         box.appendChild(row);
         over.appendChild(box);
+        // A tap outside the box, or Escape, keeps what was typed. Only Cancel
+        // throws it away, so a stray tap never loses an edit.
         const onKey = (e) => {
             if (e && e.key === 'Escape')
-                shut();
+                keep();
         };
         function shut() {
             document.removeEventListener('keydown', onKey, true);
@@ -16434,7 +16439,7 @@ export function setup(ctx, overrides) {
         }
         over.addEventListener('click', (e) => {
             if (e && e.target === over)
-                shut();
+                keep();
         });
         document.addEventListener('keydown', onKey, true);
         (document.body || document.documentElement).appendChild(over);

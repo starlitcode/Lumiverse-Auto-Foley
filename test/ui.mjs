@@ -986,6 +986,26 @@ if (section("perform")) {
   await page.waitForTimeout(600);
   check((await page.evaluate(() => window.__settings.prompt)) === "<my_prompt>Tag lightly.</my_prompt>", "Done writes the text back and saves it");
   check((await page.locator(".af-over").count()) === 0, "and the big editor closes");
+  // A tap outside the box keeps what was typed, as Done does. Only Cancel
+  // throws it away, so a stray tap never loses an edit.
+  await page.locator('.af-card:has(textarea.af-tall) .af-btn:has-text("Expand")').click();
+  await page.waitForTimeout(250);
+  await page.locator(".af-bigbox textarea").fill("<my_prompt>Tag the loud lines.</my_prompt>");
+  await page.mouse.click(4, 4);
+  await page.waitForTimeout(600);
+  check((await page.evaluate(() => window.__settings.prompt)) === "<my_prompt>Tag the loud lines.</my_prompt>" && (await page.locator(".af-over").count()) === 0, "a tap outside the big editor keeps what was typed, and closes it");
+  await page.locator('.af-card:has(textarea.af-tall) .af-btn:has-text("Expand")').click();
+  await page.waitForTimeout(250);
+  await page.locator(".af-bigbox textarea").fill("<my_prompt>Kept by Escape.</my_prompt>");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(600);
+  check((await page.evaluate(() => window.__settings.prompt)) === "<my_prompt>Kept by Escape.</my_prompt>", "Escape keeps what was typed too");
+  await page.locator('.af-card:has(textarea.af-tall) .af-btn:has-text("Expand")').click();
+  await page.waitForTimeout(250);
+  await page.locator(".af-bigbox textarea").fill("<my_prompt>Not kept.</my_prompt>");
+  await page.locator('.af-bigbox .af-btn:has-text("Cancel")').click();
+  await page.waitForTimeout(600);
+  check((await page.evaluate(() => window.__settings.prompt)) === "<my_prompt>Kept by Escape.</my_prompt>", "Cancel throws what was typed away");
 
   console.log("Look and the floating player");
   await toTab(page, "settings");
