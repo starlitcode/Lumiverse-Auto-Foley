@@ -134,6 +134,15 @@ Change **Voice speed** in the Mixer on the Stage tab. See [Voice speed](stage.md
 
 Add a pair such as `Ysmere = Iz-meer` under **Pronunciations** on the Settings tab. See [Pronunciations](settings.md#pronunciations).
 
+**Why are there two Pronunciations boxes?**
+
+They cover different lines:
+
+- **Pronunciations** on the Settings tab is used in every line.
+- **Pronunciations for them** on a person's card on the Cast tab is used only in that person's lines.
+
+Use the second one when one person says a word their own way. For example, everyone says `Ysmere = Iz-meer`, and one person from far away says `Ysmere = Ees-mair`. A word on both lists uses that person's own pair. See [Pronunciations](settings.md#pronunciations).
+
 **Is the model's thinking read aloud?**
 
 No. If your model uses a thinking tag that is not on the list, add its name under **Extra thinking tag names**. See [Thinking](settings.md#thinking).

@@ -5811,6 +5811,86 @@ if (section("display name")) {
   }
 }
 
+if (section("group closes at the end")) {
+  console.log("A group closed with a profile open in it, near the end of the scroll box, moves the rows above and below together");
+  for (const zoom of [1, 1.25, 0.85]) for (const size of SIZES) {
+    const where = size.name + " at zoom " + zoom;
+    const { context, page, errors } = await open(THEMES[0], size, zoom, () => {
+      window.__settings.groups = [{ id: "g1", name: "The harbor", open: true }, { id: "g2", name: "The mill", open: false }, { id: "g3", name: "The pier", open: false }];
+      window.__settings.cast = window.__settings.cast.map((m) => m.id === "b" || m.id === "c" ? Object.assign({}, m, { group: "g1" }) : m.id === "a" ? Object.assign({}, m, { group: "g2" }) : m);
+      // Lumiverse scrolls the drawer, not the page.
+      const st = document.createElement("style");
+      st.textContent = "#drawer{height:" + (innerHeight - 40) + "px;overflow-y:auto;box-sizing:border-box}";
+      document.head.appendChild(st);
+    });
+    await toTab(page, "cast");
+    await page.waitForTimeout(400);
+    await page.locator('.af-group[data-group="g1"] .af-person-head').first().click();
+    await page.waitForTimeout(600);
+    await page.evaluate(async () => {
+      const head = document.querySelector('.af-group[data-group="g1"] .af-group-head');
+      const sc = document.getElementById("drawer");
+      sc.scrollTop = sc.scrollTop + head.getBoundingClientRect().top - sc.getBoundingClientRect().top - 60;
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    // Each frame from the tap on: where the heading is, and where the group
+    // under it is.
+    const track = () =>
+      page.evaluate(() => {
+        const head = document.querySelector('.af-group[data-group="g1"] .af-group-head');
+        const next = document.querySelector('.af-group[data-group="g2"]');
+        window.__pts = [];
+        let n = 0;
+        const go = () => {
+          window.__pts.push([head.getBoundingClientRect().top, next.getBoundingClientRect().top]);
+          if (++n < 40) requestAnimationFrame(go);
+        };
+        requestAnimationFrame(go);
+      });
+    // Pressed from inside the page, as a tap does it: the button takes the
+    // focus, then the click. The test tool's own tap scrolls a zoomed page
+    // first, since it reads its positions without the zoom.
+    const tap = () =>
+      page.evaluate(() => {
+        const b = document.querySelector('.af-group[data-group="g1"] .af-group-toggle');
+        b.focus({ preventScroll: true });
+        b.click();
+      });
+    await track();
+    await tap();
+    await page.waitForTimeout(800);
+    // The count starts at the first frame that moved. That frame takes off
+    // what is out of sight, so the group under it is left out of it.
+    const all = await page.evaluate(() => window.__pts);
+    const first = all.findIndex((p) => p[0] !== all[0][0] || p[1] !== all[0][1]);
+    const pts = all.slice(Math.max(0, first));
+    const end = pts[pts.length - 1];
+    const whole = [0, 1].map((k) => end[k] - pts[0][k]);
+    check(Math.abs(whole[0]) > 40, where + ": the rows above move down as the group closes (" + whole[0].toFixed(0) + " pixels)");
+    const part = (p, k) => (p[k] - pts[0][k]) / (whole[k] || 1);
+    const apart = [];
+    const jumps = [];
+    for (let f = 1; f < pts.length; f++) {
+      for (const k of [0, 1]) if (Math.abs(whole[k]) > 20 && Math.abs(pts[f][k] - pts[f - 1][k]) > 0.35 * Math.abs(whole[k])) jumps.push(f + ":" + k);
+      if (Math.abs(whole[0]) > 20 && Math.abs(whole[1]) > 20 && Math.abs(part(pts[f], 0) - part(pts[f], 1)) > 0.3) apart.push(f + ":" + part(pts[f], 0).toFixed(2) + "/" + part(pts[f], 1).toFixed(2));
+    }
+    check(!apart.length, where + ": the rows above and the rows below move together (" + apart.slice(0, 4).join(" ") + ")");
+    check(!jumps.length, where + ": no row moves more than a third of its way in one frame (" + jumps.join(" ") + ")");
+    // Opened again by a real tap, the browser does not move the scroll to
+    // hold a row under it in place, so the heading stays where it is.
+    await page.waitForTimeout(400);
+    await page.evaluate(() => document.querySelector('.af-group[data-group="g1"] .af-group-head').scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(200);
+    await track();
+    await tap();
+    await page.waitForTimeout(800);
+    const tops = (await page.evaluate(() => window.__pts)).map((p) => p[0]);
+    const drift = Math.max(...tops.map((t) => Math.abs(t - tops[0])));
+    check(drift <= 1, where + ": opened again, its heading stays where it is (" + drift.toFixed(1) + " pixels)");
+    await context.close();
+  }
+}
+
 if (section("select several")) {
   console.log("Several people can be picked, then put in a group or removed together");
   for (const size of SIZES) {
