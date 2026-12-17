@@ -15666,7 +15666,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   // A box of a few rows in a drawer is a small place to write a paragraph.
   // Expand opens the same text at the size of the screen. It does not focus
   // the box on the way in, since that raises the keyboard on a phone and
-  // covers what was opened. Escape, a tap outside, or Cancel closes it.
+  // covers what was opened. Escape or a tap outside keeps what was typed,
+  // as Done does. Cancel closes it without the text.
   let closeBig: (() => void) | null = null;
   // plain gives the editor the Debug info box's plain edge, with no mark when
   // it is focused.
