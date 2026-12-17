@@ -12,6 +12,7 @@ _2026-12-17_
 
 ### Changed
 
+- **The Debug info box lights up.** The box under **Build preview** on the Settings tab now lights up when you tap into it or point at it, like every other box in the panel. You type in it to take out anything private. The big editor that **Expand** opens keeps its plain edge.
 - **The two Pronunciations boxes are explained.** **Questions people ask** now says why there is a **Pronunciations** box on the Settings tab and a **Pronunciations for them** box on each person's card, and which one is used.
 
 ### Fixed
