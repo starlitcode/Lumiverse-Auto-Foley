@@ -190,7 +190,7 @@ It is asked again, then a **Second Director** if you set one. After that, the me
 
 **Why does the message sound the same after I changed a setting?**
 
-A message is directed once, and then its saved script is used. Press **Direct again** on the Stage tab. See [Playing a message again](stage.md#playing-a-message-again).
+A message is directed once, and then its saved script is used. Press **Direct again** on the Stage tab. A setting that changes which words are read, such as a tag name under **Extra thinking tag names**, does not need this: the message is directed again by itself the next time it plays. See [Playing a message again](stage.md#playing-a-message-again).
 
 **Why did a reply not autoplay?**
 

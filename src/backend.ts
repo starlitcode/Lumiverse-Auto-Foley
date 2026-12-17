@@ -3499,6 +3499,10 @@ interface Script {
   fromKept?: boolean;
   // Read as written because the Director could not direct it.
   fallback?: boolean;
+  // A fingerprint of the words there were to read when it was made, after
+  // thinking, trackers and the parts left out were taken away. Scripts kept
+  // by an older version have none.
+  readKey?: string;
   // When it was saved, and the chat it is from, for Saved audio. Scripts
   // kept by an older version have neither.
   keptAt?: number;
@@ -5099,6 +5103,19 @@ async function dropClips(userId: string | undefined, gone: ClipEntry[]) {
 function wordsKey(text: string): string {
   return String(text || '').split(/\s+/).filter(Boolean).sort().join(' ');
 }
+// The words of a text in a fixed order, with punctuation and capitals taken
+// away, so the same words split into lines another way give the same key.
+function readWords(text: string): string {
+  return wordsOf(text).split(' ').filter(Boolean).sort().join(' ');
+}
+// Whether a kept script was made from other words than the message gives
+// now. That happens when a setting changes what is read, such as a tag name
+// added under Extra thinking tag names or a part left out. A script with no
+// fingerprint is compared by the words of its lines.
+function readChanged(sc: Script, readKey: string): boolean {
+  if (sc.readKey) return sc.readKey !== readKey;
+  return hash(readWords(sc.lines.map((l) => l.plain).join(' '))) !== readKey;
+}
 function keptScript(userId: string, key: string, messageId: string, plain: string, engineId: string): Script | null {
   const list = scripts[userId] || [];
   const hit = list.find((x) => x.key === key);
@@ -5561,8 +5578,15 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   await readKeptScripts(uid, s);
   const skip = s.skipOn ? skipsFor(s.skipPatterns) : { list: [], bad: [] };
   const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, quotedWords: s.quotedWords, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces, ooc: s.oocRead });
+  const readKey = hash(readWords(segs.map((g) => g.text).join(' ')));
+  // Set when a kept script is passed over because what is read has changed.
+  let readNow = false;
   if (!p.fresh) {
-    const kept = keptScript(uid, key, messageId, segs.map((g) => g.text).join('\n'), engine.id);
+    let kept = keptScript(uid, key, messageId, segs.map((g) => g.text).join('\n'), engine.id);
+    if (kept && readChanged(kept, readKey)) {
+      kept = null;
+      readNow = true;
+    }
     if (kept) {
       // Found under an older key, it is kept under this one from now on.
       if (kept.key !== key) keepScript(uid, Object.assign({}, kept, { key }));
@@ -5570,7 +5594,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     }
   }
   const script: Script = {
-    key, engine: engine.id, messageId, chatId: str(p.chatId, 80), author, lines: [], log: [], directed: false, added: authorAdded ? [author] : [], inScene: [], isUser, model: '', cost: 0, sent: 0, back: 0, counted: true,
+    key, readKey, engine: engine.id, messageId, chatId: str(p.chatId, 80), author, lines: [], log: readNow ? ['The words to read changed since it was directed, such as after a change to what is left out, so it is directed again.'] : [], directed: false, added: authorAdded ? [author] : [], inScene: [], isUser, model: '', cost: 0, sent: 0, back: 0, counted: true,
   };
 
   if (!segs.length) {

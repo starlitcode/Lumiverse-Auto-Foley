@@ -34,6 +34,7 @@ Unless **Keep saved audio**, in the Settings tab, is set to **Do not keep it**:
 - Each spoken line is kept in your account, with the message's script: the lines, who says each one, and the tags and sounds the Director added.
 - Going back to a chat later, even after closing Lumiverse, and pressing the button plays the kept lines. Nothing is spent on them, and the Log says how many were kept.
 - A message is directed once. After that, Play uses its kept script until the message's words change, even after you change a setting, update Auto Foley or restart Lumiverse.
+- A setting that changes which words are read is the exception. Examples are a tag name added under **Extra thinking tag names**, or a pattern added to leave a tracker out. The next time the message plays, it is directed again, once, and the Log says why.
 - To direct a message again with your new settings, press **Direct again** on the Stage tab.
 - When the Director cannot direct a message, such as when its connection does not answer, the message is read as written, and that is saved too. **Now playing** and **Saved audio** say "read as written", so you can tell it from one the Director wrote. It plays from saved audio after that, and **Direct again** tries the Director.
 - With the Director off, a message is read as written and saved the same way. Turn the Director on and press **Direct again** to direct it.
