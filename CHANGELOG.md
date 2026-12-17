@@ -17,6 +17,7 @@ _2026-12-17_
 
 ### Changed
 
+- **The Cast page says who gets a voice picked for them.** It said only people the AI added got a voice picked. Anyone but the narrator with no voice picked gets one the first time they speak, including people you add. **Questions people ask** now answers whether you have to pick a voice for everyone. Asked about by a Discord user.
 - **Rows pass behind the held tabs.** When you scroll, the rows pass behind the row of tabs held at the top and show in the small gap above it, up to the top edge. Before, they stopped at a hard line under a solid band.
 
 ### Fixed

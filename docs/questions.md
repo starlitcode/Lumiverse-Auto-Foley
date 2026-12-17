@@ -66,9 +66,13 @@ Open the **Cast** tab, open their card, and pick a **Voice**. Press **Hear a sam
 
 Yes. On the Cast tab, type its name or ID in the **Voice** box and leave the box. A voice the list does not show is sent as you typed it. See [A card](cast.md#a-card).
 
+**Do I have to pick a voice for everyone in the cast?**
+
+No. Leave **Voice** on **The connection's voice**. The first time that person speaks, Auto Foley picks one of your connection's voices that nobody else in the cast uses. It looks for one that matches their **Voice type**, and their **Acting notes** when the voice list has descriptions. The voice is saved on their card, and you can change it. This works for people you add and people the AI adds. The narrator is different: with no voice picked, the narrator uses the connection's own voice. See [How people join](cast.md#how-people-join).
+
 **Why did someone new get a voice I did not pick?**
 
-When the AI adds a new speaker, Auto Foley gives them a voice from your connection that nobody else in the cast uses. Pick another on their card. See [How people join](cast.md#how-people-join).
+Nobody had picked a voice for them, so Auto Foley gave them one from your connection that nobody else in the cast uses. Pick another on their card. See [How people join](cast.md#how-people-join).
 
 **Why does a voice sound different than with Lumiverse's own TTS?**
 

@@ -15,7 +15,7 @@
 | The Director found them | NPC, with an **Added by AI** badge | **Find new speakers** is on, and someone speaks who is not in the cast |
 | You added them | Whatever you pick | You press **Add someone** |
 
-Someone the AI added has no voice picked. The first time they speak, Auto Foley gives them one of your connection's voices that nobody else in the cast uses. It picks one that matches **Voice type** when it can. The Log names the voice, and you can change it.
+Anyone with no voice picked, whether the AI added them or you did, gets one the first time they speak. Auto Foley gives them one of your connection's voices that nobody else in the cast uses. It picks one that matches **Voice type**, and one whose description shares words with their **Acting notes**, when it can. The voice is saved on their card, the Log names it, and you can change it. The narrator is the one exception: with no voice picked, the narrator uses the connection's own voice.
 
 ## A card
 
@@ -35,7 +35,7 @@ Someone the AI added has no voice picked. The first time they speak, Auto Foley 
   - **Neutral** picks a voice the provider marks neutral. When there is none, it avoids voices marked female or male. Some providers, such as Gemini, mark every voice female or male, so there Neutral picks the same way as Any.
   - The Director sets **Neutral** for someone new only when the story says they are nonbinary, such as "they" for one person.
 - **Connection.** Shown when you have more than one TTS connection. Empty uses Auto Foley's. See [Mixing engines](engines.md#mixing-engines).
-- **Voice.** From that connection. Empty uses the connection's own voice. Press **Hear a sample** to compare voices. Each connection keeps its own voice for this person, and its own settings, such as **Speed** and **More settings**.
+- **Voice.** From that connection. Left on **The connection's voice**, someone other than the narrator gets a voice picked for them the first time they speak, as said under [How people join](#how-people-join). The narrator uses the connection's own voice. Press **Hear a sample** to compare voices. Each connection keeps its own voice for this person, and its own settings, such as **Speed** and **More settings**.
 - **Or type a voice name or ID.** For a voice the list does not show, such as one you made or cloned, a Gemini voice name, or a voice file on a Chatterbox server. A name or ID that matches a voice in the list picks that voice. Anything else is sent as you typed it. It is saved when you leave the box.
 - **Model.** Empty uses the connection's model. The line under it names the engine and what it can do. See [Voice engines](engines.md).
 - **Or type a model ID**, under **Model**. For a model Lumiverse does not list yet. It replaces the model picked above, for this person. See [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list).
