@@ -151,7 +151,7 @@ function answer(msg) {
       // An account whose settings cannot be read, for as many tries as set.
       if (window.__loadFails > 0) { window.__loadFails--; window.__loadAsks = (window.__loadAsks || 0) + 1; return reply({ type: 'failed', of: 'load', readFailed: true, error: 'Auto Foley could not read your settings from your account. Nothing was changed. Reload the page to try again.' }); }
       window.__loadAsks = (window.__loadAsks || 0) + 1;
-      return reply({ type: 'state', fresh: window.__fresh !== false, settings: window.__settings, sounds: window.__sounds, hasKey: true, builtInPrompt: '<the_director>\\nYou direct.\\n</the_director>', builtInSkips: '^[ \\\\t]*\\\\|.*\\\\|[ \\\\t]*$\\n【[^】\\\\n]*】', version: '0', decisions: true });
+      return reply({ type: 'state', fresh: window.__fresh !== false, settings: window.__settings, sounds: window.__sounds, hasKey: true, hasFsKey: !!window.__fsKeyNote, fsKeyNote: window.__fsKeyNote || '', builtInPrompt: '<the_director>\\nYou direct.\\n</the_director>', builtInSkips: '^[ \\\\t]*\\\\|.*\\\\|[ \\\\t]*$\\n【[^】\\\\n]*】', version: '0', decisions: true });
     case 'save': window.__saves = (window.__saves || 0) + 1; window.__hold = msg.hold; window.__settings = msg.settings; return reply({ type: 'saved', ok: true, settings: msg.settings });
     case 'direct': {
       // Each ask's id, so a check can see an ask sent again under its own id.
@@ -264,7 +264,8 @@ function answer(msg) {
     case 'video_bg_put': window.__videoBgs = Object.assign(window.__videoBgs || {}, { [msg.id || 'main']: msg.picture || '' }); if ((msg.id || 'main') === 'main') window.__videoBg = msg.picture || ''; return reply({ type: 'video_bg', id: msg.id || 'main', ok: true, picture: msg.picture || '' });
     // Watermark pictures, by id.
     case 'mark_pic_get': { const r = { type: 'mark_pic', id: msg.id, picture: (window.__markPics || {})[msg.id] || '' }; if (window.__markDelay) { setTimeout(() => reply(r), window.__markDelay); return; } return reply(r); }
-    case 'sound_delete': window.__sounds = window.__sounds.filter((x) => x.id !== msg.id); return reply({ type: 'sounds', sounds: window.__sounds });
+    // An account whose sound library cannot be read, as the backend answers.
+    case 'sound_delete': if (window.__soundFail) return reply({ type: 'failed', of: msg.type, readFailed: true, error: 'Your sound library could not be read from your account. Nothing was changed.' }); window.__sounds = window.__sounds.filter((x) => x.id !== msg.id); return reply({ type: 'sounds', sounds: window.__sounds });
     case 'backup_files': return reply({ type: 'backup_files', ok: true, files: window.__backupFiles || { backgrounds: {}, marks: {}, stickers: { k9: 'data:image/png;base64,AAAA' }, moods: {}, fonts: [], projects: [] } });
     case 'restore_files': (window.__restored = window.__restored || []).push(msg.files); return reply({ type: 'restored_files', ok: true, done: { stickers: Object.keys(msg.files.stickers || {}).length }, skip: { fonts: (msg.files.fonts || []).length } });
     case 'sticker_get': return reply({ type: 'sticker', id: msg.id, picture: (window.__stickers || {})[msg.id] || '' });
@@ -291,7 +292,7 @@ function answer(msg) {
     case 'direct_stop': (window.__stops = window.__stops || []).push(Date.now()); return;
     case 'ambience_for': (window.__ambAsked = window.__ambAsked || []).push(msg.scene); return reply(/forest/.test(msg.scene) ? { type: 'ambience', error: 'No background sound in your library fits "' + msg.scene + '".' } : { type: 'ambience', id: 'am-' + msg.scene.length, url: 'https://example.invalid/amb-' + msg.scene.split(' ').join('-') + '.mp3', name: 'Rain on a tin roof', credit: { title: 'Rain on a tin roof', by: 'drizzle', license: 'CC0', page: 'https://freesound.org/s/41/', fsId: 41, seen: [] }, why: 'Found on Freesound, searched for "' + msg.scene + ' ambience", and kept in your library.' });
     case 'music_for': (window.__musicAsked = window.__musicAsked || []).push(msg.mood); return reply({ type: 'music', id: 'mu-' + msg.mood, url: 'https://example.invalid/' + msg.mood + '.mp3', name: 'A ' + msg.mood + ' track' });
-    case 'sound_edit': (window.__soundEdits = window.__soundEdits || []).push(msg); { const e = (window.__sounds || []).find((x) => x.id === msg.id); if (e && typeof msg.mood === 'string') { if (msg.mood) e.mood = msg.mood; else delete e.mood; } } return reply({ type: 'sounds', sounds: window.__sounds });
+    case 'sound_edit': if (window.__soundFail) return reply({ type: 'failed', of: msg.type, readFailed: true, error: 'Your sound library could not be read from your account. Nothing was changed.' }); (window.__soundEdits = window.__soundEdits || []).push(msg); { const e = (window.__sounds || []).find((x) => x.id === msg.id); if (e && typeof msg.mood === 'string') { if (msg.mood) e.mood = msg.mood; else delete e.mood; } } return reply({ type: 'sounds', sounds: window.__sounds });
     // window.__dropMs: a backend that takes that long to delete.
     case 'kept_drop': { const done = () => { (window.__dropped = window.__dropped || []).push(msg); window.__keptList = (window.__keptList || []).filter((e) => e.key !== msg.key); reply({ type: 'kept_dropped', ok: true, clips: (msg.sigs || []).length }); }; return window.__dropMs ? setTimeout(done, window.__dropMs) : done(); }
     default: return;
@@ -339,6 +340,8 @@ window.__fetch = async (url, init) => {
   if (u.includes('/messages')) return json({ data: [{ id: 'm1', name: 'Ysolde Marrow-Kestrel of the Lower Quays', is_user: false, content: 'text', swipe_id: 0, extra: { attachments: window.__msgAudio || [] } }].concat(window.__moreMessages || []), total: 1 + (window.__moreMessages || []).length });
   // window.__quota429: that many lines come back with Google's rate limit
   // answer, as Lumiverse passes it on.
+  // A voice service that never answers. Only a stop ends the ask.
+  if (u.includes('/tts/synthesize') && window.__synthHang) { window.__hangAsks = (window.__hangAsks || 0) + 1; return new Promise((_, no) => { const sig = init && init.signal; if (sig) sig.addEventListener('abort', () => no(new DOMException('The operation was aborted.', 'AbortError'))); }); }
   if (u.includes('/tts/synthesize') && window.__quota429) { window.__quota429--; window.__limitAt = (window.__limitAt || []).concat(Date.now()); return new Response(JSON.stringify({ error: 'Google AI Studio TTS tts synthesize failed (429): You exceeded your current quota, please check your plan and billing details. Please retry in 1.5s.' }), { status: 429, headers: { 'Content-Type': 'application/json' } }); }
   // window.__quotaUnnamed: every line comes back with a limit that does not
   // say whether it is per minute or per day.
@@ -646,7 +649,7 @@ async function open(theme, size, zoom = 1, pre = null) {
   if (pre) await page.evaluate(pre);
   await page.addScriptTag({ content: SOURCE });
   await page.evaluate(() => {
-    window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio, directWaitMs: window.__directWait, previewScale: window.__previewScale === undefined ? 1 : window.__previewScale === null ? undefined : window.__previewScale });
+    window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio, directWaitMs: window.__directWait, synthWaitMs: window.__synthWait, previewScale: window.__previewScale === undefined ? 1 : window.__previewScale === null ? undefined : window.__previewScale });
   });
   await page.waitForTimeout(120);
   return { context, page, errors };
@@ -1344,6 +1347,236 @@ if (section("buttons and the open tab are raised like keys")) {
         await context.close();
       }
     }
+  }
+}
+
+if (section("glass tabs held at the top")) {
+  // With Lumiverse's Glass effects on, the drawer is its glass color over the
+  // page. Held at the top, the band above the strip and the strip itself have
+  // to look as they do at rest, over the drawer, and not like a solid block.
+  // Read from what is drawn: the same spots at rest and held. The page here
+  // is one flat color, so the blur Lumiverse puts behind the drawer changes
+  // nothing and is left out.
+  for (const [kind, attrs, tintVar] of [["Glass effects", ["data-glass"], "--lcs-glass-bg"], ["Liquid glass", ["data-glass", "data-liquid-glass"], "--lcs-liquid-tint"]]) {
+    const css = ":root{--lumiverse-bg:rgb(70,46,104);--lumiverse-bg-deep:rgb(10,8,18);" + tintVar + ":rgba(24,12,44,.55)} body{background:var(--lumiverse-bg)!important} #drawer{height:520px;overflow-y:auto;padding:12px 12px 0;box-sizing:border-box;background:var(" + tintVar + ")!important}";
+    const GLASS = `(() => { const st = document.createElement("style"); st.textContent = ${JSON.stringify(css)}; document.head.appendChild(st); for (const a of ${JSON.stringify(attrs)}) document.documentElement.setAttribute(a, ""); })()`;
+    for (const size of SIZES) {
+      for (const pattern of ["none", "dots"]) {
+        console.log("The tab strip held at the top with " + kind + ": " + size.name + ", pattern " + pattern);
+        const { context, page, errors } = await open(THEMES[0], size, 1, GLASS);
+        if (pattern !== "none") {
+          await toTab(page, "settings");
+          await page.waitForTimeout(200);
+          await page.evaluate((v) => {
+            const s = Array.from(document.querySelectorAll(".af-col")).find((c) => c.textContent.startsWith("Pattern behind the panel"));
+            const sel = s.querySelector("select");
+            sel.value = v;
+            sel.dispatchEvent(new Event("change"));
+          }, pattern);
+        }
+        await toTab(page, "director");
+        await page.waitForTimeout(300);
+        const spot = async (gap) => {
+          const at = await page.evaluate((gap) => {
+            const r = document.querySelector("[data-af-stick] .af-tabs").getBoundingClientRect();
+            return gap ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top) - 4 } : { x: Math.floor(r.left) + 2, y: Math.round(r.top + r.height / 2) };
+          }, gap);
+          const px = decodePixels(await page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } }));
+          return [px[0].r, px[0].g, px[0].b];
+        };
+        await page.evaluate(() => { document.getElementById("drawer").scrollTop = 0; });
+        await page.waitForTimeout(300);
+        const rest = { gap: await spot(true), strip: await spot() };
+        await page.evaluate(() => { const d = document.getElementById("drawer"); d.scrollTop = d.scrollHeight; });
+        await page.waitForTimeout(400);
+        const edge = await page.evaluate(() => Math.round(document.querySelector("[data-af-stick]").getBoundingClientRect().top - document.getElementById("drawer").getBoundingClientRect().top));
+        const held = { gap: await spot(true), strip: await spot() };
+        const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 3);
+        const say = kind + ", " + size.name + ", " + pattern;
+        check(edge === 8, say + ": the strip is held 8 pixels below the top (" + edge + ")");
+        check(near(held.gap, rest.gap), say + ": held, the band above the strip has the drawer's own color (" + JSON.stringify({ rest: rest.gap, held: held.gap }) + ")");
+        check(near(held.strip, rest.strip), say + ": held, the strip looks as it does at rest (" + JSON.stringify({ rest: rest.strip, held: held.strip }) + ")");
+        check(errors.length === 0, say + ": no page errors (" + errors.join(" | ") + ")");
+        await context.close();
+      }
+    }
+  }
+}
+
+if (section("glass pop-ups")) {
+  // The "?" description and the big editor follow how Lumiverse draws its
+  // own pop-ups. With Glass effects on, a pop-up stays solid and the dim
+  // shade behind the big editor blurs the page. With Liquid glass on, a
+  // pop-up is drawn in the liquid tint over a blur of what is behind it.
+  // Read from what is drawn: a spot in the pop-up's padding, with glass off
+  // and on, and the same spot with the page in a second color. A pop-up the
+  // page shows through changes color with the page. Everything else on the
+  // page is hidden, so what is behind is one strong flat color and the blur
+  // changes nothing.
+  const PAGE = "rgb(30,190,80)";
+  const PAGE2 = "rgb(220,40,60)";
+  const KINDS = [
+    ["no glass", [], ""],
+    ["Glass effects", ["data-glass"], "--lcs-glass-bg:rgba(18,14,30,.55)"],
+    ["Liquid glass", ["data-glass", "data-liquid-glass"], "--lcs-glass-bg:rgba(18,14,30,.55);--lcs-liquid-tint:rgba(26,18,44,.55)"],
+  ];
+  const rgb = (s) => (s.match(/[\d.]+/g) || []).map(Number);
+  const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (const size of SIZES) {
+    const solid = {};
+    for (const [kind, attrs, vars] of KINDS) {
+      const css = ":root{" + vars + "} body{background:" + PAGE + "!important}";
+      const pre = `(() => { const st = document.createElement("style"); st.textContent = ${JSON.stringify(css)}; document.head.appendChild(st); for (const a of ${JSON.stringify(attrs)}) document.documentElement.setAttribute(a, ""); })()`;
+      const { context, page, errors } = await open(THEMES[0], size, 1, pre);
+      // Reads the spot in the pop-up's padding, its text color, and how
+      // far the spot moves when the page changes color.
+      const read = async (sel, textSel) => {
+        await page.evaluate(async (sel) => {
+          const n = document.querySelector(sel);
+          await Promise.all(n.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {})));
+          for (const c of document.body.children) if (!c.matches(".af-hint, .af-over")) c.style.visibility = "hidden";
+        }, sel);
+        await page.waitForTimeout(250);
+        const at = await page.evaluate(([sel, textSel]) => {
+          const n = document.querySelector(sel);
+          const r = n.getBoundingClientRect();
+          const over = n.closest(".af-over");
+          const cs = over ? getComputedStyle(over) : null;
+          return { x: Math.round(r.left) + 5, y: Math.round(r.top + r.height / 2), ink: getComputedStyle(n.querySelector(textSel) || n).color, glass: n.hasAttribute("data-af-glass"), shade: cs ? (cs.backdropFilter || "") + " " + (cs.webkitBackdropFilter || "") : "" };
+        }, [sel, textSel]);
+        const px = async () => { const p = decodePixels(await page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } }))[0]; return [p.r, p.g, p.b]; };
+        const drawn = await px();
+        await page.evaluate((c) => document.body.style.setProperty("background", c, "important"), PAGE2);
+        await page.waitForTimeout(100);
+        const moved = dist(await px(), drawn);
+        await page.evaluate(() => document.body.style.removeProperty("background"));
+        await page.waitForTimeout(100);
+        await page.evaluate(() => {
+          for (const c of document.body.children) c.style.visibility = "";
+        });
+        // The text color laid over what is drawn, as its alpha shows it.
+        const t = rgb(at.ink);
+        const a = t.length > 3 ? t[3] : 1;
+        const ink = [0, 1, 2].map((i) => t[i] * a + drawn[i] * (1 - a));
+        return { drawn, moved, contrast: ratio(ink, drawn), glass: at.glass, shade: at.shade };
+      };
+      const say = size.name + ", " + kind;
+      console.log("Pop-ups with " + kind + ": " + size.name);
+      await toTab(page, "settings");
+      await page.waitForTimeout(250);
+      const q = page.locator('[data-af-row="autoplay"] > .af-between .af-q');
+      await q.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(150);
+      await q.click();
+      await page.waitForSelector(".af-hint[data-af-open]", { timeout: 2000 }).catch(() => {});
+      const hint = (await page.locator(".af-hint[data-af-open]").count()) ? await read(".af-hint", ".af-hint") : null;
+      check(!!hint, say + ": a ? opens its description");
+      await page.mouse.click(5, 5);
+      await page.waitForTimeout(300);
+      await toTab(page, "director");
+      await page.waitForTimeout(250);
+      await page.locator('.af-card:has(textarea.af-tall) .af-btn:has-text("Expand")').click();
+      await page.waitForSelector(".af-bigbox", { timeout: 2000 }).catch(() => {});
+      const big = (await page.locator(".af-bigbox").count()) ? await read(".af-bigbox", ".af-cardh") : null;
+      check(!!big, say + ": Expand opens the big editor");
+      for (const [what, got] of [["the description", hint], ["the big editor", big]]) {
+        if (!got) continue;
+        check(got.glass, say + ": " + what + " is marked as a pop-up that turns glass");
+        check(got.contrast >= 4.5, say + ": the words in " + what + " stand out from what is drawn behind them (" + got.contrast.toFixed(2) + ")");
+        if (!attrs.length) {
+          solid[what] = got;
+          check(got.moved <= 3, say + ": " + what + " is solid, and the page does not show through (" + JSON.stringify(got) + ")");
+        } else if (solid[what]) {
+          const was = solid[what].drawn;
+          if (!attrs.includes("data-liquid-glass")) {
+            check(dist(got.drawn, was) <= 6 && got.moved <= 3, say + ": " + what + " stays solid, as Lumiverse's own pop-ups do (" + JSON.stringify({ solid: was, glass: got.drawn, moved: got.moved }) + ")");
+          } else {
+            check(dist(got.drawn, was) > 15, say + ": " + what + " is no longer drawn in its solid color (" + JSON.stringify({ solid: was, glass: got.drawn }) + ")");
+            check(got.moved > 8, say + ": " + what + " lets the page show through (" + JSON.stringify({ solid: was, glass: got.drawn, moved: got.moved }) + ")");
+          }
+        }
+      }
+      if (big) {
+        const shade = big.shade;
+        check(attrs.length ? /blur\(/.test(shade) : !/blur/.test(shade), say + ": the dim shade behind the big editor " + (attrs.length ? "blurs the page" : "has no blur") + " (" + shade + ")");
+      }
+      check(errors.length === 0, say + ": no page errors (" + errors.join(" | ") + ")");
+      await context.close();
+    }
+  }
+}
+
+if (section("voice service that never answers")) {
+  // A voice service that never answers. Each line has a time limit, 3
+  // minutes in Lumiverse and 0.4 seconds here, and the Log says the
+  // service did not answer in time, not that the line was stopped.
+  for (const size of SIZES) {
+    console.log("A voice service that never answers: " + size.name);
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => {
+      window.__synthWait = 400;
+    });
+    await page.evaluate(() => { window.__synthHang = true; });
+    await toTab(page, "stage");
+    await page.waitForTimeout(150);
+    await pressMessage(page);
+    await page.waitForTimeout(3000);
+    const said = await page.evaluate(() => Array.from(document.querySelectorAll(".af-log-line")).map((n) => n.textContent).join(" | "));
+    const asks = await page.evaluate(() => window.__hangAsks || 0);
+    check(asks > 0, size.name + ": the voice service is asked (" + asks + ")");
+    check(/did not answer within/.test(said) && !/was stopped/.test(said), size.name + ": the Log says the voice service did not answer in time (" + said.slice(-300) + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("sound change not saved")) {
+  // A sound library the account cannot read. A change to a sound that was
+  // not saved is said in the Log and a warning, and the row shows what is
+  // still saved. A sound that could not be deleted comes back.
+  for (const size of SIZES) {
+    console.log("A sound change that was not saved: " + size.name);
+    const { context, page, errors } = await open(THEMES[0], size);
+    await toTab(page, "sounds");
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { window.__soundFail = true; window.__sent.length = 0; });
+    const row = '.af-sound[data-af-sound="u1"]';
+    const box = page.locator(row + " input.af-field");
+    await box.fill("thunder, rain");
+    await page.waitForTimeout(1200);
+    const said = () => page.evaluate(() => Array.from(document.querySelectorAll(".af-log-line")).map((n) => n.textContent).join(" | "));
+    const warned = () => page.evaluate(() => window.__sent.filter((m) => m.type === "notify" && m.kind === "warning").map((m) => m.text));
+    check((await warned()).some((t) => /sound library could not be read/.test(t)), size.name + ": and a warning says so (" + JSON.stringify(await warned()) + ")");
+    check((await box.inputValue()) === "glass", size.name + ": the box shows the trigger words still saved (" + (await box.inputValue()) + ")");
+    await page.locator(row + " .af-danger").click();
+    await page.waitForTimeout(1500);
+    check((await page.locator(row).count()) === 1, size.name + ": a sound that could not be deleted comes back");
+    check((await warned()).length >= 2, size.name + ": and a warning says it was not deleted (" + JSON.stringify(await warned()) + ")");
+    // The Log is on the Stage tab.
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    check(((await said()).match(/sound library could not be read/g) || []).length >= 2, size.name + ": the Log says the trigger words and the delete were not saved (" + (await said()).slice(-300) + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("key that cannot be read")) {
+  // A saved key the backend could not read is said on its card, not as no
+  // key.
+  for (const size of SIZES) {
+    console.log("A saved key that cannot be read: " + size.name);
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => {
+      window.__fsKeyNote = "Auto Foley could not read your saved Freesound key. Try again in a moment.";
+    });
+    await toTab(page, "sounds");
+    await page.waitForTimeout(300);
+    const line = await page.evaluate(() => { const c = document.querySelector('[data-af-key="freesound"] .af-status'); return c ? c.textContent : ""; });
+    check(/could not read your saved Freesound key/.test(line) && !/No key is saved/.test(line), size.name + ": the Freesound card says the key could not be read (" + line + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
   }
 }
 
