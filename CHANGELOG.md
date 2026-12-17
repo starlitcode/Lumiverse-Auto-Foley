@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.28.1
+
+_2026-12-17_
+
+### Fixed
+
+- **Extra thinking tag names keeps up to 20 names, as its help says.** It kept the first 20 lines, and cut each line at 40 characters. A list pasted from a preset, with each tag opened and closed on one line such as `<mood>,</mood>`, could lose the names on its last lines, so those blocks were read aloud. Now every line is read, and up to 20 names are kept, the same as in Auto Retry and Auto Refine. Asked about by a Discord user.
+
+---
+
 ## 1.28.0
 
 _2026-12-17_

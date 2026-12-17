@@ -139,7 +139,7 @@ Thinking a model writes in the message is never read aloud. The same nine format
 | Kimi | `◁think▷` … `◁/think▷` |
 
 - The tag names in the first three forms are `think`, `thinking`, `thought`, `thoughts`, `reasoning`, `reflection`, `scratchpad` and `analysis`.
-- **Extra thinking tag names**, on the Settings tab, is for a model that uses a tag not listed above. Write one name per line, or several with commas. A name starts with a letter, and holds letters, digits, `_`, `-` or `:`, up to 40 characters. Brackets or pipes typed around it are taken off. Up to 20 names are kept. It applies to the first three forms.
+- **Extra thinking tag names**, on the Settings tab, is for a model that uses a tag not listed above. Write one name per line, or several with commas. A name starts with a letter, and holds letters, digits, `_`, `-` or `:`, up to 40 characters. Brackets or pipes typed around it are taken off. A closing tag, such as `</story_state>`, counts as the same name, so a list pasted with each tag opened and closed works as it is. Up to 20 names are kept. It applies to the first three forms.
 - A closing thinking tag with no opening tag means the model started thinking before the message. Everything before the tag is thinking.
 - A **Prefix** and **Suffix** saved on a connection, in Lumiverse's **Reasoning** settings, are recognized too.
 
