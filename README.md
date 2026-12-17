@@ -8,6 +8,8 @@ A Lumiverse extension. It gives voice acting and sound effects to your TTS (text
 
 **Have a question?** Read [Questions people ask](docs/questions.md) before you ask for help. Most answers are there.
 
+**It is free.** Installing and using it costs nothing, and it never charges you. The voice and the Director are billed by your own providers. A voice and a model on your own computer cost nothing. See [What costs money](docs/costs.md).
+
 ## What it does
 
 - A second model, the **Director**, marks how each line is said, with voice tags such as `[through a yawn]`, `[sighs]` or `[mid-chew]`.
