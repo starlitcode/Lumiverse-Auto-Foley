@@ -138,7 +138,7 @@ No. If your model uses a thinking tag that is not on the list, add its name unde
 
 **Why does it read a tracker or status block out loud?**
 
-Some presets have the model write a tracker at the end of every reply, inside a tag of its own, such as `<story_state>`. Add the name of the tag around the whole tracker under **Extra thinking tag names** on the Settings tab. One name covers everything inside it, so the tags inside do not need adding. See [Thinking](settings.md#thinking).
+Some presets, cards and extensions have the model write a tracker into every reply, inside a tag of its own, such as `<story_state>`. Add the name of the tag around the whole tracker under **Extra thinking tag names** on the Settings tab. One name covers everything inside it, so the tags inside do not need adding. To find the name, open the message's edit box in Lumiverse and look at the first tag of the tracker, such as `<story_state>`. Type the name without the brackets. The preset's own prompt names the tag too. See [When something goes wrong](troubleshooting.md#it-plays-but-not-as-expected).
 
 ## Costs
 

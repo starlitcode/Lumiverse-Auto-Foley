@@ -206,6 +206,8 @@ A message directed before the switch changed keeps its lines. **Direct again** r
 
 ### Trackers and status blocks
 
+A tracker inside a tag of its own, such as `<story_state>` … `</story_state>`, is not one of these shapes. Add the tag's name under **Extra thinking tag names** instead, and the whole block is left out. See [Thinking](#thinking).
+
 **Leave out trackers and status blocks**, in the Settings tab, is on by default. These are not read:
 
 | What | Example |
