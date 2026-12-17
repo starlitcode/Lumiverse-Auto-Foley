@@ -2170,6 +2170,18 @@ describe("a Director that refuses", () => {
       expect(h.box.answerRefused(t)).toBe(false);
   });
 
+  test("a refusal in another language is caught, and a line of story close to it is not", () => {
+    const h = host();
+    for (const t of [
+      "Je suis désolé, mais je ne peux pas vous aider avec cette demande.",
+      "Извините, но я не могу помочь с этим запросом.",
+      "죄송하지만, 이 요청은 도와드릴 수 없습니다.",
+    ])
+      expect(h.box.answerRefused(t)).toBe(true);
+    for (const t of ["Je ne peux pas t'aider ce soir, dit Margaux en rangeant les verres.", "Вера покачала головой и отвернулась к окну."])
+      expect(h.box.answerRefused(t)).toBe(false);
+  });
+
   test("a provider's block written into the answer as JSON is a refusal, and the Director's own JSON is not", () => {
     const h = host();
     const block = '{\n"response": {\n"promptFeedback": {\n"blockReason": "PROHIBITED_CONTENT",\n"blockReasonMessage": "The prompt could not be submitted. Try rephrasing it."\n},\n"modelVersion": "lantern-2-flash"\n}\n}';

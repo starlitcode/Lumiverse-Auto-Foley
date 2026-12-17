@@ -12,11 +12,13 @@ _2026-12-17_
 
 ### Added
 
+- **Refusals in other languages.** A Director that refuses in Spanish, Portuguese, French, German, Italian, Russian, Chinese, Japanese and Korean is recognized as refusing, so it is asked again or the second Director is asked, as with a refusal in English. Asked about by a Discord user.
 - **Matches Lumiverse's Glass effects.** With **Glass effects** on in Lumiverse's Theme settings, the row of tabs held at the top of the panel is see-through like the drawer, in place of a solid block. The rows that scroll under it are blurred, as Lumiverse blurs what is behind the drawer. The descriptions and the big editor stay solid and get the same larger shadow as Lumiverse's own pop-ups, and the dimmed page behind the editor is blurred. With **Liquid glass** on, the row of tabs takes the liquid tint, and the descriptions and the big editor turn to glass. The Studio stays as it is.
 - **A time limit for each line.** A voice service that does not answer a line within 3 minutes is given up on, and the Log says so. Before, a service that stopped answering left the line waiting with no end.
 
 ### Changed
 
+- **The README says it is free.** The top of the README and [Questions people ask](docs/questions.md) now say that Auto Foley is free to install and use, and never charges you. Questions people ask also says which voices speak other languages. Asked about by a Discord user.
 - **An empty Voice says a voice will be picked.** On a card with no voice picked, **Voice** said **The connection's voice**. Anyone but the narrator gets a voice of their own the first time they speak, so it now says **Picked when they first speak**. The narrator still says **The connection's voice**. The Cast page also said only people the AI added got a voice picked, and now says it is anyone, including people you add. **Questions people ask** answers whether you have to pick a voice for everyone. Asked about by a Discord user.
 - **Rows pass behind the held tabs.** When you scroll, the rows pass behind the row of tabs held at the top and show in the small gap above it, up to the top edge. Before, they stopped at a hard line under a solid band.
 
