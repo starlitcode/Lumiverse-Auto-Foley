@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.27.0';
+const VERSION = '1.28.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -4240,6 +4240,17 @@ async function saveKeptScripts(userId) {
         return e instanceof ReadFailed ? e.message : 'Your saved scripts could not be saved: ' + String((e && e.message) || e);
     }
 }
+// Clears the saved scripts, in the account and here. Once the empty list is
+// written, the list here is empty and counts as read. When the write fails,
+// the scripts are still in the account, so the list here is read from it
+// again before the next write, and none of them is lost. Gives back whether
+// the account's list is empty now.
+async function clearKeptScripts(userId) {
+    const ok = await writeJson(SCRIPTS_FILE, [], userId || undefined);
+    delete scripts[userId];
+    scriptsRead[userId] = ok;
+    return ok;
+}
 // ---- Made audio ----
 // Each spoken line is kept by a fingerprint of everything sent to speak it:
 // the connection, the voice, the model, the words with their tags, and the
@@ -4844,7 +4855,9 @@ async function direct(userId, p) {
     if (soundsOn && soundStyle !== 'voice') {
         let source = false;
         try {
-            source = (await loadSounds(userId)).some((e) => !e.mood && !e.loop) || (s.makeSounds && (!!(await getKey(userId, FS_KEY_NAME)) || !!(await getKey(userId))));
+            // A key that could not be read may still be saved, so it counts.
+            const has = (k) => !!k.key || k.failed;
+            source = (await loadSounds(userId)).some((e) => !e.mood && !e.loop) || (s.makeSounds && (has(await getKey(userId, FS_KEY_NAME)) || has(await getKey(userId))));
         }
         catch (_) {
             source = true;
@@ -5667,6 +5680,8 @@ async function soundTurn(userId, work) {
 async function changeSounds(userId, change) {
     return soundTurn(userId, async () => {
         const list = await loadSounds(userId);
+        // A copy as it is on the account, given back when the write fails.
+        const before = JSON.parse(JSON.stringify(list));
         if (change(list) === false)
             return { ok: true, list };
         const dropped = [];
@@ -5686,7 +5701,7 @@ async function changeSounds(userId, change) {
                 }
                 catch (_) { }
             }
-        return { ok, list };
+        return { ok, list: ok ? list : before };
     });
 }
 // How often a sound was used, for picking among sounds. Only a count, so a
@@ -5763,23 +5778,46 @@ function cleanKey(raw) {
         return null;
     return k;
 }
+// A saved key, and whether the read failed. A read that failed is not the
+// same as no key: the key may still be saved, so it is said as a read that
+// failed, never as "No key is saved".
 async function getKey(userId, name = KEY_NAME) {
     try {
         if (!spindle.enclave || typeof spindle.enclave.get !== 'function')
-            return null;
-        return await spindle.enclave.get(name, userId);
+            return { key: '', failed: false };
+        const k = await spindle.enclave.get(name, userId);
+        return { key: k ? String(k) : '', failed: false };
     }
-    catch (_) {
-        return null;
+    catch (e) {
+        logWarn('could not read the saved ' + keyService(name) + ' key: ' + String((e && e.message) || e));
+        return { key: '', failed: true };
     }
 }
-async function hasKeyFor(userId, name) {
+function keyService(name) {
+    return name === FS_KEY_NAME ? 'Freesound' : 'ElevenLabs';
+}
+function keyUnread(name) {
+    return 'Auto Foley could not read your saved ' + keyService(name) + ' key. Try again in a moment.';
+}
+// Whether a key is saved: yes, no, or failed when the read went wrong.
+async function keyState(userId, name) {
     try {
-        return !!(spindle.enclave && typeof spindle.enclave.has === 'function' && (await spindle.enclave.has(name, userId)));
+        if (!spindle.enclave || typeof spindle.enclave.has !== 'function')
+            return 'no';
+        return (await spindle.enclave.has(name, userId)) ? 'yes' : 'no';
     }
-    catch (_) {
-        return false;
+    catch (e) {
+        logWarn('could not check for a saved ' + keyService(name) + ' key: ' + String((e && e.message) || e));
+        return 'failed';
     }
+}
+// Whether each key is saved, for the panel. A key that could not be checked
+// counts as saved, so Test and Forget stay usable, and the panel shows why
+// in keyNote or fsKeyNote.
+async function keyAnswer(userId) {
+    const k = await keyState(userId, KEY_NAME);
+    const f = await keyState(userId, FS_KEY_NAME);
+    return { hasKey: k !== 'no', hasFsKey: f !== 'no', keyNote: k === 'failed' ? keyUnread(KEY_NAME) : '', fsKeyNote: f === 'failed' ? keyUnread(FS_KEY_NAME) : '' };
 }
 function elevenTrouble(status, body) {
     let detail = '';
@@ -5952,7 +5990,10 @@ async function findFreesound(key, s, desc, skip, music) {
     return { none: true };
 }
 async function testFreesound(userId) {
-    const key = await getKey(userId, FS_KEY_NAME);
+    const got = await getKey(userId, FS_KEY_NAME);
+    if (got.failed)
+        return { ok: false, text: keyUnread(FS_KEY_NAME) };
+    const key = got.key;
     if (!key)
         return { ok: false, text: 'No key is saved.' };
     let res;
@@ -6125,9 +6166,10 @@ async function soundFor(userId, description, again) {
     const why = [];
     for (const from of order) {
         if (from === 'freesound') {
-            const fsKey = await getKey(userId, FS_KEY_NAME);
+            const fsGot = await getKey(userId, FS_KEY_NAME);
+            const fsKey = fsGot.key;
             if (!fsKey) {
-                why.push('No Freesound key is saved.');
+                why.push(fsGot.failed ? keyUnread(FS_KEY_NAME) : 'No Freesound key is saved.');
                 continue;
             }
             const skip = old && old.credit ? old.credit.seen.concat([old.credit.fsId]) : [];
@@ -6195,7 +6237,10 @@ async function musicFor(userId, mood, skip) {
         return { error: none };
     if (s.musicFrom !== 'both')
         return { error: none + ' Mark a track with it in the Sounds tab.' };
-    const fsKey = await getKey(userId, FS_KEY_NAME);
+    const fsGot = await getKey(userId, FS_KEY_NAME);
+    const fsKey = fsGot.key;
+    if (fsGot.failed)
+        return { error: none + ' ' + keyUnread(FS_KEY_NAME) };
     if (!fsKey)
         return { error: none + ' Mark a track with it in the Sounds tab, or save a Freesound key to find one.' };
     const seen = list.filter((e) => e.mood === mood && e.credit).map((e) => e.credit.fsId);
@@ -6287,7 +6332,10 @@ async function ambienceFor(userId, scene) {
     const s = await loadSettings(userId);
     if (s.ambienceFrom !== 'both')
         return { error: none + ' Mark one as a background sound in the Sounds tab, with the place in its trigger words.' };
-    const fsKey = await getKey(userId, FS_KEY_NAME);
+    const fsGot = await getKey(userId, FS_KEY_NAME);
+    const fsKey = fsGot.key;
+    if (fsGot.failed)
+        return { error: none + ' ' + keyUnread(FS_KEY_NAME) };
     if (!fsKey)
         return { error: none + ' Mark one as a background sound in the Sounds tab, or save a Freesound key to find one.' };
     // Recordings already kept are skipped, so a place that matched none of
@@ -6375,7 +6423,10 @@ async function keepSound(userId, list, old, desc, bytes, b64, source, credit, mo
 }
 // A new sound made by ElevenLabs for a description.
 async function makeEleven(userId, s, desc) {
-    const key = await getKey(userId);
+    const got = await getKey(userId);
+    if (got.failed)
+        return { error: keyUnread(KEY_NAME) };
+    const key = got.key;
     if (!key)
         return { error: 'No ElevenLabs key is saved.' };
     const body = { text: desc, prompt_influence: 0.4 };
@@ -6422,7 +6473,10 @@ async function makeEleven(userId, s, desc) {
     return { bytes, b64 };
 }
 async function testKey(userId) {
-    const key = await getKey(userId);
+    const got = await getKey(userId);
+    if (got.failed)
+        return { ok: false, text: keyUnread(KEY_NAME) };
+    const key = got.key;
     if (!key)
         return { ok: false, text: 'No key is saved.' };
     let res;
@@ -6608,12 +6662,11 @@ async function panelRequest(p, userId) {
                 const fresh = !(await readJsonStrict(SETTINGS_FILE, userId));
                 const settings = await loadSettings(userId);
                 const sounds = await loadSounds(userId);
-                const hasKey = await hasKeyFor(userId, KEY_NAME);
-                const hasFsKey = await hasKeyFor(userId, FS_KEY_NAME);
+                const keys = await keyAnswer(userId);
                 // The messages with a saved script, so each gets its player.
                 await readKeptScripts(userId || '', settings);
                 const keptIds = Array.from(new Set((scripts[userId || ''] || []).map((x) => x.script.messageId).filter(Boolean)));
-                answer({ type: 'state', settings, sounds, hasKey, hasFsKey, fresh, keptIds, builtInPrompt: BUILT_IN_PROMPT, builtInNotes: ASK_NOTES, builtInEngineNotes: ENGINE_NOTES, builtInSkips: BUILT_IN_SKIPS, builtInQuestions: DECISION_QUESTIONS, builtInSceneMoods: BUILT_IN_SCENE_MOODS, version: VERSION, decisions: hasDecisions() });
+                answer(Object.assign({ type: 'state', settings, sounds, fresh, keptIds, builtInPrompt: BUILT_IN_PROMPT, builtInNotes: ASK_NOTES, builtInEngineNotes: ENGINE_NOTES, builtInSkips: BUILT_IN_SKIPS, builtInQuestions: DECISION_QUESTIONS, builtInSceneMoods: BUILT_IN_SCENE_MOODS, version: VERSION, decisions: hasDecisions() }, keys));
                 return;
             }
             case 'save': {
@@ -6932,8 +6985,13 @@ async function panelRequest(p, userId) {
                 const feeling = moodId(p.feeling);
                 if (!member || !feeling)
                     return answer({ type: 'mood_pic', member, feeling, picture: '' });
-                const v = await readJson(moodPicFile(member, feeling), userId);
-                return answer({ type: 'mood_pic', member, feeling, picture: cleanPicture(v && v.picture) });
+                try {
+                    const v = await readJsonStrict(moodPicFile(member, feeling), userId, 'A picture for the mood ' + feeling + ' could not be read from your account.');
+                    return answer({ type: 'mood_pic', member, feeling, picture: cleanPicture(v && v.picture) });
+                }
+                catch (e) {
+                    return answer({ type: 'mood_pic', member, feeling, error: String((e && e.message) || e) });
+                }
             }
             case 'mood_pic_put': {
                 const member = memberId(p.member);
@@ -7383,14 +7441,11 @@ async function panelRequest(p, userId) {
             case 'clips_clear': {
                 const list = await loadClips(userId);
                 await dropClips(userId, list);
-                const ok = await saveClips(userId, []);
-                delete scripts[userId || ''];
-                scriptsRead[userId || ''] = true;
-                try {
-                    await writeJson(SCRIPTS_FILE, [], userId);
-                }
-                catch (_) { }
-                return answer({ type: 'clips_state', ok, count: 0, bytes: 0, error: ok ? '' : 'The kept audio could not all be cleared.' });
+                const clipsOk = await saveClips(userId, []);
+                const scriptsOk = await clearKeptScripts(userId || '');
+                const ok = clipsOk && scriptsOk;
+                const error = ok ? '' : !clipsOk ? 'The kept audio could not all be cleared.' : 'The kept audio was cleared, but the saved scripts could not be cleared from your account.';
+                return answer({ type: 'clips_state', ok, count: 0, bytes: 0, error });
             }
             case 'sound_upload': {
                 const bytes = fromBase64(str(p.base64, MAX_UPLOAD_BYTES * 2));
@@ -7461,9 +7516,7 @@ async function panelRequest(p, userId) {
                             delete e.loop;
                     }
                 });
-                if (!ok)
-                    notify('warning', 'The change to this sound could not be saved.', userId);
-                answer({ type: 'sounds', sounds: list });
+                answer({ type: 'sounds', ok, sounds: list, error: ok ? '' : 'The change to this sound could not be saved to your account.' });
                 return;
             }
             case 'sound_link': {
@@ -7510,15 +7563,13 @@ async function panelRequest(p, userId) {
                         return false;
                     gone = l.splice(at, 1)[0];
                 });
-                if (!ok)
-                    notify('warning', 'The sound could not be removed from the library.', userId);
-                else if (gone && gone.source !== 'link') {
+                if (ok && gone && gone.source !== 'link') {
                     try {
                         await spindle.userStorage.delete('sounds/' + gone.id, userId);
                     }
                     catch (_) { }
                 }
-                answer({ type: 'sounds', sounds: list });
+                answer({ type: 'sounds', ok, sounds: list, error: ok ? '' : 'The sound could not be removed from your library.' });
                 return;
             }
             // Two keys: ElevenLabs, for making sounds, and Freesound, for finding
@@ -7640,26 +7691,33 @@ async function panelRequest(p, userId) {
                 };
                 const empty = (o) => !o || !Object.keys(o).length;
                 const already = [];
+                // A part whose files could not be read is not at its defaults, so
+                // Start again still clears it.
                 for (const part of parts) {
                     let same = false;
-                    if (part === 'settings') {
-                        same = strip(s) === strip(fresh) && !(await anyVideoBg(s, userId)) && !(await loadFonts(userId)).length && !(await markIndex(userId)).length && !(await stickerIndex(userId)).length && !(await projectIndex(userId)).length && !(await videoIndex(userId)).length && !s.projectFolders.length;
+                    try {
+                        if (part === 'settings') {
+                            same = strip(s) === strip(fresh) && !(await anyVideoBg(s, userId)) && !(await loadFonts(userId)).length && !(await markIndex(userId)).length && !(await stickerIndex(userId)).length && !(await projectIndex(userId)).length && !(await videoIndex(userId)).length && !s.projectFolders.length;
+                        }
+                        else if (part === 'prompt')
+                            same = !s.prompt && empty(s.askNotes) && empty(s.engineNotes) && empty(s.decisionQuestions) &&
+                                s.promptRole === fresh.promptRole && s.engineNoteRole === fresh.engineNoteRole && s.askNoteRole === fresh.askNoteRole && s.promptPlace === fresh.promptPlace && s.engineNotePlace === fresh.engineNotePlace && s.askNotePlace === fresh.askNotePlace;
+                        else if (part === 'cast')
+                            same = JSON.stringify(s.cast) === JSON.stringify(fresh.cast) && !(s.groups || []).length && !(s.moodList || []).length;
+                        else if (part === 'chats')
+                            same = !(s.chatsOff || []).length;
+                        else if (part === 'sounds')
+                            same = !(await loadSounds(userId)).length;
+                        else if (part === 'audio') {
+                            const kept = await readJsonStrict(SCRIPTS_FILE, userId);
+                            same = !(await loadClips(userId)).length && !(Array.isArray(kept) && kept.length);
+                        }
+                        else if (part === 'key')
+                            same = (await keyState(userId, KEY_NAME)) === 'no' && (await keyState(userId, FS_KEY_NAME)) === 'no';
                     }
-                    else if (part === 'prompt')
-                        same = !s.prompt && empty(s.askNotes) && empty(s.engineNotes) && empty(s.decisionQuestions) &&
-                            s.promptRole === fresh.promptRole && s.engineNoteRole === fresh.engineNoteRole && s.askNoteRole === fresh.askNoteRole && s.promptPlace === fresh.promptPlace && s.engineNotePlace === fresh.engineNotePlace && s.askNotePlace === fresh.askNotePlace;
-                    else if (part === 'cast')
-                        same = JSON.stringify(s.cast) === JSON.stringify(fresh.cast) && !(s.groups || []).length && !(s.moodList || []).length;
-                    else if (part === 'chats')
-                        same = !(s.chatsOff || []).length;
-                    else if (part === 'sounds')
-                        same = !(await loadSounds(userId)).length;
-                    else if (part === 'audio') {
-                        const kept = await readJson(SCRIPTS_FILE, userId);
-                        same = !(await loadClips(userId)).length && !(Array.isArray(kept) && kept.length);
+                    catch (_) {
+                        same = false;
                     }
-                    else if (part === 'key')
-                        same = !(await hasKeyFor(userId, KEY_NAME)) && !(await hasKeyFor(userId, FS_KEY_NAME));
                     if (same)
                         already.push(part);
                 }
@@ -7672,6 +7730,14 @@ async function panelRequest(p, userId) {
                 const parts = Array.isArray(p.parts) ? p.parts.filter((x) => RESET_PARTS.indexOf(x) >= 0) : [];
                 const s = await loadSettings(userId);
                 const fresh = cleanSettings({});
+                // Every list a chosen part needs is read before anything changes. A
+                // read that fails then stops it here, and "Nothing was changed" is
+                // true. The sound library is read whatever is chosen, since the
+                // answer carries it.
+                const fontList = parts.indexOf('settings') >= 0 ? await loadFonts(userId) : [];
+                const soundList = await loadSounds(userId);
+                const clipList = parts.indexOf('audio') >= 0 ? await loadClips(userId) : [];
+                let soundsCleared = false;
                 // The pictures are found from the backgrounds in the settings, so
                 // they are taken out before the settings go back to their defaults.
                 let bgsOk = true;
@@ -7731,43 +7797,41 @@ async function panelRequest(p, userId) {
                 if (parts.indexOf('chats') >= 0)
                     s.chatsOff = [];
                 let ok = await saveSettings(userId, s);
+                const settingsSaved = ok;
                 // The pictures behind videos and the fonts of your own are settings,
                 // each kept in files of their own.
                 if (parts.indexOf('settings') >= 0) {
                     ok = bgsOk && ok;
-                    const fonts = await loadFonts(userId);
-                    for (const f of fonts) {
+                    for (const f of fontList) {
                         try {
                             await spindle.userStorage.delete('fonts/' + f.id, userId);
                         }
                         catch (_) { }
                     }
-                    if (fonts.length)
+                    if (fontList.length)
                         ok = (await writeJson(FONTS_FILE, [], userId)) && ok;
                 }
                 if (parts.indexOf('sounds') >= 0) {
-                    const list = await loadSounds(userId);
-                    for (const e of list) {
+                    for (const e of soundList) {
                         try {
                             await spindle.userStorage.delete('sounds/' + e.id, userId);
                         }
                         catch (_) { }
                     }
-                    ok = (await soundTurn(userId, () => saveSounds(userId, []))) && ok;
+                    soundsCleared = await soundTurn(userId, () => saveSounds(userId, []));
+                    ok = soundsCleared && ok;
                 }
                 if (parts.indexOf('audio') >= 0) {
-                    const list = await loadClips(userId);
-                    await dropClips(userId, list);
+                    await dropClips(userId, clipList);
                     ok = (await saveClips(userId, [])) && ok;
-                    try {
-                        await writeJson(SCRIPTS_FILE, [], userId);
-                    }
-                    catch (_) { }
+                    // Saved scripts go only with Saved audio. Start again with other
+                    // parts leaves them in the account and here.
+                    ok = (await clearKeptScripts(userId || '')) && ok;
                 }
                 if (parts.indexOf('key') >= 0) {
                     for (const name of [KEY_NAME, FS_KEY_NAME]) {
                         try {
-                            if (await hasKeyFor(userId, name))
+                            if ((await keyState(userId, name)) !== 'no')
                                 await spindle.enclave.delete(name, userId);
                         }
                         catch (_) {
@@ -7775,10 +7839,20 @@ async function panelRequest(p, userId) {
                         }
                     }
                 }
-                delete scripts[userId || ''];
-                const hasKey = await hasKeyFor(userId, KEY_NAME);
-                const hasFsKey = await hasKeyFor(userId, FS_KEY_NAME);
-                answer({ type: 'reset', ok, error: ok ? '' : 'Some of it could not be reset. The rest was.', settings: await loadSettings(userId), sounds: await loadSounds(userId), hasKey, hasFsKey });
+                // Things have changed by now, so a read that fails here sends what
+                // was written, not "Nothing was changed". Settings that could not be
+                // saved are not sent, and the panel keeps its own.
+                let settings = settingsSaved ? cleanSettings(s) : undefined;
+                try {
+                    settings = await loadSettings(userId);
+                }
+                catch (_) { }
+                let sounds = soundsCleared ? [] : soundList;
+                try {
+                    sounds = await loadSounds(userId);
+                }
+                catch (_) { }
+                answer(Object.assign({ type: 'reset', ok, error: ok ? '' : 'Some of it could not be reset. The rest was.', settings, sounds }, await keyAnswer(userId)));
                 return;
             }
             case 'notify': {

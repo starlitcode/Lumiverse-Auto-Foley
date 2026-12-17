@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.27.0';
+const VERSION = '1.28.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -3482,6 +3482,10 @@ export function setup(ctx, overrides) {
     const disposers = [];
     const opts = overrides || {};
     const fetchImpl = opts.fetch || ((input, init) => fetch(input, init));
+    // How long one line may take to come back from the voice service: 3
+    // minutes, which is far longer than a working service takes. The browser
+    // checks set a shorter time.
+    const SYNTH_WAIT_MS = Number(opts.synthWaitMs) > 0 ? Number(opts.synthWaitMs) : 180000;
     const AudioCtor = opts.Audio || (typeof Audio !== 'undefined' ? Audio : null);
     let alive = true;
     // Timers that outlive a single call, cleared in teardown.
@@ -4958,11 +4962,25 @@ export function setup(ctx, overrides) {
                 if (!went)
                     return { why: what + ' was stopped.' };
             }
+            // One line gets SYNTH_WAIT_MS to come back. A voice service that never
+            // answers would otherwise leave the line waiting with no end. Stop
+            // still ends it at once.
+            const ask = new AbortController();
+            let late = false;
+            const stopAsk = () => ask.abort();
+            if (signal.aborted)
+                ask.abort();
+            else
+                signal.addEventListener('abort', stopAsk);
+            const limit = setTimeout(() => {
+                late = true;
+                ask.abort();
+            }, SYNTH_WAIT_MS);
             try {
                 const res = await fetchImpl(API + '/tts/synthesize', {
                     method: 'POST',
                     credentials: 'include',
-                    signal,
+                    signal: ask.signal,
                     headers: { 'Content-Type': 'application/json', Accept: 'audio/*' },
                     body: JSON.stringify(body),
                 });
@@ -5019,10 +5037,18 @@ export function setup(ctx, overrides) {
                 }
             }
             catch (e) {
+                if (late && !signal.aborted) {
+                    const waited = SYNTH_WAIT_MS >= 60000 ? Math.round(SYNTH_WAIT_MS / 60000) + ' minutes' : Math.round(SYNTH_WAIT_MS / 1000) + ' seconds';
+                    return { why: what + ' failed: ' + who + ' did not answer within ' + waited + '. Try again in a moment.' };
+                }
                 if (e && e.name === 'AbortError')
                     return { why: netTrouble(e, what) };
                 why = netTrouble(e, what);
                 raw = 'network error';
+            }
+            finally {
+                clearTimeout(limit);
+                signal.removeEventListener('abort', stopAsk);
             }
             // An account out of credits, or a limit per day, is said at once,
             // since waiting cannot change it. Any other rate limit is waited out,
@@ -8017,7 +8043,16 @@ export function setup(ctx, overrides) {
         const key = member + ':' + feeling;
         let ask = moodPics.get(key);
         if (!ask) {
-            ask = rpc({ type: 'mood_pic_get', member, feeling }, 15000).then((r) => (r && typeof r.picture === 'string' ? r.picture : ''), () => {
+            ask = rpc({ type: 'mood_pic_get', member, feeling }, 15000).then((r) => {
+                // A read that failed is asked again next time, and the main
+                // picture is used until then.
+                if (r && r.error) {
+                    moodPics.delete(key);
+                    log(String(r.error) + ' The main picture is used.', 'bad');
+                    return '';
+                }
+                return r && typeof r.picture === 'string' ? r.picture : '';
+            }, () => {
                 moodPics.delete(key);
                 log('A picture for the mood ' + feeling + ' could not be read: the backend did not answer. The main picture is used.', 'bad');
                 return '';
@@ -14752,6 +14787,7 @@ export function setup(ctx, overrides) {
         hideHint();
         const box = document.createElement('div');
         box.className = 'af-hint';
+        box.setAttribute('data-af-glass', '');
         box.setAttribute('role', 'tooltip');
         box.textContent = text;
         box.style.left = '0';
@@ -16207,7 +16243,7 @@ export function setup(ctx, overrides) {
         if (closeBig)
             closeBig();
         const over = el('<div class="af-over"></div>');
-        const box = el('<div class="af-bigbox af"></div>');
+        const box = el('<div class="af-bigbox af" data-af-glass></div>');
         box.appendChild(el('<h3 class="af-cardh"><span></span></h3>'));
         box.querySelector('.af-cardh span').textContent = label;
         const ta = el('<textarea class="af-field af-mono af-bigta" spellcheck="false"></textarea>');
@@ -16501,6 +16537,45 @@ export function setup(ctx, overrides) {
         'background-image:linear-gradient(' + PAT_MIX + ',' + PAT_MIX + '),linear-gradient(' + PAT_MIX + ',' + PAT_MIX + ');';
     const PAT_SOLID = 'background-color:' + PAT_RAISED + ';background-image:linear-gradient(' + PAT_RAISED + ',' + PAT_RAISED + ');' +
         'background-color:' + PAT_MIX + ';background-image:linear-gradient(' + PAT_MIX + ',' + PAT_MIX + ');';
+    // With Lumiverse's Glass effects on, the drawer is see-through: its glass
+    // color laid over a blur of the page behind it. The held strip and the band
+    // above it then have that glass color laid over the page's own color, which
+    // is what the drawer shows once the page is blurred, so they match the
+    // drawer and still hide the rows under them. Liquid glass has its own tint.
+    // There is still no blur, for the reason given where the strip is held.
+    const GLASS_PAGE = 'var(--lumiverse-bg,rgb(14,12,22))';
+    const GLASS_KINDS = [
+        ['html[data-glass] ', 'var(--lcs-glass-bg,transparent)'],
+        ['html[data-liquid-glass] ', 'var(--lcs-liquid-tint,transparent)'],
+    ];
+    const layer = (c) => 'linear-gradient(' + c + ',' + c + ')';
+    const GLASS_CSS = GLASS_KINDS.map(([on, tint]) => {
+        const strip = 'background-color:' + GLASS_PAGE + ';background-image:' + layer('var(--af-fill-subtle)') + ',' + layer(tint) + ';';
+        const pat = 'background-color:' + GLASS_PAGE + ';background-image:' + layer(PAT_MIX) + ',' + layer(PAT_MIX) + ',' + layer(tint) + ';';
+        return (on + '.af-stick::before{background-color:' + GLASS_PAGE + ';background-image:' + layer(tint) + '}' +
+            on + '.af-stick.af-stuck .af-tabs{' + strip + '}' +
+            on + '.af[data-af-pattern] .af-stick.af-stuck .af-tabs{' + pat + '}' +
+            '@container scroll-state(stuck: top){' + on + '.af-stick .af-tabs{' + strip + '}' +
+            on + '.af[data-af-pattern] .af-stick .af-tabs{' + pat + '}}');
+    }).join('');
+    // Auto Foley's pop-ups follow how Lumiverse draws its own: the "?"
+    // description and the big editor, each marked data-af-glass, and the dim
+    // shade behind the big editor. With Glass effects on, a pop-up stays solid
+    // and takes the larger shadow, and the shade blurs the page behind it a
+    // little. Liquid glass sets both attributes, so its rule comes second and
+    // wins: the pop-up is drawn in the liquid tint over a blur of what is
+    // behind it, with its edge light. The blur is never less than 10 pixels,
+    // so the words stay readable. These pop-ups are not sticky, so the blur is
+    // safe here. The held tab strip has none, since some phone browsers stop
+    // drawing a sticky box that has a backdrop-filter.
+    const SHADE_BLUR = 'blur(var(--lcs-glass-soft-blur,6px)) var(--lcs-liquid-filter, )';
+    const LIQUID_BLUR = 'blur(max(10px,var(--lcs-liquid-blur,10px))) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )';
+    const GLASS_POP_CSS = 'html[data-glass] [data-af-glass]{box-shadow:var(--lumiverse-shadow-xl,0 20px 60px rgba(0,0,0,.5))}' +
+        'html[data-glass] .af-over{backdrop-filter:' + SHADE_BLUR + ';-webkit-backdrop-filter:' + SHADE_BLUR + '}' +
+        'html[data-liquid-glass] [data-af-glass]{background-color:var(--lcs-liquid-tint,transparent)!important;background-image:none!important;' +
+        'backdrop-filter:' + LIQUID_BLUR + ';-webkit-backdrop-filter:' + LIQUID_BLUR + ';' +
+        'box-shadow:inset 1px 1px 0 -1px var(--lcs-liquid-specular,transparent),inset 0 0 5px 0 var(--lcs-liquid-specular,transparent),' +
+        'inset 0 0 3px 1px var(--lcs-liquid-rim,transparent),var(--lumiverse-shadow-xl,0 20px 60px rgba(0,0,0,.5))}';
     const PATTERN_CSS = '.af[data-af-pattern]{min-height:100%;position:relative;isolation:isolate}' +
         '.af[data-af-pattern]::before{content:"";display:block;position:sticky;top:0;flex:none;' +
         'height:var(--af-view,100vh);margin:-14px -14px calc(-1 * var(--af-view,100vh));z-index:-1;pointer-events:none}' +
@@ -16538,6 +16613,8 @@ export function setup(ctx, overrides) {
         '.af[data-af-pattern] .af-stick.af-stuck .af-tabs{' + PAT_HELD + '}' +
         '@container scroll-state(stuck: top){.af-stick .af-tabs{' + STRIP_HELD + '}' +
         '.af[data-af-pattern] .af-stick .af-tabs{' + PAT_HELD + '}}' +
+        GLASS_CSS +
+        GLASS_POP_CSS +
         // The floating player. Closed, it is a round button with a ring that
         // fills as a message plays. Open, it is a small card: who is speaking and
         // the line they are saying, a strip with every part of the message, the
@@ -21940,6 +22017,14 @@ export function setup(ctx, overrides) {
     let soundFilter = '';
     let keyText = '';
     let fsKeyText = '';
+    // A saved key that could not be read is said on its card, in place of
+    // "No key is saved".
+    function keyNotes(r) {
+        if (r && typeof r.keyNote === 'string' && r.keyNote)
+            keyText = r.keyNote;
+        if (r && typeof r.fsKeyNote === 'string' && r.fsKeyNote)
+            fsKeyText = r.fsKeyNote;
+    }
     // A key card for one of the two places a new sound comes from. The key is
     // saved and tested in the backend, and never comes back to the panel.
     function keyCard(which) {
@@ -22193,11 +22278,27 @@ export function setup(ctx, overrides) {
         // played as a sound effect, until another is picked.
         if (s.mood && !moodOpts.some((o) => o.id === s.mood))
             moodOpts.push({ id: s.mood, label: 'A deleted mood' });
+        // A change that was not saved is said in the Log and a warning, and
+        // the row shows what is still saved.
+        const notSaved = (why, putBack) => {
+            log(why, 'bad');
+            notify('warning', why);
+            putBack();
+        };
+        const soundNow = () => sounds.find((x) => x && x.id === s.id) || s;
+        const moodBack = () => {
+            const sel = moodPick.querySelector('select');
+            const now = soundNow();
+            if (sel)
+                sel.value = now.loop ? '#loop' : now.mood || '';
+        };
         const moodPick = select('Music for', moodOpts, s.loop ? '#loop' : s.mood || '', (v) => {
             rpc({ type: 'sound_edit', id: s.id, mood: v }, 15000).then((res) => {
                 if (res && Array.isArray(res.sounds))
                     sounds = res.sounds;
-            }, () => log('The music mood could not be saved: the backend did not answer.', 'bad'));
+                if (!res || res.type === 'failed' || res.ok === false)
+                    notSaved((res && res.error) || 'The music mood could not be saved.', moodBack);
+            }, () => notSaved('The music mood could not be saved: the backend did not answer.', moodBack));
         });
         moodPick.setAttribute('data-af-soundmood', s.id);
         r.querySelector('.af-sound-main').appendChild(moodPick);
@@ -22210,10 +22311,15 @@ export function setup(ctx, overrides) {
             if (t)
                 clearTimeout(t);
             t = setTimeout(() => {
+                const trigBack = () => {
+                    trig.value = (soundNow().triggers || []).join(', ');
+                };
                 rpc({ type: 'sound_edit', id: s.id, triggers: trig.value.split(',').map((x) => x.trim()).filter(Boolean) }, 15000).then((res) => {
                     if (res && Array.isArray(res.sounds))
                         sounds = res.sounds;
-                }, () => log('The trigger words could not be saved: the backend did not answer.', 'bad'));
+                    if (!res || res.type === 'failed' || res.ok === false)
+                        notSaved((res && res.error) || 'The trigger words could not be saved.', trigBack);
+                }, () => notSaved('The trigger words could not be saved: the backend did not answer.', trigBack));
             }, 600);
         });
         r.querySelector('.af-round').addEventListener('click', async () => {
@@ -22240,10 +22346,12 @@ export function setup(ctx, overrides) {
                 const res = await rpc({ type: 'sound_delete', id: s.id }, 15000);
                 if (res && Array.isArray(res.sounds))
                     sounds = res.sounds;
+                if (!res || res.type === 'failed' || res.ok === false)
+                    notSaved((res && res.error) || 'The sound could not be deleted.', () => { });
                 renderTab();
             }
             catch (e) {
-                log('The sound could not be deleted: the backend did not answer.', 'bad');
+                notSaved('The sound could not be deleted: the backend did not answer.', () => { });
                 renderTab();
             }
         });
@@ -36205,6 +36313,7 @@ export function setup(ctx, overrides) {
                 hasKey = r.hasKey;
             if (r && typeof r.hasFsKey === 'boolean')
                 hasFsKey = r.hasFsKey;
+            keyNotes(r);
             // Kept audio and scripts gone: Saved audio and the players go too.
             if (r && r.ok && chosen.indexOf('audio') >= 0)
                 savedForget('all');
@@ -36527,6 +36636,7 @@ export function setup(ctx, overrides) {
                 playerIds.add(String(k));
         hasKey = !!r.hasKey;
         hasFsKey = !!r.hasFsKey;
+        keyNotes(r);
         builtInPrompt = String(r.builtInPrompt || '');
         builtInNotes = r.builtInNotes && typeof r.builtInNotes === 'object' ? r.builtInNotes : {};
         builtInEngineNotes = r.builtInEngineNotes && typeof r.builtInEngineNotes === 'object' ? r.builtInEngineNotes : {};

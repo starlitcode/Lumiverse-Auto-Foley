@@ -37,6 +37,9 @@ function host(opts: {
   failBinary?: (path: string) => boolean;
   // A write of a matching file fails, as on a full disk.
   failWriteBinary?: (path: string) => boolean;
+  failWrite?: (path: string) => boolean;
+  // Every read of Lumiverse's secure storage fails.
+  failKeys?: boolean;
   // Each read takes this many milliseconds, as on a slow disk, and
   // answers with the file as it was when the read started.
   readMs?: number;
@@ -90,6 +93,7 @@ function host(opts: {
         return got;
       },
       async write(path: string, data: string, userId?: string) {
+        if (opts.failWrite && opts.failWrite(path)) throw new Error("ENOSPC: the disk is full");
         files.set(k(path, userId), data);
       },
       async exists(path: string, userId?: string) {
@@ -113,9 +117,11 @@ function host(opts: {
         keys.set(k(key, userId), value);
       },
       async get(key: string, userId?: string) {
+        if (opts.failKeys) throw new Error("the secure storage is locked");
         return keys.get(k(key, userId)) || null;
       },
       async has(key: string, userId?: string) {
+        if (opts.failKeys) throw new Error("the secure storage is locked");
         return keys.has(k(key, userId));
       },
       async delete(key: string, userId?: string) {
@@ -3987,5 +3993,103 @@ describe("title, placement and picture settings", () => {
     expect([c.videoPicShape, c.videoMove, c.videoTitleInk, c.videoRingFill, c.videoRingStops]).toEqual(["arch", "circle", "#e8d8b4", "linear", ["#ff00aa"]]);
     const bad = h.box.cleanSettings({ videoTitleStyle: "wavy", videoTitlePlace: "left", videoPicShape: "star", videoMove: "spin", videoTitleInk: "red" });
     expect([bad.videoTitleStyle, bad.videoTitlePlace, bad.videoPicShape, bad.videoMove, bad.videoTitleInk]).toEqual(["line", "middle", "circle", "rise", ""]);
+  });
+});
+
+describe("Start again, sounds, clears and keys when the account fails", () => {
+  const good = JSON.stringify({ lines: [{ i: 0, speaker: "Maelis", text: "[evenly] The ferry is late." }] });
+  const msg = { type: "direct", chatId: "c9", messageId: "m41", swipeId: 0, name: "Maelis", text: '"The ferry is late."' };
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  const scriptsIn = (h: Host) => JSON.parse(h.files.get("u1/scripts.json") || "[]");
+
+  test("Start again without Saved audio keeps every saved script", async () => {
+    const h = host({ answers: [good, good] });
+    await h.ask(msg);
+    await settle();
+    expect(scriptsIn(h).length).toBe(1);
+    await h.ask({ type: "reset", parts: ["chats", "cast"] });
+    await h.ask(Object.assign({}, msg, { messageId: "m42", text: '"Rope it to the post."' }));
+    await settle();
+    expect(scriptsIn(h).map((x: any) => x.script.messageId).sort()).toEqual(["m41", "m42"]);
+  });
+
+  test("Start again with Saved audio clears the saved scripts, and the next one is kept alone", async () => {
+    const h = host({ answers: [good, good] });
+    await h.ask(msg);
+    await settle();
+    await h.ask({ type: "reset", parts: ["audio"] });
+    expect(scriptsIn(h).length).toBe(0);
+    await h.ask(Object.assign({}, msg, { messageId: "m42", text: '"Rope it to the post."' }));
+    await settle();
+    expect(scriptsIn(h).map((x: any) => x.script.messageId)).toEqual(["m42"]);
+  });
+
+  test("a list Start again cannot read stops it before anything changes", async () => {
+    const first = host();
+    await first.ask({ type: "save", settings: { strength: "dramatic" } });
+    const files = new Map(first.files);
+    files.set("u1/video-fonts.json", JSON.stringify([{ id: "f1", name: "Plain", bytes: 10 }]));
+    const h = host({ files, failRead: (p) => p === "video-fonts.json" });
+    const out = await h.ask({ type: "reset", parts: ["settings"] });
+    const failed = out.find((m: any) => m.type === "failed");
+    expect(failed && failed.readFailed).toBe(true);
+    expect(JSON.parse(h.files.get("u1/settings.json")).strength).toBe("dramatic");
+  });
+
+  test("saved scripts that could not be cleared are said, and are not lost", async () => {
+    const first = host({ answers: [good] });
+    await first.ask(msg);
+    await settle();
+    const h = host({ answers: [good], files: new Map(first.files), failWrite: (p) => p === "scripts.json" });
+    const cleared = (await h.ask({ type: "clips_clear" })).find((m: any) => m.type === "clips_state");
+    expect(cleared.ok).toBe(false);
+    expect(cleared.error).toContain("saved scripts could not be cleared");
+    const reset = (await h.ask({ type: "reset", parts: ["audio"] })).find((m: any) => m.type === "reset");
+    expect(reset.ok).toBe(false);
+    expect(scriptsIn(h).length).toBe(1);
+  });
+
+  test("a sound change that could not be saved is said, and the list is as it is on the account", async () => {
+    const first = host();
+    await first.ask({ type: "sound_link", url: "https://sounds.example/creaky-hinge.mp3", triggers: ["hinge"] });
+    const h = host({ files: new Map(first.files), failWrite: (p) => p === "sounds/index.json" });
+    const id = (await h.ask({ type: "load" })).find((m: any) => m.type === "state").sounds[0].id;
+    const edit = (await h.ask({ type: "sound_edit", id, triggers: ["door"] })).find((m: any) => m.type === "sounds");
+    expect(edit.ok).toBe(false);
+    expect(edit.error).toContain("could not be saved");
+    expect(edit.sounds[0].triggers).toEqual(["hinge"]);
+    const del = (await h.ask({ type: "sound_delete", id })).find((m: any) => m.type === "sounds");
+    expect(del.ok).toBe(false);
+    expect(del.error).toContain("could not be removed");
+    expect(del.sounds.map((x: any) => x.id)).toEqual([id]);
+  });
+
+  test("a saved key that cannot be read is not said as no key", async () => {
+    const h = host({ failKeys: true });
+    const test1 = (await h.ask({ type: "key_test", which: "freesound" })).find((m: any) => m.type === "key");
+    expect(test1.text).toBe("Auto Foley could not read your saved Freesound key. Try again in a moment.");
+    expect(test1.hasKey).toBe(true);
+    const test2 = (await h.ask({ type: "key_test" })).find((m: any) => m.type === "key");
+    expect(test2.text).toBe("Auto Foley could not read your saved ElevenLabs key. Try again in a moment.");
+    const state = (await h.ask({ type: "load" })).find((m: any) => m.type === "state");
+    expect(state.hasKey).toBe(true);
+    expect(state.keyNote).toBe("Auto Foley could not read your saved ElevenLabs key. Try again in a moment.");
+    expect(state.fsKeyNote).toBe("Auto Foley could not read your saved Freesound key. Try again in a moment.");
+  });
+
+  test("a mood picture that cannot be read is said, not taken for no picture", async () => {
+    const first = host();
+    await first.ask({ type: "mood_pic_put", member: "p1", feeling: "angry", picture: "data:image/png;base64,iVBORw0KGgo=" });
+    const h = host({ files: new Map(first.files), failRead: (p) => p.startsWith("cast-moods/") });
+    const got = (await h.ask({ type: "mood_pic_get", member: "p1", feeling: "angry" })).find((m: any) => m.type === "mood_pic");
+    expect(String(got.error || "")).toContain("could not be read");
+  });
+
+  test("a part Start again cannot check is still offered", async () => {
+    const first = host();
+    await first.ask({ type: "clip_put", sig: "aaa111bbb", mime: "audio/mpeg", base64: first.box.toBase64(new Uint8Array(40).fill(2)) });
+    const h = host({ files: new Map(first.files), failRead: (p) => p === "clips/index.json" });
+    const out = (await h.ask({ type: "reset_check", parts: ["chats", "audio"] })).find((m: any) => m.type === "reset_check");
+    expect(out.already).toEqual(["chats"]);
   });
 });

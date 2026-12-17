@@ -164,6 +164,10 @@ Your browser blocks sound until you tap the page once. Press **Play**, or the bu
 
 Your voice service limits how many lines you can ask for in a minute or a day. For a limit per minute, Auto Foley waits and asks again. For a limit per day, it does not wait. Gemini's resets at midnight Pacific time. See [When a service says a limit was reached](engines.md#when-a-service-says-a-limit-was-reached).
 
+**Why does it say the voice service did not answer within 3 minutes?**
+
+Auto Foley waits up to 3 minutes for each line. A service that has not answered by then has stopped, often a server on your own computer, such as OpenVox or Chatterbox, that was closed or is still starting. Check that it is running, then press **Play** again. See [Nothing plays](troubleshooting.md#nothing-plays).
+
 **Why was a message read with no acting after the Director took a while?**
 
 The Director waits 2 minutes by default, then gives up, and the message is read as it is, with no voice tags or sounds. Change **Give up waiting after** on the Director tab. See [How long it waits](director.md#how-long-it-waits).
