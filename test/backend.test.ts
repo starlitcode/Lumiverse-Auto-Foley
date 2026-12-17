@@ -2438,6 +2438,33 @@ describe("a message is directed once", () => {
     expect(h.calls.generate.length).toBe(2);
   });
 
+  // A setting that changes which words are read, such as a tracker's tag
+  // name under Extra thinking tag names, makes the kept script out of date,
+  // so it is directed again once, and kept again after that.
+  test("a setting that changes what is read directs it again, once", async () => {
+    const tracked = Object.assign({}, msg, { text: '"Tide turns at six."\n\n<ferry_log>\nHull: patched\nCargo: twelve crates\n</ferry_log>' });
+    const h = host({ answers: [answer, answer, answer] });
+    await h.ask(tracked);
+    await h.ask({ type: "save", settings: { extraThinkTags: ["ferry_log"] } });
+    const again = await h.ask(tracked);
+    expect(h.calls.generate.length).toBe(2);
+    expect(said(again)).toContain("The words to read changed");
+    expect(said(again)).not.toContain("crates");
+    const third = await h.ask(tracked);
+    expect(h.calls.generate.length).toBe(2);
+    expect(said(third)).toContain("Played from the copy directed before.");
+  });
+
+  // A script kept before scripts held a fingerprint is compared by the words
+  // of its lines, so one whose words still match is played as it was.
+  test("a script kept by an older version is compared by its words", () => {
+    const h = host();
+    const lines = [{ plain: "Tide turns at six." }, { plain: "The rope went slack." }];
+    const key = h.box.hash(h.box.readWords("The rope went slack.\nTide turns at six!"));
+    expect(h.box.readChanged({ lines }, key)).toBe(false);
+    expect(h.box.readChanged({ lines }, h.box.hash(h.box.readWords("Tide turns at six. Hull: patched")))).toBe(true);
+  });
+
   test("changed words direct it again", async () => {
     const seven = JSON.stringify({ lines: [{ i: 0, speaker: "Pell Arden", text: "[gruffly] Tide turns at seven." }] });
     const h = host({ answers: [answer, seven] });

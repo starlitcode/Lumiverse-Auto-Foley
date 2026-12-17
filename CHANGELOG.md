@@ -24,6 +24,7 @@ _2026-12-17_
 
 ### Fixed
 
+- **A saved script is made again when what is read changes.** A message plays from the script saved the first time. If you then add a tag name under **Extra thinking tag names**, or a pattern to leave something out, an old message kept reading the part you meant to skip until you pressed **Direct again**. Now the message is directed again by itself the next time it plays, once, and the Log says why. Reported by a Discord user.
 - **Buttons and data in a reply were read aloud.** A block with a dash in its tag name, such as choice buttons an extension adds under a reply, was read as narration. Such a block is now never read, with what is inside it. Reported by a Discord user.
 - **Tapping outside the big editor threw away what you typed.** Tapping outside the box, or pressing Escape, closed it without saving. Now both keep what you typed, as **Done** does. Only **Cancel** throws it away. Reported by a Discord user.
 - **A tapped tab or button sometimes did not go down.** On a phone, a quick tap could open the tab or press the button without the key moving, most often just after an update or after the page sat idle. The key now goes down on every tap and springs back up.
