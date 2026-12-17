@@ -1480,8 +1480,7 @@ if (section("glass tabs held at the top")) {
         });
         const say = kind + ", " + size.name + ", " + pattern;
         check(edge === 8, say + ": the strip is held 8 pixels below the top (" + edge + ")");
-        check(blurs.band && blurs.under && !blurs.strip && !blurs.stick, say + ": held, the band and a layer under the tabs blur what is under them, and the strip itself does not (" + JSON.stringify(blurs) + ")");
-        check(near(held.band, rest.band) && far(held.band, SOLID), say + ": held, the band above the strip is glass like the drawer, not a solid block (" + JSON.stringify({ rest: rest.band, held: held.band }) + ")");
+        check(!blurs.band && blurs.under && !blurs.strip && !blurs.stick, say + ": held, a layer under the tabs blurs what is under it, the strip itself does not, and nothing covers the gap above it (" + JSON.stringify(blurs) + ")");
         // Rows pass under the strip, blurred, so the strip need not match its
         // color at rest. It only must not be the solid block used without glass.
         check(far(held.inner, SOLID), say + ": held, the strip is glass, not a solid block (" + JSON.stringify({ rest: rest.inner, held: held.inner }) + ")");
@@ -1741,11 +1740,10 @@ if (section("tabs held at the top")) {
       check(room > 300, size.name + ", " + pattern + ": the tab is long enough to scroll (" + room + ")");
       check(held.stuck && !/blur/.test(held.blur), size.name + ", " + pattern + ": held at the top, the strip has no blur (" + JSON.stringify(held) + ")");
       check(held.edge === 8, size.name + ", " + pattern + ": held, the strip sits 8 pixels below the drawer's top edge, over its padding (" + JSON.stringify(held) + ")");
-      // SCROLLS draws the drawer in rgb(26,22,38).
-      // The band is a pixel taller than the gap, so at the edge it is not
-      // quite at full strength.
-      const closeTo = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 4);
-      check(gaps.every((p) => closeTo(p.edge, [26, 22, 38])), size.name + ", " + pattern + ": held over the rows, the gap above the strip fades to the drawer's color at the edge (" + JSON.stringify(gaps) + ")");
+      // SCROLLS draws the drawer in rgb(26,22,38). Nothing covers the gap
+      // above the strip, so a row shows just above it.
+      const cover = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector("[data-af-stick]"), "::before"); return cs.content === "none" ? "" : cs.backgroundImage + " " + cs.backgroundColor + " " + cs.opacity; });
+      check(cover === "", size.name + ", " + pattern + ": held over the rows, nothing covers the gap above the strip (" + cover + ")");
       check(gaps.some((p) => !near(p.strip, [26, 22, 38])), size.name + ", " + pattern + ": held over the rows, a row shows in the gap just above the strip (" + JSON.stringify(gaps) + ")");
       check(shown.every((p) => near(p, rest)), size.name + ", " + pattern + ": held over the rows, the strip is drawn in its rest color (" + JSON.stringify({ rest, shown }) + ")");
       // Lumiverse shows one drawer tab at a time in the same box, and keeps
