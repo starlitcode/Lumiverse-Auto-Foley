@@ -15950,13 +15950,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     'background-color:' + PAT_MIX + ';background-image:linear-gradient(' + PAT_MIX + ',' + PAT_MIX + ');';
   // With Lumiverse's Glass effects on, the drawer is see-through: its glass
   // color laid over a blur of the page behind it, which can be a picture.
-  // Held at the top, the strip and the band above it then blur the rows
-  // under them in the same way, so they show the drawer's own glass and not
-  // a block of one color. Liquid glass blurs more, as the drawer does.
-  // Without glass they stay solid and do not blur (see where the strip is
-  // held): some phone browsers stop drawing a sticky box with a
-  // backdrop-filter. So the blur sits on a layer under the tabs and in the
-  // band, never on the strip itself, and a browser that leaves the blur out
+  // Held at the top, the strip then blurs the rows under it in the same
+  // way, so it shows the drawer's own glass and not a block of one color.
+  // Liquid glass blurs more, as the drawer does. Without glass it stays
+  // solid and does not blur (see where the strip is held): some phone
+  // browsers stop drawing a sticky box with a backdrop-filter. So the blur
+  // sits on a layer under the tabs, never on the strip itself, and a
+  // browser that leaves the blur out
   // still draws the tabs. No z-index and no isolation on the strip: either
   // would make the strip its own group, and the blur would then see only the
   // strip and not the rows under it. The layer comes first, and the tabs,
@@ -15972,7 +15972,6 @@ export function setup(ctx: Ctx, overrides?: any) {
     const pat = 'background-color:transparent;background-image:' + layer(PAT_MIX) + ',' + layer(PAT_MIX) + ';';
     const under = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;' + frost + '}';
     return (
-      on + '.af-stick::before{background:transparent;' + frost + '-webkit-mask-image:linear-gradient(to top,transparent,#000);mask-image:linear-gradient(to top,transparent,#000)}' +
       on + '.af-stick.af-stuck .af-tabs{' + strip + '}' +
       on + '.af[data-af-pattern] .af-stick.af-stuck .af-tabs{' + pat + '}' +
       on + '.af-stick.af-stuck .af-tabs,' + on + '.af-stick.af-stuck .af-tab{position:relative}' +
@@ -16028,15 +16027,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Lumiverse scrolls, so it does not sit flush against the edge. With top
     // at 0 it would stop the box's padding short of the edge instead.
     // --af-pad is that padding, set by markStuck. The rows that scroll
-    // up pass behind the strip and show in the gap above it. A band one
-    // pixel taller than the gap fades from the drawer's own color at the
-    // edge to clear at the strip, so they fade out as they reach the edge
-    // and do not stop at a hard line.
+    // up pass behind the strip and show in the gap above it, up to the
+    // edge of the box Lumiverse scrolls. Nothing covers the gap: a band
+    // there is narrower than the rows and shows its own side edges.
     '.af-stick{position:sticky;top:calc(' + STRIP_GAP + 'px - var(--af-pad,0px));z-index:4;container-type:normal;container-type:scroll-state}' +
-    '.af-stick::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:' + (STRIP_GAP + 1) + 'px;' +
-    'background:linear-gradient(to top,transparent,' + STRIP_UNDER + ');opacity:0;pointer-events:none}' +
-    '.af-stick.af-stuck::before{opacity:1}' +
-    '@container scroll-state(stuck: top){.af-stick::before{opacity:1}}' +
     '.af-stick .af-tabs{transition:box-shadow .18s ease}' +
     '.af-stick.af-stuck .af-tabs{' + STRIP_HELD + '}' +
     '.af[data-af-pattern] .af-stick.af-stuck .af-tabs{' + PAT_HELD + '}' +
