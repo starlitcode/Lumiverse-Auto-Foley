@@ -2843,6 +2843,29 @@ describe("settings", () => {
   });
 });
 
+describe("Extra thinking tag names counts names, not lines", () => {
+  const h = host();
+  // Each line names a tag twice, opened and closed, as a reader may paste
+  // them from a preset. Twenty such lines are twenty names, and the line
+  // after them must still count.
+  const lines = ["<!-- TRACK_START -->"];
+  for (let i = 1; i <= 20; i++) lines.push("<gauge" + i + ">,</gauge" + i + ">");
+  const typed = lines;
+
+  test("a twenty-first line is kept when it holds the twentieth name", () => {
+    const kept = h.box.cleanSettings({ extraThinkTags: typed }).extraThinkTags;
+    const said = h.box.splitSegments("The ferry left at noon. <gauge20>fuel 40</gauge20>", kept).map((s: any) => s.text).join(" | ");
+    expect(said).toBe("The ferry left at noon.");
+  });
+
+  test("a long line with several names is not cut short", () => {
+    const one = "<lantern_level>, <harbor_tide>, <crew_count>, <cargo_weight>";
+    const kept = h.box.cleanSettings({ extraThinkTags: [one] }).extraThinkTags;
+    const said = h.box.splitSegments("Rain on the deck. <cargo_weight>9 crates</cargo_weight>", kept).map((s: any) => s.text).join(" | ");
+    expect(said).toBe("Rain on the deck.");
+  });
+});
+
 describe("thinking formats, the same nine as Auto Retry and Auto Refine", () => {
   const h = host();
   const said = (t: string, extra?: string[], bound?: any[]) =>

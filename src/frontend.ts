@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.28.0';
+const VERSION = '1.28.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -34023,7 +34023,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }),
     );
     r.appendChild(
-      area('Extra thinking tag names', (S.extraThinkTags || []).join('\n'), (v) => set({ extraThinkTags: v.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 20) }), {
+      area('Extra thinking tag names', (S.extraThinkTags || []).join('\n'), (v) => set({ extraThinkTags: v.split('\n').map((x) => x.trim()).filter(Boolean) }), {
         help: 'Optional. One name per line, or several with commas. The common thinking tags are already known.',
         placeholder: 'plan, aside',
       }),

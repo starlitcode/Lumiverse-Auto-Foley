@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.28.0';
+const VERSION = '1.28.1';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -1659,7 +1659,11 @@ function cleanSettings(raw: any): Settings {
     sayAs: str(r.sayAs, PROMPT_MAX),
     soundSeconds: num(r.soundSeconds, 0, 30, d.soundSeconds),
     autoplayDelay: num(r.autoplayDelay, 0, 30, d.autoplayDelay),
-    extraThinkTags: Array.isArray(r.extraThinkTags) ? r.extraThinkTags.map((x: any) => str(x, 40).trim()).filter(Boolean).slice(0, 20) : [],
+    // Kept as typed, line for line. thinkTagList reads the names out of it and
+    // keeps 20 of them, the same as Auto Retry and Auto Refine. A line can
+    // hold several names or a name opened and closed, so the lines are not
+    // counted or cut here.
+    extraThinkTags: Array.isArray(r.extraThinkTags) ? r.extraThinkTags.map((x: any) => String(x == null ? '' : x).trim()).filter(Boolean) : [],
     engines: cleanEngineChoices(r.engines),
     elevenFormats: cleanElevenFormats(r.elevenFormats),
     connModels: cleanConnModels(r.connModels),

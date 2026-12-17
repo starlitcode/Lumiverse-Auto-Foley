@@ -140,6 +140,10 @@ No. If your model uses a thinking tag that is not on the list, add its name unde
 
 Some presets, cards and extensions have the model write a tracker into every reply, inside a tag of its own, such as `<story_state>`. Add the name of the tag around the whole tracker under **Extra thinking tag names** on the Settings tab. One name covers everything inside it, so the tags inside do not need adding. To find the name, open the message's edit box in Lumiverse and look at the first tag of the tracker, such as `<story_state>`. Type the name without the brackets. The preset's own prompt names the tag too. See [When something goes wrong](troubleshooting.md#it-plays-but-not-as-expected).
 
+**Do I need to type the brackets or the closing tag under Extra thinking tag names?**
+
+No, but they do no harm. `<story_state>`, `</story_state>` and `story_state` all count as one name. So a list pasted from a preset, with each tag opened and closed, works as it is. Up to 20 names are kept. See [Thinking](settings.md#thinking).
+
 **Does it work in languages other than English?**
 
 Yes. The words are sent to the voice as they are written. ElevenLabs, Fish Audio, Gemini and Cartesia speak many languages. Chatterbox-Turbo and OpenVox speak English only. Speech is found in the quotation marks of many languages, such as « » and 「 」. On ElevenLabs, Gemini and Cartesia, **Language** under **More settings** in the Cast tab sets the language a person speaks. Left empty, the voice service finds the language of each line. See [A card](cast.md#a-card).
