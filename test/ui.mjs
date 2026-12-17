@@ -1693,11 +1693,13 @@ if (section("tabs held at the top")) {
       await toTab(page, "director");
       await page.waitForTimeout(300);
       // A spot inside the strip's edge, or, with gap, one in the gap between
-      // the held strip and the drawer's top edge, where the rows pass under.
+      // the held strip and the drawer's top edge, where the rows pass under:
+      // "edge" at the drawer's top edge, "strip" just above the strip.
       const spot = async (gap) => {
         const at = await page.evaluate((gap) => {
           const r = document.querySelector("[data-af-stick] .af-tabs").getBoundingClientRect();
-          return gap ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top) - 4 } : { x: Math.floor(r.left) + 2, y: Math.round(r.top + r.height / 2) };
+          const d = document.getElementById("drawer").getBoundingClientRect();
+          return gap === "edge" ? { x: Math.round(r.left + r.width / 2), y: Math.round(d.top) } : gap ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top) - 1 } : { x: Math.floor(r.left) + 2, y: Math.round(r.top + r.height / 2) };
         }, gap);
         const shot = await page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } });
         return page.evaluate(async (b64) => {
@@ -1714,7 +1716,8 @@ if (section("tabs held at the top")) {
       };
       // Lumiverse pads the box it scrolls the drawer in by 12 pixels at the
       // top. Held, the strip sits 8 pixels below the box's top edge, over
-      // that padding, and the gap above it shows the drawer's color.
+      // that padding. The rows show in the gap above it and fade out toward
+      // the edge.
       const look = () => page.evaluate(() => {
         const cs = getComputedStyle(document.querySelector("[data-af-stick] .af-tabs"));
         const edge = Math.round(document.querySelector("[data-af-stick]").getBoundingClientRect().top - document.getElementById("drawer").getBoundingClientRect().top);
@@ -1731,7 +1734,7 @@ if (section("tabs held at the top")) {
         await page.evaluate((part) => { const d = document.getElementById("drawer"); d.scrollTop = (d.scrollHeight - d.clientHeight) * part; }, part);
         await page.waitForTimeout(300);
         shown.push(await spot());
-        gaps.push(await spot(true));
+        gaps.push({ edge: await spot("edge"), strip: await spot(true) });
         held = await look();
       }
       const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 2);
@@ -1739,7 +1742,11 @@ if (section("tabs held at the top")) {
       check(held.stuck && !/blur/.test(held.blur), size.name + ", " + pattern + ": held at the top, the strip has no blur (" + JSON.stringify(held) + ")");
       check(held.edge === 8, size.name + ", " + pattern + ": held, the strip sits 8 pixels below the drawer's top edge, over its padding (" + JSON.stringify(held) + ")");
       // SCROLLS draws the drawer in rgb(26,22,38).
-      check(gaps.every((p) => near(p, [26, 22, 38])), size.name + ", " + pattern + ": held over the rows, the gap above the strip shows the drawer's color and no row (" + JSON.stringify(gaps) + ")");
+      // The band is a pixel taller than the gap, so at the edge it is not
+      // quite at full strength.
+      const closeTo = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 4);
+      check(gaps.every((p) => closeTo(p.edge, [26, 22, 38])), size.name + ", " + pattern + ": held over the rows, the gap above the strip fades to the drawer's color at the edge (" + JSON.stringify(gaps) + ")");
+      check(gaps.some((p) => !near(p.strip, [26, 22, 38])), size.name + ", " + pattern + ": held over the rows, a row shows in the gap just above the strip (" + JSON.stringify(gaps) + ")");
       check(shown.every((p) => near(p, rest)), size.name + ", " + pattern + ": held over the rows, the strip is drawn in its rest color (" + JSON.stringify({ rest, shown }) + ")");
       // Lumiverse shows one drawer tab at a time in the same box, and keeps
       // that box's scroll when another tab is picked. Scrolled down on
