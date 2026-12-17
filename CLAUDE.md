@@ -341,6 +341,12 @@ Two skills are available. Load them before starting work.
 
 ## Thinking formats
 
+- A block whose tag name has a dash in it, such as `<path-pick>...</path-pick>`,
+  is never read, with what is inside it. HTML has no tag names with a dash,
+  so such a block was written for an extension or a preset: buttons, stats
+  or saved state. Auto Refine hides the same blocks from the rewrite
+  (`OTHERS_BLOCKS`).
+
 - All three extensions recognize the same thinking formats. A new one goes into all three,
   with a test for it closed and a test for it opened with no closer, and a row
   in the docs tables of Auto Retry (`docs/detection.md`) and Auto Refine
@@ -563,6 +569,10 @@ Every change to the panel or the page has to work on a phone and on a laptop.
   - The Studio, the floating player and the floating button stay as they
     are. A blur behind the Studio's pop-ups would be worked out again on
     every frame of a playing preview.
+- A big editor, opened with Expand, keeps what was typed when it is closed
+  by a tap outside the box or by Escape, as Done does. Only Cancel throws
+  the text away, so a stray tap never loses an edit. The check "a tap
+  outside the big editor keeps what was typed" guards this.
 - Each part of the panel has one scroll area at most. A box whose content fits
   never scrolls. Where scrolling is needed, the bar is thin and takes no space.
 - The tab strip is held a few pixels below the top. The rows that scroll
