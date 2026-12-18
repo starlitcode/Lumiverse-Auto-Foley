@@ -2513,11 +2513,6 @@ ul.af-steps { list-style: disc; }
 @media (pointer: coarse) { .af-tick::before { content: ""; position: absolute; inset: -6px; } }
 @media (prefers-reduced-motion: reduce) { .af-tick, .af-tick::after { transition: none; } }
 html[data-af-still] .af-tick, html[data-af-still] .af-tick::after { transition: none; }
-.af-ticks { gap: 6px; }
-.af-tickrow { display: flex; align-items: center; gap: 8px; }
-.af-tickrow > .af-tick { flex: none; margin: 0; }
-.af-tickrow > .af-lab { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
-@media (pointer: coarse) { .af-tickrow { min-height: 32px; } }
 .af-pickbar { gap: 8px; padding-top: 4px; }
 .af-grip { flex: none; display: grid; place-items: center; width: 26px; min-height: 40px; border-radius: var(--af-r-sm); color: var(--af-muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .af-grip svg { width: 16px; height: 16px; }
@@ -36753,32 +36748,25 @@ export function setup(ctx, overrides) {
         }
         return lines.join('\n');
     }
-    // Debug info is laid out the same in all three extensions: a tick box for
+    // Debug info is laid out the same in all three extensions: a control for
     // each part, then Build preview, Expand and Copy, then the report in a box
-    // that can be edited, then a line that says how a press went. The report
-    // is kept here, so drawing the tab again keeps an edit.
+    // that can be edited, then a line that says how a press went. Each part
+    // here is a switch, as on the rest of this panel. The report is kept
+    // here, so drawing the tab again keeps an edit.
     let debugDraft = '';
     function debugCard() {
         const c = card('Debug info');
         c.appendChild(hint('Optional. Adding this to a bug report helps show exactly what went wrong. Nothing leaves your device until you paste it. People in your cast are named by their role, and no message text is included.'));
-        const ticks = el('<div class="af-col af-ticks"></div>');
         for (const part of DEBUG_PARTS) {
-            // The box and only the box takes a press, as with every tick box.
-            const row = el('<div class="af-tickrow"></div>');
-            const box = el('<input type="checkbox" class="af-tick">');
+            const box = el('<input type="checkbox" class="af-box" role="switch">');
             box.checked = !!debugPicked[part.id];
             box.setAttribute('aria-label', part.label);
             box.setAttribute('data-af-debugpart', part.id);
             box.addEventListener('change', () => {
                 debugPicked[part.id] = box.checked;
             });
-            row.appendChild(box);
-            const name = el('<span class="af-lab"></span>');
-            name.textContent = part.label;
-            row.appendChild(name);
-            ticks.appendChild(row);
+            c.appendChild(labelRow(part.label, '', undefined, box));
         }
-        c.appendChild(ticks);
         const area = el('<textarea class="af-field af-mono" rows="8" spellcheck="false" aria-label="Debug info" data-af-debug placeholder="Press Build preview to fill this, then edit out anything private before copying."></textarea>');
         area.value = debugDraft;
         area.addEventListener('input', () => {

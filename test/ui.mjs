@@ -757,10 +757,7 @@ const MEASURE = (touch) => {
     const name = (el.className && String(el.className)) || el.tagName;
     if (r.right > box.right + 1.5 || r.left < box.left - 1.5) out.overflow.push(name + ' runs off the side (' + Math.round(r.left) + '..' + Math.round(r.right) + ' in ' + Math.round(box.left) + '..' + Math.round(box.right) + ')');
     const tappable = el.matches('button, select, input, .af-box');
-    // A tick box answers a tap 6 pixels around it on a touch screen, which
-    // the Debug info layout check proves.
-    const reach = el.matches('.af-tick') ? 12 : 0;
-    if (touch && tappable && r.height + reach < 32) out.small.push(name + ' is ' + Math.round(r.height) + 'px tall');
+    if (touch && tappable && r.height < 32) out.small.push(name + ' is ' + Math.round(r.height) + 'px tall');
     const ownText = Array.prototype.some.call(el.childNodes, (n) => n.nodeType === 3 && n.textContent.trim());
     if (!ownText) continue;
     const fg = parse(cs.color);
@@ -4996,32 +4993,23 @@ if (section("debug layout")) {
       if (!c) return null;
       const kids = Array.from(c.children).filter((n) => n.getClientRects().length);
       const row = kids.find((n) => n.matches(".af-row") && n.querySelector(".af-btn"));
-      const order = kids.map((n) => (n.querySelector("input.af-tick") ? "ticks" : n === row ? "buttons" : n === area ? "box" : "other")).filter((o) => o !== "other");
+      const order = kids.map((n) => (n.querySelector('input[role="switch"]') ? "parts" : n === row ? "buttons" : n === area ? "box" : "other")).filter((o) => o !== "other").filter((o, i, all) => o !== all[i - 1]);
       return {
         ticks: c.querySelectorAll("input.af-tick").length,
         switches: c.querySelectorAll('input[role="switch"]').length,
         buttons: row ? Array.from(row.querySelectorAll(".af-btn")).map((b) => b.textContent.trim()) : [],
         order: order.join(","),
         rows: area.rows,
-        tickRow: Math.min(...Array.from(c.querySelectorAll(".af-tickrow")).map((r) => r.getBoundingClientRect().height)),
+        switchTall: Math.min(...Array.from(c.querySelectorAll('input[role="switch"]')).map((r) => r.getBoundingClientRect().height)),
         wide: c.scrollWidth > c.clientWidth + 1,
       };
     });
-    check(!!shape && shape.ticks === 4 && shape.switches === 0, size.name + ": a tick box for each part (" + JSON.stringify(shape) + ")");
+    check(!!shape && shape.switches === 4 && shape.ticks === 0, size.name + ": a switch for each part, as on the rest of the panel (" + JSON.stringify(shape) + ")");
     check(!!shape && shape.buttons.join("|") === "Build preview|Expand|Copy", size.name + ": then Build preview, Expand and Copy in one row (" + JSON.stringify(shape && shape.buttons) + ")");
-    check(!!shape && shape.order === "ticks,buttons,box" && shape.rows === 8, size.name + ": then a box of 8 lines (" + JSON.stringify(shape && shape.order) + ")");
+    check(!!shape && shape.order === "parts,buttons,box" && shape.rows === 8, size.name + ": then a box of 8 lines (" + JSON.stringify(shape && shape.order) + ")");
     check(!!shape && !shape.wide, size.name + ": nothing runs off the side");
     if (process.env.SHOTS) await page.locator('.af-card:has(textarea[aria-label="Debug info"])').screenshot({ path: process.env.SHOTS + "/foley-debug-" + size.name + ".png" });
-    if (size.touch) check(!!shape && shape.tickRow >= 32 && shape.tickRow < 100, size.name + ": each tick row is at least 32 pixels high (" + (shape && shape.tickRow) + ")");
-    if (size.touch) {
-      const around = await page.evaluate(() => {
-        const t = document.querySelector('[data-af-debugpart="settings"]');
-        t.scrollIntoView({ block: "center" });
-        const r = t.getBoundingClientRect();
-        return document.elementFromPoint(r.left + r.width / 2, r.top - 4) === t;
-      });
-      check(around, size.name + ": a tap just above a tick box still ticks it");
-    }
+    if (size.touch) check(!!shape && shape.switchTall >= 32 && shape.switchTall < 100, size.name + ": each switch is at least 32 pixels high (" + (shape && shape.switchTall) + ")");
     // Expand with the box still empty builds the report first.
     await page.locator('.af-card:has(textarea[aria-label="Debug info"]) .af-btn:has-text("Expand")').click();
     await page.waitForTimeout(500);

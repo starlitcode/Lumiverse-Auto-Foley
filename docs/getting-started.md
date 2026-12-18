@@ -49,7 +49,7 @@ Each tab of the panel has a page of its own:
 First check [Questions people ask](questions.md) and [When something goes wrong](troubleshooting.md). If your problem is not there:
 
 1. Open the **Settings** tab and find **Debug info**.
-2. Tick what to include, and press **Build preview**.
+2. Turn on what to include, and press **Build preview**.
 3. Read the report in the box, and take out anything you do not want to share. **Expand** opens it in a bigger editor, which is easier on a phone.
 4. Press **Copy**, and paste it into an issue at https://github.com/starlitcode/Lumiverse-Auto-Foley/issues.
 
