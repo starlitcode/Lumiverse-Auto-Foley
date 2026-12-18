@@ -146,7 +146,7 @@ Thinking a model writes in the message is never read aloud. The same nine format
 ### Everything else left out
 
 - **Anything in square brackets**, such as an out-of-character note. Left in, the voice would read it as a voice tag.
-- **HTML and comments.** HTML is code that styles text, such as `<font color="red">`. Only the words inside HTML are read. Its code is not, such as the colors and gradients of colored text, however long. A `<style>` block is never read, even one that is not closed.
+- **HTML and comments.** HTML is code that styles text, such as `<font color="red">`. Only the words inside HTML are read. Its code is not, such as the colors and gradients of colored text, however long. A `<style>` block is never read, even one that is not closed. A line break or the end of a block in HTML ends a sentence, so a heading in a note such as `<b>NOTICE</b><br>` is read with a stop after it.
 - **Blocks with a dash in the tag name**, such as `<path-pick>Wait for dawn</path-pick>`, with what is inside them. Real HTML never has a dash in its tag names, so such a block was made by an extension or a preset: buttons to click, stats or saved state, drawn in the chat as a widget.
 - **Web addresses and pictures.** A link written as `[the ferry times](https://example.org)` is read as "the ferry times". A web address on its own is read as the name of its site, so `https://example.org/notes?id=4` is read as "example.org". A picture written as `![map](https://example.org/map.png)` is not read.
 - **Text in backticks and blocks between three backticks**, unless **Text in backticks** says to read them. See [Text messages in backticks](#text-messages-in-backticks).

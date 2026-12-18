@@ -308,6 +308,22 @@ describe("writing styles and text not meant to be heard", () => {
   const split = (text: string, o: any = {}) => h.box.splitSegments(text, o).map((g: any) => g.kind[0] + ":" + g.text);
   const skips = () => h.box.skipsFor("").list;
 
+  test("a line break or the end of a block in a box ends a sentence", () => {
+    // A heading with no period is not read straight into the line under it.
+    expect(split('<div style="border:1px solid #8a6"><b>DOCK LEDGER</b><br>Pier 6 opens at dawn.<br>Ask for Teodor</div>'))
+      .toEqual(["n:DOCK LEDGER. Pier 6 opens at dawn. Ask for Teodor."]);
+    expect(split("<ul><li>Oilcloth, 3 yards</li><li>A tin of tacks</li></ul>")).toEqual(["n:Oilcloth, 3 yards. A tin of tacks."]);
+    expect(split("<table><tr><td>Barrels</td><td>12</td></tr></table>")).toEqual(["n:Barrels. 12."]);
+    expect(split("<div>**WARNING**</div><div>Wet paint</div>")).toEqual(["n:WARNING. Wet paint."]);
+  });
+
+  test("a block that already ends on a stop keeps it, and colored speech stays as it was", () => {
+    expect(split("<p>The bell rang twice.</p><p>Teodor looked up, puzzled?</p>")).toEqual(["n:The bell rang twice. Teodor looked up, puzzled?"]);
+    expect(split('<font color="#c96">"Mind the step,"</font> Teodor said.<br>Rain hit the glass.'))
+      .toEqual(["s:Mind the step,", "n:Teodor said. Rain hit the glass."]);
+    expect(split("<div>Cargo:</div><div>salt and rope</div>")).toEqual(["n:Cargo: salt and rope."]);
+  });
+
   test("a few quoted words inside a sentence are read with the narration, and speech stays speech", () => {
     // Emphasis, a title, or a word talked about: read with the narration,
     // quote marks and all.

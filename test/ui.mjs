@@ -10945,6 +10945,44 @@ if (section("videos you made")) {
   }
 }
 
+if (section("studio try leftovers")) {
+  console.log("A template tried and then left behind keeps Undo, and does not stay on in another part of the Studio");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await openWs(page);
+    await wsSec(page, "Templates");
+    // One Undo step: a template used.
+    await page.click('[data-af-tpl="neon"]');
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { window.__confirmNo = false; });
+    await page.click("[data-af-tpluse]");
+    await page.waitForTimeout(700);
+    const undoOn = () => page.evaluate(() => { const b = document.querySelector('[data-af-ws="undo"]'); return !!b && !b.disabled; });
+    check(await undoOn(), size.name + ": Use this template can be undone");
+    // Another tried, then the Studio closed without using it.
+    const other = await page.evaluate(() => [...document.querySelectorAll("[data-af-tpl]")].map((b) => b.getAttribute("data-af-tpl")).find((id) => id !== "neon"));
+    await page.click('[data-af-tpl="' + other + '"]');
+    await page.waitForTimeout(500);
+    await page.evaluate(() => document.querySelector('[data-af-ws="close"]').click());
+    await page.waitForTimeout(700);
+    await openWs(page);
+    check(await undoOn(), size.name + ": after the Studio was closed while a template was tried, Undo is still there when it opens again");
+    // A try, then the drawer's Pick another from Saved audio draws another
+    // part of the Studio without closing Templates.
+    await wsSec(page, "Templates");
+    await page.click('[data-af-tpl="' + other + '"]');
+    await page.waitForTimeout(500);
+    const trying = () => page.isVisible("[data-af-tpluse]");
+    check(await trying(), size.name + ": a template is being tried");
+    await page.evaluate(() => { document.getElementById("drawer").style.display = ""; document.querySelector("[data-af-quickpick]").click(); });
+    await page.waitForTimeout(700);
+    await wsSec(page, "Templates");
+    check(!(await trying()), size.name + ": after Pick another from Saved audio, the template tried is put back, not kept on in the other part");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("studio over the drawer")) {
   console.log("Open the Studio closes Lumiverse's drawer, so the Studio is in view, and the drawer's tab says it is open");
   for (const size of SIZES) {
