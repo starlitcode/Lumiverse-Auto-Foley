@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.28.2';
+const VERSION = '1.28.3';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -28607,13 +28607,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     fadeWanted = true;
     // Taken away in any case, if no new frame is drawn.
     const mine = c;
-    setTimeout(() => {
+    const gone = setTimeout(() => {
+      timers.delete(gone);
       if (fadeLayer === mine) {
         mine.remove();
         fadeLayer = null;
         fadeWanted = false;
       }
     }, 2000);
+    timers.add(gone);
   }
   function previewFadeGo() {
     const c = fadeLayer;
@@ -28646,6 +28648,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const was = trying.before;
     trying = null;
     Object.assign(S, JSON.parse(JSON.stringify(was)));
+    // Undo's record of the settings follows the look put back, so the steps
+    // still fit when the Studio opens again.
+    for (const k of Object.keys(was)) if (studioKey(k)) undoBase[k] = JSON.stringify(S[k] === undefined ? DEFAULTS[k] : S[k]);
   }
   function stopTrying() {
     if (!trying) return;
@@ -30557,7 +30562,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       bar.style.top = top + 'px';
       bar.style.height = h + 'px';
       bar.setAttribute('data-on', '');
-      if (hide) clearTimeout(hide);
+      if (hide) {
+        clearTimeout(hide);
+        timers.delete(hide);
+      }
       hide = setTimeout(() => {
         timers.delete(hide);
         bar.removeAttribute('data-on');
@@ -30613,7 +30621,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     const w = ws;
     if (!w) return;
     w.box.removeAttribute('data-af-focus-idle');
-    if (focusIdle) clearTimeout(focusIdle);
+    if (focusIdle) {
+      clearTimeout(focusIdle);
+      timers.delete(focusIdle);
+    }
     focusIdle = null;
     if (!wsFocus || !fromMouse()) return;
     focusIdle = setTimeout(() => {
@@ -30625,6 +30636,14 @@ export function setup(ctx: Ctx, overrides?: any) {
   function renderWorkspace() {
     const w = ws;
     if (!w || w.closing) return;
+    // The Studio drawn again on another part than Templates, such as from
+    // the drawer's Pick another from Saved audio, does not close Templates
+    // first, so a template being tried is put back here.
+    if (trying && wsSection !== 'templates') {
+      const was = trying.before;
+      trying = null;
+      quietSet(was);
+    }
     hideHint();
     stopPreview();
     const oldPanel = w.box.querySelector('[data-af-ws-panel]') as HTMLElement | null;
@@ -30855,6 +30874,16 @@ export function setup(ctx: Ctx, overrides?: any) {
   // The parts picked on the timeline, by their place in the script, and a
   // range set with Range starts here and Range ends here.
   const lineSel = new Set<number>();
+  // The performance the parts in lineSel were picked on. A pick never
+  // carries over to another one, where the same number is another part.
+  let lineSelSh: Show | null = null;
+  function picksFit(): boolean {
+    if (lineSelSh !== studioView.sh) {
+      lineSel.clear();
+      lineSelSh = studioView.sh || null;
+    }
+    return lineSel.size > 0;
+  }
   let rangeFrom = -1;
   function paintLine() {
     const r = studioRefs;
@@ -30882,6 +30911,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         // one shown as current.
         b.addEventListener('click', () => {
           lineSel.clear();
+          if (lineSelSh !== studioView.sh) lineSel.clear();
+          lineSelSh = studioView.sh || null;
           lineSel.add(p.k);
           rangeFrom = -1;
           wsSeek(intro + p.start + Math.min(0.05, p.len / 4));
@@ -30989,6 +31020,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       const b = Math.max(rangeFrom < 0 ? 0 : rangeFrom, v.at);
       const intro = titleSecs(v.title);
       lineSel.clear();
+      lineSelSh = studioView.sh || null;
       for (const p of v.parts) if (intro + p.start + p.len > a && intro + p.start < b) lineSel.add(p.k);
       rangeFrom = -1;
     }
@@ -30999,13 +31031,12 @@ export function setup(ctx: Ctx, overrides?: any) {
   async function cutPicked() {
     const v = studioView;
     const sh = v.sh;
-    if (!sh || !lineSel.size) return false;
+    if (!sh || !picksFit()) return false;
     if (S.studioLockLine) {
       keepSaid('The timeline is locked. Unlock it to cut or trim.');
       return true;
     }
-    if (lineSel.size > 1 && !(await askSure('Cut it out', lineSel.size + ' parts are cut out of the video and the audio. Press Put back on the timeline, or Undo, to bring them back.', 'Cut them out'))) return true;
-    cutUndo.push(Array.from(cutOut(sh)));
+    if (lineSel.size > 1 && !(await askSure('Cut it out', lineSel.size + ' parts are cut out of the video and the audio. Press the marks on the timeline to put them back.', 'Cut them out'))) return true;
     setCutOut(sh, Array.from(cutOut(sh)).concat(Array.from(lineSel)));
     lineSel.clear();
     afterCut(sh, 'Cut out. Press the mark on the timeline to put it back.');
@@ -31015,11 +31046,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const sh = studioView.sh;
     if (!sh) return;
     if (S.studioLockLine) return keepSaid('The timeline is locked. Unlock it to put a part back.');
-    cutUndo.push(Array.from(cutOut(sh)));
     setCutOut(sh, Array.from(cutOut(sh)).filter((k) => ks.indexOf(k) < 0));
     afterCut(sh, 'Put back.');
   }
-  const cutUndo: number[][] = [];
   function afterCut(sh: Show, said: string) {
     studioView.mix = null;
     lineKey = '';
@@ -32465,7 +32494,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       const onPreview = !!(studioRefs && t === studioRefs.canvas);
       if ((key === 'Delete' || key === 'Backspace') && designing && shapeNow()) return shapeAct('delete');
-      if ((key === 'Delete' || key === 'Backspace') && lineSel.size && studioView.sh) {
+      if ((key === 'Delete' || key === 'Backspace') && studioView.sh && picksFit()) {
         void cutPicked();
         return true;
       }

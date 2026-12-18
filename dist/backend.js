@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.28.2';
+const VERSION = '1.28.3';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -1531,6 +1531,9 @@ function stripThinking(text, extra, bound) {
     t = t.replace(new RegExp('\\[(?:' + alt + ')(?:\\s[^\\]]*)?\\][\\s\\S]*$', 'i'), ' ');
     return t;
 }
+// Stands for a line break or the end of a block in cleanForVoice until the
+// tags are gone. It is a character a reply does not hold.
+const BLOCK_END = '\uE000';
 // What a message holds that is not meant to be heard. Square brackets go too:
 // left in, a voice engine reads them as voice tags.
 function cleanForVoice(raw, extra, bound, skips) {
@@ -1570,6 +1573,11 @@ function cleanForVoice(raw, extra, bound, skips) {
     // the model to write data or buttons into the reply: choices to click,
     // stats or saved state. Lumiverse draws it as a widget, not as story text.
     t = t.replace(/<([a-zA-Z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)+)\b[^<>]{0,2000}>[\s\S]{0,20000}?<\/\1\s*>/g, ' ');
+    // A line break or the end of a block, such as a heading in a note or a
+    // row of a table, is marked here and ends a sentence once the tags are
+    // gone. Without a stop, the voice reads a heading with no period straight
+    // into the line under it.
+    t = t.replace(/<br\s*\/?>|<\/(?:p|div|li|h[1-6]|tr|td|th|blockquote|pre|section|article|header|footer|caption|figcaption|dt|dd)\s*>/gi, ' ' + BLOCK_END + ' ');
     // An HTML tag of any length, by its shape: a name, then attributes whose
     // quoted values may hold any character, > included. A long style, such as
     // a gradient on colored text, goes with the tag.
@@ -1582,6 +1590,10 @@ function cleanForVoice(raw, extra, bound, skips) {
     t = t.replace(/&lt;|&gt;/g, ' ').replace(/&hellip;/g, '\u2026').replace(/&mdash;|&ndash;/g, ', ');
     t = t.replace(/&#(\d{1,7});/g, (_m, n) => { const c = Number(n); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ' '; });
     t = t.replace(/&amp;/g, '&');
+    // A block that ends on a word, a number or a symbol gets a period. One
+    // that already ends on a stop, a comma or a closing quote keeps it.
+    t = t.replace(new RegExp('([^\\s' + BLOCK_END + '])((?:\\s|\\*\\*|__|~~)*' + BLOCK_END + ')', 'g'), (_m, c, rest) => (/[.!?\u2026:;,"\u201d'\u2019)\]]/.test(c) ? c : c + '.') + rest);
+    t = t.split(BLOCK_END).join(' ');
     t = t.replace(/\*\*|__|~~|`/g, '');
     t = t.replace(/^#{1,6}\s+/gm, '');
     return t;

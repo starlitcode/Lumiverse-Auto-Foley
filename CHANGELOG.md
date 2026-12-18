@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.28.3
+
+_2026-12-17_
+
+### Fixed
+
+- **A heading in a note or box is no longer read straight into the next line.** A reply can hold a box drawn with HTML, such as a note, a sign or a list. A line break or the end of a block in it now ends a sentence, so the voice stops after a heading such as "NOTICE" before it reads the line under it. The players show the same stop. A line that already ends on a period, comma or other stop is left as it is.
+- **Closing the Studio while trying a template no longer clears Undo.** Undo and Redo were empty the next time the Studio opened. Now they are kept.
+- **A template being tried is put back when another part of the Studio opens from the drawer.** After **Pick another from Saved audio**, the tried template stayed on, and a change made to the look after that was lost when the Studio closed.
+- **A part picked on the timeline is not cut from a different performance.** A part picked, then the Studio closed and another performance opened, could be cut from the new one with Delete. A pick now belongs to the performance it was made on.
+- **The message before cutting more than one part says how to put them back.** It said Undo brings them back, which it does not. It now says to press the marks on the timeline.
+
+---
+
 ## 1.28.2
 
 _2026-12-17_
