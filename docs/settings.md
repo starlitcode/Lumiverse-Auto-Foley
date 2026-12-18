@@ -218,9 +218,11 @@ A tracker inside a tag of its own, such as `<story_state>` … `</story_state>`,
 | A folded block | `<details>` … `</details>` |
 | Text in lenticular brackets | `【Day 4】` |
 | A line that is only data in braces or square brackets | `{"hp": 30}` |
+| Data in braces inside a tag, on a line of its own | `<state>{"hp": 30}</state>` |
 | A bar of block characters | `Stamina ▓▓▓░░` |
 | A tracker label and a colon, with or without a number | `Mood: Tense`, `**Location:** the mill` |
 | Short fields split by a pipe | `Day 3 \| Evening` |
+| Data split by pipes, starting with one word with no spaces | `@set\|room.light\|dim` |
 | A line drawn with box characters | `║ HP: 20/40 ║` |
 | A tag named for a tracker, with what is in it | `<mood>wary</mood>` |
 | A change to a stat on a line of its own | `(Affection +2)` |
