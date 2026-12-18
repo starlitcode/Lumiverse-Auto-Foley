@@ -7155,16 +7155,16 @@ if (section("speech detection")) {
     check(JSON.stringify(rows["Quoted text"]) === JSON.stringify(["Read as speech", "Read as narration", "Skip"]), size.name + ": Quoted text has speech, narration and Skip");
     check(JSON.stringify(rows["Text in backticks"]) === JSON.stringify(["Skip", "Read as narration", "Read as speech (character voice)"]), size.name + ": Text in backticks has Skip, narration and speech (" + JSON.stringify(rows["Text in backticks"]) + ")");
     check(JSON.stringify(rows["Out-of-character notes"]) === JSON.stringify(["Read as narration", "Read in the voice it names", "Skip"]), size.name + ": Out-of-character notes has narration first, then the voice it names and Skip (" + JSON.stringify(rows["Out-of-character notes"]) + ")");
-    check(JSON.stringify(rows["Text in boxes"]) === JSON.stringify(["Read as narration", "Read in a voice of its own", "Skip"]), size.name + ": Text in boxes has narration first, then a voice of its own and Skip (" + JSON.stringify(rows["Text in boxes"]) + ")");
+    check(JSON.stringify(rows["Text in boxes"]) === JSON.stringify(["Read as narration", "Read as speech (character voice)", "Skip"]), size.name + ": Text in boxes has narration first, then speech and Skip (" + JSON.stringify(rows["Text in boxes"]) + ")");
     await page.evaluate(() => {
       const lab = Array.from(document.querySelectorAll(".af-page label, .af-page .af-label")).find((l) => l.textContent.trim().startsWith("Text in boxes"));
       const row = lab && lab.closest(".af-col, .af-field-row, .af-row, div");
       const sel = row && (row.querySelector("select") || (lab.htmlFor && document.getElementById(lab.htmlFor)));
-      sel.value = "voice";
+      sel.value = "speech";
       sel.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await page.waitForTimeout(300);
-    check(await page.evaluate(() => window.__settings.boxRead === "voice"), size.name + ": picking a voice of its own for boxes is saved");
+    check(await page.evaluate(() => window.__settings.boxRead === "speech"), size.name + ": picking speech for boxes is saved");
     const emo = page.locator('[data-af-row="emojisOn"]');
     check((await emo.count()) === 1 && (await page.evaluate(() => !window.__settings.emojisOn)), size.name + ": Send emojis to the voice is there, and off");
     await emo.locator(".af-box").first().click();
@@ -7183,11 +7183,18 @@ if (section("speech detection")) {
     await qw.locator(".af-box").first().click();
     await page.waitForTimeout(300);
     check(await page.evaluate(() => window.__settings.quotedWords === false), size.name + ": switching it off is saved");
-    const plainSel = page.locator("select").filter({ has: page.locator('option[value="speech"]') }).filter({ has: page.locator('option[value="narration"]:first-child') }).first();
-    await plainSel.selectOption("speech");
+    // Undecorated text's dropdown, found by its label.
+    const plainTo = (v) => page.evaluate((v) => {
+      const lab = Array.from(document.querySelectorAll(".af-page label, .af-page .af-label")).find((l) => l.textContent.trim().startsWith("Undecorated text"));
+      const row = lab && lab.closest(".af-col, .af-field-row, .af-row, div");
+      const sel = row && (row.querySelector("select") || (lab.htmlFor && document.getElementById(lab.htmlFor)));
+      sel.value = v;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    }, v);
+    await plainTo("speech");
     await page.waitForTimeout(700);
     check(await page.evaluate(() => window.__settings.plainText === "speech" && document.querySelector("[data-af-quotedwords]").hidden), size.name + ": with undecorated text read as speech, it is hidden");
-    await plainSel.selectOption("narration");
+    await plainTo("narration");
     await page.waitForTimeout(700);
     check(await page.evaluate(() => !document.querySelector("[data-af-quotedwords]").hidden), size.name + ": and back with narration");
     check(!!rows["How speech is marked"] && rows["How speech is marked"].length === 2, size.name + ": How speech is marked keeps only which quote marks count");

@@ -559,32 +559,33 @@ describe("writing styles and text not meant to be heard", () => {
     expect(script.log.join(" ")).toContain("read in the voice of Fennick");
   });
 
-  test("the words in a box are read as narration, in a voice of their own, or left out", () => {
+  test("the words in a box are read as narration, as speech, or left out", () => {
     const msg = 'Odile pinned the card up.\n\n<div style="border:1px dashed #a96"><b>LOST CAT</b><br>Answers to Biscuit.</div>\n\n"Poor thing," Odile said.';
     const read = (b: string) => h.box.splitSegments(msg, { boxes: b }).map((g: any) => g.kind[0] + (g.box ? "B" : "") + ":" + g.text);
     expect(read("narration")).toEqual(["n:Odile pinned the card up.", "n:LOST CAT. Answers to Biscuit.", "s:Poor thing,", "n:Odile said."]);
-    expect(read("voice")).toEqual(["n:Odile pinned the card up.", "sB:LOST CAT. Answers to Biscuit.", "s:Poor thing,", "n:Odile said."]);
+    expect(read("speech")).toEqual(["n:Odile pinned the card up.", "sB:LOST CAT. Answers to Biscuit.", "s:Poor thing,", "n:Odile said."]);
     expect(read("skip")).toEqual(["n:Odile pinned the card up.", "s:Poor thing,", "n:Odile said."]);
     // A box around the whole reply is a wrapper, not a note in the story.
-    expect(h.box.splitSegments('<div class="post">Odile waited. "Well?" she asked.</div>', { boxes: "voice" }).some((g: any) => g.box)).toBe(false);
+    expect(h.box.splitSegments('<div class="post">Odile waited. "Well?" she asked.</div>', { boxes: "speech" }).some((g: any) => g.box)).toBe(false);
     // Only the outermost box counts, with the boxes and table inside it.
-    const nested = h.box.splitSegments('Odile looked.<div><div>Rent due</div><table><tr><td>May</td></tr></table></div>', { boxes: "voice" });
+    const nested = h.box.splitSegments('Odile looked.<div><div>Rent due</div><table><tr><td>May</td></tr></table></div>', { boxes: "speech" });
     expect(nested.map((g: any) => (g.box ? "B:" : "n:") + g.text)).toEqual(["n:Odile looked.", "B:Rent due. May."]);
     // A box inside thinking stays out.
-    expect(h.box.splitSegments("<think><div>plan</div></think>Odile left.", { boxes: "voice" }).map((g: any) => g.text)).toEqual(["Odile left."]);
-    expect([h.box.cleanSettings({}).boxRead, h.box.cleanSettings({ boxRead: "voice" }).boxRead, h.box.cleanSettings({ boxRead: "loud" }).boxRead]).toEqual(["narration", "voice", "narration"]);
+    expect(h.box.splitSegments("<think><div>plan</div></think>Odile left.", { boxes: "speech" }).map((g: any) => g.text)).toEqual(["Odile left."]);
+    // "voice" is the old name of "speech".
+    expect([h.box.cleanSettings({}).boxRead, h.box.cleanSettings({ boxRead: "speech" }).boxRead, h.box.cleanSettings({ boxRead: "voice" }).boxRead, h.box.cleanSettings({ boxRead: "loud" }).boxRead]).toEqual(["narration", "speech", "speech", "narration"]);
   });
 
-  test("the words in a box read in a voice of their own go to Written text, who joins the cast", async () => {
+  test("the words in a box read as speech go to the character the Director picks", async () => {
     const d = host({ answers: [JSON.stringify({ lines: [{ i: 0, speaker: "Brisk", text: "Brisk read the sign." }, { i: 1, speaker: "Brisk", text: "NO FISHING." }], new_speakers: [] })] });
-    await d.ask({ type: "save", settings: { boxRead: "voice", cast: [{ id: "a", name: "Brisk", kind: "character" }] } });
+    await d.ask({ type: "save", settings: { boxRead: "speech", cast: [{ id: "a", name: "Brisk", kind: "character" }] } });
     const out = await d.ask({ type: "direct", chatId: "c1", messageId: "m5", swipeId: 0, name: "Brisk", text: "Brisk read the sign.\n\n<div><b>NO FISHING</b></div>" });
     const sent = JSON.parse(d.calls.generate[0].messages[1].content).lines;
-    expect(sent[1]).toMatchObject({ speaker: "Written text" });
+    expect(sent[1]).toMatchObject({ kind: "speech", text: "NO FISHING." });
+    expect(sent[1].speaker).toBeUndefined();
     const script = out.find((m: any) => m.type === "script").script;
-    expect(script.lines[1].speaker).toBe("Written text");
-    expect(script.added).toContain("Written text");
-    expect(script.log.join(" ")).toContain("read in the voice of Written text");
+    expect(script.lines[1].speaker).toBe("Brisk");
+    expect(script.added || []).not.toContain("Written text");
   });
 
   test("a Markdown link keeps its words, and an address on its own is read as its site's name", () => {

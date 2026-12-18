@@ -12,7 +12,7 @@ _2026-12-17_
 
 ### Added
 
-- **Text in boxes.** A reply can draw a box with HTML in the middle of the story, such as a note, a letter, a sign or a table. The new **Text in boxes** setting under **Reading messages** reads it as narration (the default), in a voice of its own, or skips it. With a voice of its own, every box is read by a cast member called **Written text**, who joins the cast so you can pick their voice. A box that holds the whole reply is not counted, so a preset that wraps every reply in a box is read as before.
+- **Text in boxes.** A reply can draw a box with HTML in the middle of the story, such as a note, a letter, a sign or a table. The new **Text in boxes** setting under **Reading messages** reads it as narration (the default), as speech in a character's own voice, or skips it. As speech, the Director picks which character reads the box out. A box that holds the whole reply is not counted, so a preset that wraps every reply in a box is read as before.
 
 ### Fixed
 
