@@ -151,6 +151,10 @@ No. If your model uses a thinking tag that is not on the list, add its name unde
 
 Some presets, cards and extensions have the model write a tracker into every reply, inside a tag of its own, such as `<story_state>`. Add the name of the tag around the whole tracker under **Extra thinking tag names** on the Settings tab. One name covers everything inside it, so the tags inside do not need adding. To find the name, open the message's edit box in Lumiverse and look at the first tag of the tracker, such as `<story_state>`. Type the name without the brackets. The preset's own prompt names the tag too. See [When something goes wrong](troubleshooting.md#it-plays-but-not-as-expected).
 
+**Can a note, letter or sign in the story be read in a different voice?**
+
+Yes. A box drawn with HTML, such as a note, is read by the Narrator by default. Set **Text in boxes** on the Settings tab to **Read in a voice of its own**. Then pick a voice for **Written text** on the Cast tab. You can also skip boxes there. See [Text in boxes](settings.md#text-in-boxes).
+
 **Do I need to type the brackets or the closing tag under Extra thinking tag names?**
 
 No, but they do no harm. `<story_state>`, `</story_state>` and `story_state` all count as one name. So a list pasted from a preset, with each tag opened and closed, works as it is. Up to 20 names are kept. See [Thinking](settings.md#thinking).

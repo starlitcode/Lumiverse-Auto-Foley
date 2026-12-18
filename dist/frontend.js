@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.28.3';
+const VERSION = '1.29.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -3310,6 +3310,7 @@ const DEFAULTS = {
     plainText: 'narration',
     backticks: 'skip',
     oocRead: 'narration',
+    boxRead: 'narration',
     emojisOn: false,
     ownFaces: '',
     keepAudio: 100,
@@ -35590,6 +35591,11 @@ export function setup(ctx, overrides) {
             { id: 'voice', label: 'Read in the voice it names' },
             { id: 'skip', label: 'Skip' },
         ], S.oocRead || 'narration', (v) => set({ oocRead: v }), 'Lumiverse’s OOC comments, such as <lumiaooc name="Wisp">. Read as narration is the default. In the voice it names, that name joins the cast.'));
+        r.appendChild(select('Text in boxes', [
+            { id: 'narration', label: 'Read as narration' },
+            { id: 'voice', label: 'Read in a voice of its own' },
+            { id: 'skip', label: 'Skip' },
+        ], S.boxRead || 'narration', (v) => set({ boxRead: v }), 'A note, letter or sign drawn in a box. With a voice of its own, Written text joins the cast. Pick its voice there.'));
         // Only while quoted text is speech and undecorated text is narration.
         // Built either way, so it opens and closes smoothly.
         const wordsUnder = el('<div class="af-sub"><div class="af-under"></div></div>');
