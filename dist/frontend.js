@@ -35593,9 +35593,9 @@ export function setup(ctx, overrides) {
         ], S.oocRead || 'narration', (v) => set({ oocRead: v }), 'Lumiverse’s OOC comments, such as <lumiaooc name="Wisp">. Read as narration is the default. In the voice it names, that name joins the cast.'));
         r.appendChild(select('Text in boxes', [
             { id: 'narration', label: 'Read as narration' },
-            { id: 'voice', label: 'Read in a voice of its own' },
+            { id: 'speech', label: 'Read as speech (character voice)' },
             { id: 'skip', label: 'Skip' },
-        ], S.boxRead || 'narration', (v) => set({ boxRead: v }), 'A note, letter or sign drawn in a box. With a voice of its own, Written text joins the cast. Pick its voice there.'));
+        ], S.boxRead || 'narration', (v) => set({ boxRead: v }), 'A note, letter or sign drawn in a box. As speech, the Director picks which character reads it.'));
         // Only while quoted text is speech and undecorated text is narration.
         // Built either way, so it opens and closes smoothly.
         const wordsUnder = el('<div class="af-sub"><div class="af-under"></div></div>');

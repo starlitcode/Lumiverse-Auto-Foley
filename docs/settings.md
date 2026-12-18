@@ -402,7 +402,7 @@ A reply can draw a box with HTML in the middle of the story, such as a note, a l
 **In short**
 
 - **Read as narration** is the default. The Narrator reads the box like any plain text.
-- **Read in a voice of its own** reads every box in one voice. That voice is a cast member called **Written text**. It joins the cast the first time, so you can pick its voice on the Cast tab.
+- **Read as speech (character voice)** reads the box in a character's own voice, as if they read it out. The Director picks which character, from the story around it. Without the Director, the character the reply is posted under reads it.
 - **Skip** leaves the boxes out. The Director does not see them either.
 - A line break in a box ends a sentence, so a heading such as **NOTICE** has a stop after it.
 
@@ -413,14 +413,9 @@ A reply can draw a box with HTML in the middle of the story, such as a note, a l
 - A box that holds the whole reply is not a box. Some presets wrap every reply in a `<div>`, and the story in it is read as usual.
 - A box in thinking, or one that a pattern of yours leaves out, is not read.
 
-**With Read in a voice of its own**
-
-1. The box is taken out of the message, and its words become lines of their own.
-2. Every line of the box is read by **Written text**, whatever marks are inside it.
-3. **Written text** is added to the cast if it is not there yet. The Log says so.
-4. The Director gets the lines with the speaker already set. It can add voice tags. It cannot change who reads them, and neither can the Decision model.
-
 **An example**
+
+With **Read as speech (character voice)**:
 
 ````
 Odile pinned the card up.
@@ -433,11 +428,13 @@ Odile pinned the card up.
 The lines read:
 
 ```
-Narrator:      Odile pinned the card up.
-Written text:  LOST CAT. Answers to Biscuit.
-Odile:         Poor thing,
-Narrator:      Odile said.
+Narrator:  Odile pinned the card up.
+Odile:     LOST CAT. Answers to Biscuit.
+Odile:     Poor thing,
+Narrator:  Odile said.
 ```
+
+The Director gave the card to Odile, since she is the one reading it. Every line of a box is read by one character.
 
 ### Emojis and faces
 

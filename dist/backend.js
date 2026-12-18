@@ -1102,7 +1102,8 @@ function cleanSettings(raw) {
         parens: pick(r.parens, ['narration', 'thought', 'skip'], 'narration'),
         backticks: pick(r.backticks, ['skip', 'narration', 'speech'], 'skip'),
         oocRead: pick(r.oocRead, ['narration', 'voice', 'skip'], 'narration'),
-        boxRead: pick(r.boxRead, ['narration', 'voice', 'skip'], 'narration'),
+        // 'voice' is the old name of 'speech', read once to move a saved choice.
+        boxRead: pick(r.boxRead === 'voice' ? 'speech' : r.boxRead, ['narration', 'speech', 'skip'], 'narration'),
         // speechRead and speechMarks "plain" are the old names of these choices,
         // read once to move a saved choice to Quoted text and Undecorated text.
         quotedText: pick(r.quotedText !== undefined ? r.quotedText : r.speechRead === 'skip' ? 'skip' : undefined, ['speech', 'narration', 'skip'], 'speech'),
@@ -2045,9 +2046,6 @@ function oocNameOf(attrs) {
     const name = str(raw, 60).replace(/[^\p{L}\p{N} .'-]/gu, '').trim();
     return name || OOC_NAMELESS;
 }
-// The cast member who reads the words in boxes, with Text in boxes set to a
-// voice of its own. It joins the cast, so a voice can be picked for it.
-const BOX_SPEAKER = 'Written text';
 // The HTML elements that draw a box in the story: a note, a letter, a sign,
 // a table. Only the outermost one counts, with what is inside it.
 const BOX_TAG = /<(\/?)(div|table|blockquote|aside|section|article|figure|details|fieldset)\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
@@ -2207,7 +2205,7 @@ function splitSegments(raw, extra, bound) {
     // patterns. A box that holds all of the story is a wrapper around the
     // reply, not a note in it, so its words are read as they would be without
     // it.
-    if (!o.boxDone && (o.boxes === 'voice' || o.boxes === 'skip')) {
+    if (!o.boxDone && (o.boxes === 'speech' || o.boxes === 'skip')) {
         let pre = stripThinking(String(raw == null ? '' : raw), o.extra, o.bound);
         if (o.skips && o.skips.length)
             pre = leaveOut(pre, o.skips);
@@ -5116,19 +5114,6 @@ async function direct(userId, p) {
             s.cast = (await loadSettings(userId)).cast;
         }
         script.log.push('Out-of-character notes are read in the voice of ' + oocNames.join(', ') + (addedNow.length ? ', added to the cast.' : '.'));
-    }
-    // The words in a box, such as a note or a sign, are read by the one cast
-    // member who reads every box, whatever the text around it says.
-    if (segs.some((g) => g.box)) {
-        for (const g of segs)
-            if (g.box)
-                fixed[g.i] = BOX_SPEAKER;
-        const addedNow = findMember(s.cast, BOX_SPEAKER) ? [] : await addSpeakers(userId, [{ name: BOX_SPEAKER, gender: 'unknown', about: '', role: 'main' }], 'chat');
-        if (addedNow.length) {
-            script.added.push(...addedNow);
-            s.cast = (await loadSettings(userId)).cast;
-        }
-        script.log.push('The words in boxes are read in the voice of ' + BOX_SPEAKER + (addedNow.length ? ', added to the cast.' : '.'));
     }
     let hints = {};
     const namedCount = Object.keys(scene.named).length;
