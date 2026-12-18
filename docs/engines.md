@@ -444,7 +444,7 @@ A voice service can now and then send back a line with little or no voice in it,
 1. Open **Connections** in Lumiverse, then the **TTS** tab. A key added under the **LLM** tab is not a TTS connection.
 2. Check that the connection's provider is ElevenLabs, Fish Audio, Google Gemini, Google Vertex, OpenRouter or OpenAI TTS.
 3. Open Auto Foley's **Settings** tab again. It reads the list each time the tab opens.
-4. If it still does not show, build **Debug info** with **Permissions, browser and screen** ticked. It lists the service and model of every TTS connection Lumiverse sent, and whether Auto Foley can use each one. It never lists their names. See [Reporting a problem](getting-started.md#reporting-a-problem).
+4. If it still does not show, build **Debug info** with **Permissions, browser and screen** turned on. It lists the service and model of every TTS connection Lumiverse sent, and whether Auto Foley can use each one. It never lists their names. See [Reporting a problem](getting-started.md#reporting-a-problem).
 
 ---
 

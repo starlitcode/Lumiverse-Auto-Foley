@@ -12,7 +12,7 @@ _2026-12-18_
 
 ### Changed
 
-- **Debug info is laid out as in Auto Refine and Auto Retry.** Each part has a tick box rather than a switch. The buttons are **Build preview**, **Expand** and **Copy**, in that order.
+- **Debug info is laid out as in Auto Refine and Auto Retry.** The buttons are **Build preview**, **Expand** and **Copy**, in that order.
 
 ### Fixed
 
