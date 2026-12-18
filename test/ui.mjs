@@ -953,7 +953,7 @@ if (section("perform")) {
   check(/\n  sayAs: 2 entries\n/.test(report), "the Pronunciations list is counted, not shown (" + (report.match(/\n  sayAs[^\n]*/) || [""])[0] + ")");
   check(report.includes("[npc 1] now has the voice"), "a Log line that names someone uses their role instead");
   check(!report.includes("You are late"), "no message text is in the report");
-  await page.evaluate(() => Array.from(document.querySelectorAll('.af-between')).find((r) => r.textContent.startsWith('The last script')).querySelector('.af-box').click());
+  await page.evaluate(() => document.querySelector('[data-af-debugpart="activity"]').click());
   await page.locator('.af-btn:has-text("Build preview")').click();
   await page.waitForTimeout(150);
   check(!(await page.locator('textarea[aria-label="Debug info"]').inputValue()).includes("recent activity"), "an unticked part is left out");
@@ -4977,6 +4977,61 @@ if (section("dropdown press")) {
     });
     check(got.before === got.after, size.name + ": the edge does not change when it is pressed (" + JSON.stringify(got) + ")");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("debug layout")) {
+  console.log("Debug info is laid out the same as in the other two extensions");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await toTab(page, "settings");
+    await page.waitForTimeout(250);
+    const shape = await page.evaluate(() => {
+      const area = document.querySelector('textarea[aria-label="Debug info"]');
+      const c = area && area.closest(".af-card");
+      if (!c) return null;
+      const kids = Array.from(c.children).filter((n) => n.getClientRects().length);
+      const row = kids.find((n) => n.matches(".af-row") && n.querySelector(".af-btn"));
+      const order = kids.map((n) => (n.querySelector("input.af-tick") ? "ticks" : n === row ? "buttons" : n === area ? "box" : "other")).filter((o) => o !== "other");
+      return {
+        ticks: c.querySelectorAll("input.af-tick").length,
+        switches: c.querySelectorAll('input[role="switch"]').length,
+        buttons: row ? Array.from(row.querySelectorAll(".af-btn")).map((b) => b.textContent.trim()) : [],
+        order: order.join(","),
+        rows: area.rows,
+        tickRow: Math.min(...Array.from(c.querySelectorAll(".af-tickrow")).map((r) => r.getBoundingClientRect().height)),
+        wide: c.scrollWidth > c.clientWidth + 1,
+      };
+    });
+    check(!!shape && shape.ticks === 4 && shape.switches === 0, size.name + ": a tick box for each part (" + JSON.stringify(shape) + ")");
+    check(!!shape && shape.buttons.join("|") === "Build preview|Expand|Copy", size.name + ": then Build preview, Expand and Copy in one row (" + JSON.stringify(shape && shape.buttons) + ")");
+    check(!!shape && shape.order === "ticks,buttons,box" && shape.rows === 8, size.name + ": then a box of 8 lines (" + JSON.stringify(shape && shape.order) + ")");
+    check(!!shape && !shape.wide, size.name + ": nothing runs off the side");
+    if (process.env.SHOTS) await page.locator('.af-card:has(textarea[aria-label="Debug info"])').screenshot({ path: process.env.SHOTS + "/foley-debug-" + size.name + ".png" });
+    if (size.touch) check(!!shape && shape.tickRow >= 32 && shape.tickRow < 100, size.name + ": each tick row is at least 32 pixels high (" + (shape && shape.tickRow) + ")");
+    // Expand with the box still empty builds the report first.
+    await page.locator('.af-card:has(textarea[aria-label="Debug info"]) .af-btn:has-text("Expand")').click();
+    await page.waitForTimeout(500);
+    const big = await page.evaluate(() => {
+      const t = document.querySelector(".af-bigbox textarea");
+      return t ? t.value : "";
+    });
+    check(big.startsWith("Auto Foley v"), size.name + ": Expand on an empty box opens the report, built");
+    await page.evaluate(() => {
+      const t = document.querySelector(".af-bigbox textarea");
+      t.value = "only this line";
+      t.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.locator('.af-bigbox .af-btn:has-text("Done")').click();
+    await page.waitForTimeout(400);
+    check((await page.locator('textarea[aria-label="Debug info"]').inputValue()) === "only this line", size.name + ": Done puts the edit back in the box");
+    await toTab(page, "stage");
+    await page.waitForTimeout(200);
+    await toTab(page, "settings");
+    await page.waitForTimeout(250);
+    check((await page.locator('textarea[aria-label="Debug info"]').inputValue()) === "only this line", size.name + ": and the edit is still there when the tab is drawn again");
+    check(errors.length === 0, size.name + ": no page errors (" + errors.join(" | ") + ")");
     await context.close();
   }
 }

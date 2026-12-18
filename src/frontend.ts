@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.29.1';
+const VERSION = '1.29.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -2452,6 +2452,11 @@ ul.af-steps { list-style: disc; }
 @media (pointer: coarse) { .af-tick::before { content: ""; position: absolute; inset: -6px; } }
 @media (prefers-reduced-motion: reduce) { .af-tick, .af-tick::after { transition: none; } }
 html[data-af-still] .af-tick, html[data-af-still] .af-tick::after { transition: none; }
+.af-ticks { gap: 6px; }
+.af-tickrow { display: flex; align-items: center; gap: 8px; }
+.af-tickrow > .af-tick { flex: none; margin: 0; }
+.af-tickrow > .af-lab { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .af-tickrow { min-height: 32px; } }
 .af-pickbar { gap: 8px; padding-top: 4px; }
 .af-grip { flex: none; display: grid; place-items: center; width: 26px; min-height: 40px; border-radius: var(--af-r-sm); color: var(--af-muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .af-grip svg { width: 16px; height: 16px; }
@@ -35108,30 +35113,63 @@ export function setup(ctx: Ctx, overrides?: any) {
     return lines.join('\n');
   }
 
+  // Debug info is laid out the same in all three extensions: a tick box for
+  // each part, then Build preview, Expand and Copy, then the report in a box
+  // that can be edited, then a line that says how a press went. The report
+  // is kept here, so drawing the tab again keeps an edit.
+  let debugDraft = '';
   function debugCard(): HTMLElement {
     const c = card('Debug info');
     c.appendChild(hint('Optional. Adding this to a bug report helps show exactly what went wrong. Nothing leaves your device until you paste it. People in your cast are named by their role, and no message text is included.'));
+    const ticks = el('<div class="af-col af-ticks"></div>');
     for (const part of DEBUG_PARTS) {
-      const box = el('<input type="checkbox" class="af-box" role="switch">') as HTMLInputElement;
+      // The box and only the box takes a press, as with every tick box.
+      const row = el('<div class="af-tickrow"></div>');
+      const box = el('<input type="checkbox" class="af-tick">') as HTMLInputElement;
       box.checked = !!debugPicked[part.id];
       box.setAttribute('aria-label', part.label);
+      box.setAttribute('data-af-debugpart', part.id);
       box.addEventListener('change', () => {
         debugPicked[part.id] = box.checked;
       });
-      c.appendChild(labelRow(part.label, '', undefined, box));
+      row.appendChild(box);
+      const name = el('<span class="af-lab"></span>');
+      name.textContent = part.label;
+      row.appendChild(name);
+      ticks.appendChild(row);
     }
-    const area = el('<textarea class="af-field af-mono" rows="8" spellcheck="false" aria-label="Debug info" placeholder="Press Build preview to fill this, then edit out anything private before copying."></textarea>') as HTMLTextAreaElement;
+    c.appendChild(ticks);
+    const area = el('<textarea class="af-field af-mono" rows="8" spellcheck="false" aria-label="Debug info" data-af-debug placeholder="Press Build preview to fill this, then edit out anything private before copying."></textarea>') as HTMLTextAreaElement;
+    area.value = debugDraft;
+    area.addEventListener('input', () => {
+      debugDraft = area.value;
+    });
     const status = el('<p class="af-status"></p>');
+    const fill = async () => {
+      debugDraft = await buildDebugInfo();
+      area.value = debugDraft;
+    };
     const row = el('<div class="af-row"></div>');
     row.appendChild(
       button('Build preview', async () => {
-        area.value = await buildDebugInfo();
+        await fill();
         sayLine(status, 'Built. Edit anything you want to remove, then Copy.');
       }),
     );
+    // The same report at the size of the screen, to read and edit. An empty
+    // box is built first, since there is nothing to read in it yet.
+    const big = button('Expand', async () => {
+      if (!area.value.trim()) await fill();
+      openBig('Debug info', area.value, (v) => {
+        debugDraft = v;
+        area.value = v;
+      });
+    });
+    big.setAttribute('aria-label', 'Open Debug info at full size');
+    row.appendChild(big);
     row.appendChild(
       button('Copy', async () => {
-        if (!area.value.trim()) area.value = await buildDebugInfo();
+        if (!area.value.trim()) await fill();
         let ok = false;
         try {
           await navigator.clipboard.writeText(area.value);
@@ -35153,7 +35191,6 @@ export function setup(ctx: Ctx, overrides?: any) {
         sayLine(status, ok ? 'Copied. You can paste it into a bug report.' : 'Could not copy here. Select the text and copy it by hand.', ok);
       }, 'af-primary'),
     );
-    row.appendChild(expandButton('Debug info', area));
     c.appendChild(row);
     c.appendChild(area);
     c.appendChild(status);
