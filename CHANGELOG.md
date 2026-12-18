@@ -6,6 +6,21 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.29.2
+
+_2026-12-18_
+
+### Changed
+
+- **Debug info is laid out as in Auto Refine and Auto Retry.** Each part has a tick box rather than a switch. The buttons are **Build preview**, **Expand** and **Copy**, in that order.
+
+### Fixed
+
+- **Expand on an empty Debug info box.** It opened an empty editor. It now builds the report first.
+- **An edit to Debug info is kept.** Going to another tab and back emptied the box. It now keeps what you wrote until the page reloads.
+
+---
+
 ## 1.29.1
 
 _2026-12-18_
