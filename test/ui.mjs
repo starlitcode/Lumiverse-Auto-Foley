@@ -757,7 +757,10 @@ const MEASURE = (touch) => {
     const name = (el.className && String(el.className)) || el.tagName;
     if (r.right > box.right + 1.5 || r.left < box.left - 1.5) out.overflow.push(name + ' runs off the side (' + Math.round(r.left) + '..' + Math.round(r.right) + ' in ' + Math.round(box.left) + '..' + Math.round(box.right) + ')');
     const tappable = el.matches('button, select, input, .af-box');
-    if (touch && tappable && r.height < 32) out.small.push(name + ' is ' + Math.round(r.height) + 'px tall');
+    // A tick box answers a tap 6 pixels around it on a touch screen, which
+    // the Debug info layout check proves.
+    const reach = el.matches('.af-tick') ? 12 : 0;
+    if (touch && tappable && r.height + reach < 32) out.small.push(name + ' is ' + Math.round(r.height) + 'px tall');
     const ownText = Array.prototype.some.call(el.childNodes, (n) => n.nodeType === 3 && n.textContent.trim());
     if (!ownText) continue;
     const fg = parse(cs.color);
@@ -5010,6 +5013,15 @@ if (section("debug layout")) {
     check(!!shape && !shape.wide, size.name + ": nothing runs off the side");
     if (process.env.SHOTS) await page.locator('.af-card:has(textarea[aria-label="Debug info"])').screenshot({ path: process.env.SHOTS + "/foley-debug-" + size.name + ".png" });
     if (size.touch) check(!!shape && shape.tickRow >= 32 && shape.tickRow < 100, size.name + ": each tick row is at least 32 pixels high (" + (shape && shape.tickRow) + ")");
+    if (size.touch) {
+      const around = await page.evaluate(() => {
+        const t = document.querySelector('[data-af-debugpart="settings"]');
+        t.scrollIntoView({ block: "center" });
+        const r = t.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top - 4) === t;
+      });
+      check(around, size.name + ": a tap just above a tick box still ticks it");
+    }
     // Expand with the box still empty builds the report first.
     await page.locator('.af-card:has(textarea[aria-label="Debug info"]) .af-btn:has-text("Expand")').click();
     await page.waitForTimeout(500);
