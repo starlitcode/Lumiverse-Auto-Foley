@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.29.1
+
+_2026-12-18_
+
+### Fixed
+
+- **Two more tracker shapes are not read aloud.** A line of data split by pipes that starts with one word with no spaces, such as `@set|room.light|dim`, and data in braces inside a tag, such as `<state>{"hp": 30}</state>`, are left out with the other trackers. Before, they were read. Both are in the box under **Leave out trackers and status blocks**, and **Use defaults** brings them in if you changed the box.
+
+---
+
 ## 1.29.0
 
 _2026-12-18_

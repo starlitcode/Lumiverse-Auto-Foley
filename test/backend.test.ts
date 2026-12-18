@@ -401,6 +401,8 @@ describe("writing styles and text not meant to be heard", () => {
   ["a day and time header", "Day 3 | Evening"],
   ["a horizontal box rule", "────────────────"],
     ["a possessive label", "Wren's Mood: wary"],
+    ["data split by pipes with dots", "@set|room.light|dim"],
+    ["data in braces inside a tag", '<state>{"door": "shut", "lamp": "lit"}</state>'],
   ];
   const proseLines: Array<[string, string]> = [
   ["script-style dialogue", "Bram: Run, before the bell rings!"],
@@ -411,6 +413,8 @@ describe("writing styles and text not meant to be heard", () => {
   ["a pipe in prose", "He wrote the names on the slate: Wren | Bram | Pell, and crossed one out."],
   ["parentheses in prose", "(She did not say it out loud.)"],
     ["dialogue that names a label word", "Mara: Mood swings again, Bram?"],
+    ["a pipe in a sentence with dots", "She typed run|walk into the box. Nothing came up."],
+    ["a tag around a sentence", "<i>She did not answer the door.</i>"],
   ];
   const heard = (t: string) => h.box.splitSegments("Wren shut the door.\n\n" + t, { skips: skips() }).map((g: any) => g.text).slice(1);
   for (const [n, t] of trackerLines) test("a tracker line is not read: " + n, () => expect(heard(t)).toEqual([]));

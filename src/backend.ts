@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.29.0';
+const VERSION = '1.29.1';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -2496,6 +2496,8 @@ const BUILT_IN_SKIPS = [
   '【[^】\\n]*】',
   // A line that is only a block of data in braces or square brackets.
   '^[ \\t]*[{\\[].*[}\\]][ \\t]*$',
+  // Data in braces wrapped in a tag, such as <state>{"door": "shut"}</state>
+  '^[ \\t]*<[a-zA-Z][^<>\\n]*>[ \\t]*\\{.*\\}[ \\t]*</[a-zA-Z][^<>\\n]*>[ \\t]*$',
   // A bar drawn with block characters, such as ▓▓▓░░
   '^.*[█▓▒░■□]{3,}.*$',
   // A tracker label and a colon, such as "Mood: Tense" or "**Location:** the
@@ -2505,6 +2507,9 @@ const BUILT_IN_SKIPS = [
   // 30 characters at most, and no sentence punctuation or quote marks on the
   // line.
   '^[ \\t]*[^|\\n.!?"“”]{1,30}\\|[^\\n.!?"“”]{0,160}$',
+  // A line of data split by pipes that starts with one word with no spaces,
+  // such as @set|room.light|dim
+  '^[ \\t]*[^\\s|"“”]{1,40}\\|[^\\n"“”]{0,200}$',
   // A line with box-drawing characters, such as ║ HP: 20/40 ║
   '^.*[─━│┃┌┐└┘├┤┬┴┼╔╗╚╝║═╠╣╦╩╬].*[─━│┃┌┐└┘├┤┬┴┼╔╗╚╝║═╠╣╦╩╬].*$',
   // A tag named for a tracker, with what is in it, such as <mood>wary</mood>
