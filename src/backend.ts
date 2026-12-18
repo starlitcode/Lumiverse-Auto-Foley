@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.28.3';
+const VERSION = '1.29.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -557,6 +557,10 @@ interface Settings {
   // Lumiverse's out-of-character notes, such as <lumiaooc name="Wisp">:
   // read in the named person's own voice, read as narration, or left out.
   oocRead: string;
+  // Words in a box drawn with HTML in the middle of the story, such as a
+  // note, a letter or a sign: read as narration, read in a voice of their
+  // own, or left out.
+  boxRead: string;
   // The engine a connection runs, by connection id, when it is said outright
   // rather than found from the connection.
   engines: Record<string, string>;
@@ -689,6 +693,7 @@ const DEFAULT_SETTINGS: Settings = {
   plainText: 'narration',
   backticks: 'skip',
   oocRead: 'narration',
+  boxRead: 'narration',
   thinkingMode: 'off',
   thinkingEffort: 'low',
   samplers: {},
@@ -1691,6 +1696,7 @@ function cleanSettings(raw: any): Settings {
     parens: pick(r.parens, ['narration', 'thought', 'skip'] as const, 'narration'),
     backticks: pick(r.backticks, ['skip', 'narration', 'speech'] as const, 'skip'),
     oocRead: pick(r.oocRead, ['narration', 'voice', 'skip'] as const, 'narration'),
+    boxRead: pick(r.boxRead, ['narration', 'voice', 'skip'] as const, 'narration'),
     // speechRead and speechMarks "plain" are the old names of these choices,
     // read once to move a saved choice to Quoted text and Undecorated text.
     quotedText: pick(r.quotedText !== undefined ? r.quotedText : r.speechRead === 'skip' ? 'skip' : undefined, ['speech', 'narration', 'skip'] as const, 'speech'),
@@ -1912,6 +1918,9 @@ interface Segment {
   // The name on the out-of-character note the line came from. The line is
   // that person speaking.
   ooc?: string;
+  // It was in a box drawn with HTML, such as a note or a sign, read in the
+  // voice of BOX_SPEAKER.
+  box?: boolean;
 }
 
 // Thinking a model writes inline. These are the formats Auto Retry and Auto
@@ -2150,7 +2159,7 @@ function stripThinking(text: string, extra?: string[], bound?: ThinkPair[]): str
 
 // Stands for a line break or the end of a block in cleanForVoice until the
 // tags are gone. It is a character a reply does not hold.
-const BLOCK_END = '\uE000';
+const BLOCK_END = '\uE010';
 
 // What a message holds that is not meant to be heard. Square brackets go too:
 // left in, a voice engine reads them as voice tags.
@@ -2210,7 +2219,7 @@ function cleanForVoice(raw: string, extra?: string[], bound?: ThinkPair[], skips
   // A block that ends on a word, a number or a symbol gets a period. One
   // that already ends on a stop, a comma or a closing quote keeps it.
   t = t.replace(new RegExp('([^\\s' + BLOCK_END + '])((?:\\s|\\*\\*|__|~~)*' + BLOCK_END + ')', 'g'),
-    (_m, c: string, rest: string) => (/[.!?\u2026:;,"\u201d'\u2019)\]]/.test(c) ? c : c + '.') + rest);
+    (_m, c: string, rest: string) => (/[.!?\u2026:;,"\u201d'\u2019)\]\uE004\uE005]/.test(c) ? c : c + '.') + rest);
   t = t.split(BLOCK_END).join(' ');
   t = t.replace(/\*\*|__|~~|`/g, '');
   t = t.replace(/^#{1,6}\s+/gm, '');
@@ -2671,6 +2680,11 @@ interface SplitOptions {
   // Set on the parts of a message split around out-of-character notes, so
   // they are not looked for again.
   oocDone?: boolean;
+  // Words in a box drawn with HTML: 'narration' (the default), 'voice' or
+  // 'skip'.
+  boxes?: string;
+  // Set on the parts of a message split around boxes.
+  boxDone?: boolean;
 }
 
 // Lumiverse's out-of-character note, found with the same pattern Lumiverse
@@ -2684,6 +2698,33 @@ function oocNameOf(attrs: string): string {
   const raw = m ? m[1] ?? m[2] ?? m[3] ?? m[4] ?? '' : '';
   const name = str(raw, 60).replace(/[^\p{L}\p{N} .'-]/gu, '').trim();
   return name || OOC_NAMELESS;
+}
+
+// The cast member who reads the words in boxes, with Text in boxes set to a
+// voice of its own. It joins the cast, so a voice can be picked for it.
+const BOX_SPEAKER = 'Written text';
+// The HTML elements that draw a box in the story: a note, a letter, a sign,
+// a table. Only the outermost one counts, with what is inside it.
+const BOX_TAG = /<(\/?)(div|table|blockquote|aside|section|article|figure|details|fieldset)\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
+// Where each outermost box starts and ends. A box with no closer runs to the
+// end of the text.
+function boxRanges(text: string): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = [];
+  let depth = 0;
+  let from = -1;
+  BOX_TAG.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = BOX_TAG.exec(text))) {
+    if (!m[1]) {
+      if (depth === 0) from = m.index;
+      depth++;
+    } else if (depth > 0) {
+      depth--;
+      if (depth === 0) out.push({ from, to: m.index + m[0].length });
+    }
+  }
+  if (depth > 0 && from >= 0) out.push({ from, to: text.length });
+  return out;
 }
 
 // The marks that stand for *asterisks* while a message is split. They are
@@ -2799,6 +2840,46 @@ function splitSegments(raw: string, extra?: string[] | SplitOptions, bound?: Thi
         add(splitSegments(pre.slice(at, m.index), inner));
         if (o.ooc !== 'skip') add(splitSegments(m[3], inner), oocNameOf(m[2]));
         at = m.index + m[0].length;
+      }
+      add(splitSegments(pre.slice(at), inner));
+      return out;
+    }
+  }
+  // Boxes are found the same way, after thinking and the reader's own
+  // patterns. A box that holds all of the story is a wrapper around the
+  // reply, not a note in it, so its words are read as they would be without
+  // it.
+  if (!o.boxDone && (o.boxes === 'voice' || o.boxes === 'skip')) {
+    let pre = stripThinking(String(raw == null ? '' : raw), o.extra, o.bound);
+    if (o.skips && o.skips.length) pre = leaveOut(pre, o.skips);
+    const boxes = boxRanges(pre);
+    let outside = '';
+    let at = 0;
+    for (const b of boxes) {
+      outside += pre.slice(at, b.from) + '\n';
+      at = b.to;
+    }
+    outside += pre.slice(at);
+    const inner: SplitOptions = Object.assign({}, o, { extra: [], bound: [], skips: [], boxDone: true, oocDone: true });
+    if (boxes.length && splitSegments(outside, inner).length) {
+      const out: Segment[] = [];
+      const add = (list: Segment[], box?: boolean) => {
+        const base = out.length ? (out[out.length - 1].para || 0) + 1 : 0;
+        for (const g of list) {
+          g.i = out.length;
+          g.para = (g.para || 0) + base;
+          if (box) {
+            g.kind = 'speech';
+            g.box = true;
+          }
+          out.push(g);
+        }
+      };
+      at = 0;
+      for (const b of boxes) {
+        add(splitSegments(pre.slice(at, b.from), inner));
+        if (o.boxes !== 'skip') add(splitSegments(pre.slice(b.from, b.to), inner), true);
+        at = b.to;
       }
       add(splitSegments(pre.slice(at), inner));
       return out;
@@ -3655,7 +3736,7 @@ function joinSplitQuotes(lines: DirectedLine[], segs: Segment[]): DirectedLine[]
   };
   const plainSeg = (l: DirectedLine) => {
     const g = segs.find((x) => x.i === l.i);
-    return !!g && !g.ticked && !g.ooc;
+    return !!g && !g.ticked && !g.ooc && !g.box;
   };
   const none = (x: unknown[] | undefined) => !x || !x.length;
   const same = (x?: string[], y?: string[]) => (x || []).join('\n') === (y || []).join('\n');
@@ -5595,7 +5676,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   }
   await readKeptScripts(uid, s);
   const skip = s.skipOn ? skipsFor(s.skipPatterns) : { list: [], bad: [] };
-  const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, quotedWords: s.quotedWords, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces, ooc: s.oocRead });
+  const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, quotedWords: s.quotedWords, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces, ooc: s.oocRead, boxes: s.boxRead });
   const readKey = hash(readWords(segs.map((g) => g.text).join(' ')));
   // Set when a kept script is passed over because what is read has changed.
   let readNow = false;
@@ -5701,6 +5782,17 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
       s.cast = (await loadSettings(userId)).cast;
     }
     script.log.push('Out-of-character notes are read in the voice of ' + oocNames.join(', ') + (addedNow.length ? ', added to the cast.' : '.'));
+  }
+  // The words in a box, such as a note or a sign, are read by the one cast
+  // member who reads every box, whatever the text around it says.
+  if (segs.some((g) => g.box)) {
+    for (const g of segs) if (g.box) fixed[g.i] = BOX_SPEAKER;
+    const addedNow = findMember(s.cast, BOX_SPEAKER) ? [] : await addSpeakers(userId, [{ name: BOX_SPEAKER, gender: 'unknown', about: '', role: 'main' }], 'chat');
+    if (addedNow.length) {
+      script.added.push(...addedNow);
+      s.cast = (await loadSettings(userId)).cast;
+    }
+    script.log.push('The words in boxes are read in the voice of ' + BOX_SPEAKER + (addedNow.length ? ', added to the cast.' : '.'));
   }
   let hints: Record<number, number> = {};
   const namedCount = Object.keys(scene.named).length;

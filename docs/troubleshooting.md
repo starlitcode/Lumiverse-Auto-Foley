@@ -49,7 +49,7 @@ Presets, cards and extensions can have the model write more than the story into 
 1. **A block inside a tag of its own**, such as `<story_state>` … `</story_state>`. Add the tag's name under **Extra thinking tag names** on the Settings tab. Only the tag around the whole block is needed, not the tags inside it. To find the name, open the message's edit box in Lumiverse and look at the first tag of the tracker, such as `<story_state>`. Type the name without the brackets. The preset's own prompt names the tag too.
 2. **A block whose tag name has a dash**, such as `<path-pick>`. These are never read, so nothing needs to be done.
 3. **Tracker lines that are not in a tag**, such as `Mood: Tense` or `📍 The east dock`. **Leave out trackers and status blocks** on the Settings tab leaves out the common shapes. Add a pattern of your own in the box under it for the rest. See [Trackers and status blocks](settings.md#trackers-and-status-blocks).
-4. **A box drawn with HTML in the middle of the story**, such as a note or a letter. Its words are read, since it is part of the scene. To leave one out, add a pattern for it under **Leave out trackers and status blocks**.
+4. **A box drawn with HTML in the middle of the story**, such as a note or a letter. Its words are read, since it is part of the scene. **Text in boxes** on the Settings tab can skip every box, or read them in a voice of their own. To leave out only one kind of box, add a pattern for it under **Leave out trackers and status blocks**. See [Text in boxes](settings.md#text-in-boxes).
 
 **Something else sounds wrong.**
 

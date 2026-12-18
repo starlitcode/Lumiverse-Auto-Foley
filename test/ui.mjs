@@ -7142,7 +7142,7 @@ if (section("speech detection")) {
     await page.waitForTimeout(400);
     const rows = await page.evaluate(() => {
       const out = {};
-      for (const name of ["Asterisked text", "Text in parentheses", "Text in backticks", "Out-of-character notes", "Quoted text", "Undecorated text", "How speech is marked"]) {
+      for (const name of ["Asterisked text", "Text in parentheses", "Text in backticks", "Out-of-character notes", "Text in boxes", "Quoted text", "Undecorated text", "How speech is marked"]) {
         const lab = Array.from(document.querySelectorAll(".af-page label, .af-page .af-label")).find((l) => l.textContent.trim().startsWith(name));
         const row = lab && lab.closest(".af-col, .af-field-row, .af-row, div");
         const sel = row && (row.querySelector("select") || (lab.htmlFor && document.getElementById(lab.htmlFor)));
@@ -7155,6 +7155,16 @@ if (section("speech detection")) {
     check(JSON.stringify(rows["Quoted text"]) === JSON.stringify(["Read as speech", "Read as narration", "Skip"]), size.name + ": Quoted text has speech, narration and Skip");
     check(JSON.stringify(rows["Text in backticks"]) === JSON.stringify(["Skip", "Read as narration", "Read as speech (character voice)"]), size.name + ": Text in backticks has Skip, narration and speech (" + JSON.stringify(rows["Text in backticks"]) + ")");
     check(JSON.stringify(rows["Out-of-character notes"]) === JSON.stringify(["Read as narration", "Read in the voice it names", "Skip"]), size.name + ": Out-of-character notes has narration first, then the voice it names and Skip (" + JSON.stringify(rows["Out-of-character notes"]) + ")");
+    check(JSON.stringify(rows["Text in boxes"]) === JSON.stringify(["Read as narration", "Read in a voice of its own", "Skip"]), size.name + ": Text in boxes has narration first, then a voice of its own and Skip (" + JSON.stringify(rows["Text in boxes"]) + ")");
+    await page.evaluate(() => {
+      const lab = Array.from(document.querySelectorAll(".af-page label, .af-page .af-label")).find((l) => l.textContent.trim().startsWith("Text in boxes"));
+      const row = lab && lab.closest(".af-col, .af-field-row, .af-row, div");
+      const sel = row && (row.querySelector("select") || (lab.htmlFor && document.getElementById(lab.htmlFor)));
+      sel.value = "voice";
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await page.waitForTimeout(300);
+    check(await page.evaluate(() => window.__settings.boxRead === "voice"), size.name + ": picking a voice of its own for boxes is saved");
     const emo = page.locator('[data-af-row="emojisOn"]');
     check((await emo.count()) === 1 && (await page.evaluate(() => !window.__settings.emojisOn)), size.name + ": Send emojis to the voice is there, and off");
     await emo.locator(".af-box").first().click();
