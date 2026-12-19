@@ -307,6 +307,12 @@ Two skills are available. Load them before starting work.
   patterns it tells the model to cut, such as "not X, not Y", a list of
   three, or a list where every item starts with "a". This is the one place a metaphor or a contraction is
   used. Docs, comments and panel text stay plain.
+- Every built-in text sent to a model, the prompt, engine notes and
+  questions alike, uses none of the words or phrases it tells the model to
+  cut, such as "just", "actually", a stock phrase or a worn-out tag. A model
+  copies the words it is given. A sentence that asks the model for nothing
+  is cut. Built-in text works for a model that thinks and one that does
+  not, and for a small local model as well as a large one.
 - The prompt names no character and uses no `{{user}}` or `{{char}}`, so it
   suits group chats.
 - No stock voice words, such as gravelly, husky, sultry, clipped, sharp or

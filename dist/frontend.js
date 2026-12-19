@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.30.1';
+const VERSION = '1.30.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -4098,6 +4098,10 @@ export function setup(ctx, overrides) {
         }
     }
     function notify(kind, text) {
+        // Lumiverse shows at most 500 characters of a notification. A longer one
+        // goes into the Log whole first, and the notification says so.
+        if (String(text).length > 500)
+            log(String(text), kind === 'warning' || kind === 'error' ? 'bad' : '', 'setting');
         try {
             ctx.sendToBackend({ type: 'notify', kind, text });
         }
