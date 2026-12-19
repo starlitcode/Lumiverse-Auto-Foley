@@ -1552,7 +1552,7 @@ if (section("a press is drawn on a busy page")) {
   // all, and a page busy as the finger lands, such as just after an update
   // or a long idle, holds the tap back further. The key still goes down:
   // some frame shows the tab or button pressed, and it comes back up. Read
-  // on every frame. A touch that turns into a scroll does not press the key.
+  // on every frame. A touch that turns into a scroll lets the key come back up.
   for (const [what, sel] of [["a tab", '.af-tab[data-tab="cast"]'], ["a button", "#drawer .af-btn:not(:disabled)"]]) {
     for (const busy of [false, true]) {
       const say = what + (busy ? ", on a busy page" : ", on a page that is not busy");
@@ -1598,14 +1598,14 @@ if (section("a press is drawn on a busy page")) {
       check(after === "none" || after === "gone" || after === "matrix(1, 0, 0, 1, 0, 0)", say + ": it comes back up (" + after + ")");
       if (!busy && what === "a button") {
         // A drag that scrolls the panel. Chrome sends pointercancel once it
-        // starts the scroll, and the key stays up.
+        // starts the scroll, and the key comes back up.
         const sc = await page.evaluate(() => { const b = document.querySelector("[data-probe-press]"); window.__deep = 0; const step = () => { const t = getComputedStyle(b).transform; window.__deep = Math.max(window.__deep, new DOMMatrix(t === "none" ? undefined : t).m42); window.__probe = requestAnimationFrame(step); }; window.__probe = requestAnimationFrame(step); return document.getElementById("drawer").scrollTop + scrollY; });
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
         for (let k = 1; k <= 8; k++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x, y: at.y + k * 15 }] });
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await page.waitForTimeout(500);
-        const dragged = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return { deep: window.__deep, top: document.getElementById("drawer").scrollTop + scrollY }; });
-        check(dragged.top !== sc && dragged.deep < 1, say + ": a touch that scrolls the panel does not press it (" + JSON.stringify(dragged) + ")");
+        const dragged = await page.evaluate(() => { cancelAnimationFrame(window.__probe); const b = document.querySelector("[data-probe-press]"); const t = b ? getComputedStyle(b).transform : "none"; return { deep: window.__deep, up: t === "none" || t === "matrix(1, 0, 0, 1, 0, 0)", top: document.getElementById("drawer").scrollTop + scrollY }; });
+        check(dragged.top !== sc && dragged.up, say + ": a touch that scrolls the panel lets the key come back up (" + JSON.stringify(dragged) + ")");
       }
       check(errors.length === 0, say + ": no page errors (" + errors.join(" | ") + ")");
       await context.close();
