@@ -15,6 +15,7 @@
 | The same as the Director gets | Your **Second Director**'s connection | Only when the Director refuses or sends back nothing usable, while **Second Director** is on |
 | The message lines, and up to 12 cast names with the start of their notes | Your Decision connection | Each message, while the Decision model is on |
 | Each line, with the tags its engine reads, a note on how it is said for Gemini, and a feeling for Cartesia | Your TTS engine, through your Lumiverse TTS connection | Each line spoken |
+| Text another extension asks Auto Foley to read, split into lines, with your cast | The same places as a message's lines: the Director, the Decision model and your TTS engine | Each request, with **Read for other extensions** on. See [For other extensions](for-extensions.md) |
 | A person's **Sample line**, or the built-in one, with the tags its engine reads, and their Gemini style on Gemini | The same place as a spoken line of theirs | Each press of **Hear a sample** on the Cast tab |
 | Each line, with its tags, voice and settings | Your Chatterbox server, at the address you gave, through Lumiverse's CORS proxy | Each line spoken, with **Chatterbox server (direct)** picked |
 | A request for the server's model and voices | Your Chatterbox server | When you press **Save and test** for it |
@@ -28,6 +29,8 @@
 A sound you added by link is played by your browser from that address, so that site sees the request, as with any link you open.
 
 Earlier messages in the chat are not sent anywhere.
+
+Auto Foley answers requests from other extensions with events on the page. They hold the version, whether it reads for others, the id the request gave and, when a request cannot be read, the reason. They hold no text from your messages.
 
 With **Change the character’s expression as they speak** on, the expressions saved on the open chat's characters are read from Lumiverse to show the one that fits each line. They are not sent anywhere, and not kept.
 

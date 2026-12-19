@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.29.2';
+const VERSION = '1.30.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -1977,6 +1977,13 @@ const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
 // Perform my latest message: a speech bubble with its tail on the right, the
 // side a chat puts your own messages on, with a play mark in it.
 const ICON_MINE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15a2 2 0 0 0 2 2h9l5 4V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2Z"/><path d="M10 7.2v6.6l5-3.3Z" fill="currentColor"/></svg>';
+// The switch for the chat on screen: a speech bubble with the power sign in
+// it, and sound waves beside it, so it is not taken for Auto Retry's or Auto
+// Refine's switch in the same menu. A line goes through it while the chat is
+// switched off.
+const CHAT_SWITCH_BODY = '<path d="M3 6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8l-5 4Z"/><path d="M7.4 8a3 3 0 1 0 4.2 0"/><path d="M9.5 6.6v3.2"/><path d="M19 8a3.5 3.5 0 0 1 0 4"/><path d="M21.4 6a6.5 6.5 0 0 1 0 8"/>';
+const ICON_CHAT_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + CHAT_SWITCH_BODY + '</svg>';
+const ICON_CHAT_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + CHAT_SWITCH_BODY + '<path d="M3 3l18 18"/></svg>';
 const ICON_STOP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>';
 const ICON_SKIP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6.5v11a1 1 0 0 0 1.55.83L15 13.2V17a1 1 0 0 0 2 0V7a1 1 0 0 0-2 0v3.8L7.55 5.67A1 1 0 0 0 6 6.5Z"/></svg>';
 const ICON_DOWNLOAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>';
@@ -3233,6 +3240,7 @@ const DEFAULTS = {
     readOwnMessages: false,
     narration: 'read',
     joinNarration: true,
+    readForOthers: true,
     saveAudio: false,
     messagePlayer: true,
     evenVoices: true,
@@ -3334,6 +3342,7 @@ const DEFAULTS = {
     playerInk: '',
     chatterboxUrl: '',
     panelPattern: '',
+    studioPattern: '',
     boxSolid: 60,
     widgetOn: false,
     widgetSize: 44,
@@ -11031,6 +11040,12 @@ export function setup(ctx, overrides) {
         // What was heard is kept, for Download audio and Make a video.
         if (had && had.played.length)
             lastShow = had;
+        // The extension that asked for a reading hears that it ended, and
+        // whether it ended before the last part.
+        if (had && had.outside) {
+            const stopped = had.index < had.items.length;
+            tellPage(READ_FINISHED_EVENT, Object.assign({ id: had.outside.id, stopped }, stopped && why ? { why } : {}));
+        }
         clearChatWords();
         if (had) {
             try {
@@ -11698,7 +11713,7 @@ export function setup(ctx, overrides) {
             keptUsed = 0;
             lastFailed = sh.failed.length ? { script: sh.script, meta: { chatId: sh.chatId, messageId: sh.messageId, swipeId: sh.swipeId }, items: sh.failed.map((k) => sh.items[k]) } : null;
             stop(sh.failed.length ? 'Finished. ' + sh.failed.length + (sh.failed.length === 1 ? ' part' : ' parts') + ' did not play. See the Log.' : 'Finished');
-            if (S.saveAudio && sh.complete)
+            if (S.saveAudio && sh.complete && !sh.outside)
                 saveToMessage(sh);
             playWaiting();
         }
@@ -11958,7 +11973,7 @@ export function setup(ctx, overrides) {
     }
     let lastScript = null;
     let lastMeta = { chatId: '', messageId: '', swipeId: 0 };
-    function startShow(script, meta, fromLine, only) {
+    function startShow(script, meta, fromLine, only, outside) {
         stop();
         hush('show');
         lastScript = script;
@@ -11999,6 +12014,8 @@ export function setup(ctx, overrides) {
             toldLevel: new Set(),
             failed: [],
         };
+        if (outside)
+            sh.outside = outside;
         show = sh;
         paused = false;
         warnedHidden = false;
@@ -12161,6 +12178,14 @@ export function setup(ctx, overrides) {
     // The text each message had when it was directed, so an edit made after,
     // by the reader or by another extension, can be noticed.
     const directedText = new Map();
+    // What the Director is told about the engine it writes for.
+    function directorEngine(eng) {
+        return { id: eng.id, label: eng.label, tags: eng.tags, list: eng.list, style: eng.style, inVoiceSounds: eng.inVoiceSounds, sing: !!(eng.singTag || eng.singStyle) };
+    }
+    // How long a script may take with no word from the backend. It says it is
+    // still working every 10 seconds, however long the Director takes, so a
+    // minute with no word means it stopped.
+    const directWait = () => (Number(opts.directWaitMs) > 0 ? Number(opts.directWaitMs) : 60000);
     async function getScript(chatId, messageId, fresh, again = 0) {
         const got = await readMessage(chatId, messageId);
         if (!got.msg)
@@ -12182,14 +12207,11 @@ export function setup(ctx, overrides) {
         const eng = mainEngine();
         if (!eng.supported)
             return { why: noTagsWhy(activeConnection()) };
-        const engine = { id: eng.id, label: eng.label, tags: eng.tags, list: eng.list, style: eng.style, inVoiceSounds: eng.inVoiceSounds, sing: !!(eng.singTag || eng.singStyle) };
+        const engine = directorEngine(eng);
         const key = messageId + ':' + swipeId + ':' + eng.id + (fresh ? ':fresh' : '');
         let p = preparing.get(key);
         if (!p) {
-            p = rpc({ type: 'direct', chatId, messageId, swipeId, text: String(m.content || ''), name: String(m.name || ''), isUser: !!m.is_user, fresh, engine, members: chatId === activeChatId() ? groupMembers() : [] }, 
-            // The backend says it is still working every 10 seconds, however
-            // long the Director takes, so a minute with no word means it stopped.
-            Number(opts.directWaitMs) > 0 ? Number(opts.directWaitMs) : 60000, true);
+            p = rpc({ type: 'direct', chatId, messageId, swipeId, text: String(m.content || ''), name: String(m.name || ''), isUser: !!m.is_user, fresh, engine, members: chatId === activeChatId() ? groupMembers() : [] }, directWait(), true);
             preparing.set(key, p);
             p.then(() => preparing.delete(key), () => preparing.delete(key));
         }
@@ -12354,6 +12376,161 @@ export function setup(ctx, overrides) {
         else if (got.why)
             log('Preparing a reply failed: ' + got.why, 'bad');
     }
+    // ---------------------------------------------------------------------------
+    // Reading for other extensions
+    // ---------------------------------------------------------------------------
+    // Another extension can ask Auto Foley to read text aloud, with the
+    // Director, the cast's voices and the player a reply gets. It asks with an
+    // event on the page, and Auto Foley answers with events, each carrying the
+    // id the request gave. docs/for-extensions.md says what goes in each one.
+    // Nothing in the other extension's part of the page is read or pressed:
+    // the text comes in the event.
+    const READ_EVENT = 'auto-foley:read';
+    const READ_STOP_EVENT = 'auto-foley:stop';
+    const READ_PING_EVENT = 'auto-foley:ping';
+    const READ_STATUS_EVENT = 'auto-foley:status';
+    const READ_STARTED_EVENT = 'auto-foley:started';
+    const READ_FINISHED_EVENT = 'auto-foley:finished';
+    const READ_FAILED_EVENT = 'auto-foley:failed';
+    function tellPage(name, detail) {
+        try {
+            if (typeof window !== 'undefined' && typeof CustomEvent === 'function')
+                window.dispatchEvent(new CustomEvent(name, { detail }));
+        }
+        catch (_) { }
+    }
+    function readsForOthers() {
+        return !!S.enabled && S.readForOthers !== false;
+    }
+    function sayStatus(on = readsForOthers()) {
+        tellPage(READ_STATUS_EVENT, { version: VERSION, on });
+    }
+    // A request's messageId: its own, so it never matches a message in a chat.
+    const outsideKey = (id) => 'ext:' + id;
+    async function readForOther(d) {
+        const id = d && (typeof d.id === 'string' || typeof d.id === 'number') ? String(d.id).slice(0, 80) : '';
+        const fail = (why) => tellPage(READ_FAILED_EVENT, { id, why });
+        if (!id)
+            return fail('The request has no id, so its answers could not be matched to it.');
+        const text = d && typeof d.text === 'string' ? d.text.trim() : '';
+        const from = (d && typeof d.from === 'string' ? d.from.trim().slice(0, 60) : '') || 'Another extension';
+        if (!S.enabled)
+            return fail('Auto Foley is off.');
+        if (S.readForOthers === false)
+            return fail('Reading for other extensions is turned off in Auto Foley.');
+        if (!text)
+            return fail('There was no text to read.');
+        const chatId = d && typeof d.chatId === 'string' && d.chatId ? d.chatId.slice(0, 80) : activeChatId();
+        if (chatId && chatIsOff(chatId))
+            return fail('Auto Foley is switched off in this chat.');
+        // A name is passed on only when someone in the cast has it, so a request
+        // never adds people to the cast.
+        const speaker = d && typeof d.speaker === 'string' ? d.speaker.trim().toLowerCase() : '';
+        const member = speaker ? (S.cast || []).find((c) => String(c.name || '').toLowerCase() === speaker || (Array.isArray(c.aliases) && c.aliases.some((a) => String(a).toLowerCase() === speaker))) : null;
+        const messageId = outsideKey(id);
+        log(from + ' asked Auto Foley to read ' + text.length + (text.length === 1 ? ' character.' : ' characters.'));
+        // Whatever plays now stops, as it does when Play is pressed on a message.
+        // A script still being written for something else is let go: when it
+        // comes, busyMessage no longer names it, so it plays nothing.
+        stop();
+        hush('show');
+        busyMessage = messageId;
+        directorWriting = false;
+        phase = busyWords();
+        paintButtons();
+        if (tab === 'stage')
+            renderTab();
+        const gone = () => busyMessage !== messageId;
+        const stoppedEarly = () => tellPage(READ_FINISHED_EVENT, { id, stopped: true });
+        if (!activeConnection())
+            await loadTtsConnections();
+        if (gone())
+            return stoppedEarly();
+        const end = (why) => {
+            busyMessage = '';
+            phase = why;
+            log(from + ': ' + why, 'bad');
+            paintButtons();
+            if (tab === 'stage')
+                renderTab();
+            fail(why);
+            playWaiting();
+        };
+        if (!activeConnection())
+            return end(ttsWhy || 'Pick your TTS connection in the Settings tab.');
+        const eng = mainEngine();
+        if (!eng.supported)
+            return end(noTagsWhy(activeConnection()));
+        let r = null;
+        try {
+            r = await rpc({ type: 'direct', outside: true, chatId, messageId, swipeId: 0, text, name: member ? String(member.name || '') : '', isUser: false, fresh: false, engine: directorEngine(eng), members: chatId === activeChatId() ? groupMembers() : [] }, directWait(), true);
+        }
+        catch (e) {
+            if (gone())
+                return stoppedEarly();
+            return end(String((e && e.message) || 'The text could not be directed.'));
+        }
+        if (gone())
+            return stoppedEarly();
+        if (!r || r.type !== 'script' || !r.script)
+            return end((r && r.error) || 'The backend sent back no script.');
+        busyMessage = '';
+        for (const line of r.script.log || [])
+            log(line, '', 'director');
+        for (const line of r.script.decided || [])
+            log(line, '', 'decision');
+        startShow(r.script, { chatId, messageId, swipeId: 0 }, 0, undefined, { id, from });
+        if (!show || !show.outside || show.outside.id !== id) {
+            fail(phase || 'There was nothing to read aloud with these settings.');
+            paintButtons();
+            return;
+        }
+        tellPage(READ_STARTED_EVENT, { id });
+    }
+    try {
+        if (typeof window !== 'undefined') {
+            const onRead = (e) => {
+                if (alive)
+                    void readForOther(e && e.detail);
+            };
+            const onStop = (e) => {
+                const want = e && e.detail && e.detail.id != null ? String(e.detail.id).slice(0, 80) : '';
+                if (busyMessage && busyMessage.indexOf('ext:') === 0 && (!want || busyMessage === outsideKey(want))) {
+                    stopDirecting();
+                    phase = 'Stopped';
+                    paintButtons();
+                    if (tab === 'stage')
+                        renderTab();
+                }
+                else if (show && show.outside && (!want || show.outside.id === want))
+                    stop('Stopped');
+            };
+            const onPing = () => {
+                if (alive)
+                    sayStatus();
+            };
+            const pairs = [
+                [READ_EVENT, onRead],
+                [READ_STOP_EVENT, onStop],
+                [READ_PING_EVENT, onPing],
+            ];
+            for (const [name, fn] of pairs)
+                window.addEventListener(name, fn);
+            disposers.push(() => {
+                for (const [name, fn] of pairs) {
+                    try {
+                        window.removeEventListener(name, fn);
+                    }
+                    catch (_) { }
+                }
+                // An extension waiting on Auto Foley hears that it is gone.
+                sayStatus(false);
+            });
+            // An extension that loaded first hears that Auto Foley is here.
+            sayStatus();
+        }
+    }
+    catch (_) { }
     // ---------------------------------------------------------------------------
     // The button on every message, and in the chat's own row of buttons
     // ---------------------------------------------------------------------------
@@ -14755,6 +14932,9 @@ export function setup(ctx, overrides) {
     }
     // Which chat is on screen, under the title.
     function paintChat() {
+        // The Extras entries for this chat follow the chat on screen, with the
+        // panel open or not.
+        syncExtras();
         if (!chatline)
             return;
         const dot = chatline.firstElementChild;
@@ -14775,6 +14955,15 @@ export function setup(ctx, overrides) {
                                 : 'A chat is open.';
         if (k !== 'none' && S.enabled && chatIsOff(chatInfo.id))
             words.textContent += ' Auto Foley is switched off here.';
+        // New words fade in, so a switch in the panel reads as one change.
+        const wl = words;
+        if (wl._afSaid !== undefined && wl._afSaid !== words.textContent && !calm() && typeof words.animate === 'function') {
+            try {
+                words.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+            }
+            catch (_) { }
+        }
+        wl._afSaid = words.textContent;
         chatRowPaint();
     }
     // ---- the "?" beside a setting ----
@@ -16778,6 +16967,17 @@ export function setup(ctx, overrides) {
         ['hearts', 'stars']
             .map((k) => '.af[data-af-pattern="' + k + '"]::before{background-color:' + PAT_INK + ';-webkit-mask:' + shapeTile(k) + ' 0 0/36px 36px repeat;mask:' + shapeTile(k) + ' 0 0/36px 36px repeat}')
             .join('') +
+        // The Studio's own pattern, on a layer over its solid background and
+        // under everything in it. It does not move, so a playing preview draws
+        // nothing more for it.
+        '.af.af-ws[data-af-wspattern]{isolation:isolate}' +
+        '.af.af-ws[data-af-wspattern]::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}' +
+        '.af.af-ws[data-af-wspattern="diamonds"]::before{background-image:repeating-linear-gradient(45deg,' + PAT_INK + ' 0 1px,transparent 1px 16px),repeating-linear-gradient(-45deg,' + PAT_INK + ' 0 1px,transparent 1px 16px)}' +
+        '.af.af-ws[data-af-wspattern="stripes"]::before{background-image:repeating-linear-gradient(135deg,' + PAT_INK + ' 0 1px,transparent 1px 9px)}' +
+        '.af.af-ws[data-af-wspattern="dots"]::before{background-image:radial-gradient(' + PAT_INK + ' 1.2px,transparent 1.6px);background-size:14px 14px}' +
+        ['hearts', 'stars']
+            .map((k) => '.af.af-ws[data-af-wspattern="' + k + '"]::before{background-color:' + PAT_INK + ';-webkit-mask:' + shapeTile(k) + ' 0 0/36px 36px repeat;mask:' + shapeTile(k) + ' 0 0/36px 36px repeat}')
+            .join('') +
         // The tabs stay at the top of the drawer while it scrolls. Held there,
         // they have a shadow, and the drawer's own color under their own, so the
         // rows scrolling under them cannot be read through them. Lumiverse draws
@@ -17057,6 +17257,21 @@ export function setup(ctx, overrides) {
             root.removeAttribute('data-af-pattern');
         root.style.setProperty('--af-box-layer', boxLayer(S.boxSolid));
         sizeWallpaper();
+        paintStudioLook();
+    }
+    // The Studio's pattern: its own, or the panel's with Same as the panel.
+    function studioPatternNow() {
+        const want = S.studioPattern === 'panel' ? S.panelPattern : S.studioPattern;
+        return PATTERNS.indexOf(String(want)) > 0 ? String(want) : '';
+    }
+    function paintStudioLook() {
+        if (!ws)
+            return;
+        const pat = studioPatternNow();
+        if (pat)
+            ws.box.setAttribute('data-af-wspattern', pat);
+        else
+            ws.box.removeAttribute('data-af-wspattern');
     }
     // Whether the tabs are held at the top, for the shadow and the solid color
     // under them. Where the browser can tell on its own that the strip is held,
@@ -17534,6 +17749,10 @@ export function setup(ctx, overrides) {
         }
         if (doing.length)
             groups.push(doing);
+        // The switch for the chat on screen, as on the Settings tab.
+        const here = chatInfo.kind !== 'none' ? activeChatId() : '';
+        if (here)
+            groups.push([{ key: 'chat', label: chatIsOff(here) ? 'Turn on in this chat' : 'Turn off in this chat' }]);
         groups.push([{ key: 'hide', label: 'Hide the floating player' }]);
         const items = [];
         for (const g of groups) {
@@ -17568,6 +17787,11 @@ export function setup(ctx, overrides) {
         }
         else if (key === 'pause')
             togglePause();
+        else if (key === 'chat') {
+            const id = activeChatId();
+            if (id)
+                switchHere(!chatIsOff(id));
+        }
         else if (key === 'stop') {
             if (busyMessage)
                 stopDirecting();
@@ -18298,6 +18522,22 @@ export function setup(ctx, overrides) {
                 stopDirecting();
             stop('Stopped');
         }, ICON_STOP);
+        // The switch for the chat on screen. Two entries, one for each way, so
+        // the words always say what a press does: Lumiverse cannot change an
+        // entry's words once it is up.
+        const here = chatInfo.kind !== 'none' ? activeChatId() : '';
+        const offHere = !!here && chatIsOff(here);
+        extra('auto-foley-chat-off', 'Turn Auto Foley off in this chat', on && !!here && !offHere, () => switchHere(true), ICON_CHAT_ON);
+        extra('auto-foley-chat-on', 'Turn Auto Foley on in this chat', on && !!here && offHere, () => switchHere(false), ICON_CHAT_OFF);
+    }
+    // From a menu, where nothing on screen shows the change once the menu
+    // closes, so it is said in a notification.
+    function switchHere(off) {
+        const id = activeChatId();
+        if (!id)
+            return;
+        setChatOff(id, off);
+        notify('info', off ? 'Auto Foley is off in this chat. Every other chat plays as usual.' : 'Auto Foley is on again in this chat.');
     }
     disposers.push(() => {
         extras.forEach((one) => {
@@ -18340,6 +18580,18 @@ export function setup(ctx, overrides) {
         }, '60 by default. Lower lets more of the pattern show through the cards and the tabs. Higher makes them more solid.'));
         solid.hidden = PATTERNS.indexOf(String(S.panelPattern)) <= 0;
         c.appendChild(solid);
+        c.appendChild(select('Pattern in the Studio', [
+            { id: '', label: 'None' },
+            { id: 'panel', label: 'Same as the panel' },
+            { id: 'diamonds', label: 'Diamonds' },
+            { id: 'stripes', label: 'Stripes' },
+            { id: 'dots', label: 'Dots' },
+            { id: 'hearts', label: 'Hearts' },
+            { id: 'stars', label: 'Stars' },
+        ], String(S.studioPattern || ''), (v) => {
+            set({ studioPattern: v });
+            paintStudioLook();
+        }, 'None by default. Same as the panel follows the pattern above when it changes.'));
         c.appendChild(toggle('Light up words in the chat', 'On by default. The word being spoken is lit in the message itself, as it is said. It changes nothing in the message. Some older browsers cannot light words.', 'chatHighlight', () => {
             if (!S.chatHighlight)
                 clearChatWords();
@@ -31705,6 +31957,8 @@ export function setup(ctx, overrides) {
         const box = el('<div class="af af-ws" role="dialog" aria-modal="true" aria-label="Auto Foley Studio" tabindex="-1" data-af-ws></div>');
         if (calm())
             box.setAttribute('data-af-still', '');
+        if (studioPatternNow())
+            box.setAttribute('data-af-wspattern', studioPatternNow());
         let how = 'modal';
         let handle = null;
         try {
@@ -35250,6 +35504,7 @@ export function setup(ctx, overrides) {
                 stop('Stopped, because Auto Foley was switched off in this chat');
         }
         log(off ? 'Switched off in this chat.' : 'Switched on in this chat again.', '', 'setting');
+        syncExtras();
         syncSlots();
         paintHead();
         if (tab === 'stage')
@@ -35275,6 +35530,7 @@ export function setup(ctx, overrides) {
             tempOff.clear();
             set({ chatsOff: [] });
             log('Switched on in every chat again.', '', 'setting');
+            syncExtras();
             syncSlots();
             paintHead();
         });
@@ -35283,8 +35539,13 @@ export function setup(ctx, overrides) {
         wrap.appendChild(top);
         wrap.appendChild(note);
         wrap.appendChild(many);
+        // The first paint is how the row is built, so it is drawn as it is.
+        // After that the count opens and closes, and new words fade in, as on
+        // Auto Retry's line at the top.
+        let painted = false;
         const paint = () => {
             const id = activeChatId();
+            const wordsWere = note.textContent;
             const off = chatIsOff(id);
             const temp = !!id && chatInfo.id === id && chatInfo.kind === 'temporary';
             label.textContent = id && chatInfo.id === id && chatInfo.name ? 'This chat, with ' + chatInfo.name : 'This chat';
@@ -35299,9 +35560,21 @@ export function setup(ctx, overrides) {
                     : off
                         ? 'Auto Foley is switched off in this chat. Nothing plays here, and its messages have no buttons. Every other chat still plays as usual. This is remembered on your account.'
                         : 'Switch Auto Foley off in this chat alone. Nothing plays here, and its messages get no buttons. Every other chat still plays as usual.';
+            if (painted && note.textContent !== wordsWere && !calm() && typeof note.animate === 'function') {
+                try {
+                    note.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+                }
+                catch (_) { }
+            }
             const n = (Array.isArray(S.chatsOff) ? S.chatsOff.length : 0) + tempOff.size;
-            count.textContent = n + (n === 1 ? ' chat switched off' : ' chats switched off');
-            many.hidden = !n;
+            // Closing, the count keeps the number it last said.
+            if (n || !painted)
+                count.textContent = n + (n === 1 ? ' chat switched off' : ' chats switched off');
+            if (!painted || !wrap.isConnected)
+                many.hidden = !n;
+            else
+                showUnder(many, n > 0);
+            painted = true;
         };
         paint();
         chatRowPaint = () => {
@@ -35317,6 +35590,7 @@ export function setup(ctx, overrides) {
             if (!S.enabled)
                 stop();
             syncSlots();
+            sayStatus();
         }));
         a.appendChild(chatSwitchRow());
         const connBox = el('<div></div>');
@@ -35539,7 +35813,7 @@ export function setup(ctx, overrides) {
         }));
         btns.appendChild(toggle('A button on every message', 'Off by default. One tap performs that message, an older one or the greeting too. It sits in each message\u2019s own row of buttons, in the space Lumiverse leaves for extensions.', 'messageButton', () => syncSlots()));
         btns.appendChild(toggle('A button in the chat\u2019s row of controls', 'Off by default. One tap performs the newest reply. It goes in Lumiverse\u2019s own row of chat buttons, in the place the app leaves there for extensions.', 'barButton', () => syncSlots()));
-        btns.appendChild(toggle('In the Extras menu', 'Off by default. Adds Perform the latest reply to the Extras menu of the message box, and Stop Auto Foley while something plays.', 'extrasMenu', () => syncExtras()));
+        btns.appendChild(toggle('In the Extras menu', 'Off by default. Adds Auto Foley’s entries to the Extras menu of the message box, such as Perform the latest reply and the switch for this chat.', 'extrasMenu', () => syncExtras()));
         page.appendChild(btns);
         const p = card('Playing');
         p.appendChild(toggle('Autoplay new replies', 'Off by default. Each new reply is performed as soon as it finishes.', 'autoplay', undefined, () => [
@@ -35559,6 +35833,7 @@ export function setup(ctx, overrides) {
         p.appendChild(toggle('Keys to pause and play', 'Off by default. On a keyboard, press the keys to pause, and again to play. They do nothing while you type in a box.', 'pauseKeyOn', undefined, () => [pauseKeyRow()]));
         p.appendChild(toggle('Save the performance to the message', 'Off by default. Auto Foley’s own player under each message already plays it again for free. On, the audio is also saved for Lumiverse’s player, which uses storage on the server.', 'saveAudio'));
         p.appendChild(keptAudioBox());
+        p.appendChild(toggle('Read for other extensions', 'On by default. Another extension can ask Auto Foley to read its text with your voices, and it plays here. Off: Auto Foley says no.', 'readForOthers', () => sayStatus()));
         p.appendChild(toggle('Reduce motion', 'Off by default. On, nothing in Auto Foley moves or fades. Your device’s own reduce motion setting does the same.', 'reduceMotion'));
         p.appendChild(toggle('Show help', 'On by default. Off hides every ? and the lines that say what a part is for. Warnings still show.', 'showHelp'));
         page.appendChild(p);

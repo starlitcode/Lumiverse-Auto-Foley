@@ -112,11 +112,12 @@ Turn on **A floating player** in the Settings tab, under **Look**. A round butto
 
 The button takes your theme's accent color while a message plays. While the Director works on a message, a ring also grows out of its edge and fades, until it is done.
 
-The menu is in three groups, with a line between them:
+The menu is in groups, with a line between them:
 
-1. **Open the player** and **Open the Auto Foley tab**.
+1. **Open the player**, **Open the Auto Foley tab** and **Open the Studio**.
 2. **Perform the latest reply** and **Perform my latest message**. While something plays: **Pause** or **Go on playing**, and **Stop**.
-3. **Hide the floating player**.
+3. **Turn off in this chat**, or **Turn on in this chat** in a chat you switched off. It shows while a chat is open. See [Turning it off in one chat](settings.md#turning-it-off-in-one-chat).
+4. **Hide the floating player**.
 
 **More**, at the top of the player, opens the same menu.
 

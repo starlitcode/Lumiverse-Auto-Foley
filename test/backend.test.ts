@@ -1196,6 +1196,15 @@ describe("directing a message, end to end", () => {
     expect(h.calls.generate[0].messages[0].content).toContain("<the_director>");
   });
 
+  // The example in docs/for-extensions.md, with the Director off.
+  test("text from another extension is spoken by the cast member it names", async () => {
+    const h = host();
+    await h.ask({ type: "save", settings: { directorOn: false, cast: [{ name: "Pell", kind: "character" }] } });
+    const out = await h.ask({ type: "direct", outside: true, chatId: "c1", messageId: "ext:note-1", swipeId: 0, name: "Pell", text: '"Meet me at the east gate," the note says.' });
+    const lines = out.find((m) => m.type === "script").script.lines;
+    expect(lines.map((l: any) => l.speaker + ": " + l.text)).toEqual(["Pell: Meet me at the east gate,", "Narrator: the note says."]);
+  });
+
   test("a line in script style is spoken by that person, and the label is not read", async () => {
     const h = host();
     await h.ask({ type: "save", settings: { directorOn: false, cast: [{ name: "Tamsin Reyes", kind: "character", aliases: ["Tamsin"] }] } });
@@ -2469,6 +2478,25 @@ describe("a message is directed once", () => {
   const answer = JSON.stringify({ lines: [{ i: 0, speaker: "Pell Arden", text: "[gruffly] Tide turns at six." }] });
   const msg = { type: "direct", chatId: "c", messageId: "m7", swipeId: 0, name: "Pell Arden", text: '"Tide turns at six."' };
   const said = (out: any[]) => out.find((m) => m.type === "script").script.log.join(" ");
+
+  // Text another extension asked to have read belongs to no message, so it
+  // is never kept, and the name it gives never joins the cast.
+  test("text another extension sends is directed each time, and adds no one by its name", async () => {
+    const h = host({ answers: [answer, answer, answer] });
+    const outside = Object.assign({}, msg, { outside: true, messageId: "ext:q1" });
+    await h.ask(outside);
+    await h.ask(outside);
+    expect(h.calls.generate.length).toBe(2);
+    const saved = h.files.get("u1/settings.json");
+    expect(saved ? JSON.parse(saved).cast.map((c: any) => c.name) : []).not.toContain("Pell Arden");
+    const kept = h.files.get("u1/scripts.json");
+    expect(kept ? JSON.parse(kept).some((x: any) => x.script.messageId === "ext:q1") : false).toBe(false);
+    // A reply's script is still kept, and its author still joins the cast.
+    await h.ask(msg);
+    await h.ask(msg);
+    expect(h.calls.generate.length).toBe(3);
+    expect(JSON.parse(h.files.get("u1/settings.json")).cast.map((c: any) => c.name)).toContain("Pell Arden");
+  });
 
   test("a changed setting still plays the kept script", async () => {
     const h = host({ answers: [answer, answer] });

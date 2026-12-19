@@ -6,9 +6,9 @@ Every setting on the Settings tab has a **?** beside it that says what it does. 
 
 - **Auto Foley**: **Auto Foley is on**, the **This chat** row, **TTS connection**, **Or type a model ID**, **What this connection runs** and **ElevenLabs audio format**. See [Turning it off in one chat](#turning-it-off-in-one-chat), [Voice engines](engines.md), [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list) and [ElevenLabs audio format](engines.md#elevenlabs-audio-format).
 - **Buttons**: **A player under each message**, **A button on every message**, **A button in the chat's row of controls**, and **In the Extras menu**. See [The player under a message](stage.md#the-player-under-a-message).
-- **Playing**: **Autoplay new replies**, **Prepare replies ahead**, **Keys to pause and play**, **Keep saved audio**, **Reduce motion** and **Show help**. See [Show help](#show-help), [Playing on its own](#playing-on-its-own), [Keys to pause and play](#keys-to-pause-and-play) and [Playing a message again](stage.md#playing-a-message-again).
+- **Playing**: **Autoplay new replies**, **Prepare replies ahead**, **Keys to pause and play**, **Keep saved audio**, **Read for other extensions**, **Reduce motion** and **Show help**. See [Show help](#show-help), [Playing on its own](#playing-on-its-own), [Keys to pause and play](#keys-to-pause-and-play), [Playing a message again](stage.md#playing-a-message-again) and [For other extensions](for-extensions.md).
 - **The audience**: **Applause**, a crowd that cheers after a performance.
-- **Look**: **Colors for each kind of part**, **Pattern behind the panel**, **Light up words in the chat**, **Change the character’s expression as they speak** and **A floating player**. See [Colors](#colors), [Lit words in the chat](stage.md#lit-words-in-the-chat), [Expressions in Lumiverse](cast.md#expressions-in-lumiverse) and [The floating player](stage.md#the-floating-player).
+- **Look**: **Colors for each kind of part**, **Pattern behind the panel**, **Pattern in the Studio**, **Light up words in the chat**, **Change the character’s expression as they speak** and **A floating player**. See [Colors](#colors), [Lit words in the chat](stage.md#lit-words-in-the-chat), [Expressions in Lumiverse](cast.md#expressions-in-lumiverse) and [The floating player](stage.md#the-floating-player).
 - **Reading messages**: which text is read, and how. See [What is not read aloud](#what-is-not-read-aloud), [Quoted, asterisked and undecorated text](#quoted-asterisked-and-undecorated-text), [Emojis and faces](#emojis-and-faces) and [Pronunciations](#pronunciations).
 - **Check my setup**: says what is ready and what is missing. It speaks nothing, so it spends no voice credits.
 - **Your whole setup**: **Export to file**, **Import from file** and **Start again**. See [A full backup](studio.md#a-full-backup).
@@ -35,6 +35,7 @@ The button changes to **Turn on here**. Press it to switch Auto Foley back on in
 - The chats switched off are kept on your account, so they follow you to other devices.
 - A temporary chat is switched off only while it is open, since the chat itself is not kept.
 - **Turn them all back on** switches it on again in every chat. It shows while at least one chat is switched off.
+- The same switch is in the floating player's menu, and in the **Extras** menu of the message box while **In the Extras menu** is on. There it says **Turn Auto Foley off in this chat** or **Turn Auto Foley on in this chat**. A notification says what changed.
 - **Chats you switched off** is a part of your setup file and of **Start again**. A file adds its chats to the ones already switched off. It never switches one back on.
 
 ## Playing on its own
@@ -104,6 +105,15 @@ To pick a color:
 3. **Use the theme's color**, beside the color code, goes back to your theme. It shows only while a color of your own is set. Some colors name a different color to go back to, such as **Use the built-in color**.
 
 The colors are saved with your settings, under your account.
+
+## Patterns
+
+- **Pattern behind the panel** draws a faint pattern in your theme's color behind the cards. It is **None** by default.
+- **How solid the boxes are (%)** shows while a pattern is picked. Lower lets more of the pattern show through the cards and tabs.
+- **Pattern in the Studio** draws a pattern behind the Studio. It is **None** by default.
+  - **Same as the panel** uses the pattern behind the panel, and changes when that one changes.
+  - Any other choice is the Studio's own, so the panel and the Studio can have different patterns, or a pattern in only one of them.
+- The Studio stays solid under its pattern, so nothing behind it shows through.
 
 ## Buttons and tabs
 

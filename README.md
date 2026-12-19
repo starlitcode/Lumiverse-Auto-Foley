@@ -75,6 +75,7 @@ Once a message has been performed, a small player sits under its text, with Back
 - [Scene music](docs/music.md): music for the mood of the scene, from your library or Freesound
 - [Background sound](docs/background-sound.md): a loop for the place of each scene, such as rain or a crowd
 - [The Studio](docs/studio.md): keep a performance as audio or a video, and hide words in it
+- [For other extensions](docs/for-extensions.md): how another extension can ask Auto Foley to read its text with your voices
 
 **About it**
 
