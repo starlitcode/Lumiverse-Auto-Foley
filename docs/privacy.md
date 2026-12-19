@@ -30,6 +30,8 @@ A sound you added by link is played by your browser from that address, so that s
 
 Earlier messages in the chat are not sent anywhere.
 
+The panel asks your own Lumiverse which branch it runs, main or staging, and whether it is Lumiverse Desktop, to know whether to show the notice for main. That question stays on your server.
+
 Auto Foley answers requests from other extensions with events on the page. They hold the version, whether it reads for others, the id the request gave and, when a request cannot be read, the reason. They hold no text from your messages.
 
 With **Change the character’s expression as they speak** on, the expressions saved on the open chat's characters are read from Lumiverse to show the one that fits each line. They are not sent anywhere, and not kept.
