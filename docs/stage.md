@@ -7,6 +7,9 @@ The Stage tab shows the message being performed. This page also covers the playe
 - **Start here**: the first steps, with a button for each one that happens on another tab. **Got it** hides it.
 - **Now playing**: **Play** performs the latest reply. **Latest reply** and **My latest message** choose which one. It shows each part as it plays. When a message starts, the first line fades in where the hint was. After the last line, it fades out and the hint comes back. See [Playing a message again](#playing-a-message-again) and [Downloads and videos](#downloads-and-videos).
 - **Mixer**: how loud the voices, the sounds and the music are, apart from each other, and how fast the voices play. **Music** shows while [Scene music](music.md) is on, and **Background** while [Background sound](background-sound.md) is on. See [Even out voice levels](#even-out-voice-levels) and [Voice speed](#voice-speed).
+  - A part is muted by its **Mute** button or by a volume of 0. While it is muted, its volume slider is gray and locked, here and in the floating player.
+  - **Unmute** brings it back. Muted with the button, it keeps its volume. Dragged to 0, it comes back at the volume it had before.
+  - **Mute** is for this page only. A volume of 0 is saved like any other volume.
 - **Log**: what happened, newest last. See [The Log](#the-log).
 
 ## The buttons of every player
@@ -133,7 +136,7 @@ In the player:
 - **Latest reply** and **My latest message** choose what Play performs when nothing is playing.
   - A reply still being written has no words yet, so the latest one with words in it is played.
 - A line divides these from the options under them.
-- **Voices** and **Sounds** set the two volumes.
+- **Voices** and **Sounds** set the two volumes, and **Music** while Scene music is on. Each has its own **Mute**, the same one as in the Mixer.
 - **Autoplay**, **Sounds**, **Narrator** and **Applause** turn those settings on or off.
 - **Who is voiced** lists the cast, like the people in a voice call:
   - The people in the message come first in the order they speak. The rest of the cast is behind **Everyone else**, with how many there are. With no message yet, everyone is listed.

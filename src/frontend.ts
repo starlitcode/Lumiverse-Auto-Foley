@@ -16521,6 +16521,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     '.af-pl-mix .af-pl-vol>span{display:flex;align-items:center;gap:4px;min-width:0}' +
     '.af-pl-mix .af-pl-vol>span>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.af-pl-mix .af-pl-mute{min-height:24px;padding:2px 8px;font-size:11px}' +
+    // A finger gets the player's 40 pixels, reaching into the space above and
+    // below, so the rows take no more room than with a mouse.
+    '@media (pointer:coarse){.af-pl-mix .af-pl-mute{min-height:40px;margin:-8px 0}}' +
     '.af-pl-mix b{font-weight:500;font-variant-numeric:tabular-nums}' +
     '.af-pl-sw{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}' +
     '.af-pl-sw>div{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;font-size:13px}' +

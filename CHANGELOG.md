@@ -12,6 +12,7 @@ _2026-12-18_
 
 ### Added
 
+- **Mute buttons in the floating player, and muted parts are locked.** The floating player has a **Mute** button beside each volume, shared with the Mixer. A part muted by its button or by a volume of 0 has its slider gray and locked, in both places, until **Unmute**. Muted with the button, it keeps its volume. Dragged to 0, it comes back at the volume it had before.
 - **Other extensions can ask Auto Foley to read.** Another extension can send Auto Foley text with an event on the page. Auto Foley reads it the way it reads a reply, with the Director and your cast's voices, and tells the extension when it starts, when it ends and when it cannot read it. Each request is written in the Log with the name the extension gave. **Read for other extensions**, in the **Playing** card on the Settings tab, is on by default and turns this off. [For other extensions](docs/for-extensions.md) says what an extension sends.
 - **A pattern in the Studio.** **Pattern in the Studio**, in the **Look** card on the Settings tab, draws a faint pattern behind the Studio. **Same as the panel** follows **Pattern behind the panel**. Any other choice is the Studio's own. It is **None** by default. **How strong the pattern is (%)** makes it fainter.
 - **The switch for this chat in the menus.** The floating player's menu has **Turn off in this chat**, or **Turn on in this chat** in a chat you switched off. The **Extras** menu has the same switch while **In the Extras menu** is on. Each has its own mark: a speech bubble with the power sign and sound waves. Auto Refine and Auto Retry have the same switch.
@@ -23,7 +24,7 @@ _2026-12-18_
 
 ### Changed
 
-- **The big editor's dim comes in like Auto Refine's.** Its color fades in, and with Glass effects on, the blur of the page behind it grows at the same pace, in place of the whole dim fading as one layer. With Liquid glass on, the editor's own blur is drawn from the start, not only once the fade ends. Auto Retry's pop-ups do the same.
+- **The big editor's dim comes in like Auto Refine's.** Its color fades in, and with Glass effects on, the blur of the page behind it grows at the same pace, in place of the whole dim fading as one layer. With Liquid glass on, the editor's own blur is drawn from the start, not only once the fade ends. Auto Retry's and Auto Refine's pop-ups do the same.
 - **This chat moves smoothly.** The count of chats switched off, with **Turn them all back on**, opens and closes smoothly under the **This chat** row. The line above it fades to its new words when you switch the chat off or on. The same row in Auto Refine and Auto Retry works the same way.
 
 ---
