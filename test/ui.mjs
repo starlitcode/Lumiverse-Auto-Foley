@@ -1771,7 +1771,8 @@ if (section("glass pop-ups")) {
           const n = document.querySelector(sel);
           const r = n.getBoundingClientRect();
           const over = n.closest(".af-over");
-          const cs = over ? getComputedStyle(over) : null;
+          // The blur is on a layer of its own under the box.
+          const cs = over ? getComputedStyle(over, "::before") : null;
           return { x: Math.round(r.left) + 5, y: Math.round(r.top + r.height / 2), ink: getComputedStyle(n.querySelector(textSel) || n).color, glass: n.hasAttribute("data-af-glass"), shade: cs ? (cs.backdropFilter || "") + " " + (cs.webkitBackdropFilter || "") : "" };
         }, [sel, textSel]);
         const px = async () => { const p = decodePixels(await page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } }))[0]; return [p.r, p.g, p.b]; };
@@ -7356,6 +7357,160 @@ if (section("new person")) {
     check(empty.narrator === "The connection’s voice", size.name + ": the narrator with no voice picked says it uses the connection's voice (" + JSON.stringify(empty) + ")");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
+  }
+}
+
+if (section("big editor blur")) {
+  // With Glass effects on, the page behind the big editor is blurred. The
+  // blur has to grow while the dim fades in, and shrink while it fades out.
+  // Read from what is drawn: a row of black and white stripes behind it,
+  // whose spread of brightness falls as the dim and the blur take it over.
+  // Each frame is read with Glass effects on and off. Halfway in, the blur
+  // has to have done far more than the dim alone, and the first frame of
+  // closing has to be as blurred as the open box was.
+  console.log("The big editor's blur comes and goes with its dim");
+  const spread = async (page) => {
+    const lum = decodePixels(await page.screenshot({ clip: { x: 1100, y: 400, width: 120, height: 1 } })).map((p) => p.r * 0.3 + p.g * 0.59 + p.b * 0.11);
+    const mean = lum.reduce((a, b) => a + b, 0) / lum.length;
+    return Math.sqrt(lum.reduce((a, b) => a + (b - mean) ** 2, 0) / lum.length);
+  };
+  const at = (page, t) => page.evaluate((t) => document.getAnimations().forEach((a) => { a.pause(); a.currentTime = t; }), t);
+  const seen = {};
+  for (const glass of [true, false]) {
+    const { context, page, errors } = await open(THEMES[0], { name: "laptop", width: 1280, height: 900, touch: false });
+    await page.addStyleTag({ content: "body{background:repeating-linear-gradient(90deg,#fff 0 6px,#000 6px 12px)!important} #drawer{width:560px}" });
+    await toTab(page, "director");
+    await page.waitForTimeout(300);
+    if (glass) await page.evaluate(() => document.documentElement.setAttribute("data-glass", ""));
+    const behind = await page.evaluate(() => { const n = document.elementFromPoint(1160, 400); return n ? n.tagName : ""; });
+    await page.locator('.af-card:has(textarea.af-tall) .af-btn:has-text("Expand")').first().click();
+    await at(page, 100);
+    const half = await spread(page);
+    await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+    const opened = await spread(page);
+    await page.locator('.af-bigbox .af-btn:has-text("Cancel")').click();
+    await at(page, 0);
+    const closing = await spread(page);
+    seen[glass ? "glass" : "plain"] = { half: Math.round(half), open: Math.round(opened), closing: Math.round(closing), behind };
+    check(errors.length === 0, (glass ? "glass" : "plain") + ": no page errors (" + errors.join(" | ") + ")");
+    await context.close();
+  }
+  const g = seen.glass, p = seen.plain;
+  check(!!g && /BODY|HTML/.test(g.behind), "the stripes read are the page behind it (" + JSON.stringify(seen) + ")");
+  check(!!g && !!p && g.half < p.half / 2, "halfway in, the blur is already doing its part (" + JSON.stringify(seen) + ")");
+  check(!!g && g.closing <= g.open + 4, "the blur does not drop away the moment it starts to close (" + JSON.stringify(seen) + ")");
+}
+
+if (section("cast groups move smoothly")) {
+  // A group of the Cast tab opens and closes over frames wherever it sits:
+  // near the top of the drawer, in the middle, or near the bottom with most
+  // of it out of sight. A phone's browser can also move the drawer's scroll
+  // while a group opens, to hold the row below it in place. Then the rows
+  // rise with it, and none of it jumps at the end. Read every frame: no row
+  // in sight moves further than a step of the move in one frame.
+  console.log("Cast groups open and close smoothly, wherever they sit and whatever moves the scroll");
+  for (const where of ["near the top", "in the middle", "near the bottom"]) {
+    for (const holds of [false, true]) {
+      const say = "a group " + where + (holds ? ", with the browser holding the row below" : "");
+      const size = { name: "phone", width: 384, height: 782, touch: true };
+      const { context, page, errors } = await open(THEMES[0], size);
+      await page.evaluate(() => {
+        window.__teardown();
+        document.getElementById("drawer").innerHTML = "";
+        const st = document.createElement("style");
+        st.textContent = "#drawer{height:" + (innerHeight - 90) + "px;overflow-y:auto;box-sizing:border-box}";
+        document.head.appendChild(st);
+        const mk = (id, name, group) => ({ id, name, kind: "character", addedBy: "chat", aliases: [], voice: "", voiceName: "", model: "", stability: 0.5, similarity: 0.75, style: 0, speed: 1, note: "", gender: "unknown", muted: false, group });
+        const cast = [window.__settings.cast[0], mk("p1", "Odile", "g1"), mk("p2", "Bram", "g1")];
+        for (let i = 0; i < 6; i++) cast.push(mk("m" + i, "Crew " + i, "g2"));
+        cast.push(mk("o1", "Tamsin", "g3"));
+        window.__settings = Object.assign({}, window.__settings, { cast, groups: [{ id: "g1", name: "Players", open: false }, { id: "g2", name: "Crew", open: false }, { id: "g3", name: "Others", open: false }] });
+        window.__teardown = window.__setup(window.__ctx, { fetch: window.__fetch, Audio: window.__Audio });
+      });
+      await page.waitForTimeout(300);
+      // Lumiverse puts the tab in a box of its own inside the box that scrolls.
+      await page.evaluate(() => {
+        const d = document.getElementById("drawer");
+        const w = document.createElement("div");
+        d.appendChild(w);
+        w.appendChild(d.querySelector(".af"));
+      });
+      await toTab(page, "cast");
+      await page.waitForTimeout(500);
+      await page.evaluate(({ where, holds }) => {
+        const d = document.getElementById("drawer");
+        const r = d.getBoundingClientRect();
+        const g = document.querySelector('.af-group[data-group="g2"]').getBoundingClientRect();
+        const at = where === "near the top" ? r.top + 120 : where === "in the middle" ? r.top + r.height / 2 : r.bottom - 110;
+        d.scrollTop += g.top - at;
+        if (holds) {
+          const other = () => document.querySelector('.af-group[data-group="g3"]');
+          let was = other().getBoundingClientRect().top;
+          new ResizeObserver(() => {
+            const now = other().getBoundingClientRect().top;
+            if (Math.abs(now - was) > 0.5) d.scrollTop += now - was;
+            was = other().getBoundingClientRect().top;
+          }).observe(document.querySelector(".af"));
+        }
+      }, { where, holds });
+      await page.waitForTimeout(300);
+      const run = (sel = '.af-group[data-group="g2"] .af-group-toggle') =>
+        page.evaluate(async (sel) => {
+          const d = document.getElementById("drawer");
+          const box = d.getBoundingClientRect();
+          const rows = () => Array.from(document.querySelectorAll(".af-group-head, .af-person")).map((n) => n.getBoundingClientRect());
+          let last = rows();
+          let most = 0;
+          const t0 = performance.now();
+          document.querySelector(sel).click();
+          while (performance.now() - t0 < 800) {
+            await new Promise((r) => requestAnimationFrame(r));
+            const now = rows();
+            for (let i = 0; i < Math.min(now.length, last.length); i++) {
+              const seen = last[i].height > 0 && last[i].bottom > box.top && last[i].top < box.bottom;
+              if (seen && now[i].height > 0) most = Math.max(most, Math.abs(now[i].top - last[i].top));
+            }
+            last = now;
+          }
+          const body = document.querySelector('.af-group[data-group="g2"] .af-group-body');
+          return { most: Math.round(most), height: Math.round(body.getBoundingClientRect().height), hidden: body.hidden };
+        }, sel);
+      const opened = await run();
+      check(opened.most <= 60, say + ": opening, no row in sight jumps (" + opened.most + " pixels at most in one frame)");
+      check(!opened.hidden && opened.height > 300, say + ": it ends open, all of it (" + JSON.stringify(opened) + ")");
+      await page.waitForTimeout(300);
+      const shut = await run();
+      check(shut.most <= 60, say + ": closing, no row in sight jumps (" + shut.most + " pixels at most in one frame)");
+      check(shut.hidden, say + ": it ends closed (" + JSON.stringify(shut) + ")");
+      // A person's card in the group, the last one, put where the group was.
+      // A card is taller than the room left, so most of it opens out of
+      // sight. Only on a browser that leaves the scroll alone, which the
+      // drawer asks for with overflow-anchor.
+      if (holds) {
+        check(errors.length === 0, say + ": no page errors (" + errors.join(" | ") + ")");
+        await context.close();
+        continue;
+      }
+      await run();
+      await page.waitForTimeout(400);
+      await page.evaluate((where) => {
+        const d = document.getElementById("drawer");
+        const r = d.getBoundingClientRect();
+        const g = document.querySelector('.af-person[data-person="m5"]').getBoundingClientRect();
+        const at = where === "near the top" ? r.top + 120 : where === "in the middle" ? r.top + r.height / 2 : r.bottom - 110;
+        d.scrollTop += g.top - at;
+      }, where);
+      await page.waitForTimeout(300);
+      const card = '.af-person[data-person="m5"] .af-person-head';
+      const cardOpen = await run(card);
+      check(cardOpen.most <= 60, say + ": a person's card in it opens with no row in sight jumping (" + cardOpen.most + " pixels at most in one frame)");
+      check(await page.evaluate(() => document.querySelector('.af-person[data-person="m5"]').getAttribute("data-open") === "true"), say + ": the card ends open");
+      await page.waitForTimeout(300);
+      const cardShut = await run(card);
+      check(cardShut.most <= 60, say + ": and closes with no row in sight jumping (" + cardShut.most + " pixels at most in one frame)");
+      check(errors.length === 0, say + ": no page errors (" + errors.join(" | ") + ")");
+      await context.close();
+    }
   }
 }
 

@@ -2557,13 +2557,19 @@ html[data-af-still] .af-making-room { transition: none; }
 }
 
 /* The big editor that Expand opens over the page. */
-.af-over { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; background: var(--lumiverse-modal-backdrop, rgba(0,0,0,.6)); animation: af-fade-in 200ms ease-out both; }
+.af-over { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; background: var(--lumiverse-modal-backdrop, rgba(0,0,0,.6)); animation: af-dim-in 200ms ease-out backwards; }
 .af-bigbox { display: flex; flex-direction: column; gap: 10px; width: min(760px, 96vw); height: min(82vh, 700px); max-width: none; margin: 0; padding: 14px; border-radius: var(--lumiverse-radius-lg, 12px); border: 1px solid var(--lumiverse-border, rgba(147,112,219,.12)); background-color: var(--lumiverse-card-bg-solid, rgb(24,20,34)); background-image: linear-gradient(var(--lumiverse-bg-elevated, rgba(35,30,48,.9)), var(--lumiverse-bg-elevated, rgba(35,30,48,.9))); box-shadow: var(--lumiverse-shadow-xl, 0 20px 60px rgba(0,0,0,.5)); animation: af-card-in 220ms cubic-bezier(.2,.8,.28,1) both; }
 textarea.af-bigta { flex: 1; min-height: 0; resize: none; }
-.af-over.af-leaving { pointer-events: none; animation: af-fade-out 160ms ease-in both; }
+/* The dim fades its color, not its opacity, and the box in it fades on its
+   own. While a box's opacity moves, Chrome draws it as a layer of its own,
+   and a blur in it, such as the box's with Liquid glass or the dim's under
+   Glass effects, sees only that layer and comes on all at once at the end. */
+.af-over.af-leaving { pointer-events: none; animation: af-dim-out 160ms ease-in both; }
 .af-over.af-leaving .af-bigbox { animation: af-card-out 160ms ease-in both; }
-@keyframes af-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes af-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes af-dim-in { from { background-color: transparent; } }
+@keyframes af-dim-out { to { background-color: transparent; } }
+@keyframes af-blur-in { from { backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); } }
+@keyframes af-blur-out { to { backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); } }
 @keyframes af-card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes af-card-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(6px); } }
 
@@ -2584,6 +2590,10 @@ textarea.af-bigta { flex: 1; min-height: 0; resize: none; }
    scrolls. Lumiverse takes the tab out of the drawer when another tab is
    picked, so every other tab keeps its scroll bar. */
 :has(> div > [data-af-drawer]) { scrollbar-width: none; }
+/* The drawer itself does not move its scroll to hold a row in place either,
+   for the same reason as .af below: a part that opens would push the rows
+   above it up, and they would jump when it let go. */
+:has(> div > [data-af-drawer]) { overflow-anchor: none; }
 :has(> div > [data-af-drawer])::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .af ::-webkit-scrollbar { width: 8px; height: 8px; }
 .af ::-webkit-scrollbar-track { background: transparent; }
@@ -15368,6 +15378,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     // still scroll, so nothing in sight moves when it goes.
     const tall = moves.find((m) => m[0] === 'height');
     let scroller: any = null;
+    // An opening held to the room in sight, with the height it is going to
+    // and where its box was scrolled to.
+    let capped: { full: number; at: number } | null = null;
     if (tall && !whole) {
       try {
         const seen = seenRoom(box);
@@ -15389,8 +15402,10 @@ export function setup(ctx: Ctx, overrides?: any) {
           const edge = seen.room + SEEN_SPARE;
           const travel = Math.abs(tall[2] - tall[1]);
           if (edge < travel / 2) {
-            if (tall[2] > tall[1]) tall[2] = Math.max(tall[1], edge);
-            else tall[1] -= Math.max(0, Math.min(tall[1] - Math.max(tall[2], edge), seen.below));
+            if (tall[2] > tall[1]) {
+              capped = { full: tall[2], at: seen.box.scrollTop };
+              tall[2] = Math.max(tall[1], edge);
+            } else tall[1] -= Math.max(0, Math.min(tall[1] - Math.max(tall[2], edge), seen.below));
           }
         }
       } catch (_) {}
@@ -15405,6 +15420,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     const put = (k: number) => {
       const e = curveAt(curve, k);
       if (drive && Math.abs(scroller.scrollTop - drive.last) > 2) drive = null;
+      // The box scrolled while this opens, such as a phone's browser moving
+      // the rows to hold one in place. The room counted at the start is wrong
+      // then, and the rest of the height would arrive in sight in one step at
+      // the end. It goes on to its whole height from where it is instead.
+      if (capped && tall && e < 1 && Math.abs(scroller.scrollTop - capped.at) > 1) {
+        const now = tall[1] + (tall[2] - tall[1]) * e;
+        tall[1] = (now - capped.full * e) / (1 - e);
+        tall[2] = capped.full;
+        if (mine) mine.to = capped.full;
+        capped = null;
+      }
       for (const [name, a, b] of moves) (box.style as any)[name] = a + (b - a) * e + 'px';
       if (drive) {
         scroller.scrollTop = drive.from + (drive.to - drive.from) * e;
@@ -16300,7 +16326,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   const LIQUID_BLUR = 'blur(max(10px,var(--lcs-liquid-blur,10px))) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )';
   const GLASS_POP_CSS =
     'html[data-glass] [data-af-glass]{box-shadow:var(--lumiverse-shadow-xl,0 20px 60px rgba(0,0,0,.5))}' +
-    'html[data-glass] .af-over{backdrop-filter:' + SHADE_BLUR + ';-webkit-backdrop-filter:' + SHADE_BLUR + '}' +
+    // The big editor's dim holds the box, so its blur is on a layer of its
+    // own under the box, and grows from nothing as the dim's color comes in.
+    'html[data-glass] .af-over::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;' +
+    'backdrop-filter:' + SHADE_BLUR + ';-webkit-backdrop-filter:' + SHADE_BLUR + ';animation:af-blur-in 200ms ease-out backwards}' +
+    'html[data-glass] .af-over.af-leaving::before{animation:af-blur-out 160ms ease-in both}' +
     'html[data-liquid-glass] [data-af-glass]{background-color:var(--lcs-liquid-tint,transparent)!important;background-image:none!important;' +
     'backdrop-filter:' + LIQUID_BLUR + ';-webkit-backdrop-filter:' + LIQUID_BLUR + ';' +
     'box-shadow:inset 1px 1px 0 -1px var(--lcs-liquid-specular,transparent),inset 0 0 5px 0 var(--lcs-liquid-specular,transparent),' +
