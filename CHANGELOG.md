@@ -16,6 +16,10 @@ _2026-12-18_
 - **A pattern in the Studio.** **Pattern in the Studio**, in the **Look** card on the Settings tab, draws a faint pattern behind the Studio. **Same as the panel** follows **Pattern behind the panel**. Any other choice is the Studio's own. It is **None** by default. **How strong the pattern is (%)** makes it fainter.
 - **The switch for this chat in the menus.** The floating player's menu has **Turn off in this chat**, or **Turn on in this chat** in a chat you switched off. The **Extras** menu has the same switch while **In the Extras menu** is on. Each has its own mark: a speech bubble with the power sign and sound waves. Auto Refine and Auto Retry have the same switch.
 
+### Fixed
+
+- **Fixed again: a tapped tab or button sometimes did not go down.** 1.28.0 said this was fixed, but it missed one case. Just after an update or a long idle, a phone can take longer to draw each of its first frames than the whole press lasts, so the key was drawn up again before it was seen going down. The key now moves one drawn frame at a time: it goes down, holds and springs back over several frames, however slowly they come.
+
 ### Changed
 
 - **This chat moves smoothly.** The count of chats switched off, with **Turn them all back on**, opens and closes smoothly under the **This chat** row. The line above it fades to its new words when you switch the chat off or on. The same row in Auto Refine and Auto Retry works the same way.
