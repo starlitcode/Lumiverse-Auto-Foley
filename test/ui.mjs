@@ -7556,6 +7556,38 @@ if (section("big editor blur")) {
   check(!!g && g.closing <= g.open + 4, "the blur does not drop away the moment it starts to close (" + JSON.stringify(seen) + ")");
 }
 
+if (section("tab names")) {
+  // A phone that draws the names a little wider, or a narrow drawer, leaves
+  // too little room for all six names on one line. The tabs then go to two
+  // rows, with every name whole.
+  const cases = [
+    { name: "laptop", size: SIZES[1], css: "", rows: 1 },
+    { name: "phone", size: SIZES[0], css: "" },
+    { name: "phone, wider font", size: SIZES[0], css: "#drawer{width:330px}.af-tabs .af-tab{font-size:15px!important}", rows: 2 },
+    { name: "tiny drawer, wider font", size: SIZES[0], css: "#drawer{width:200px}.af-tabs .af-tab{font-size:15px!important}" },
+  ];
+  for (const c of cases) {
+    const pre = c.css ? "document.head.insertAdjacentHTML('beforeend', '<style>" + c.css + "</style>')" : null;
+    const { context, page, errors } = await open(THEMES[0], c.size, 1, pre);
+    await page.waitForTimeout(300);
+    const got = await page.evaluate(() => {
+      const strip = document.querySelector("#drawer .af-tabs");
+      const tabs = [...strip.querySelectorAll(".af-tab")];
+      return {
+        rows: Number(strip.getAttribute("data-rows") || 1),
+        cut: tabs.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent),
+        wide: strip.scrollWidth > strip.clientWidth + 1,
+        tall: Math.min(...tabs.map((t) => t.getBoundingClientRect().height)),
+      };
+    });
+    check(got.cut.length === 0 && !got.wide, c.name + ": no tab name is cut short (" + JSON.stringify(got) + ")");
+    if (c.rows) check(got.rows === c.rows, c.name + ": the tabs take " + c.rows + (c.rows === 1 ? " row" : " rows") + " (" + JSON.stringify(got) + ")");
+    if (c.size.touch) check(got.tall >= 31.5, c.name + ": each tab is at least 32 pixels high (" + got.tall + ")");
+    check(errors.length === 0, c.name + ": no page errors (" + errors.join(" | ") + ")");
+    await context.close();
+  }
+}
+
 if (section("staging notice")) {
   // On a server running main, the server owner is told once how to switch
   // to staging, with the steps for this device. Staging says nothing. Got
