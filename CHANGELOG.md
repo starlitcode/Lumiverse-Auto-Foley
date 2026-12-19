@@ -18,10 +18,12 @@ _2026-12-18_
 
 ### Fixed
 
+- **A group on the Cast tab could jump as it opened.** On a phone, opening a group near the bottom of the drawer could move the rows up slowly and then jump them up in one step at the end, with the people in it appearing at once. The drawer no longer moves its scroll by itself while a part opens, and a part that opens while the drawer scrolls keeps moving smoothly to its whole height. This goes for every part that opens with an arrow or a switch. Auto Refine and Auto Retry have the same fix.
 - **Fixed again: a tapped tab or button sometimes did not go down.** 1.28.0 said this was fixed, but it missed one case. Just after an update or a long idle, a phone can take longer to draw each of its first frames than the whole press lasts, so the key was drawn up again before it was seen going down. The key now moves one drawn frame at a time: it goes down, holds and springs back over several frames, however slowly they come.
 
 ### Changed
 
+- **The big editor's dim comes in like Auto Refine's.** Its color fades in, and with Glass effects on, the blur of the page behind it grows at the same pace, in place of the whole dim fading as one layer. With Liquid glass on, the editor's own blur is drawn from the start, not only once the fade ends. Auto Retry's pop-ups do the same.
 - **This chat moves smoothly.** The count of chats switched off, with **Turn them all back on**, opens and closes smoothly under the **This chat** row. The line above it fades to its new words when you switch the chat off or on. The same row in Auto Refine and Auto Retry works the same way.
 
 ---
