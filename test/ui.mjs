@@ -7589,6 +7589,29 @@ if (section("tab names")) {
     check(errors.length === 0, c.name + ": no page errors (" + errors.join(" | ") + ")");
     await context.close();
   }
+  // UI Scale is changed in Lumiverse's Settings, and Lumiverse takes the
+  // drawer tab out of the page while Settings is open. When it comes back,
+  // the tabs are fitted to the new room without anything else being pressed.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, "document.head.insertAdjacentHTML('beforeend', '<style>#drawer{zoom:var(--lumiverse-ui-scale,1)}</style>')");
+    await page.waitForTimeout(400);
+    const rows = () => page.evaluate(() => Number(document.querySelector("#drawer .af-tabs").getAttribute("data-rows") || 1));
+    const before = await rows();
+    await page.evaluate(async () => {
+      const d = document.getElementById("drawer");
+      const kids = [...d.childNodes];
+      kids.forEach((k) => k.remove());
+      await new Promise((r) => setTimeout(r, 300));
+      document.documentElement.style.setProperty("--lumiverse-ui-scale", "1.6");
+      await new Promise((r) => setTimeout(r, 300));
+      kids.forEach((k) => d.appendChild(k));
+    });
+    await page.waitForTimeout(500);
+    const after = await rows();
+    check(before === 1 && after >= 2, "UI Scale changed while the tab was away: the tabs fit the new room when it is back (" + JSON.stringify({ before, after }) + ")");
+    check(errors.length === 0, "no page errors (" + errors.join(" | ") + ")");
+    await context.close();
+  }
 }
 
 if (section("staging notice")) {
