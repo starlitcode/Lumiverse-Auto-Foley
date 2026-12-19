@@ -152,6 +152,9 @@ function answer(msg) {
       if (window.__loadFails > 0) { window.__loadFails--; window.__loadAsks = (window.__loadAsks || 0) + 1; return reply({ type: 'failed', of: 'load', readFailed: true, error: 'Auto Foley could not read your settings from your account. Nothing was changed. Reload the page to try again. Lumiverse said: EIO: the disk is busy.', why: 'EIO: the disk is busy' }); }
       window.__loadAsks = (window.__loadAsks || 0) + 1;
       return reply({ type: 'state', fresh: window.__fresh !== false, settings: window.__settings, sounds: window.__sounds, hasKey: true, hasFsKey: !!window.__fsKeyNote, fsKeyNote: window.__fsKeyNote || '', builtInPrompt: '<the_director>\\nYou direct.\\n</the_director>', builtInSkips: '^[ \\\\t]*\\\\|.*\\\\|[ \\\\t]*$\\n【[^】\\\\n]*】', version: '0', decisions: true });
+    // The server's branch: nothing unless a check sets one, so no other
+    // check meets the notice for a Lumiverse on main.
+    case 'lumiverse_branch': return reply({ type: 'lumiverse_branch', branch: window.__branch || null });
     case 'save': window.__saves = (window.__saves || 0) + 1; window.__hold = msg.hold; window.__settings = msg.settings; return reply({ type: 'saved', ok: true, settings: msg.settings });
     case 'direct': {
       // Each ask's id, so a check can see an ask sent again under its own id.
@@ -7531,6 +7534,39 @@ if (section("big editor blur")) {
   check(!!g && /BODY|HTML/.test(g.behind), "the stripes read are the page behind it (" + JSON.stringify(seen) + ")");
   check(!!g && !!p && g.half < p.half / 2, "halfway in, the blur is already doing its part (" + JSON.stringify(seen) + ")");
   check(!!g && g.closing <= g.open + 4, "the blur does not drop away the moment it starts to close (" + JSON.stringify(seen) + ")");
+}
+
+if (section("staging notice")) {
+  // On a server running main, the server owner is told once how to switch
+  // to staging, with the steps for this device. Staging says nothing. Got
+  // it saves the mark to the account, and then it does not ask again.
+  for (const size of SIZES) {
+    const where = size.name;
+    const { context, page, errors } = await open(THEMES[0], size, 1, "window.__branch = 'main'");
+    await page.waitForTimeout(2600);
+    const got = await page.evaluate(() => {
+      const box = document.querySelector("[data-lv-staging-guide]");
+      const sr = box && box.shadowRoot;
+      if (!sr) return null;
+      return { owner: box.getAttribute("data-lv-staging-guide"), steps: sr.querySelectorAll(".steps li").length, dev: (sr.querySelector('[data-dev][aria-pressed="true"]') || {}).textContent || "", warn: sr.querySelector(".warn").textContent };
+    });
+    check(!!got && got.owner === "Auto Foley" && got.steps === 6 && /staging version/.test(got.warn), where + ": on main, the window opens, named for Auto Foley (" + JSON.stringify(got) + ")");
+    check(!!got && got.dev === (size.touch ? "On a phone" : "On a computer"), where + ": with the steps for this device (" + JSON.stringify(got) + ")");
+    const wide = await page.evaluate(() => { const sr = document.querySelector("[data-lv-staging-guide]").shadowRoot; const f = sr.querySelector(".film").getBoundingClientRect(); const host = document.querySelector("[data-lv-staging-guide]").getBoundingClientRect(); return f.right <= host.right + 1 && f.left >= host.left - 1; });
+    check(wide, where + ": the drawn screen fits in the window");
+    await page.evaluate(() => document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector('[data-go="ok"]').click());
+    await page.waitForTimeout(900);
+    const seen = await page.evaluate(() => ({ gone: !document.querySelector("[data-lv-staging-guide]"), seen: !!(window.__settings && window.__settings.stagingSeen) }));
+    check(seen.gone && seen.seen, where + ": Got it closes it and saves the mark to the account (" + JSON.stringify(seen) + ")");
+    check(errors.length === 0, where + ": no page errors (" + errors.join(" | ") + ")");
+    await context.close();
+  }
+  {
+    const { context, page } = await open(THEMES[0], SIZES[0], 1, "window.__branch = 'staging'");
+    await page.waitForTimeout(2600);
+    check(!(await page.locator("[data-lv-staging-guide]").count()), "on staging, no window opens");
+    await context.close();
+  }
 }
 
 if (section("cast groups move smoothly")) {

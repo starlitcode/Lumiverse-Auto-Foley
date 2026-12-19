@@ -584,6 +584,7 @@ interface Settings {
   // notes and patterns it last saw, and the moved defaults it answered.
   builtInSeen: string;
   movedSeen: string;
+  stagingSeen: boolean;
   templatesSeen: string;
   // Who the Director's prompt is sent as: system, user or assistant.
   promptRole: string;
@@ -676,6 +677,7 @@ const DEFAULT_SETTINGS: Settings = {
   logShow: {},
   builtInSeen: '',
   movedSeen: '',
+  stagingSeen: false,
   templatesSeen: '',
   promptRole: 'system',
   engineNoteRole: 'rules',
@@ -1684,6 +1686,7 @@ function cleanSettings(raw: any): Settings {
     logShow: cleanLogShow(r.logShow),
     builtInSeen: str(r.builtInSeen, 40).replace(/[^a-z0-9]/g, ''),
     movedSeen: str(r.movedSeen, 2000).replace(/[^a-zA-Z0-9: ]/g, ''),
+    stagingSeen: r.stagingSeen === true,
     templatesSeen: str(r.templatesSeen, 40).replace(/[^a-z0-9]/gi, ''),
     promptRole: pick(r.promptRole, ['system', 'user', 'assistant'] as const, 'system'),
     engineNoteRole: pick(r.engineNoteRole, ['rules', 'system', 'user', 'assistant'] as const, 'rules'),
@@ -7434,6 +7437,26 @@ function claimReply(userId: string | undefined, key: string, tab: string): { ok:
   return { ok: true };
 }
 
+// The server's branch, for the notice shown on a Lumiverse that runs main.
+// Only main and staging are passed on. A lookup that fails or stalls passes
+// nothing, and then no notice is shown.
+async function lumiverseBranch(): Promise<string | null> {
+  let timer: any = null;
+  try {
+    const got = await Promise.race([
+      spindle.version.getBranch(),
+      new Promise((done) => {
+        timer = setTimeout(() => done(null), 3000);
+      }),
+    ]);
+    return got === 'main' || got === 'staging' ? got : null;
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function panelRequest(p: any, userId: string | undefined) {
   if (!p || typeof p !== 'object') return;
   const type = String(p.type || '');
@@ -8286,6 +8309,10 @@ async function panelRequest(p: any, userId: string | undefined) {
         answer(Object.assign({ type: 'connections' }, await listConnections(userId)));
         return;
       }
+      case 'lumiverse_branch': {
+        answer({ type: 'lumiverse_branch', branch: await lumiverseBranch() });
+        return;
+      }
       case 'list_decision_connections': {
         answer(Object.assign({ type: 'decision_connections' }, await listDecisionConnections(userId)));
         return;
@@ -8347,7 +8374,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         const parts: string[] = Array.isArray(p.parts) ? p.parts.filter((x: any) => RESET_PARTS.indexOf(x) >= 0) : [];
         const s = await loadSettings(userId);
         const fresh = cleanSettings({});
-        const NOT = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
+        const NOT = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'stagingSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
         const strip = (x: any) => {
           const o: any = {};
           for (const k of Object.keys(x).sort()) if (NOT.indexOf(k) < 0) o[k] = x[k];
