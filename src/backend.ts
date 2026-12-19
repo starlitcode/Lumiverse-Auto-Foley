@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.29.2';
+const VERSION = '1.30.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -188,6 +188,7 @@ interface Settings {
   narration: NarrationMode;
   // Narration paragraphs that follow each other are read as one take.
   joinNarration: boolean;
+  readForOthers: boolean;
   saveAudio: boolean;
   // Turns a louder voice down to match the quietest one in a message.
   evenVoices: boolean;
@@ -496,6 +497,7 @@ interface Settings {
   // no Lumiverse connection between, so its own settings can be sent.
   chatterboxUrl: string;
   panelPattern: string;
+  studioPattern: string;
   boxSolid: number;
   widgetOn: boolean;
   widgetSize: number;
@@ -623,6 +625,7 @@ const DEFAULT_SETTINGS: Settings = {
   readOwnMessages: false,
   narration: 'read',
   joinNarration: true,
+  readForOthers: true,
   saveAudio: false,
   evenVoices: true,
   voiceVolume: 1,
@@ -850,6 +853,7 @@ const DEFAULT_SETTINGS: Settings = {
   playerInk: '',
   chatterboxUrl: '',
   panelPattern: '',
+  studioPattern: '',
   boxSolid: 60,
   widgetOn: false,
   widgetSize: 44,
@@ -1625,6 +1629,7 @@ function cleanSettings(raw: any): Settings {
     readOwnMessages: bool(r.readOwnMessages, d.readOwnMessages),
     narration: pick(r.narration, ['read', 'sounds', 'skip'] as const, d.narration),
     joinNarration: bool(r.joinNarration, d.joinNarration),
+    readForOthers: bool(r.readForOthers, d.readForOthers),
     saveAudio: bool(r.saveAudio, d.saveAudio),
     evenVoices: bool(r.evenVoices, d.evenVoices),
     voiceVolume: num(r.voiceVolume, 0, 1, d.voiceVolume),
@@ -1858,6 +1863,7 @@ function cleanSettings(raw: any): Settings {
     playerInk: hexColor(r.playerInk),
     chatterboxUrl: cleanServer(r.chatterboxUrl),
     panelPattern: pick(r.panelPattern, ['', 'diamonds', 'stripes', 'dots', 'hearts', 'stars'] as const, ''),
+    studioPattern: pick(r.studioPattern, ['', 'panel', 'diamonds', 'stripes', 'dots', 'hearts', 'stars'] as const, ''),
     boxSolid: Math.round(num(r.boxSolid, 0, 100, d.boxSolid)),
     widgetOn: bool(r.widgetOn, d.widgetOn),
     widgetSize: Math.round(num(r.widgetSize, 28, 96, d.widgetSize)),
@@ -5656,6 +5662,10 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   const isUser = p.isUser === true;
   const messageId = str(p.messageId, 80);
   const uid = userId || '';
+  // Text another extension asked to have read. It belongs to no message,
+  // so it is never kept as a script, and the name it gives never joins the
+  // cast: the panel sends a name only when someone in the cast has it.
+  const outside = p.outside === true;
   const engine = cleanEngine(p.engine);
   // The key is the message as it is: which one, which swipe, its words and
   // the engine that speaks it. A message is directed once, and played from
@@ -5666,7 +5676,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   // The author of a message is in the cast from the first time they speak, so
   // a voice can be picked for them. This comes before the key, so the key
   // holds the cast as it is directed.
-  const authorAdded = !findMember(s.cast, author) && s.cast.length < MAX_CAST && author !== 'Someone';
+  const authorAdded = !outside && !findMember(s.cast, author) && s.cast.length < MAX_CAST && author !== 'Someone';
   if (authorAdded) {
     const m = narrator();
     m.id = newId();
@@ -5683,7 +5693,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   const readKey = hash(readWords(segs.map((g) => g.text).join(' ')));
   // Set when a kept script is passed over because what is read has changed.
   let readNow = false;
-  if (!p.fresh) {
+  if (!p.fresh && !outside) {
     let kept = keptScript(uid, key, messageId, segs.map((g) => g.text).join('\n'), engine.id);
     if (kept && readChanged(kept, readKey)) {
       kept = null;
@@ -5822,7 +5832,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     script.log.push('The Director is off, so the message is read as written.');
     if (used) script.log.push('A clue in the text points at the speaker of ' + used + (used === 1 ? ' more quoted line.' : ' more quoted lines.'));
     directRuns[uid].delete(run);
-    keepScript(uid, script);
+    if (!outside) keepScript(uid, script);
     return script;
   }
 
@@ -5926,7 +5936,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   // next time, and Direct again asks the Director anew. A message stopped
   // with Stop is not kept.
   if (!answer) script.fallback = true;
-  if (answer || !run.stopped) keepScript(uid, script);
+  if (!outside && (answer || !run.stopped)) keepScript(uid, script);
   return script;
 }
 

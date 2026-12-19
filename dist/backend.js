@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.29.2';
+const VERSION = '1.30.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS = {
     readOwnMessages: false,
     narration: 'read',
     joinNarration: true,
+    readForOthers: true,
     saveAudio: false,
     evenVoices: true,
     voiceVolume: 1,
@@ -247,6 +248,7 @@ const DEFAULT_SETTINGS = {
     playerInk: '',
     chatterboxUrl: '',
     panelPattern: '',
+    studioPattern: '',
     boxSolid: 60,
     widgetOn: false,
     widgetSize: 44,
@@ -1031,6 +1033,7 @@ function cleanSettings(raw) {
         readOwnMessages: bool(r.readOwnMessages, d.readOwnMessages),
         narration: pick(r.narration, ['read', 'sounds', 'skip'], d.narration),
         joinNarration: bool(r.joinNarration, d.joinNarration),
+        readForOthers: bool(r.readForOthers, d.readForOthers),
         saveAudio: bool(r.saveAudio, d.saveAudio),
         evenVoices: bool(r.evenVoices, d.evenVoices),
         voiceVolume: num(r.voiceVolume, 0, 1, d.voiceVolume),
@@ -1264,6 +1267,7 @@ function cleanSettings(raw) {
         playerInk: hexColor(r.playerInk),
         chatterboxUrl: cleanServer(r.chatterboxUrl),
         panelPattern: pick(r.panelPattern, ['', 'diamonds', 'stripes', 'dots', 'hearts', 'stars'], ''),
+        studioPattern: pick(r.studioPattern, ['', 'panel', 'diamonds', 'stripes', 'dots', 'hearts', 'stars'], ''),
         boxSolid: Math.round(num(r.boxSolid, 0, 100, d.boxSolid)),
         widgetOn: bool(r.widgetOn, d.widgetOn),
         widgetSize: Math.round(num(r.widgetSize, 28, 96, d.widgetSize)),
@@ -4989,6 +4993,10 @@ async function direct(userId, p) {
     const isUser = p.isUser === true;
     const messageId = str(p.messageId, 80);
     const uid = userId || '';
+    // Text another extension asked to have read. It belongs to no message,
+    // so it is never kept as a script, and the name it gives never joins the
+    // cast: the panel sends a name only when someone in the cast has it.
+    const outside = p.outside === true;
     const engine = cleanEngine(p.engine);
     // The key is the message as it is: which one, which swipe, its words and
     // the engine that speaks it. A message is directed once, and played from
@@ -4999,7 +5007,7 @@ async function direct(userId, p) {
     // The author of a message is in the cast from the first time they speak, so
     // a voice can be picked for them. This comes before the key, so the key
     // holds the cast as it is directed.
-    const authorAdded = !findMember(s.cast, author) && s.cast.length < MAX_CAST && author !== 'Someone';
+    const authorAdded = !outside && !findMember(s.cast, author) && s.cast.length < MAX_CAST && author !== 'Someone';
     if (authorAdded) {
         const m = narrator();
         m.id = newId();
@@ -5017,7 +5025,7 @@ async function direct(userId, p) {
     const readKey = hash(readWords(segs.map((g) => g.text).join(' ')));
     // Set when a kept script is passed over because what is read has changed.
     let readNow = false;
-    if (!p.fresh) {
+    if (!p.fresh && !outside) {
         let kept = keptScript(uid, key, messageId, segs.map((g) => g.text).join('\n'), engine.id);
         if (kept && readChanged(kept, readKey)) {
             kept = null;
@@ -5160,7 +5168,8 @@ async function direct(userId, p) {
         if (used)
             script.log.push('A clue in the text points at the speaker of ' + used + (used === 1 ? ' more quoted line.' : ' more quoted lines.'));
         directRuns[uid].delete(run);
-        keepScript(uid, script);
+        if (!outside)
+            keepScript(uid, script);
         return script;
     }
     const castForPrompt = s.cast
@@ -5277,7 +5286,7 @@ async function direct(userId, p) {
     // with Stop is not kept.
     if (!answer)
         script.fallback = true;
-    if (answer || !run.stopped)
+    if (!outside && (answer || !run.stopped))
         keepScript(uid, script);
     return script;
 }

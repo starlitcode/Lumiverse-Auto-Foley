@@ -305,12 +305,25 @@ Two skills are available. Load them before starting work.
   cannot be asked is said in plain words in the Log, and the Director then
   does the whole job.
 
+## Reading for other extensions
+
+- Another extension asks Auto Foley to read text with the page event
+  `auto-foley:read`, and Auto Foley answers with `auto-foley:started`,
+  `auto-foley:finished` and `auto-foley:failed`, each with the request's id.
+  `auto-foley:ping` is answered with `auto-foley:status`. The names and
+  fields are a promise to other extensions: change them only on purpose,
+  and keep `docs/for-extensions.md` the same as the code.
+- A request is directed and played like a reply, with no message: it is
+  never saved to a message or kept as a script, and the name it gives joins
+  no cast. **Read for other extensions** (`readForOthers`) turns it off.
+
 ## The Studio
 
 - The Studio is a workspace of its own. With App manipulation it covers the
   whole screen through `ctx.ui.mountApp`. Without it, it opens in Lumiverse's
   extension window, as large as Lumiverse allows. Its background is solid, so
-  nothing behind it shows. Opening it from the drawer closes the drawer.
+  nothing behind it shows. **Pattern in the Studio** (`studioPattern`) draws
+  a pattern over that solid background, never in its place. Opening it from the drawer closes the drawer.
 - Shortcuts work only inside the workspace, never while typing in a box, and
   never for a key another extension or Lumiverse already used. They never take
   Ctrl or Cmd with K or L, or Ctrl+Shift+U. A switch turns them all off.
@@ -569,7 +582,12 @@ Every change to the panel or the page has to work on a phone and on a laptop.
   Refine's Refine the latest reply or Auto Foley's tab, carries the
   extension's own mark. An on/off entry shows the power sign, with a line
   through it while off. A floating button keeps the extension's mark, with
-  a line through it while off, since it has no label to say so.
+  a line through it while off, since it has no label to say so. The switch
+  for the chat on screen is a speech bubble with the power sign in it, with
+  a line through it while that chat is off: square in Auto Retry, round in
+  Auto Refine, and with sound waves beside it in Auto Foley. It is in the
+  Extras menu on the same terms as the extension's other entries there, and
+  in the floating button's menu.
 - Lumiverse's **UI Scale** zooms the whole page. A size read with
   `getBoundingClientRect` is in zoomed screen pixels, and a size written to a
   style is in CSS pixels. Convert before writing one back, by dividing by

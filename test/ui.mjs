@@ -796,6 +796,159 @@ if (section("layout")) {
   }
 }
 
+if (section("read for others")) {
+  console.log("Another extension asks Auto Foley to read its text");
+  const { context, page, errors } = await open(THEMES[0], SIZES[1]);
+  // Every answer Auto Foley gives on the page, as another extension hears it.
+  await page.evaluate(() => {
+    window.__heard = [];
+    for (const n of ["status", "started", "finished", "failed"]) window.addEventListener("auto-foley:" + n, (e) => window.__heard.push(Object.assign({ name: n }, e.detail)));
+  });
+  const ask = (name, detail) => page.evaluate(([n, d]) => window.dispatchEvent(new CustomEvent("auto-foley:" + n, { detail: d })), [name, detail]);
+  const heard = (id) => page.evaluate((i) => window.__heard.filter((h) => i === undefined || h.id === i).map((h) => h.name), id);
+  const waitFor = async (id, name, ms = 3000) => {
+    for (let t = 0; t < ms; t += 50) {
+      if ((await heard(id)).includes(name)) return true;
+      await page.waitForTimeout(50);
+    }
+    return false;
+  };
+
+  await ask("ping", {});
+  await page.waitForTimeout(50);
+  const status = await page.evaluate(() => window.__heard.filter((h) => h.name === "status").pop());
+  check(!!status && status.on === true && /^\d+\.\d+\.\d+$/.test(status.version), "a ping is answered with the version, and that it reads for others");
+
+  await ask("read", { id: "q1", text: '"The lamps are lit," she said.', from: "Lantern Notes", speaker: "ysolde" });
+  check(await waitFor("q1", "finished"), "a request is read to the end, and the end is told");
+  check((await heard("q1")).join(",") === "started,finished", "it is told when the reading starts, then when it ends (" + (await heard("q1")).join(",") + ")");
+  const fin = await page.evaluate(() => window.__heard.find((h) => h.id === "q1" && h.name === "finished"));
+  check(fin.stopped === false, "a reading that played to the end is not marked stopped");
+  const sent = await page.evaluate(() => window.__sent.filter((m) => m.type === "direct").pop());
+  check(sent.outside === true && sent.messageId === "ext:q1" && sent.text === '"The lamps are lit," she said.', "the text is sent to be directed as text from outside, with an id of its own");
+  check(sent.name === "Ysolde Marrow-Kestrel of the Lower Quays", "a speaker in the cast, named by an alias in any case, is passed on by their cast name");
+  await toTab(page, "stage");
+  await page.waitForTimeout(200);
+  check(((await page.locator(".af").textContent()) || "").includes("Lantern Notes asked Auto Foley to read 30 characters."), "the Log names the extension that asked");
+
+  await ask("read", { id: "q2", text: "Rain on the roof.", from: "Lantern Notes", speaker: "Someone New" });
+  check(await waitFor("q2", "finished"), "a second request is read");
+  check((await page.evaluate(() => window.__sent.filter((m) => m.type === "direct").pop())).name === "", "a speaker who is not in the cast is not passed on, so no one is added");
+
+  // Stopped while the script is still being written.
+  await page.evaluate(() => (window.__directHold = 1500));
+  await ask("read", { id: "q3", text: "Wind in the reeds.", from: "Lantern Notes" });
+  await page.waitForTimeout(200);
+  await ask("stop", { id: "q3" });
+  check(await waitFor("q3", "finished"), "a stop while the script is written ends the request");
+  const q3 = await page.evaluate(() => window.__heard.filter((h) => h.id === "q3"));
+  check(q3.length === 1 && q3[0].stopped === true, "it is marked stopped and never started (" + JSON.stringify(q3) + ")");
+  await page.waitForTimeout(1500);
+  check((await heard("q3")).length === 1, "the script that comes after the stop plays nothing");
+  await page.evaluate(() => (window.__directHold = 0));
+
+  // Stopped while it plays.
+  await page.evaluate(() => (window.__clipMs = 3000));
+  await ask("read", { id: "q4", text: "Bells across the harbor.", from: "Lantern Notes" });
+  check(await waitFor("q4", "started"), "a longer reading starts");
+  await ask("stop", { id: "q4" });
+  check(await waitFor("q4", "finished"), "a stop while it plays ends it");
+  check((await page.evaluate(() => window.__heard.find((h) => h.id === "q4" && h.name === "finished"))).stopped === true, "and marks it stopped");
+  // A press on a message replaces a reading, as one message replaces another.
+  await ask("read", { id: "q5", text: "Gulls over the pier.", from: "Lantern Notes" });
+  check(await waitFor("q5", "started"), "another reading starts");
+  await pressMessage(page);
+  check(await waitFor("q5", "finished"), "Play on a message ends the reading");
+  check((await page.evaluate(() => window.__heard.find((h) => h.id === "q5" && h.name === "finished"))).stopped === true, "and it is marked stopped");
+  await page.evaluate(() => (window.__clipMs = 40));
+
+  await ask("read", { text: "No id here." });
+  await page.waitForTimeout(100);
+  check((await page.evaluate(() => window.__heard.some((h) => h.name === "failed" && h.id === "" && /no id/.test(h.why)))), "a request with no id is turned down, and says why");
+  await ask("read", { id: "q6", text: "   " });
+  await page.waitForTimeout(100);
+  check((await page.evaluate(() => window.__heard.some((h) => h.name === "failed" && h.id === "q6" && /no text/.test(h.why)))), "a request with no text is turned down");
+
+  // Turned off in Settings.
+  await toTab(page, "settings");
+  await page.waitForTimeout(250);
+  const sw = page.locator('[data-af-row="readForOthers"] .af-box').first();
+  check((await sw.count()) === 1 && (await sw.isChecked()), "Read for other extensions is in Settings, on by default");
+  await sw.click();
+  await page.waitForTimeout(150);
+  check((await page.evaluate(() => window.__heard.filter((h) => h.name === "status").pop().on)) === false, "turning it off is told to the page");
+  const before = await page.evaluate(() => window.__sent.filter((m) => m.type === "direct").length);
+  await ask("read", { id: "q7", text: "Footsteps on the stair.", from: "Lantern Notes" });
+  await page.waitForTimeout(150);
+  check((await page.evaluate(() => window.__heard.some((h) => h.name === "failed" && h.id === "q7" && /turned off/.test(h.why)))), "with it off, a request is turned down and says why");
+  check((await page.evaluate(() => window.__sent.filter((m) => m.type === "direct").length)) === before, "and nothing is sent to be directed");
+  await sw.click();
+  await page.waitForTimeout(150);
+
+  await page.evaluate(() => window.__teardown());
+  check((await page.evaluate(() => window.__heard.filter((h) => h.name === "status").pop().on)) === false, "when Auto Foley is unloaded, the page is told");
+  await ask("read", { id: "q8", text: "Late knock.", from: "Lantern Notes" });
+  await page.waitForTimeout(150);
+  check((await heard("q8")).length === 0, "after it is unloaded, a request gets no answer");
+  check(!errors.length, "no console errors. " + errors.slice(0, 2).join("; "));
+  await context.close();
+}
+
+if (section("studio pattern")) {
+  console.log("The Studio can have a pattern of its own, or the panel's");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    const pick = (label, v) => page.evaluate(([label, v]) => {
+      const c = Array.from(document.querySelectorAll(".af-col")).find((x) => x.textContent.startsWith(label));
+      const sel = c.querySelector("select");
+      sel.value = v;
+      sel.dispatchEvent(new Event("change"));
+    }, [label, v]);
+    const picked = () => page.evaluate(() => { const w = document.querySelector(".af.af-ws"); return w ? w.getAttribute("data-af-wspattern") || "" : "closed"; });
+    await toTab(page, "settings");
+    await page.waitForTimeout(250);
+    check((await page.evaluate(() => { const c = Array.from(document.querySelectorAll(".af-col")).find((x) => x.textContent.startsWith("Pattern in the Studio")); return c ? c.querySelector("select").value : "missing"; })) === "", size.name + ": Pattern in the Studio is on the Settings tab, None by default");
+    await pick("Pattern behind the panel", "hearts");
+    await page.waitForTimeout(150);
+    await openWs(page);
+    check((await picked()) === "", size.name + ": with None, the Studio has no pattern while the panel has one");
+    const plain = await page.locator(".af.af-ws").first().screenshot();
+    await page.click('[data-af-ws="close"]');
+    await page.waitForTimeout(400);
+    await toTab(page, "settings");
+    await page.waitForTimeout(250);
+    await pick("Pattern in the Studio", "panel");
+    await page.waitForTimeout(150);
+    await openWs(page);
+    check((await picked()) === "hearts", size.name + ": Same as the panel takes the panel's pattern");
+    const drawn = await page.locator(".af.af-ws").first().screenshot();
+    const a = decodePixels(plain), b = decodePixels(drawn);
+    let differ = 0;
+    for (let i = 0; i < Math.min(a.length, b.length); i++) if (Math.abs(a[i].r - b[i].r) + Math.abs(a[i].g - b[i].g) + Math.abs(a[i].b - b[i].b) > 6) differ++;
+    check(differ > 500, size.name + ": the pattern is drawn in the Studio (" + differ + " pixels differ)");
+    if (shots) await page.screenshot({ path: shots + "/studio-pattern-" + size.name + ".png" });
+    await page.click('[data-af-ws="close"]');
+    await page.waitForTimeout(400);
+    await toTab(page, "settings");
+    await page.waitForTimeout(250);
+    await pick("Pattern behind the panel", "dots");
+    await page.waitForTimeout(150);
+    await openWs(page);
+    check((await picked()) === "dots", size.name + ": it follows the panel when the panel's changes");
+    await page.click('[data-af-ws="close"]');
+    await page.waitForTimeout(400);
+    await toTab(page, "settings");
+    await page.waitForTimeout(250);
+    await pick("Pattern in the Studio", "stars");
+    await page.waitForTimeout(150);
+    await openWs(page);
+    check((await picked()) === "stars" && (await page.evaluate(() => document.querySelector(".af:not(.af-ws)").getAttribute("data-af-pattern"))) === "dots", size.name + ": a pattern of its own leaves the panel's as it is");
+    check((await page.evaluate(() => window.__settings.studioPattern)) === "stars", size.name + ": it is saved on the account");
+    check(!errors.length, size.name + ": no errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
 if (section("scale")) {
   console.log("UI Scale at 85%, 100% and 125%");
   for (const zoom of [0.85, 1, 1.25]) {
@@ -9310,6 +9463,72 @@ if (section("seek bar")) {
   }
 }
 
+if (section("chat menus")) {
+  console.log("chat menus: the switch for this chat is in the Extras menu and the player's menu");
+  // Each has its own mark, with a line through it while the chat is off,
+  // and a notification says what changed.
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => { Object.assign(window.__settings, { extrasMenu: true }); });
+    await page.waitForTimeout(400);
+    const out = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const ids = () => Object.keys(window.__actions || {}).filter((k) => /chat-o/.test(k)).sort().join();
+      const r = { inChat: ids() };
+      const one = (window.__actions || {})["auto-foley-chat-off"] || {};
+      r.label = one.label;
+      r.onMark = one.icon;
+      r.others = Object.keys(window.__actions || {}).filter((k) => !/chat-o/.test(k)).map((k) => window.__actions[k].icon);
+      window.__sent.length = 0;
+      if (one.press) one.press();
+      await wait(400);
+      r.afterOff = ids();
+      r.offLabel = ((window.__actions || {})["auto-foley-chat-on"] || {}).label;
+      r.offMark = ((window.__actions || {})["auto-foley-chat-on"] || {}).icon;
+      r.said = window.__sent.filter((m) => m.type === "notify").map((m) => m.text);
+      r.saved = JSON.stringify(window.__settings.chatsOff);
+      const back = (window.__actions || {})["auto-foley-chat-on"];
+      if (back) back.press();
+      await wait(400);
+      r.afterOn = ids();
+      return r;
+    });
+    check(out.inChat === "auto-foley-chat-off" && out.label === "Turn Auto Foley off in this chat", size.name + ": in a chat, the Extras menu offers to turn it off there (" + out.inChat + ", " + out.label + ")");
+    check(!!out.onMark && out.others.indexOf(out.onMark) < 0, size.name + ": its mark is not any other entry's");
+    check(out.afterOff === "auto-foley-chat-on" && out.offLabel === "Turn Auto Foley on in this chat" && out.saved === '["chat1"]', size.name + ": pressed, the chat is off and it offers to turn it back on (" + out.afterOff + ", " + out.saved + ")");
+    check(!!out.offMark && out.offMark !== out.onMark, size.name + ": with a line through the mark");
+    check(out.said.some((t) => /off in this chat/.test(t)), size.name + ": a notification says what changed (" + out.said.join(" | ") + ")");
+    check(out.afterOn === "auto-foley-chat-off", size.name + ": pressed again, it is back to the first (" + out.afterOn + ")");
+    // The floating player's menu.
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    const menus = await page.evaluate(async () => {
+      const open = async (pick) => {
+        window.__menu = null;
+        window.__menuPick = pick;
+        window.__widget.querySelector(".af-float").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+        await new Promise((r) => setTimeout(r, 300));
+        return ((window.__menu || {}).items || []).map((i) => i.label).filter(Boolean);
+      };
+      const first = await open("chat");
+      const second = await open(null);
+      return { first, second, saved: JSON.stringify(window.__settings.chatsOff) };
+    });
+    check(menus.first.indexOf("Turn off in this chat") >= 0, size.name + ": the player's menu has Turn off in this chat (" + menus.first.join(" | ") + ")");
+    check(menus.second.indexOf("Turn on in this chat") >= 0 && menus.saved === '["chat1"]', size.name + ": once picked, the chat is off and it says Turn on in this chat (" + menus.second.join(" | ") + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // Not in the Extras menu unless In the Extras menu is on.
+  const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, () => { Object.assign(window.__settings, { extrasMenu: false }); });
+  await page.waitForTimeout(400);
+  const none = await page.evaluate(() => Object.keys(window.__actions || {}).filter((k) => /chat-o/.test(k)).join());
+  check(none === "", "not in the Extras menu while In the Extras menu is off (" + none + ")");
+  check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+  await context.close();
+}
+
 if (section("extras marks")) {
   console.log("extras marks: each Extras entry has a mark of its own");
   // Auto Retry and Auto Refine put entries in the same Extras menu. Each of
@@ -15749,8 +15968,22 @@ if (section("this chat")) {
     const before = await slots();
     check(before > 0 && (await page.locator('[data-af="pill"]').textContent()) === "On", size.name + ": on in this chat, its messages have buttons");
     check(((await row.locator("[data-af-chatswitch]").textContent()) || "").trim() === "Turn off here", size.name + ": the button says Turn off here");
-    await row.locator("[data-af-chatswitch]").click();
-    await page.waitForTimeout(700);
+    // The count under the row opens over several frames, as Auto Retry's
+    // line at the top does, so the rows under it move with it.
+    const opening = await page.evaluate(async () => {
+      const many = document.querySelector('[data-af-row="thisChat"] [data-af-chatsoff]');
+      document.querySelector('[data-af-row="thisChat"] [data-af-chatswitch]').click();
+      const hs = [];
+      const t0 = performance.now();
+      while (performance.now() - t0 < 500) {
+        await new Promise((r) => requestAnimationFrame(r));
+        hs.push(Math.round(many.getBoundingClientRect().height * 10) / 10);
+      }
+      return hs;
+    });
+    const top = Math.max(...opening);
+    check(top > 0 && opening.filter((h) => h > 0.5 && h < top - 0.5).length >= 3, size.name + ": the count opens over several frames (" + opening.join(",") + ")");
+    await page.waitForTimeout(500);
     check(((await row.locator("[data-af-chatswitch]").textContent()) || "").trim() === "Turn on here", size.name + ": pressed, it says Turn on here");
     check((await slots()) === 0, size.name + ": the messages in this chat lose their buttons");
     check((await page.locator('[data-af="pill"]').textContent()) === "Off here", size.name + ": the pill at the top says Off here");

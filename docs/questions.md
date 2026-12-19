@@ -32,6 +32,10 @@ No. The key stays on your TTS connection in Lumiverse. Auto Foley only asks for 
 
 Yes. It reads messages with its own player and its own settings. See [It replaces Lumiverse's own TTS](../README.md#it-replaces-lumiverses-own-tts).
 
+**Can another extension use Auto Foley's voices?**
+
+Yes, if its maker adds a few lines for it. The other extension sends Auto Foley its text, and Auto Foley reads it with your cast's voices and the Director. **Read for other extensions** on the Settings tab turns this off. See [For other extensions](for-extensions.md).
+
 **What if my model is not in Lumiverse's list, such as Fish Audio S3 Pro?**
 
 Type its name under **Or type a model ID** on the Settings tab. For S3 Pro, type `s3-pro`. See [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list).
@@ -42,7 +46,7 @@ Each has its own steps, on the page about voice engines. See [Chatterbox](engine
 
 **How do I turn it off in one chat only?**
 
-Open the chat, then the Settings tab, and press **Turn off here**. See [Turning it off in one chat](settings.md#turning-it-off-in-one-chat).
+Open the chat, then the Settings tab, and press **Turn off here**. The floating player's menu has the same switch, as **Turn off in this chat**. See [Turning it off in one chat](settings.md#turning-it-off-in-one-chat).
 
 **Why do some boxes have a character limit?**
 
