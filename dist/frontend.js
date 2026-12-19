@@ -37770,11 +37770,9 @@ export function setup(ctx, overrides) {
             await fill();
             sayLine(status, 'Built. Edit anything you want to remove, then Copy.');
         }));
-        // The same report at the size of the screen, to read and edit. An empty
-        // box is built first, since there is nothing to read in it yet.
-        const big = button('Expand', async () => {
-            if (!area.value.trim())
-                await fill();
+        // The same report at the size of the screen, to read and edit. It opens
+        // what the box holds, empty or not: only Build preview builds a report.
+        const big = button('Expand', () => {
             openBig('Debug info', area.value, (v) => {
                 debugDraft = v;
                 area.value = v;
@@ -37783,8 +37781,10 @@ export function setup(ctx, overrides) {
         big.setAttribute('aria-label', 'Open Debug info at full size');
         row.appendChild(big);
         row.appendChild(button('Copy', async () => {
-            if (!area.value.trim())
-                await fill();
+            if (!area.value.trim()) {
+                sayLine(status, 'Nothing to copy yet. Press Build preview first.', false);
+                return;
+            }
             let ok = false;
             try {
                 await navigator.clipboard.writeText(area.value);

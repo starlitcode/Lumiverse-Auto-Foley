@@ -5363,14 +5363,34 @@ if (section("debug layout")) {
     check(!!shape && !shape.wide, size.name + ": nothing runs off the side");
     if (process.env.SHOTS) await page.locator('.af-card:has(textarea[aria-label="Debug info"])').screenshot({ path: process.env.SHOTS + "/foley-debug-" + size.name + ".png" });
     if (size.touch) check(!!shape && shape.switchTall >= 32 && shape.switchTall < 100, size.name + ": each switch is at least 32 pixels high (" + (shape && shape.switchTall) + ")");
-    // Expand with the box still empty builds the report first.
-    await page.locator('.af-card:has(textarea[aria-label="Debug info"]) .af-btn:has-text("Expand")').click();
+    // Only Build preview builds a report. Copy on an empty box says so, and
+    // Expand opens the box as it is.
+    const dbg = (name) => page.locator('.af-card:has(textarea[aria-label="Debug info"]) .af-btn:has-text("' + name + '")').click();
+    await dbg("Copy");
+    await page.waitForTimeout(300);
+    const emptyCopy = await page.evaluate(() => {
+      const card = document.querySelector('textarea[aria-label="Debug info"]').closest(".af-card");
+      return { box: card.querySelector("textarea").value, said: (card.querySelector(".af-status") || {}).textContent || "" };
+    });
+    check(emptyCopy.box === "" && emptyCopy.said === "Nothing to copy yet. Press Build preview first.", size.name + ": Copy on an empty box builds nothing and says to build first (" + JSON.stringify(emptyCopy) + ")");
+    await dbg("Expand");
+    await page.waitForTimeout(500);
+    const emptyBig = await page.evaluate(() => {
+      const t = document.querySelector(".af-bigbox textarea");
+      return t ? t.value : null;
+    });
+    check(emptyBig === "", size.name + ": Expand on an empty box opens it empty, with nothing built (" + JSON.stringify(emptyBig) + ")");
+    await page.locator('.af-bigbox .af-btn:has-text("Cancel")').click();
+    await page.waitForTimeout(500);
+    await dbg("Build preview");
+    await page.waitForTimeout(300);
+    await dbg("Expand");
     await page.waitForTimeout(500);
     const big = await page.evaluate(() => {
       const t = document.querySelector(".af-bigbox textarea");
       return t ? t.value : "";
     });
-    check(big.startsWith("Auto Foley v"), size.name + ": Expand on an empty box opens the report, built");
+    check(big.startsWith("Auto Foley v"), size.name + ": after Build preview, Expand opens the report");
     await page.evaluate(() => {
       const t = document.querySelector(".af-bigbox textarea");
       t.value = "only this line";
