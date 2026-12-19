@@ -4,6 +4,10 @@ Please read this page before you ask for help. Each answer is short, and links t
 
 ## Setting it up
 
+**Which version of Lumiverse do I need?**
+
+The `staging` version. Lumiverse comes in two versions: `staging` gets fixes and new features first, and `main` gets them later. Auto Foley is built and tested on `staging`. You can still use it on `main`, at your own risk. Some parts may not work and some settings may be missing there, and I cannot help with a problem that comes from something `main` does not have yet. See [Install](../README.md#install).
+
 **What do I need before I start?**
 
 A TTS connection in Lumiverse (TTS means text to speech: a service that turns text into a voice). Its model has to be one that acts, such as Eleven v3, Fish Audio S2.1 Pro or Gemini 3.8 Flash TTS. See [Getting started](getting-started.md#steps).

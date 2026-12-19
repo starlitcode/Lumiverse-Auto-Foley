@@ -33,6 +33,7 @@ I fix a bug from what the report says. If a report is short or vague, I cannot t
 2. What you expected to happen.
 3. What happened instead. Copy any message word for word.
 4. Whether you are on a phone or a computer, and which browser.
+   Say whether your Lumiverse is the `staging` or the `main` version. Auto Foley is built for `staging`.
 5. Which voice engine you use, such as ElevenLabs v3, Fish Audio S2, Gemini 3.8 or Chatterbox-Turbo.
 
 A screenshot or a screen recording is optional. It helps a lot, because I can see the problem for myself.

@@ -113,6 +113,7 @@ The colors are saved with your settings, under your account.
 - **Pattern in the Studio** draws a pattern behind the Studio. It is **None** by default.
   - **Same as the panel** uses the pattern behind the panel, and changes when that one changes.
   - Any other choice is the Studio's own, so the panel and the Studio can have different patterns, or a pattern in only one of them.
+- **How strong the pattern is (%)** shows while the Studio has a pattern. It is 100 by default. Lower makes the Studio's pattern fainter, down to 10.
 - The Studio stays solid under its pattern, so nothing behind it shows through.
 
 ## Buttons and tabs

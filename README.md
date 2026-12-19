@@ -30,6 +30,8 @@ Auto Foley is a replacement for Lumiverse's own TTS, with more options. By using
 
 ## Install
 
+Auto Foley needs the `staging` version of Lumiverse. Lumiverse comes in two versions: `staging` gets fixes and new features first, and `main` gets them later. I build and test Auto Foley on `staging`. You can still use it on `main`, at your own risk: expect some parts not to work and some settings to be missing. I cannot help with a problem that comes from something `main` does not have yet.
+
 1. In Lumiverse, open **Settings**, then **Extensions**, then **Install**.
 2. Install from this address:
 

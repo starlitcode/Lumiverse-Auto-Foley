@@ -944,6 +944,22 @@ if (section("studio pattern")) {
     await openWs(page);
     check((await picked()) === "stars" && (await page.evaluate(() => document.querySelector(".af:not(.af-ws)").getAttribute("data-af-pattern"))) === "dots", size.name + ": a pattern of its own leaves the panel's as it is");
     check((await page.evaluate(() => window.__settings.studioPattern)) === "stars", size.name + ": it is saved on the account");
+    const strength = async () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".af.af-ws"), "::before").opacity));
+    check((await strength()) === 1, size.name + ": the pattern is drawn at full strength by default");
+    await page.click('[data-af-ws="close"]');
+    await page.waitForTimeout(400);
+    await toTab(page, "settings");
+    await page.waitForTimeout(250);
+    await page.evaluate(() => {
+      const c = Array.from(document.querySelectorAll(".af-col")).find((x) => x.textContent.startsWith("How strong the pattern is"));
+      const i = c.querySelector("input");
+      i.value = "30";
+      i.dispatchEvent(new Event("input"));
+      i.dispatchEvent(new Event("change"));
+    });
+    await page.waitForTimeout(150);
+    await openWs(page);
+    check(Math.abs((await strength()) - 0.3) < 0.01 && (await page.evaluate(() => window.__settings.studioPatternStrength)) === 30, size.name + ": How strong the pattern is makes it fainter, and is saved");
     check(!errors.length, size.name + ": no errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
@@ -1675,7 +1691,9 @@ if (section("glass pop-ups")) {
   // and on, and the same spot with the page in a second color. A pop-up the
   // page shows through changes color with the page. Everything else on the
   // page is hidden, so what is behind is one strong flat color and the blur
-  // changes nothing.
+  // changes nothing. The rest is made see-through rather than hidden, since
+  // hiding the ? counts as the pointer and the focus leaving it, which
+  // closes its description.
   const PAGE = "rgb(30,190,80)";
   const PAGE2 = "rgb(220,40,60)";
   const KINDS = [
@@ -1700,7 +1718,7 @@ if (section("glass pop-ups")) {
         await page.evaluate(async (sel) => {
           const n = document.querySelector(sel);
           await Promise.all(n.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {})));
-          for (const c of document.body.children) if (!c.matches(".af-hint, .af-over")) c.style.visibility = "hidden";
+          for (const c of document.body.children) if (!c.matches(".af-hint, .af-over")) c.style.opacity = "0";
         }, sel);
         await page.waitForTimeout(250);
         const at = await page.evaluate(([sel, textSel]) => {
@@ -1718,7 +1736,7 @@ if (section("glass pop-ups")) {
         await page.evaluate(() => document.body.style.removeProperty("background"));
         await page.waitForTimeout(100);
         await page.evaluate(() => {
-          for (const c of document.body.children) c.style.visibility = "";
+          for (const c of document.body.children) c.style.opacity = "";
         });
         // The text color laid over what is drawn, as its alpha shows it.
         const t = rgb(at.ink);

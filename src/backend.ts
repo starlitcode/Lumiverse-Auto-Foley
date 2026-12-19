@@ -498,6 +498,7 @@ interface Settings {
   chatterboxUrl: string;
   panelPattern: string;
   studioPattern: string;
+  studioPatternStrength: number;
   boxSolid: number;
   widgetOn: boolean;
   widgetSize: number;
@@ -854,6 +855,7 @@ const DEFAULT_SETTINGS: Settings = {
   chatterboxUrl: '',
   panelPattern: '',
   studioPattern: '',
+  studioPatternStrength: 100,
   boxSolid: 60,
   widgetOn: false,
   widgetSize: 44,
@@ -1864,6 +1866,7 @@ function cleanSettings(raw: any): Settings {
     chatterboxUrl: cleanServer(r.chatterboxUrl),
     panelPattern: pick(r.panelPattern, ['', 'diamonds', 'stripes', 'dots', 'hearts', 'stars'] as const, ''),
     studioPattern: pick(r.studioPattern, ['', 'panel', 'diamonds', 'stripes', 'dots', 'hearts', 'stars'] as const, ''),
+    studioPatternStrength: Math.round(num(r.studioPatternStrength, 10, 100, d.studioPatternStrength)),
     boxSolid: Math.round(num(r.boxSolid, 0, 100, d.boxSolid)),
     widgetOn: bool(r.widgetOn, d.widgetOn),
     widgetSize: Math.round(num(r.widgetSize, 28, 96, d.widgetSize)),
