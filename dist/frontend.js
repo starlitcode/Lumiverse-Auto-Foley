@@ -17,6 +17,28 @@ const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle
 // This extension's identifier, from spindle.json, which Lumiverse puts on
 // those marks.
 const OWN_ID = 'auto_foley';
+// Lumiverse marks each extension's part of the page with the install's id,
+// a code, in data-spindle-extension-root or data-spindle-ext, and with the
+// extension's name in data-spindle-ext-id. A part is this extension's own
+// when its name is ours, or, where Lumiverse writes no name, when its code
+// is the one on this extension's own panel.
+function isOwnPart(mark) {
+    const named = mark.getAttribute('data-spindle-ext-id');
+    if (named)
+        return named === OWN_ID;
+    const code = (m) => (m ? m.getAttribute('data-spindle-extension-root') || m.getAttribute('data-spindle-ext') || '' : '');
+    const here = code(mark);
+    if (here === OWN_ID)
+        return true;
+    try {
+        const home = document.querySelector('.af');
+        const homeMark = home ? home.closest('[data-spindle-extension-root],[data-spindle-ext]') : null;
+        return !!here && code(homeMark) === here;
+    }
+    catch (_) {
+        return false;
+    }
+}
 // The voices OpenRouter offers for ElevenLabs and Gemini, from its own model
 // pages. Lumiverse's OpenRouter connection lists only a few OpenAI and Gemini
 // voices, whatever the model, so a voice is picked from the model's own list.
@@ -12006,7 +12028,7 @@ export function setup(ctx, overrides) {
             // Lumiverse marks Auto Foley's own drawer tab and player the same way,
             // with this extension's id, so those still take the keys.
             const mark = t.closest(OTHER_UI);
-            if (mark && (mark.getAttribute('data-spindle-extension-root') || mark.getAttribute('data-spindle-ext') || '') !== OWN_ID)
+            if (mark && !isOwnPart(mark))
                 return;
         }
         if (!show)
@@ -15365,7 +15387,7 @@ export function setup(ctx, overrides) {
                 if (!k || k.disabled || (k.textContent || '') !== p.label)
                     return false;
                 const mark = k.closest('[data-spindle-extension-root],[data-spindle-ext]');
-                if (mark && (mark.getAttribute('data-spindle-extension-root') || mark.getAttribute('data-spindle-ext') || '') !== OWN_ID)
+                if (mark && !isOwnPart(mark))
                     return false;
                 if (typeof k.getAnimations === 'function' && k.getAnimations().length)
                     return false;
@@ -15481,7 +15503,7 @@ export function setup(ctx, overrides) {
             // Lumiverse draws is marked with its own id and not the extension's,
             // and this extension's pop-ups hold keys too.
             const mark = key.closest('[data-spindle-extension-root],[data-spindle-ext]');
-            if (mark && (mark.getAttribute('data-spindle-extension-root') || mark.getAttribute('data-spindle-ext') || '') !== OWN_ID)
+            if (mark && !isOwnPart(mark))
                 return;
             const p = { el: key, id: e.pointerId, shown: false, wait: 0, let: false, frame: 0, at: 0, phase: 0, spent: 0, frames: 0, from: 0, now: 0, x: e.clientX, y: e.clientY, label: key.textContent || '' };
             press = p;

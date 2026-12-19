@@ -412,7 +412,8 @@ window.__ctx = {
     mountApp(o) {
       if (window.__noApp) throw new Error('Permission denied: app_manipulation');
       const r = document.createElement('div');
-      r.setAttribute('data-spindle-extension-root', 'auto_foley');
+      r.setAttribute('data-spindle-extension-root', '3f6c1d2e-8a47-4b19-9d0e-5c2b7a6e4f18');
+      r.setAttribute('data-spindle-ext-id', 'auto_foley');
       r.setAttribute('data-spindle-app-mount', 'auto_foley');
       if (o && o.className) r.className = o.className;
       // Lumiverse puts the overlay in a box of its own at z-index 9990,
@@ -439,7 +440,8 @@ window.__ctx = {
       const body = document.createElement('div');
       body.style.cssText = 'padding:16px;overflow-y:auto;flex:1';
       const r = document.createElement('div');
-      r.setAttribute('data-spindle-extension-root', 'auto_foley');
+      r.setAttribute('data-spindle-extension-root', '3f6c1d2e-8a47-4b19-9d0e-5c2b7a6e4f18');
+      r.setAttribute('data-spindle-ext-id', 'auto_foley');
       r.setAttribute('data-spindle-modal', 'x1');
       body.appendChild(r);
       box.appendChild(head);
@@ -465,7 +467,8 @@ window.__ctx = {
       const surface = document.createElement('div');
       surface.style.cssText = 'position:fixed;z-index:50;left:' + o.initialPosition.x + 'px;top:' + o.initialPosition.y + 'px;width:' + o.width + 'px;height:' + o.height + 'px';
       const r = document.createElement('div');
-      r.setAttribute('data-spindle-extension-root', 'auto_foley');
+      r.setAttribute('data-spindle-extension-root', '3f6c1d2e-8a47-4b19-9d0e-5c2b7a6e4f18');
+      r.setAttribute('data-spindle-ext-id', 'auto_foley');
       surface.appendChild(r);
       document.body.appendChild(surface);
       window.__widget = surface;
@@ -559,7 +562,7 @@ function pageHtml(theme) {
 #row{display:flex;gap:4px;padding:8px}</style></head>
 <body><div id="bar"><button class="hostbtn _barBtn_cd34e_1" title="Send"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16"/></svg></button><span id="barmount" data-spindle-mount="chat_actions" data-spindle-scope="chat:chat1:actions" style="display:contents"></span></div>
 <div data-message-id="m1"><p>A message.</p><div id="row"><button class="hostbtn _actionBtn_ab12c_3" title="Edit"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/></svg></button><span id="mount" data-spindle-mount="message_actions" data-spindle-scope="message:m1:actions" style="display:contents"></span></div></div>
-<div id="drawer" style="background:var(--lumiverse-bg)"></div></body></html>`;
+<div id="drawer" data-spindle-extension-root="3f6c1d2e-8a47-4b19-9d0e-5c2b7a6e4f18" data-spindle-ext-id="auto_foley" style="background:var(--lumiverse-bg)"></div></body></html>`;
 }
 
 let failures = 0;
@@ -5237,9 +5240,9 @@ if (section("pause keys")) {
     await page.waitForTimeout(100);
     check(await playing(), where + ": inside another extension's part it does not pause");
 
-    // Lumiverse marks Auto Foley's own tab the same way, with its id, and
+    // Lumiverse marks Auto Foley's own tab with its install code and its name, and
     // the keys still work there.
-    await page.evaluate(() => document.querySelector(".af").parentElement.setAttribute("data-spindle-extension-root", "auto_foley"));
+    await page.evaluate(() => { const box = document.querySelector(".af").parentElement; box.setAttribute("data-spindle-extension-root", "3f6c1d2e-8a47-4b19-9d0e-5c2b7a6e4f18"); box.setAttribute("data-spindle-ext-id", "auto_foley"); });
     await page.focus('.af-tab[data-tab="settings"]');
     await page.keyboard.press("Control+Shift+KeyY");
     await page.waitForTimeout(100);
