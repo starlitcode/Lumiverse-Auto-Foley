@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.30.2
+
+_2026-12-19_
+
+### Fixed
+
+- **A long notification was cut off.** Lumiverse shows at most 500 characters of a notification, so a longer warning lost its end, such as what Lumiverse said went wrong. A longer one now ends at a whole sentence and says that the Log has the whole message, and the Log has all of it. Each notification also stays up long enough to read it, up to 30 seconds. Auto Refine and Auto Retry have the same fix.
+
+### Changed
+
+- **The Director's built-in prompt and engine notes follow their own rules.** They used words such as "just" and "actually", a few stock phrases, and the "not in a tag and not in a style" pattern the prompt tells the Director to avoid. They are reworded, and a line that repeated the **max_tags** rule is taken out. If you use your own version of the prompt or the engine notes, you are told that the built-in text has changed.
+
+---
+
 ## 1.30.1
 
 _2026-12-19_

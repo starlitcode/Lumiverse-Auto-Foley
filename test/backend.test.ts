@@ -11,7 +11,7 @@ const SRC = readFileSync(new URL("../dist/backend.js", import.meta.url), "utf8")
 type Host = {
   box: any;
   sent: { msg: any; userId?: string }[];
-  toasts: { kind: string; text: string; userId?: string }[];
+  toasts: { kind: string; text: string; userId?: string; duration?: number }[];
   files: Map<string, any>;
   keys: Map<string, string>;
   calls: { generate: any[]; decisions: any[]; cors: any[]; counted: any[] };
@@ -51,7 +51,7 @@ function host(opts: {
   const files = new Map<string, any>(opts.files || []);
   const keys = new Map<string, string>();
   const sent: { msg: any; userId?: string }[] = [];
-  const toasts: { kind: string; text: string; userId?: string }[] = [];
+  const toasts: { kind: string; text: string; userId?: string; duration?: number }[] = [];
   const calls = { generate: [] as any[], decisions: [] as any[], cors: [] as any[], counted: [] as any[] };
   const answers = (opts.answers || []).slice();
   const uploads = new Map<string, Uint8Array>(opts.uploads || []);
@@ -78,10 +78,10 @@ function host(opts: {
       },
     },
     toast: {
-      success: (t: string, o: any) => toasts.push({ kind: "success", text: t, userId: o && o.userId }),
-      info: (t: string, o: any) => toasts.push({ kind: "info", text: t, userId: o && o.userId }),
-      warning: (t: string, o: any) => toasts.push({ kind: "warning", text: t, userId: o && o.userId }),
-      error: (t: string, o: any) => toasts.push({ kind: "error", text: t, userId: o && o.userId }),
+      success: (t: string, o: any) => toasts.push({ kind: "success", text: t, userId: o && o.userId, duration: o && o.duration }),
+      info: (t: string, o: any) => toasts.push({ kind: "info", text: t, userId: o && o.userId, duration: o && o.duration }),
+      warning: (t: string, o: any) => toasts.push({ kind: "warning", text: t, userId: o && o.userId, duration: o && o.duration }),
+      error: (t: string, o: any) => toasts.push({ kind: "error", text: t, userId: o && o.userId, duration: o && o.duration }),
     },
     userStorage: {
       async read(path: string, userId?: string) {
@@ -2908,6 +2908,21 @@ describe("settings", () => {
     await h.ask({ type: "save", settings: { strength: "dramatic" } }, "alice");
     const out = await h.ask({ type: "load" }, "bob");
     expect(out.find((m) => m.type === "state").settings.strength).toBe("natural");
+  });
+
+  // Lumiverse cuts a notification at 500 characters. A longer one ends at a
+  // whole sentence and points to the Log, which has all of it, and it stays
+  // up long enough to read.
+  test("a long notification ends at a whole sentence, points to the Log, and stays up longer", async () => {
+    const h = host();
+    const one = "The voice for the narrator could not be made because the connection closed early. ";
+    const long = one.repeat(8) + "Lumiverse said: the provider answered 502.";
+    await h.ask({ type: "notify", kind: "error", text: long });
+    const t = h.toasts[h.toasts.length - 1];
+    expect(t.text.length).toBeLessThanOrEqual(500);
+    expect(t.text.endsWith("closed early. The Log has the whole message.")).toBe(true);
+    expect(t.duration).toBeGreaterThan(8000);
+    expect(t.duration).toBeLessThanOrEqual(30000);
   });
 
   test("a failed save warns, since nothing else on screen would say so", async () => {

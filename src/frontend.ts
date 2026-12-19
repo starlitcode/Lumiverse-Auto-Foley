@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.30.1';
+const VERSION = '1.30.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -4177,6 +4177,9 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
 
   function notify(kind: string, text: string) {
+    // Lumiverse shows at most 500 characters of a notification. A longer one
+    // goes into the Log whole first, and the notification says so.
+    if (String(text).length > 500) log(String(text), kind === 'warning' || kind === 'error' ? 'bad' : '', 'setting');
     try {
       ctx.sendToBackend({ type: 'notify', kind, text });
     } catch (_) {}

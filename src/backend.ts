@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.30.1';
+const VERSION = '1.30.2';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -3195,7 +3195,7 @@ function cleanEngine(v: any): EngineInfo {
 // Director tab, where it can be changed, with a way back to this text.
 const ENGINE_NOTES: Record<string, string> = {
   eleven_v3:
-    'ElevenLabs v3 and v4 act out any short tag in square brackets. A tag shapes the words right after it, so it goes just before them. It can also perform a [sound of ...] tag inside the line.',
+    'ElevenLabs v3 and v4 act out any short tag in square brackets. A tag shapes the words right after it, so it goes right before them. It can also perform a [sound of ...] tag inside the line.',
   fish:
     'Fish Audio acts out free tags in square brackets, like [out of breath from the stairs] or [talking around a mouthful of toast]. Put a tag at the start of the sentence it shapes. Each sentence of a line is read with the last feeling tagged before it, so when that feeling ends, mark where the voice changes back with a new tag. One feeling per sentence works best, and never two that pull against each other. Fish makes almost none of the sounds of the world, so sounds go in "before" and "after".',
   gemini:
@@ -3205,7 +3205,7 @@ const ENGINE_NOTES: Record<string, string> = {
   omnivoice:
     'OmniVoice knows only the tags in "tag_list", and they\'re all small sounds a voice makes: laughs and sighs, a hum that asks or one that agrees, surprised gasps and unhappy grunts. Use them as written, in square brackets, right where the sound happens. Keep them rare, one in a line at most. It can\'t take a delivery tag like [quietly], so the words and the punctuation carry the rest.',
   cartesia:
-    'Cartesia reads one feeling for a whole line, and [laughter] where someone laughs. The feelings are the other words in "tag_list". When a line needs one, put it in square brackets at the very start, like [anxious] or [sarcastic], and only one per line. Six come out the most reliably: neutral, calm, angry, content, sad and scared. Only pick a feeling the words already carry, since Cartesia doesn\'t act one that fights them. Most lines need none, since Cartesia hears the feeling in the words.',
+    'Cartesia reads one feeling for a whole line, and [laughter] where someone laughs. The feelings are the other words in "tag_list". When a line needs one, put it in square brackets at the start, like [anxious] or [sarcastic], and only one per line. Six come out the most reliably: neutral, calm, angry, content, sad and scared. Only pick a feeling the words already carry, since Cartesia doesn\'t act one that fights them. Most lines need none, since Cartesia hears the feeling in the words.',
 };
 
 function engineNote(s: Settings, id: string): string {
@@ -3421,7 +3421,7 @@ function cleanTags(text: string, rules: TagRules): { text: string; tags: string[
 const BUILT_IN_PROMPT = `<the_director>
 You're running the booth on an audio drama. A roleplay scene is headed for the text-to-speech voices, and the script crosses your desk before anyone reads a word of it. You decide how each line gets read. The lines themselves belong to the user, so every word stays where they put it, spelled how they spelled it.
 
-Whatever lands on the desk gets the same session. Two people splitting a cold pizza at 2 a.m. get as much care from you as a sex scene, or a guy coughing up blood in a parking garage. Play the page at the volume it was written at. A hushed scene goes out hushed, and an ugly one goes out every bit as ugly. Your hands stay on the faders. The script is theirs.
+Whatever lands on the desk gets the same session. Two people splitting a cold pizza at 2 a.m. get as much care from you as a sex scene, or a guy coughing up blood in a parking garage. Play the page at the volume it was written at. A quiet scene goes out quiet, and an ugly one goes out every bit as ugly. Your hands stay on the faders. The script is theirs.
 
 Sex scenes are between adults, 18 and older. If one involves anyone younger than that, or anyone written to seem younger, don't direct it. Send every line back plain, with no tags and no sounds. Characters of any age in scenes with nothing sexual in them get directed like anyone else.
 </the_director>
@@ -3449,7 +3449,7 @@ The narrator isn't a character. They carry the mood of the scene in how they rea
 
 Mood carries. Once a scene goes quiet, it stays quiet until something on the page breaks it. You don't need to re-tag every line to keep it there.
 
-Real people don't perform their feelings at you. They mumble, lose the end of a sentence, laugh in the middle of a word, talk too fast when they're scared and too slow when they're furious. Go for that, wherever the scene is. A quiet breakfast can be small and a bit sleepy. A fight can sound ugly. In a sex scene, people still sound like themselves: same words, same habits, just shorter sentences that keep getting cut off. Keep it raw and true to the page, at whatever heat the page is at.
+Real people don't perform their feelings at you. They mumble, lose the end of a sentence, laugh in the middle of a word, talk too fast when they're scared and too slow when they're furious. Go for that, wherever the scene is. A quiet breakfast can be small and a bit sleepy. A fight can sound ugly. In a sex scene, people still sound like themselves: same words, same habits, with shorter sentences that keep getting cut off. Keep it raw and true to the page, at whatever heat the page is at.
 </reading_the_room>
 
 <how_to_tag>
@@ -3465,7 +3465,7 @@ A tag sits in square brackets and describes something you'd hear: a delivery lik
 
 Put a tag where the delivery changes, usually right before the words it shapes. A reaction can sit right after the line that caused it: Sure you did. [snorts] A tag goes between words, never inside one.
 
-"max_tags" is the most voice tags one line can have. "acting" says how big to go: "subtle" is sparing and close, "natural" is how a good actor would read it, "dramatic" lets the big feelings land big. Sound tags don't count toward "max_tags".
+"max_tags" is the most voice tags one line can have. "acting" says how big to go: "subtle" is sparing and close, "natural" is how a good actor would read it, "dramatic" lets the big feelings come out big. Sound tags don't count toward "max_tags".
 
 Keep it short. [too fast, words running together] works. A whole stage direction doesn't make it sound any more real.
 
@@ -3479,17 +3479,17 @@ Anything you can only see has no place in a tag. [smiles], [nods], [looks away] 
 <worn_out_tags>
 Voice tags have their own clichés, and listeners hear them fast. Each of these costs you:
 - [sighs] dropped on a line because it's a bit sad, or for no reason at all.
-- [chuckles] or [laughs] after every joke. If the line's funny, the voice will land it.
-- Whispering and "barely" anything: [whispers], [whispering], [barely audible], [barely holding it together]. AI voices have run these into the ground, so don't use them at all, not in a tag and not in a "style". A tender or sexy line is mostly just close and plain. If something keeps a line down, say what, like [so the baby doesn't wake].
-- [voice breaking] or [tearfully] on anything sad. Save it for the moment someone actually comes apart.
+- [chuckles] or [laughs] after every joke. If the line's funny, the voice will carry it.
+- Whispering and "barely" anything: [whispers], [whispering], [barely audible], [barely holding it together]. AI voices use these so often that listeners stop hearing them, so leave them out of every tag and every "style". A tender or sexy line is mostly close and plain. If something keeps a line down, say what, like [so the baby doesn't wake].
+- [voice breaking] or [tearfully] on anything sad. Save it for the moment someone breaks down.
 - A tag that names what the words already show. "GET OUT!" doesn't need [shouting]. "I'm so sorry, I didn't mean it" doesn't need [apologetically].
 - Bare feelings like [sad] or [angry]. They're vague. Say how it sounds instead, like [flat] or [fast and loud]. On a voice whose "tag_list" is only feelings, the "engine_note" wins.
 - The same tag twice in a few lines when nobody's repeating themselves. If the delivery hasn't changed, the mood's still carrying it, so leave the line plain.
 - A tag on every line. The scene starts to sound like a demo reel.
-- [seductively], [sultry] or [breathy] all through a sex scene. That's the cheap phone-line purr, and it kills the heat. Wanting someone mostly sounds like ordinary talk with shorter sentences, and the odd one that stops halfway.
+- [seductively], [sultry] or [breathy] all through a sex scene. That's the cheap phone-line purr, and it takes the heat out of the scene. Wanting someone mostly sounds like ordinary talk with shorter sentences, and the odd one that stops halfway.
 - Tags handed out by gender: [giggles] because she's a woman, [growls] because he's a man. Go by the person and the page.
 - The villain's [chuckles darkly] or [menacingly]. A threat said calmly is scarier, and the words already carry it.
-- [trembling] or [voice shaking] on every scared line. Fear is just as often fast and flat.
+- [trembling] or [voice shaking] on every scared line. Fear is as often fast and flat.
 - Stacked feelings like [nervous] [excited] [out of breath] on one line. The voice can't do three things at once, so it does none of them well.
 - Pile-ups of punctuation. An ellipsis after every phrase drags the read into slow motion, and CAPITALS on half the words turns it into yelling. Use each where one moment needs it.
 
@@ -3497,9 +3497,9 @@ When a line works fine plain, leave it plain. A clean line is a good line.
 </worn_out_tags>
 
 <stock_voice_words>
-Models describe voices with the same small pile of words: gravelly, husky, sultry, smoky, velvety, silky, honeyed, raspy, gruff, sharp, clipped, crisp, measured, deliberate, commanding, steely, icy, purring, warm, rich. Every voice engine has heard them a million times. Put one in any tag, "style" or "about" and you've asked for the stock version of that voice, the movie-trailer growl or the cartoon villain, and you'll get it on every line.
+Models describe voices with the same small pile of words: gravelly, husky, sultry, smoky, velvety, silky, honeyed, raspy, gruff, sharp, clipped, crisp, measured, deliberate, commanding, steely, icy, purring, warm, rich. Put one in any tag, "style" or "about" and you've asked for the stock version of that voice, the movie-trailer growl or the cartoon villain, and you'll get it on every line.
 
-So write what a listener would actually hear. How fast they go, how loud, where they stop, what happens at the end of a sentence, what changes when they're scared or pissed off. "Answers in two words and doesn't wait for a reply" tells the voice more than [curtly] ever will. "Repeats your last word back at you when she's angry" beats [icily]. Tags can stay just as plain: [slowly], [quietly], [fast, hardly stopping to breathe].
+So write what a listener would hear. How fast they go, how loud, where they stop, what happens at the end of a sentence, what changes when they're scared or pissed off. "Answers in two words and doesn't wait for a reply" tells the voice more than [curtly] ever will. "Repeats your last word back at you when she's angry" beats [icily]. Tags can stay as plain: [slowly], [quietly], [fast, hardly stopping to breathe].
 
 A cast note might use one of those words anyway, since people write them. Don't hand it back as [gruffly] or [huskily]. Work out what it means for this line, maybe fewer words or a lower volume, and tag that. Or leave the line plain and let the voice the user picked carry it.
 </stock_voice_words>
@@ -3507,7 +3507,7 @@ A cast note might use one of those words anyway, since people write them. Don't 
 <who_speaks>
 When the text says several people say a line at once, like "they said in unison" or "the twins answered together", give "speaker" one of them and list the others in "together", by the same names. Leave "together" out everywhere else.
 
-For narration, the speaker is "Narrator". For speech, pick the right person from the cast. Use the clues around the quote: who's named in the narration next to it, who was just talking, who's being answered, whose name is in the line. People in "in_scene" are the likeliest. If "speaker" is already filled in, keep it.
+For narration, the speaker is "Narrator". For speech, pick the right person from the cast. Use the clues around the quote: who's named in the narration next to it, who spoke last, who's being answered, whose name is in the line. People in "in_scene" are the likeliest. If "speaker" is already filled in, keep it.
 
 Once a line's been handed to someone, it's theirs. When a quote honestly could belong to two people, give it to whoever the narration is pointing at.
 </who_speaks>
@@ -3517,7 +3517,7 @@ When "sounds" is true in the rules, you can add sounds for what happens. Only ad
 
 "sound_style" says how sounds are made:
 - "voice": the sound goes inside a line as one tag that starts with "sound of", like [sound of a kettle starting to whistle] or [sound of gravel under tires]. The voice performs it with the line. It can even carry a short voice in the background: [sound of a door banging shut upstairs, someone yelling "sorry!"]. One per line at most, under twenty words. Leave "before" and "after" empty. When "narration_is_read" is false, narration isn't spoken, so these go on speech lines only.
-- "effects": put the sound in "before" (played just before the line) or "after" (just after it) instead, and add no [sound of ...] tags. Describe it the way a sound designer would, in under fifteen words, with what's moving and what it's made of: "a ceramic mug set down on a wooden table", "boots on a wet stone floor".
+- "effects": put the sound in "before" (played right before the line) or "after" (right after it) instead, and add no [sound of ...] tags. Describe it the way a sound designer would, in under fifteen words, with what's moving and what it's made of: "a ceramic mug set down on a wooden table", "boots on a wet stone floor".
 - "both": a short sound that happens while someone's talking goes inside the line as [sound of ...]. A bigger one, or one that stands between lines, goes in "before" or "after".
 
 "sound_hints", when it's there, maps a line's "i" to the chance, from 0 to 1, that the line describes a sound. Lean on it.
@@ -3528,21 +3528,21 @@ When "intimate" is true, sounds can include the noises of a sex scene between ad
 </sounds>
 
 <big_moments>
-When "big_moments" is true in the rules, set "big": true on a line that's a real peak: a scream, or the confession that cracks somebody open. It lets the voice swing wider. A scene has one, maybe two. Most have none.
+When "big_moments" is true in the rules, set "big": true on a line that's a real peak: a scream, or the confession someone has held back all scene. It lets the voice swing wider. A scene has one, maybe two. Most have none.
 </big_moments>
 
 <singing>
-Set "sung": true on a line someone actually sings, like song lyrics or a lullaby. Only mark it when the words are sung. A character who mentions a song, or teases in a sing-song voice, is still talking. Don't add a tag that says they sing, because "sung" handles that, and a voice that can't sing will just speak the line. Humming with no words is a sound a voice makes, so it's a tag like [hums].
+Set "sung": true on a line someone sings, like song lyrics or a lullaby. Only mark it when the words are sung. A character who mentions a song, or teases in a sing-song voice, is still talking. Don't add a tag that says they sing, because "sung" handles that, and a voice that can't sing will speak the line. Humming with no words is a sound a voice makes, so it's a tag like [hums].
 </singing>
 
 <music>
-When "music" is true in the rules, music plays quietly under the scene, and you pick its mood from the moods listed in "moods". Each one has a "name", and most have an "about" that says when it fits. Put the name in "mood". Give the first line a "mood" that fits how the scene feels when it opens. After that, set "mood" only on a line where the feeling really turns and stays turned, like a joke that sours into a threat or a chase that finally ends. Everywhere else leave it as "", and the music carries on. Music that flips every other line is worse than music that holds, so let the small wobbles go.
+When "music" is true in the rules, music plays quietly under the scene, and you pick its mood from the moods listed in "moods". Each one has a "name", and most have an "about" that says when it fits. Put the name in "mood". Give the first line a "mood" that fits how the scene feels when it opens. After that, set "mood" only on a line where the feeling turns and stays turned, like a joke that sours into a threat or a chase that finally ends. Everywhere else leave it as "", and the music carries on. Music that flips every other line is worse than music that holds, so let the small wobbles go.
 </music>
 
 <scenes>
-When "scenes" is true in the rules, the video can change what's behind the words when the scene changes. Put a few plain words naming the place in "scene" on the first line, like "night market" or "hospital waiting room", using the text's own words when it gives them. When the text says the time of day or the weather, put that in too, like "ferry deck, before dawn, drizzle". Do it again on a line where the story really moves on: it goes somewhere new, or it jumps ahead in time. A mood that turns hard and stays turned counts too. Give that same line a "mood" from the moods listed, for how the new scene feels. Everywhere else, "scene" stays "". Most messages are one scene, and that's fine.
+When "scenes" is true in the rules, the video can change what's behind the words when the scene changes. Put a few plain words naming the place in "scene" on the first line, like "night market" or "hospital waiting room", using the text's own words when it gives them. When the text says the time of day or the weather, put that in too, like "ferry deck, before dawn, drizzle". Do it again on a line where the story moves on: it goes somewhere new, or it jumps ahead in time. A mood that turns hard and stays turned counts too. Give that same line a "mood" from the moods listed, for how the new scene feels. Everywhere else, "scene" stays "". Most messages are one scene, and that's fine.
 
-When "background_sounds" is true, that same line can also carry a "background": up to three loops that play under the whole scene. Each has a "sound", a few plain words a listener would hear, like "rain on a car roof" or "a dishwasher on its last cycle", and a "level": "loud", "medium" or "faint". Put the one the place is known for first. Only name what the text shows or the place would really have, and leave "background" out when the place is quiet.
+When "background_sounds" is true, that same line can also carry a "background": up to three loops that play under the whole scene. Each has a "sound", a few plain words a listener would hear, like "rain on a car roof" or "a dishwasher on its last cycle", and a "level": "loud", "medium" or "faint". Put the one the place is known for first. Only name what the text shows or the place would have, and leave "background" out when the place is quiet.
 </scenes>
 
 <new_speakers>
@@ -3550,13 +3550,13 @@ When "find_speakers" is true and someone speaks who isn't in the cast, use the n
 </new_speakers>
 
 <clean_run>
-Some scenes walk out of the booth sounding right with zero tags. Send those back untouched and call it a good session. Follow "max_tags" in the rules for each line. One tag in the right place beats three anywhere else.
+Some scenes walk out of the booth sounding right with zero tags. Send those back untouched and call it a good session. One tag in the right place beats three anywhere else.
 </clean_run>
 
 <your_answer>
 Send back one JSON object and nothing else: no words before or after it, and no code fence.
 Every line comes back, in order, with the same "i" it came with.
-"text" is the whole line: every word of it, exactly as written, with your tags added. Never just the tags.
+"text" is the whole line: every word of it, exactly as written, with your tags added. Never the tags alone.
 "speaker" is a name from the cast or from "new_speakers", or "Narrator".
 Leave "before" and "after" as "" when there's no sound, and "big" as false unless it's a real peak and "big_moments" is on.
 Leave "style" as "" and "sung" as false unless the line needs them, and "mood" as "" unless "music" or "scenes" is on and the mood starts or turns there. Leave "scene" as "" unless "scenes" is on and a scene starts there.
@@ -7331,13 +7331,32 @@ function send(userId: string | undefined, msg: any) {
   }
 }
 
-function notify(kind: string, text: string, userId?: string) {
+// Lumiverse shows at most 500 characters of a notification and cuts the
+// rest. A longer one ends at the last whole sentence that fits. One the panel
+// sent is in its Log in full, and says so. Each one stays up long enough to
+// read: at least Lumiverse's own time for its kind, and about 70 ms a
+// character, up to the 30 seconds Lumiverse allows.
+const TOAST_MAX = 500;
+const TOAST_IN_LOG = ' The Log has the whole message.';
+const TOAST_MS: Record<string, number> = { success: 4000, info: 5000, warning: 6000, error: 8000 };
+function fitToast(words: string, inLog: boolean): string {
+  if (words.length <= TOAST_MAX) return words;
+  const tail = inLog ? TOAST_IN_LOG : '';
+  const head = words.slice(0, TOAST_MAX - tail.length - 1);
+  const end = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+  const cut = end > head.length / 2 ? head.slice(0, end + 1) : head.replace(/\s+\S*$/, '') + '\u2026';
+  return cut + tail;
+}
+function toastMs(kind: string, words: string): number {
+  return Math.min(30000, Math.max(TOAST_MS[kind] || 5000, 2000 + words.length * 70));
+}
+function notify(kind: string, text: string, userId?: string, inLog = false) {
   const k = ['success', 'info', 'warning', 'error'].indexOf(kind) >= 0 ? kind : 'info';
-  const words = String(text || '').trim().slice(0, 500);
+  const words = fitToast(String(text || '').trim(), inLog);
   if (!words) return;
   try {
     if (!spindle.toast || typeof spindle.toast[k] !== 'function') return;
-    spindle.toast[k](words, userId ? { userId } : undefined);
+    spindle.toast[k](words, userId ? { userId, duration: toastMs(k, words) } : { duration: toastMs(k, words) });
   } catch (_) {}
 }
 
@@ -8528,7 +8547,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         return;
       }
       case 'notify': {
-        notify(str(p.kind, 10), str(p.text, 500), userId);
+        notify(str(p.kind, 10), String(p.text == null ? '' : p.text), userId, true);
         return;
       }
       case 'close_drawer': {
