@@ -1605,6 +1605,52 @@ if (section("a press is drawn on a busy page")) {
       await context.close();
     }
   }
+  // Slow frames, as the first ones after an update or a long idle can be.
+  // Each frame takes longer than the whole press would on the clock, so a
+  // press left to CSS transitions is drawn down and up with nothing between.
+  // Moved one frame at a time, it goes down over frames and springs back over
+  // several more.
+  for (const [what, sel] of [["a tab", '.af-tab[data-tab="cast"]'], ["a button", "#drawer .af-btn:not(:disabled)"]]) {
+    const say = what + ", with slow frames";
+    console.log("A press is drawn: " + say);
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1);
+    await toTab(page, "stage");
+    await page.waitForTimeout(400);
+    const at = await page.evaluate((sel) => {
+      const b = Array.from(document.querySelectorAll(sel)).find((x) => {
+        if (!x.getBoundingClientRect().width) return false;
+        x.scrollIntoView({ block: "center" });
+        const r = x.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === x;
+      });
+      const r = b.getBoundingClientRect();
+      window.__ys = [];
+      const t0 = performance.now();
+      const step = () => {
+        const t = getComputedStyle(b).transform;
+        window.__ys.push(Math.round(new DOMMatrix(t === "none" ? undefined : t).m42 * 100) / 100);
+        const s = performance.now();
+        while (performance.now() - s < 110) {}
+        if (performance.now() - t0 < 3500) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    }, sel);
+    const cdp = await context.newCDPSession(page);
+    await page.waitForTimeout(300);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await page.waitForTimeout(100);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(3600);
+    const ys = await page.evaluate(() => window.__ys);
+    const deep = Math.max(...ys);
+    const between = ys.filter((y) => (y > 0.05 && y < 1.95) || y < -0.05).length;
+    check(deep >= 1.9, say + ": some frame shows it all the way down (" + JSON.stringify(ys) + ")");
+    check(between >= 4, say + ": it moves over several frames, not in one step (" + between + " frames between: " + JSON.stringify(ys) + ")");
+    check(Math.abs(ys[ys.length - 1]) < 0.05, say + ": it ends back up (" + ys[ys.length - 1] + ")");
+    check(errors.length === 0, say + ": no page errors (" + errors.join(" | ") + ")");
+    await context.close();
+  }
 }
 
 if (section("glass tabs held at the top")) {
