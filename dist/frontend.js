@@ -2482,6 +2482,10 @@ textarea.af-tall { min-height: 260px; }
 .af-mixer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .af-strip { display: flex; flex-direction: column; gap: 6px; padding: 10px; min-width: 0; border: 1px solid var(--af-line); border-radius: var(--af-r); background: var(--af-fill-subtle); }
 .af-strip-name { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+/* A muted part: its volume is gray and locked until Unmute. */
+.af-strip [data-af-row], .af-pl-mix .af-pl-vol > input, .af-pl-mix .af-pl-vol b { transition: opacity .2s ease, filter .2s ease; }
+.af-strip[data-af-muted] [data-af-row], .af-pl-mix .af-pl-vol[data-af-muted] > input, .af-pl-mix .af-pl-vol[data-af-muted] b { opacity: .45; filter: grayscale(1); }
+.af.af input[type="range"]:disabled { cursor: not-allowed; }
 .af-swatch { width: 8px; height: 8px; border-radius: 50%; background: var(--af-accent); flex: none; }
 .af-swatch-sound { background: var(--af-sound); }
 
@@ -3560,6 +3564,37 @@ export function setup(ctx, overrides) {
     let theaterCarry;
     // Mute on the mixer is for this page only, and is not saved.
     const muted = { voice: false, sound: false, music: false, ambience: false };
+    // A part is muted by its Mute button or by a volume of 0. While muted, its
+    // volume slider is gray and locked, in the Mixer and the floating player,
+    // and Unmute brings it back. Muted with the button, it keeps its level. A
+    // volume dragged to 0 comes back at the level it had before the drag, or
+    // its default when this page never saw one.
+    const VOLUME_OF = { voice: 'voiceVolume', sound: 'soundVolume', music: 'musicVolume', ambience: 'ambienceVolume' };
+    const heardAt = {};
+    const mutePaints = new Set();
+    const isMuted = (kind) => !!muted[kind] || !(Number(S[VOLUME_OF[kind]]) > 0);
+    function paintMutes() {
+        for (const f of Array.from(mutePaints))
+            f();
+        paintFloat();
+    }
+    function flipMute(kind) {
+        const key = VOLUME_OF[kind];
+        if (isMuted(kind)) {
+            muted[kind] = false;
+            if (!(Number(S[key]) > 0))
+                set({ [key]: heardAt[kind] || DEFAULTS[key] || 1 });
+        }
+        else
+            muted[kind] = true;
+        if (audio && audio.dataset && audio.dataset.kind === kind)
+            audio.volume = liveVolume(audio);
+        if (kind === 'music')
+            musicTick();
+        if (kind === 'ambience')
+            ambTick();
+        paintMutes();
+    }
     // ---- settings ----
     let S = Object.assign({}, DEFAULTS);
     try {
@@ -15246,12 +15281,42 @@ export function setup(ctx, overrides) {
             p.el.removeAttribute('data-af-down');
             p.el.style.removeProperty('--af-press');
         };
+        // The panel can be drawn again while a finger is down, such as just
+        // after an update, when the settings, the chat and the permissions come
+        // in one after another. The key pressed is then a new one, in the same
+        // place with the same words, and the press goes on there. One that
+        // moves on its own, such as a tab that springs up as it opens, is left
+        // to that.
+        const refind = (p) => {
+            if (p.el.isConnected)
+                return true;
+            try {
+                const at = document.elementFromPoint(p.x, p.y);
+                const k = at && typeof at.closest === 'function' ? at.closest('.af-btn, .af-tab') : null;
+                if (!k || k.disabled || (k.textContent || '') !== p.label)
+                    return false;
+                const mark = k.closest('[data-spindle-extension-root],[data-spindle-ext]');
+                if (mark && (mark.getAttribute('data-spindle-extension-root') || mark.getAttribute('data-spindle-ext') || '') !== OWN_ID)
+                    return false;
+                if (typeof k.getAnimations === 'function' && k.getAnimations().length)
+                    return false;
+                p.el = k;
+                if (p.shown) {
+                    k.setAttribute('data-af-down', '');
+                    put(p, p.now);
+                }
+                return true;
+            }
+            catch (_) {
+                return false;
+            }
+        };
         // Phase 0 goes down, 1 holds, 2 comes back up from where it was.
         const step = (p, t) => {
             try {
                 if (!moving.has(p))
                     return;
-                if (!p.el.isConnected || calm())
+                if (calm() || !refind(p))
                     return stop(p);
                 const dt = p.at ? Math.min(FOLD_FRAME_MS, Math.max(0, t - p.at)) : 0;
                 p.at = t;
@@ -15284,7 +15349,7 @@ export function setup(ctx, overrides) {
             }
         };
         const show = (p) => {
-            if (p.shown)
+            if (p.shown || !refind(p))
                 return;
             p.shown = true;
             // A second tap on a key still coming up takes it over.
@@ -15349,7 +15414,7 @@ export function setup(ctx, overrides) {
             const mark = key.closest('[data-spindle-extension-root],[data-spindle-ext]');
             if (mark && (mark.getAttribute('data-spindle-extension-root') || mark.getAttribute('data-spindle-ext') || '') !== OWN_ID)
                 return;
-            const p = { el: key, id: e.pointerId, shown: false, wait: 0, let: false, frame: 0, at: 0, phase: 0, spent: 0, frames: 0, from: 0, now: 0 };
+            const p = { el: key, id: e.pointerId, shown: false, wait: 0, let: false, frame: 0, at: 0, phase: 0, spent: 0, frames: 0, from: 0, now: 0, x: e.clientX, y: e.clientY, label: key.textContent || '' };
             press = p;
             p.wait = later(() => {
                 if (press === p)
@@ -17212,8 +17277,10 @@ export function setup(ctx, overrides) {
         '.af-pl-tr .af-play{width:48px;height:48px;border:0;background:var(--af-accent);color:var(--lumiverse-primary-contrast,#17122a);box-shadow:0 4px 14px var(--af-accent-soft)}' +
         '.af-pl-tr .af-play svg{width:20px;height:20px}' +
         '.af-pl-mix{display:grid;grid-template-columns:1fr 1fr;gap:12px}' +
-        '.af-pl-mix label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--af-muted);min-width:0}' +
-        '.af-pl-mix label>span{display:flex;justify-content:space-between;gap:4px}' +
+        '.af-pl-mix .af-pl-vol{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--af-muted);min-width:0}' +
+        '.af-pl-mix .af-pl-vol>span{display:flex;align-items:center;gap:4px;min-width:0}' +
+        '.af-pl-mix .af-pl-vol>span>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+        '.af-pl-mix .af-pl-mute{min-height:24px;padding:2px 8px;font-size:11px}' +
         '.af-pl-mix b{font-weight:500;font-variant-numeric:tabular-nums}' +
         '.af-pl-sw{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}' +
         '.af-pl-sw>div{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;font-size:13px}' +
@@ -18066,9 +18133,9 @@ export function setup(ctx, overrides) {
             '<div class="af-seg" role="group" aria-label="What Play performs"><button type="button" class="af-segbtn" data-w="reply">Latest reply</button><button type="button" class="af-segbtn" data-w="mine">My latest message</button></div>' +
             '<hr class="af-pl-line" aria-hidden="true">' +
             '<div class="af-pl-mix">' +
-            '<label><span>Voices<b data-p="vv"></b></span><input type="range" data-p="vol" min="0" max="100" step="5" aria-label="Voices volume"></label>' +
-            '<label><span>Sounds<b data-p="sv"></b></span><input type="range" data-p="svol" min="0" max="100" step="5" aria-label="Sounds volume"></label>' +
-            '<label data-p="mrow"><span>Music<b data-p="mv"></b></span><input type="range" data-p="mvol" min="0" max="100" step="5" aria-label="Music volume"></label>' +
+            '<div class="af-pl-vol" data-kind="voice"><span><span>Voices</span><b data-p="vv"></b><button type="button" class="af-btn af-pl-mute" data-mute="voice" aria-pressed="false">Mute</button></span><input type="range" data-p="vol" min="0" max="100" step="5" aria-label="Voices volume"></div>' +
+            '<div class="af-pl-vol" data-kind="sound"><span><span>Sounds</span><b data-p="sv"></b><button type="button" class="af-btn af-pl-mute" data-mute="sound" aria-pressed="false">Mute</button></span><input type="range" data-p="svol" min="0" max="100" step="5" aria-label="Sounds volume"></div>' +
+            '<div class="af-pl-vol" data-kind="music" data-p="mrow"><span><span>Music</span><b data-p="mv"></b><button type="button" class="af-btn af-pl-mute" data-mute="music" aria-pressed="false">Mute</button></span><input type="range" data-p="mvol" min="0" max="100" step="5" aria-label="Music volume"></div>' +
             '</div>' +
             '<div class="af-pl-sw" role="group" aria-label="Quick switches">' +
             // Only the switch flips it, the same as every switch in the panel.
@@ -18127,14 +18194,24 @@ export function setup(ctx, overrides) {
                 audio.volume = liveVolume(audio);
             paintFloat();
         });
-        vol.addEventListener('change', () => set({ voiceVolume: Number(vol.value) / 100 }));
+        vol.addEventListener('change', () => {
+            set({ voiceVolume: Number(vol.value) / 100 });
+            if (Number(vol.value) > 0)
+                heardAt.voice = Number(vol.value) / 100;
+            paintMutes();
+        });
         const svol = q('svol');
         svol.value = String(Math.round((Number(S.soundVolume) || 0) * 100));
         svol.addEventListener('input', () => {
             S.soundVolume = Number(svol.value) / 100;
             paintFloat();
         });
-        svol.addEventListener('change', () => set({ soundVolume: Number(svol.value) / 100 }));
+        svol.addEventListener('change', () => {
+            set({ soundVolume: Number(svol.value) / 100 });
+            if (Number(svol.value) > 0)
+                heardAt.sound = Number(svol.value) / 100;
+            paintMutes();
+        });
         const mvol = q('mvol');
         mvol.value = String(Math.round((Number(S.musicVolume) || 0) * 100));
         mvol.addEventListener('input', () => {
@@ -18142,7 +18219,12 @@ export function setup(ctx, overrides) {
             musicTick();
             paintFloat();
         });
-        mvol.addEventListener('change', () => set({ musicVolume: Number(mvol.value) / 100 }));
+        mvol.addEventListener('change', () => {
+            set({ musicVolume: Number(mvol.value) / 100 });
+            if (Number(mvol.value) > 0)
+                heardAt.music = Number(mvol.value) / 100;
+            paintMutes();
+        });
         c.querySelectorAll('[data-sw]').forEach((b) => b.addEventListener('change', () => {
             const k = b.dataset.sw;
             const on = b.checked;
@@ -18153,6 +18235,16 @@ export function setup(ctx, overrides) {
             if (tab === 'settings' || tab === 'director')
                 renderTab();
         }));
+        c.querySelectorAll('[data-mute]').forEach((b) => b.addEventListener('click', () => flipMute(b.dataset.mute)));
+        // The level before a drag, kept for Unmute if the drag ends at 0.
+        for (const [r, kind] of [[vol, 'voice'], [svol, 'sound'], [mvol, 'music']]) {
+            const before = () => {
+                if (Number(S[VOLUME_OF[kind]]) > 0)
+                    heardAt[kind] = Number(S[VOLUME_OF[kind]]);
+            };
+            r.addEventListener('pointerdown', before);
+            r.addEventListener('keydown', before);
+        }
         q('strip').addEventListener('click', (e) => {
             const b = e.target && e.target.closest ? e.target.closest('[data-at]') : null;
             if (b)
@@ -18445,10 +18537,26 @@ export function setup(ctx, overrides) {
         const mrow = q('mrow');
         if (mrow.hidden === !!S.musicOn)
             mrow.hidden = !S.musicOn;
-        for (const [k, b] of [['vol', 'vv'], ['svol', 'sv'], ['mvol', 'mv']]) {
+        for (const [k, b, kind] of [['vol', 'vv', 'voice'], ['svol', 'sv', 'sound'], ['mvol', 'mv', 'music']]) {
             const r = q(k);
+            // Not while a finger moves it: the value it is set to then is the one
+            // being dragged.
+            const want = String(Math.round((Number(S[VOLUME_OF[kind]]) || 0) * 100));
+            if (document.activeElement !== r && r.value !== want)
+                r.value = want;
             fillTo(r, Number(r.value) / 100);
             setText(q(b), r.value + '%');
+            const off = isMuted(kind) && document.activeElement !== r;
+            const row = r.parentElement;
+            if (row.hasAttribute('data-af-muted') !== off)
+                row.toggleAttribute('data-af-muted', off);
+            if (r.disabled !== off)
+                r.disabled = off;
+            const mb = row.querySelector('[data-mute]');
+            const words = off ? 'Unmute' : 'Mute';
+            if (mb.textContent !== words)
+                mb.textContent = words;
+            mb.setAttribute('aria-pressed', off ? 'true' : 'false');
         }
         c.querySelectorAll('[data-sw]').forEach((b) => {
             const k = b.dataset.sw;
@@ -18990,9 +19098,8 @@ export function setup(ctx, overrides) {
     function strip(name, kind, key) {
         const s = el('<div class="af-strip"><div class="af-between"><span class="af-strip-name"><span class="af-swatch' + (kind === 'sound' ? ' af-swatch-sound' : '') + '"></span>' + esc(name) +
             '</span><button type="button" class="af-btn" aria-pressed="' + (muted[kind] ? 'true' : 'false') + '">' + (muted[kind] ? 'Unmute' : 'Mute') + '</button></div></div>');
-        s.appendChild(
         // A slider, so the level can be moved by ear while something plays.
-        slider('Volume', Math.round(S[key] * 100), 0, 100, 1, (v) => v + '%', (v) => {
+        const vol = slider('Volume', Math.round(S[key] * 100), 0, 100, 1, (v) => v + '%', (v) => {
             set({ [key]: v / 100 });
             if (audio && audio.dataset && audio.dataset.kind === kind)
                 audio.volume = liveVolume(audio);
@@ -19000,19 +19107,50 @@ export function setup(ctx, overrides) {
                 musicTick();
             if (kind === 'ambience')
                 ambTick();
-        }));
-        const m = s.querySelector('.af-btn');
-        m.addEventListener('click', () => {
-            muted[kind] = !muted[kind];
-            m.setAttribute('aria-pressed', muted[kind] ? 'true' : 'false');
-            m.textContent = muted[kind] ? 'Unmute' : 'Mute';
-            if (audio && audio.dataset && audio.dataset.kind === kind)
-                audio.volume = liveVolume(audio);
-            if (kind === 'music')
-                musicTick();
-            if (kind === 'ambience')
-                ambTick();
         });
+        s.appendChild(vol);
+        const r = vol.querySelector('input[type="range"]');
+        const m = s.querySelector('.af-btn');
+        const paint = () => {
+            const off = isMuted(kind);
+            s.toggleAttribute('data-af-muted', off);
+            r.disabled = off;
+            m.setAttribute('aria-pressed', off ? 'true' : 'false');
+            m.textContent = off ? 'Unmute' : 'Mute';
+            const want = String(Math.round((Number(S[key]) || 0) * 100));
+            if (r.value !== want) {
+                r.value = want;
+                r.dispatchEvent(new Event('input'));
+            }
+        };
+        paint();
+        // Locked once the finger lets go at 0, so the slider can still be
+        // dragged back up on the way.
+        r.addEventListener('change', () => {
+            if (Number(r.value) > 0)
+                heardAt[kind] = Number(r.value) / 100;
+            paintMutes();
+        });
+        // The level before a drag, kept for Unmute if the drag ends at 0.
+        const before = () => {
+            if (Number(S[key]) > 0)
+                heardAt[kind] = Number(S[key]);
+        };
+        r.addEventListener('pointerdown', before);
+        r.addEventListener('keydown', before);
+        m.addEventListener('click', () => flipMute(kind));
+        // Painted again while it is on the page, and let go once a redraw has
+        // taken it off.
+        let placed = false;
+        const again = () => {
+            if (s.isConnected) {
+                placed = true;
+                paint();
+            }
+            else if (placed)
+                mutePaints.delete(again);
+        };
+        mutePaints.add(again);
         return s;
     }
     function currentScript() {

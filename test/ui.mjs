@@ -1651,6 +1651,52 @@ if (section("a press is drawn on a busy page")) {
     check(errors.length === 0, say + ": no page errors (" + errors.join(" | ") + ")");
     await context.close();
   }
+  // Drawn again under the finger, as the panel is just after an update while
+  // the settings, the chat and the permissions come in. The key in that place
+  // is a new one, and the press goes on there.
+  for (const [what, sel] of [["a tab", '.af-tab[data-tab="cast"]'], ["a button", "#drawer .af-btn:not(:disabled)"]]) {
+    const say = what + ", drawn again while it is pressed";
+    console.log("A press is drawn: " + say);
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1);
+    await toTab(page, "stage");
+    await page.waitForTimeout(400);
+    const at = await page.evaluate((sel) => {
+      const b = Array.from(document.querySelectorAll(sel)).find((x) => {
+        if (!x.getBoundingClientRect().width) return false;
+        x.scrollIntoView({ block: "center" });
+        const r = x.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === x;
+      });
+      const r = b.getBoundingClientRect();
+      const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+      // Each new copy is put in place of the one there, twice, as two answers
+      // arriving one after the other would.
+      document.addEventListener("pointerdown", () => {
+        for (const ms of [20, 120]) setTimeout(() => { const old = document.elementFromPoint(x, y).closest(".af-btn, .af-tab"); const copy = old.cloneNode(true); copy.removeAttribute("data-af-down"); copy.style.removeProperty("--af-press"); copy.addEventListener("click", (e) => e.stopImmediatePropagation(), true); old.replaceWith(copy); }, ms);
+      }, { capture: true, once: true });
+      b.addEventListener("click", (e) => e.stopImmediatePropagation(), true);
+      window.__deep = 0;
+      const step = () => {
+        const k = document.elementFromPoint(x, y);
+        const n = k && k.closest(".af-btn, .af-tab");
+        if (n) { const t = getComputedStyle(n).transform; window.__deep = Math.max(window.__deep, new DOMMatrix(t === "none" ? undefined : t).m42); }
+        window.__probe = requestAnimationFrame(step);
+      };
+      window.__probe = requestAnimationFrame(step);
+      return { x, y };
+    }, sel);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await page.waitForTimeout(100);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(900);
+    const deep = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return window.__deep; });
+    check(deep >= 1.9, say + ": the key in its place goes all the way down (" + deep.toFixed(2) + " pixels)");
+    const after = await page.evaluate((at) => { const n = document.elementFromPoint(at.x, at.y).closest(".af-btn, .af-tab"); return getComputedStyle(n).transform + (n.hasAttribute("data-af-down") ? " down" : ""); }, at);
+    check(after === "none" || after === "matrix(1, 0, 0, 1, 0, 0)", say + ": it comes back up (" + after + ")");
+    check(errors.length === 0, say + ": no page errors (" + errors.join(" | ") + ")");
+    await context.close();
+  }
 }
 
 if (section("glass tabs held at the top")) {
@@ -2683,6 +2729,92 @@ if (section("player")) {
       check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
       await context.close();
     }
+  }
+}
+
+if (section("muted parts")) {
+  // A part of the Mixer that is muted, by its Mute button or by a volume of
+  // 0, has its volume slider gray and locked, in the Mixer and the floating
+  // player alike. Unmute brings it back: at the level it kept when the button
+  // muted it, and at the level it had before the drag when it was dragged to
+  // 0. Gray is read from what is drawn: how colored the slider is.
+  console.log("A muted part's volume is gray and locked until Unmute");
+  for (const size of SIZES) {
+    const where = size.name;
+    const { context, page, errors } = await open(THEMES[0], size, 1);
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    const strip = '.af-strip:has(.af-strip-name:text-is("Voices"))';
+    const color = async (sel) => {
+      const box = await page.locator(sel).first().boundingBox();
+      const px = decodePixels(await page.screenshot({ clip: { x: box.x, y: box.y, width: Math.max(1, box.width), height: Math.max(1, box.height) } }));
+      return px.reduce((a, p) => a + (Math.max(p.r, p.g, p.b) - Math.min(p.r, p.g, p.b)), 0) / px.length;
+    };
+    const state = () => page.evaluate(() => {
+      const st = Array.from(document.querySelectorAll(".af-strip")).find((n) => n.textContent.includes("Voices"));
+      const r = st.querySelector('input[type="range"]');
+      const b = st.querySelector(".af-btn");
+      return { muted: st.hasAttribute("data-af-muted"), locked: r.disabled, button: b.textContent, value: r.value, saved: window.__settings.voiceVolume };
+    });
+    const slide = strip + " input[type=range]";
+    await page.locator(slide).first().scrollIntoViewIfNeeded();
+    const lit = await color(slide);
+    // Muted with the button.
+    await page.locator(strip + " .af-btn").first().click();
+    await page.waitForTimeout(350);
+    let st = await state();
+    check(st.muted && st.locked && st.button === "Unmute" && st.value === "100", where + ": Mute grays and locks the slider and keeps its level (" + JSON.stringify(st) + ")");
+    const gray = await color(slide);
+    check(gray < lit / 2, where + ": the muted slider is drawn gray (" + Math.round(lit) + " to " + Math.round(gray) + ")");
+    await page.locator(strip + " .af-btn").first().click();
+    await page.waitForTimeout(350);
+    st = await state();
+    check(!st.muted && !st.locked && st.button === "Mute" && st.value === "100", where + ": Unmute unlocks it at the same level (" + JSON.stringify(st) + ")");
+    check((await color(slide)) > lit * 0.8, where + ": and it is drawn in color again");
+    // Muted by dragging to 0, from 60.
+    await page.evaluate(() => {
+      const st = Array.from(document.querySelectorAll(".af-strip")).find((n) => n.textContent.includes("Voices"));
+      const r = st.querySelector('input[type="range"]');
+      r.value = "60"; r.dispatchEvent(new Event("input")); r.dispatchEvent(new Event("change"));
+      r.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      for (const v of [40, 20, 5, 0]) { r.value = String(v); r.dispatchEvent(new Event("input")); }
+      r.dispatchEvent(new Event("change"));
+    });
+    await page.waitForTimeout(350);
+    st = await state();
+    check(st.muted && st.locked && st.button === "Unmute" && st.saved === 0, where + ": a volume dragged to 0 mutes it, gray and locked (" + JSON.stringify(st) + ")");
+    // The floating player shows the same.
+    await page.evaluate(() => window.__widget.querySelector(".af-float").click());
+    await page.waitForTimeout(500);
+    const fl = () => page.evaluate(() => {
+      const row = window.__widget.querySelector('.af-pl-vol[data-kind="voice"]');
+      const r = row.querySelector("input");
+      return { muted: row.hasAttribute("data-af-muted"), locked: r.disabled, button: row.querySelector("[data-mute]").textContent, value: r.value };
+    });
+    let f = await fl();
+    check(f.muted && f.locked && f.button === "Unmute", where + ": the floating player's Voices is muted and locked too (" + JSON.stringify(f) + ")");
+    await page.evaluate(() => window.__widget.querySelector('[data-mute="voice"]').click());
+    await page.waitForTimeout(350);
+    f = await fl();
+    st = await state();
+    check(!f.muted && !f.locked && f.value === "60" && st.value === "60" && st.saved === 0.6, where + ": Unmute there brings back the level from before the drag, in both places (" + JSON.stringify({ f, st }) + ")");
+    // Mute in the floating player mutes the Mixer too.
+    await page.evaluate(() => window.__widget.querySelector('[data-mute="sound"]').click());
+    await page.waitForTimeout(350);
+    const snd = await page.evaluate(() => {
+      const st = Array.from(document.querySelectorAll(".af-strip")).find((n) => n.textContent.includes("Sounds"));
+      const row = window.__widget.querySelector('.af-pl-vol[data-kind="sound"]');
+      return { mixer: st.hasAttribute("data-af-muted") && st.querySelector('input[type="range"]').disabled, player: row.hasAttribute("data-af-muted") && row.querySelector("input").disabled };
+    });
+    check(snd.mixer && snd.player, where + ": Mute in the floating player mutes the Mixer's Sounds too (" + JSON.stringify(snd) + ")");
+    const wide = await page.evaluate(() => { const m = window.__widget.querySelector(".af-pl-mix"); return m.scrollWidth <= m.clientWidth + 1; });
+    check(wide, where + ": the floating player's volume rows fit with their Mute buttons");
+    check(errors.length === 0, where + ": no page errors (" + errors.join(" | ") + ")");
+    await context.close();
   }
 }
 
