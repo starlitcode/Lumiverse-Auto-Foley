@@ -13,8 +13,7 @@ _2026-12-18_
 ### Added
 
 - **Other extensions can ask Auto Foley to read.** Another extension can send Auto Foley text with an event on the page. Auto Foley reads it the way it reads a reply, with the Director and your cast's voices, and tells the extension when it starts, when it ends and when it cannot read it. Each request is written in the Log with the name the extension gave. **Read for other extensions**, in the **Playing** card on the Settings tab, is on by default and turns this off. [For other extensions](docs/for-extensions.md) says what an extension sends.
-- **A pattern in the Studio.** **Pattern in the Studio**, in the **Look** card on the Settings tab, draws a faint pattern behind the Studio. **Same as the panel** follows **Pattern behind the panel**. Any other choice is the Studio's own. It is **None** by default.
-
+- **A pattern in the Studio.** **Pattern in the Studio**, in the **Look** card on the Settings tab, draws a faint pattern behind the Studio. **Same as the panel** follows **Pattern behind the panel**. Any other choice is the Studio's own. It is **None** by default. **How strong the pattern is (%)** makes it fainter.
 - **The switch for this chat in the menus.** The floating player's menu has **Turn off in this chat**, or **Turn on in this chat** in a chat you switched off. The **Extras** menu has the same switch while **In the Extras menu** is on. Each has its own mark: a speech bubble with the power sign and sound waves. Auto Refine and Auto Retry have the same switch.
 
 ### Changed

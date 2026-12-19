@@ -3467,6 +3467,7 @@ const DEFAULTS: any = {
   chatterboxUrl: '',
   panelPattern: '',
   studioPattern: '',
+  studioPatternStrength: 100,
   boxSolid: 60,
   widgetOn: false,
   widgetSize: 44,
@@ -16235,7 +16236,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // under everything in it. It does not move, so a playing preview draws
     // nothing more for it.
     '.af.af-ws[data-af-wspattern]{isolation:isolate}' +
-    '.af.af-ws[data-af-wspattern]::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}' +
+    '.af.af-ws[data-af-wspattern]::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:var(--af-ws-pattern-strength,1)}' +
     '.af.af-ws[data-af-wspattern="diamonds"]::before{background-image:repeating-linear-gradient(45deg,' + PAT_INK + ' 0 1px,transparent 1px 16px),repeating-linear-gradient(-45deg,' + PAT_INK + ' 0 1px,transparent 1px 16px)}' +
     '.af.af-ws[data-af-wspattern="stripes"]::before{background-image:repeating-linear-gradient(135deg,' + PAT_INK + ' 0 1px,transparent 1px 9px)}' +
     '.af.af-ws[data-af-wspattern="dots"]::before{background-image:radial-gradient(' + PAT_INK + ' 1.2px,transparent 1.6px);background-size:14px 14px}' +
@@ -16526,6 +16527,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     const pat = studioPatternNow();
     if (pat) ws.box.setAttribute('data-af-wspattern', pat);
     else ws.box.removeAttribute('data-af-wspattern');
+    ws.box.style.setProperty('--af-ws-pattern-strength', String(patternStrength()));
+  }
+  // How strong the Studio's pattern is drawn, from 10% to 100%.
+  function patternStrength(): number {
+    const n = Number(S.studioPatternStrength);
+    return Number.isFinite(n) ? Math.min(100, Math.max(10, n)) / 100 : 1;
   }
 
   // Whether the tabs are held at the top, for the shadow and the solid color
@@ -17749,8 +17756,20 @@ export function setup(ctx: Ctx, overrides?: any) {
       ], String(S.studioPattern || ''), (v) => {
         set({ studioPattern: v });
         paintStudioLook();
+        showUnder(strong, !!v);
       }, 'None by default. Same as the panel follows the pattern above when it changes.'),
     );
+    // Only with a pattern in the Studio. Built either way, so it opens and
+    // closes smoothly.
+    const strong = el('<div class="af-sub"><div class="af-under"></div></div>');
+    (strong.firstElementChild as HTMLElement).appendChild(
+      numberRow('How strong the pattern is (%)', Number(S.studioPatternStrength) || 100, 10, 100, 5, (v) => {
+        set({ studioPatternStrength: v });
+        paintStudioLook();
+      }, '100 by default. Lower makes the pattern in the Studio fainter.'),
+    );
+    strong.hidden = !S.studioPattern;
+    c.appendChild(strong);
     c.appendChild(
       toggle('Light up words in the chat', 'On by default. The word being spoken is lit in the message itself, as it is said. It changes nothing in the message. Some older browsers cannot light words.', 'chatHighlight', () => {
         if (!S.chatHighlight) clearChatWords();
@@ -30559,6 +30578,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const box = el('<div class="af af-ws" role="dialog" aria-modal="true" aria-label="Auto Foley Studio" tabindex="-1" data-af-ws></div>');
     if (calm()) box.setAttribute('data-af-still', '');
     if (studioPatternNow()) box.setAttribute('data-af-wspattern', studioPatternNow());
+    box.style.setProperty('--af-ws-pattern-strength', String(patternStrength()));
     let how: 'app' | 'modal' = 'modal';
     let handle: any = null;
     try {
