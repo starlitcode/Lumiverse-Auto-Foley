@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.32.1
+
+_2026-12-20_
+
+### Fixed
+
+- **Part of a tracker was read aloud when the reply stopped in the middle of it.** A tracker block such as `<state:notes>` was left with no closing tag, and when the tag around the whole tracker was missing too, the text in that block was read. A block with a hyphen or a colon in its tag name that is left open is now skipped to the end of the reply. Reported by a Discord user.
+
+---
+
 ## 1.32.0
 
 _2026-12-20_

@@ -417,7 +417,9 @@ Two skills are available. Load them before starting work.
   read, with what is inside it. HTML has no tag names with either, so such a
   block was written for an extension or a preset: buttons, stats
   or saved state. Auto Refine hides the same blocks from the rewrite
-  (`OTHERS_BLOCKS`).
+  (`OTHERS_BLOCKS`). One left open, with no closer, runs to the end of the
+  reply, since a reply can stop part-way through a tracker. Auto Refine
+  does the same (`OTHERS_LEFT_OPEN`).
 
 - A tracker a preset writes in one of the reader's **Extra thinking tag
   names** is never read. A closer in one of these names with no opener and

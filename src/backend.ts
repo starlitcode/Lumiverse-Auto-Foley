@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.32.0';
+const VERSION = '1.32.1';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -2282,6 +2282,10 @@ function cleanForVoice(raw: string, extra?: string[], bound?: ThinkPair[], skips
   // state. A preset's tracker can come as a run of these blocks with no tag
   // around them. Lumiverse draws it as a widget, not as story text.
   t = t.replace(/<([a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+)\b[^<>]{0,2000}>[\s\S]{0,20000}?<\/\1\s*>/g, ' ');
+  // One left open runs to the end of the reply. A tracker comes last, and a
+  // reply that stopped part-way through one, at its length limit or by the
+  // model's choice, leaves its last block with no closer.
+  t = t.replace(/<[a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+\b(?:[^<>]{0,2000}[^<>\/])?>[\s\S]*$/, ' ');
   // A line break or the end of a block, such as a heading in a note or a
   // row of a table, is marked here and ends a sentence once the tags are
   // gone. Without a stop, the voice reads a heading with no period straight

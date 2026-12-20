@@ -270,6 +270,21 @@ describe("reading a message", () => {
     ]);
   });
 
+  test("a tracker block left open at the end of the reply is not read", () => {
+    // The reply stopped part-way through the tracker: the tag around it was
+    // left out, and its last block has no closer.
+    expect(split('Ilse set the lantern down. "Stay."\n\n<ledger:room>Cellar</ledger:room>\n<ledger:aside>\n  <aside>The ferry clerk is lying about the tide.</aside>')).toEqual([
+      "narration:Ilse set the lantern down.",
+      "speech:Stay.",
+    ]);
+    // A block that closes itself has nothing inside it, so the story after
+    // it is still read.
+    expect(split('Ilse set the lantern down. <path-pick data-n="1"/> "Stay."')).toEqual([
+      "narration:Ilse set the lantern down.",
+      "speech:Stay.",
+    ]);
+  });
+
   test("a tracker whose opening tag was left out, closed at the end, does not hide the story", () => {
     // The reader lists the tracker's tag, but the model wrote only its
     // closer, at the end of the reply.
