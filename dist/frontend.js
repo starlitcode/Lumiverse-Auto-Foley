@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.31.1';
+const VERSION = '1.32.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -4538,19 +4538,8 @@ export function setup(ctx, overrides) {
                 const title = String((c && c.name) || '').trim();
                 const own = title && !looksLikeDate(title) ? title : '';
                 const group = meta.group === true || meta.group === 1;
-                const ids = group && Array.isArray(meta.character_ids) ? meta.character_ids.filter((x) => typeof x === 'string' && x) : c && c.character_id ? [String(c.character_id)] : [];
-                const names = [];
-                for (const cid of ids.slice(0, 3)) {
-                    try {
-                        const cr = await api('/characters/' + encodeURIComponent(cid));
-                        if (cr.ok) {
-                            const n = String(((await cr.json()) || {}).name || '').trim();
-                            if (n)
-                                names.push(n);
-                        }
-                    }
-                    catch (_) { }
-                }
+                const ids = chatCharacterIds(c);
+                const names = await characterNames(ids.slice(0, 3));
                 if (ask !== chatAsk)
                     return;
                 const more = ids.length - names.length;
@@ -4564,6 +4553,29 @@ export function setup(ctx, overrides) {
             chatInfo = { id, kind: 'chat', name: '' };
         }
         paintChat();
+    }
+    // The characters a chat is with, by id: every member of a group chat, or
+    // the one character of any other chat. None for a temporary chat.
+    function chatCharacterIds(c) {
+        const meta = (c && c.metadata) || {};
+        const group = meta.group === true || meta.group === 1;
+        return group && Array.isArray(meta.character_ids) ? meta.character_ids.filter((x) => typeof x === 'string' && x) : c && c.character_id ? [String(c.character_id)] : [];
+    }
+    // Their names, as Lumiverse has them. One that cannot be read is left out.
+    async function characterNames(ids) {
+        const names = [];
+        for (const cid of ids) {
+            try {
+                const cr = await api('/characters/' + encodeURIComponent(cid));
+                if (cr.ok) {
+                    const n = String(((await cr.json()) || {}).name || '').trim();
+                    if (n && names.indexOf(n) < 0)
+                        names.push(n);
+                }
+            }
+            catch (_) { }
+        }
+        return names;
     }
     async function readMessage(chatId, messageId) {
         if (!chatId)
@@ -18543,9 +18555,9 @@ export function setup(ctx, overrides) {
         setText(st, ch.dataset.off === 'true' ? 'Not voiced' : ch.dataset.speaking === 'true' ? 'Speaking' : st.dataset.kindLabel || '');
     }
     // Who is voiced lists the people in the message first, in the order they
-    // speak, as in a call. Everyone else in the cast is behind one fold, so a
-    // large cast is not one long list. With no message yet, everyone is
-    // listed.
+    // speak, as in a call. Everyone else found in this chat is behind one
+    // fold, so a large cast is not one long list. With no message yet, the
+    // people found in this chat are listed.
     let everyoneOpen = false;
     let castFor;
     function inScript(sc) {
@@ -18560,40 +18572,66 @@ export function setup(ctx, overrides) {
         return ids;
     }
     // Who has been heard in the chat on screen: the people in the scripts
-    // kept for it, and the authors of its last 200 messages. Only they are
-    // listed, so the cast of another story stays out of the list. It is asked
+    // kept for it, the authors of its last 200 messages, and who its latest
+    // messages say speaks or name from the cast. Only they are listed, so the
+    // cast of another story stays out of the list. Someone found who is not
+    // in the cast yet is listed as well, with a row of their own. It is asked
     // as the chat opens, so the answer is usually there before the list is.
     // While it is on its way, only the people in the message are listed, so
-    // the list never shows the whole cast and then shrinks. When both reads
-    // fail, or nobody was heard yet, the whole cast is listed.
+    // the list never shows the whole cast and then shrinks. The whole cast is
+    // never listed here, so a large cast does not fill the player: when the
+    // chat cannot be read, or nobody in it was found, a line says so, and the
+    // Cast tab has everyone.
     function heardHere() {
         const chat = activeChatId();
         if (!chat)
-            return { pending: false, ids: null };
+            return { pending: false, ids: null, fresh: [], noChat: true };
         if (heard && heard.chat === chat)
-            return { pending: false, ids: heard.ids };
+            return { pending: false, ids: heard.ids, fresh: heard.fresh.filter((f) => !memberFor(f.name)), temporary: heard.temporary };
         if (heardFailed === chat)
-            return { pending: false, ids: null };
+            return { pending: false, ids: null, fresh: [] };
         if (heardAsking !== chat)
             void askHeard(chat);
-        return { pending: true, ids: null };
+        return { pending: true, ids: null, fresh: [] };
     }
     async function askHeard(chat) {
         heardAsking = chat;
         const ids = new Set();
+        const fresh = [];
         let read = false;
         const add = (m) => {
             if (m)
                 ids.add(m.id);
         };
+        // Someone the chat has who is not in the cast yet. They join it the
+        // first time a reply is read, and are listed until then.
+        const addNew = (name, kind) => {
+            const n = String(name || '').trim();
+            if (!n || n === 'Someone' || memberFor(n) || fresh.some((f) => f.name.toLowerCase() === n.toLowerCase()))
+                return;
+            fresh.push({ name: n, kind });
+        };
+        const texts = [];
+        // The chat itself: the characters it is with, so they are listed before
+        // anyone wrote, and whether it is a temporary chat. A temporary chat has
+        // no character or persona: its replies are under the stand-in name
+        // Assistant, and nobody from it is offered for the cast.
+        let temporary = false;
         try {
-            const r = await rpc({ type: 'chat_people', chatId: chat }, 15000);
-            if (r && Array.isArray(r.names)) {
+            const res = await api('/chats/' + encodeURIComponent(chat) + '?messages=false');
+            if (res.ok) {
+                const c = await res.json();
                 read = true;
-                for (const n of r.names)
-                    add(memberFor(String(n)));
-                if (r.narration)
-                    add(narratorMember());
+                temporary = !!(c && c.metadata && c.metadata.temporary === true);
+                if (!temporary) {
+                    for (const n of await characterNames(chatCharacterIds(c).slice(0, 16))) {
+                        const who = memberFor(n);
+                        if (who)
+                            add(who);
+                        else
+                            addNew(n, 'character');
+                    }
+                }
             }
         }
         catch (_) { }
@@ -18602,9 +18640,31 @@ export function setup(ctx, overrides) {
             if (res.ok) {
                 const j = await res.json();
                 read = true;
-                for (const m of Array.isArray(j && j.data) ? j.data : [])
-                    if (m && m.name)
-                        add(memberFor(String(m.name)));
+                for (const m of Array.isArray(j && j.data) ? j.data : []) {
+                    if (!m || !m.name)
+                        continue;
+                    const who = memberFor(String(m.name));
+                    if (who)
+                        add(who);
+                    else if (!temporary)
+                        addNew(String(m.name), m.is_user ? 'persona' : 'character');
+                    if (typeof m.content === 'string' && m.content)
+                        texts.push({ name: String(m.name), text: m.content });
+                }
+            }
+        }
+        catch (_) { }
+        try {
+            const r = await rpc({ type: 'chat_people', chatId: chat, texts: texts.slice(-60) }, 15000);
+            if (r && Array.isArray(r.names)) {
+                read = true;
+                for (const n of r.names)
+                    add(memberFor(String(n)));
+                if (r.narration)
+                    add(narratorMember());
+                if (!temporary)
+                    for (const n of Array.isArray(r.found) ? r.found : [])
+                        addNew(String(n), 'npc');
             }
         }
         catch (_) { }
@@ -18613,7 +18673,7 @@ export function setup(ctx, overrides) {
         if (activeChatId() !== chat)
             return;
         if (read)
-            heard = { chat, ids };
+            heard = { chat, ids, fresh, temporary };
         else
             heardFailed = chat;
         const cast = levelsOpen && floatBox ? floatBox.querySelector('[data-p="cast"]') : null;
@@ -18642,12 +18702,27 @@ export function setup(ctx, overrides) {
         if (seen && sc && String(sc.chatId || '') === activeChatId())
             for (const id of ids)
                 seen.add(id);
-        const pool = seen && seen.size ? all.filter((m) => seen.has(m.id)) : all;
+        const pool = seen ? all.filter((m) => seen.has(m.id)) : [];
         const here = ids.length ? ids.map((id) => all.find((m) => m.id === id)).filter(Boolean) : pool;
         const rest = ids.length ? pool.filter((m) => ids.indexOf(m.id) < 0) : [];
+        const freshRows = asked.fresh.map((f) => newPersonRow(f.name, f.kind));
         for (const m of here)
             box.appendChild(castRow(m));
-        if (!rest.length)
+        if (!ids.length)
+            for (const r of freshRows)
+                box.appendChild(r);
+        if (!here.length && !freshRows.length) {
+            const why = asked.noChat
+                ? 'No chat is open. Open one to see who is in it.'
+                : asked.temporary
+                    ? 'A temporary chat has no character or persona, so nobody from it is listed.'
+                    : seen
+                        ? 'Nobody from this chat is in the cast yet. They join the first time a reply is read.'
+                        : 'Foley could not read who is in this chat. The Cast tab has everyone.';
+            box.appendChild(el('<div class="af-pl-wait">' + esc(why) + '</div>'));
+        }
+        const restCount = rest.length + (ids.length ? freshRows.length : 0);
+        if (!restCount)
             return;
         // The arrow is turned by the fold's own style when it is open, as on
         // every other fold.
@@ -18656,13 +18731,16 @@ export function setup(ctx, overrides) {
             more.setAttribute('aria-expanded', everyoneOpen ? 'true' : 'false');
         };
         paintMore();
-        more.lastElementChild.textContent = (seen && seen.size ? 'Everyone else in this chat (' : 'Everyone else (') + rest.length + ')';
+        more.lastElementChild.textContent = 'Everyone else in this chat (' + restCount + ')';
         // The rest of the cast opens and closes over several frames, as the
         // other folds do.
         const restBox = el('<div class="af-sub" data-p="rest"><div class="af-pl-rest"></div></div>');
         const restIn = restBox.firstElementChild;
         for (const m of rest)
             restIn.appendChild(castRow(m));
+        if (ids.length)
+            for (const r of freshRows)
+                restIn.appendChild(r);
         restBox.hidden = !everyoneOpen;
         more.addEventListener('click', () => {
             everyoneOpen = !everyoneOpen;
@@ -18672,6 +18750,39 @@ export function setup(ctx, overrides) {
         });
         box.appendChild(more);
         box.appendChild(restBox);
+    }
+    // Someone this chat has who is not in the cast yet. Turning them off adds
+    // them to the cast with Do not voice on, so it holds when they first speak.
+    function newPersonRow(name, kind) {
+        const ch = el('<div class="af-pl-ch" data-new-person="' + esc(name) + '" data-speaking="false">' +
+            '<span class="af-pl-face"><span class="af-avatar">' + faceHtml(null, name) + '</span></span>' +
+            '<span class="af-pl-who"><span class="af-pl-name"></span><span class="af-pl-state">Not in the cast yet</span></span>' +
+            '<button type="button" class="af-round">' + ICON_MIC + '</button></div>');
+        ch.querySelector('.af-pl-name').textContent = name;
+        const b = ch.querySelector('button');
+        const said = 'Do not voice ' + name;
+        b.setAttribute('aria-label', said);
+        b.title = said;
+        b.addEventListener('click', () => {
+            if (memberFor(name))
+                return;
+            const m = {
+                id: rid('c'), name, kind, addedBy: 'chat', aliases: [], voice: '', voiceName: '', model: '', connection: '', voices: {}, group: '',
+                stability: 0.5, similarity: 0.75, style: 0, speed: 1, note: '', gender: 'unknown', muted: true,
+            };
+            S.cast.push(m);
+            if (heard)
+                heard.ids.add(m.id);
+            save();
+            const cast = floatBox ? floatBox.querySelector('[data-p="cast"]') : null;
+            if (cast) {
+                fillCast(cast);
+                fitWidget();
+            }
+            if (tab === 'cast')
+                renderTab();
+        });
+        return ch;
     }
     function castRow(m) {
         {

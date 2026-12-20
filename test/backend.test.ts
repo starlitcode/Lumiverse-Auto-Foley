@@ -2724,6 +2724,23 @@ describe("saved audio", () => {
     expect(none.names).toEqual([]);
   });
 
+  test("reads who speaks in a chat's latest messages, before any reply in it was read", async () => {
+    const h = host({ answers: [good] });
+    await h.ask(msg);
+    const texts = [
+      { name: "Wenna", text: '"Bring the rope," Oriel said.' },
+      { name: "Wenna", text: '"The gate is shut!" Halvard Penrose said.' },
+    ];
+    const out = (await h.ask({ type: "chat_people", chatId: "c-fresh", texts })).find((m: any) => m.type === "chat_people");
+    expect(out.names).toContain("Oriel");
+    expect(out.found).toEqual(["Halvard Penrose"]);
+    expect(out.found).not.toContain("Oriel");
+    expect(out.narration).toBe(true);
+    const plain = (await h.ask({ type: "chat_people", chatId: "c-fresh" })).find((m: any) => m.type === "chat_people");
+    expect(plain.names).toEqual([]);
+    expect(plain.found).toEqual([]);
+  });
+
   test("lists a saved script with who, when, its chat and its first line", async () => {
     const h = host({ answers: [good] });
     await h.ask(msg);

@@ -237,7 +237,7 @@ function answer(msg) {
     // window.__chatPeople: who was heard in each chat, by its id. With none
     // set, everyone in the cast was heard. window.__chatPeopleWait holds the
     // answer back that many milliseconds, as a slow server does.
-    case 'chat_people': { const v = (window.__chatPeople || {})[msg.chatId]; const ans = Object.assign({ type: 'chat_people' }, v || { names: ['Ferryman', 'Wyn'], narration: true }); if (window.__chatPeopleWait) return setTimeout(() => reply(ans), window.__chatPeopleWait); return reply(ans); }
+    case 'chat_people': { if (window.__chatPeopleFail) return reply({ type: 'chat_people', error: 'could not be read' }); const v = (window.__chatPeople || {})[msg.chatId]; const ans = Object.assign({ type: 'chat_people' }, v || { names: ['Ferryman', 'Wyn'], narration: true }); if (window.__chatPeopleWait) return setTimeout(() => reply(ans), window.__chatPeopleWait); return reply(ans); }
     case 'kept_list': return reply({ type: 'kept_list', list: window.__keptList || [] });
     // Projects, as the backend keeps them: an index and one file each.
     case 'project_list': return reply({ type: 'projects', ok: true, list: JSON.parse(JSON.stringify(window.__projIndex || [])), folders: [] });
@@ -335,6 +335,11 @@ window.__fetch = async (url, init) => {
   if (u.includes('/tts-connections?')) return json({ data: [{ id: 't1', name: 'My ElevenLabs', provider: 'elevenlabs', model: 'eleven_v3', voice: 'v0', is_default: true, has_api_key: true }, { id: 't2', name: 'Fish on the side', provider: 'fish_audio', model: 's2.1-pro', has_api_key: true }, { id: 't3', name: 'Box at home', provider: 'openai_tts', api_url: 'http://192.0.2.10:8004/v1', model: 'chatterbox', has_api_key: true }, { id: 't4', name: 'Old flash', provider: 'elevenlabs', model: 'eleven_flash_v2_5', has_api_key: true }, { id: 't5', name: 'Kokoro here', provider: 'kokoro', has_api_key: true }], total: 5 });
   if (u.includes('/models')) return json({ models: [{ id: 's2.1-pro', label: 'Fish S2.1 Pro' }, { id: 'drama-3-preview', label: 'Drama 3 (Preview)' }], provider: 'fish_audio' });
   if (u.includes('/voices')) return json({ voices: [{ id: 'v1', name: 'Hollow Bell', gender: 'female' }, { id: 'v2', name: 'Grit', gender: 'male' }, { id: 'v3', name: 'Lark', gender: 'female' }], provider: 'elevenlabs' });
+  // window.__chatRecord: the chat as Lumiverse keeps it, in place of chat1's
+  // own. window.__charNames: characters by id, before the built-in ones.
+  if (u.includes('/chats/chat1?messages=false') && window.__messagesFail) return new Response('{}', { status: 500 });
+  if (u.includes('/chats/chat1?messages=false') && window.__chatRecord) return json(window.__chatRecord);
+  if (window.__charNames && u.split('?')[0].indexOf('/characters/') >= 0) { const id = decodeURIComponent(u.split('?')[0].split('/characters/')[1] || ''); if (window.__charNames[id]) return json({ id, name: window.__charNames[id] }); }
   if (u.includes('/chats/chat1?messages=false')) return json({ id: 'chat1', name: 'Mar 3, 2026, 4:12:09 PM', character_id: 'c', metadata: {} });
   // A picture for the character and for one persona, drawn in one color
   // each, so a check can tell which it got.
@@ -349,6 +354,10 @@ window.__fetch = async (url, init) => {
   // window.__msgAudio: audio Lumiverse saved on m1. A DELETE of an
   // attachment is kept in window.__attachDropped.
   if (u.includes('/attachments/')) { (window.__attachDropped = window.__attachDropped || []).push({ url: u, method: (init && init.method) || 'GET' }); return json({}); }
+  // window.__onlyMessages: the chat's messages, in place of m1. With
+  // window.__messagesFail, the read fails.
+  if (u.includes('/messages') && window.__messagesFail) return new Response('{}', { status: 500 });
+  if (u.includes('/messages') && window.__onlyMessages) return json({ data: window.__onlyMessages, total: window.__onlyMessages.length });
   if (u.includes('/messages')) return json({ data: [{ id: 'm1', name: 'Ysolde Marrow-Kestrel of the Lower Quays', is_user: false, content: 'text', swipe_id: 0, extra: { attachments: window.__msgAudio || [] } }].concat(window.__moreMessages || []), total: 1 + (window.__moreMessages || []).length });
   // window.__quota429: that many lines come back with Google's rate limit
   // answer, as Lumiverse passes it on.
@@ -2737,6 +2746,61 @@ if (section("voiced in this chat")) {
     await page.evaluate(() => window.__widget.querySelector('[data-p="more"]').click());
     await page.waitForTimeout(700);
     check((await ids()) === "n,a,b,c", where + ": opened, it lists the persona heard here and nobody from another story");
+    check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // People this chat has who are not in the cast yet are listed with a row
+  // of their own. Nobody found, or a chat that cannot be read, gives a line
+  // and never the whole cast.
+  const cases = [
+    { name: "someone new", pre: () => { window.__chatRecord = { id: "chat1", character_id: null, metadata: {} }; window.__onlyMessages = [{ id: "m1", name: "Corvin Ashdown", is_user: false, content: "text", swipe_id: 0 }]; window.__chatPeople = { chat1: { names: [], found: ["Tamsin Reed"], narration: false } }; } },
+    { name: "nobody found", pre: () => { window.__chatRecord = { id: "chat1", character_id: null, metadata: {} }; window.__onlyMessages = []; window.__chatPeople = { chat1: { names: [], narration: false } }; } },
+    { name: "cannot be read", pre: () => { window.__messagesFail = true; window.__chatPeopleFail = true; } },
+    { name: "a temporary chat", pre: () => { window.__chatRecord = { id: "chat1", character_id: null, metadata: { temporary: true } }; window.__onlyMessages = [{ id: "m1", name: "Assistant", is_user: false, content: "text", swipe_id: 0 }, { id: "m2", name: "User", is_user: true, content: "hi", swipe_id: 0 }]; window.__chatPeople = { chat1: { names: [], found: ["Tamsin Reed"], narration: false } }; } },
+    { name: "a group before anyone wrote", pre: () => { window.__chatRecord = { id: "chat1", character_id: null, metadata: { group: true, character_ids: ["g1", "g2"] } }; window.__charNames = { g1: "Odile Fenwick", g2: "Ysolde Marrow-Kestrel of the Lower Quays" }; window.__onlyMessages = []; window.__chatPeople = { chat1: { names: [], narration: false } }; } },
+    { name: "no chat open", pre: () => {} },
+  ];
+  for (const size of SIZES) for (const c of cases) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, c.pre);
+    const where = size.name + ", " + c.name;
+    // Leaving the chat for the home screen, which Foley sees within a second.
+    if (c.name === "no chat open") {
+      await page.evaluate(() => { window.__ctx.getActiveChat = () => null; });
+      await page.waitForTimeout(1300);
+    }
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    await page.evaluate(() => { window.__widget.querySelector(".af-float").click(); });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.__widget.querySelector('[data-p="fold"]').click());
+    await page.waitForTimeout(900);
+    const look = () => page.evaluate(() => ({
+      cast: [...window.__widget.querySelectorAll(".af-pl-ch[data-person]")].filter((ch) => !ch.closest("[hidden]")).map((ch) => ch.dataset.person + (ch.dataset.off === "true" ? ":off" : "")).join(","),
+      fresh: [...window.__widget.querySelectorAll(".af-pl-ch[data-new-person]")].map((ch) => ch.dataset.newPerson + "|" + ch.querySelector(".af-pl-state").textContent).join(","),
+      line: (window.__widget.querySelector(".af-pl-wait") || {}).textContent || "",
+      more: !!window.__widget.querySelector('[data-p="more"]'),
+    }));
+    const got = await look();
+    if (c.name === "someone new") {
+      check(got.cast === "" && got.fresh === "Corvin Ashdown|Not in the cast yet,Tamsin Reed|Not in the cast yet" && !got.more && !got.line, where + ": the people this chat has who are not in the cast yet are listed, and nobody else (" + JSON.stringify(got) + ")");
+      await page.evaluate(() => window.__widget.querySelector('.af-pl-ch[data-new-person="Corvin Ashdown"] button').click());
+      await page.waitForTimeout(600);
+      const after = await look();
+      const kept = await page.evaluate(() => (window.__settings.cast || []).filter((m) => m.name === "Corvin Ashdown").map((m) => m.kind + "," + m.muted));
+      check(/:off$/.test(after.cast) && after.fresh === "Tamsin Reed|Not in the cast yet" && kept.join() === "character,true", where + ": turning them off adds them to the cast with Do not voice on (" + JSON.stringify(after) + " " + kept.join() + ")");
+    } else if (c.name === "a temporary chat") {
+      check(got.cast === "" && got.fresh === "" && !got.more && /^A temporary chat has no character or persona/.test(got.line), where + ": nobody from it is offered for the cast, and a line says why (" + JSON.stringify(got) + ")");
+    } else if (c.name === "a group before anyone wrote") {
+      check(got.cast === "a" && got.fresh === "Odile Fenwick|Not in the cast yet" && !got.line, where + ": the chat's own characters are listed before anyone wrote, in the cast or not (" + JSON.stringify(got) + ")");
+    } else if (c.name === "no chat open") {
+      check(got.cast === "" && got.fresh === "" && /^No chat is open\./.test(got.line), where + ": a line says no chat is open (" + JSON.stringify(got) + ")");
+    } else if (c.name === "nobody found") {
+      check(got.cast === "" && got.fresh === "" && !got.more && /^Nobody from this chat is in the cast yet\./.test(got.line), where + ": a line says nobody was found, and the cast is not listed (" + JSON.stringify(got) + ")");
+    } else {
+      check(got.cast === "" && got.fresh === "" && !got.more && /could not read who is in this chat/.test(got.line), where + ": a line says the chat could not be read, and the cast is not listed (" + JSON.stringify(got) + ")");
+    }
     check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }

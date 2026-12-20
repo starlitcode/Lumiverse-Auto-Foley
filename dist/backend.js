@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.31.1';
+const VERSION = '1.32.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -7211,7 +7211,44 @@ async function panelRequest(p, userId) {
                             names.push(l.speaker);
                     }
                 }
-                return answer({ type: 'chat_people', names: names.slice(0, 500), narration });
+                // The chat's latest messages, read the way a reply is read before it
+                // is directed: who the text says speaks, who speaks in script style,
+                // and who in the cast it names. So the list shows them before any
+                // reply in this chat was read. Someone the text says speaks who is
+                // not in the cast is sent back under found, as Find speakers would
+                // add them.
+                const found = [];
+                const texts = Array.isArray(p.texts) ? p.texts.slice(-60) : [];
+                if (texts.length) {
+                    const skip = s.skipOn ? skipsFor(s.skipPatterns) : { list: [], bad: [] };
+                    const bound = await boundPairs(userId);
+                    const add = (n) => {
+                        if (n && names.indexOf(n) < 0)
+                            names.push(n);
+                    };
+                    for (const t of texts) {
+                        const raw = str(t && t.text, 40000);
+                        if (!raw)
+                            continue;
+                        const author = str(t && t.name, 80).trim() || 'Someone';
+                        const segs = splitSegments(raw, { extra: s.extraThinkTags, bound, skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, quotedWords: s.quotedWords, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces, ooc: s.oocRead, boxes: s.boxRead });
+                        if (segs.some((g) => g.kind === 'narration'))
+                            narration = true;
+                        const scene = readScene(segs, s.cast, author);
+                        for (const n of Object.values(scene.named))
+                            if (findMember(s.cast, n))
+                                add(n);
+                        for (const v of Object.values(scene.script))
+                            add(v.name);
+                        for (const n of scene.inScene)
+                            add(n);
+                        if (s.findSpeakers)
+                            for (const n of scene.found)
+                                if (found.indexOf(n) < 0 && !findMember(s.cast, n))
+                                    found.push(n);
+                    }
+                }
+                return answer({ type: 'chat_people', names: names.slice(0, 500), found: found.slice(0, 40), narration });
             }
             case 'kept_edit': {
                 // A saved script's name or folder, from Saved audio. An empty name
