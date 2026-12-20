@@ -244,11 +244,11 @@ The two questions the Decision model is asked are in the Director tab, under **U
 
 ## The prompt
 
-The Director tab shows the whole prompt. You can change any of it.
+The Director tab shows the whole prompt. The built-in one, **A director**, can be read but not changed. To change it, save a copy under [Saved prompts](#saved-prompts), and change the copy.
 
 - **Send it as** sends the prompt as the system message, the default, or as a user or assistant message. Some models follow a prompt better as a user message. The message itself is always sent as user.
 - **Where it goes** sends the prompt **First** (the default), before the message, or **After the message**, so it is the last thing read before the answer.
-- **Back to the built-in prompt** puts the built-in one back. It asks first, since there is no undo. When the prompt is already the built-in one, it says so and changes nothing.
+- **Back to the built-in prompt**, on a copy of your own, puts the built-in text back in it. It asks first, since there is no undo. When the prompt is already the built-in one, it says so and changes nothing.
 - When an update changes the built-in prompt, notes, questions or patterns, and you have your own version of one, a notice on every tab says so. Your version is not changed. **Got it** hides the notice. On the built-in text, you get the new wording with no notice.
 - When an update changes a default setting you were on, a notice says what changed and why. **Take it** moves you to the new default. **Keep mine** leaves your value.
 - The message and the cast are always sent with it as JSON. Your prompt should say what to do with them, and ask for the same JSON answer.
@@ -271,7 +271,28 @@ The built-in prompt's main points:
 ### Sharing the prompt
 
 - **Share the prompt and notes**, under the prompt on the Director tab, saves a file, `auto-foley-director.json`. It holds the prompt, the notes for asking again and for each voice engine, the Decision questions, the patterns to leave out, and where each is sent. It never holds the cast, keys or anything from a chat.
-- **Add from a file** asks first, then uses the prompt, notes, questions and patterns in the file in place of yours. Share yours first if you want a way back.
+- **Add from a file** asks first. The prompt, notes and questions in the file are saved as a new preset, **Shared prompt**, and loaded. Your own presets are kept. The patterns to leave out in the file replace yours.
+### Saved prompts
+
+**Saved prompts**, under the prompt on the Director tab, keeps more than one version of the prompt under a name, so you can switch between them. For example, a short prompt for a small model on your own computer, and the full one for a model online.
+
+- A preset holds what is on the Director tab: the prompt, the notes for asking again and for each voice engine, the Decision questions, and where each is sent. The patterns to leave out are not in it, since they decide what is read in every chat, whatever the prompt.
+- **A director** is the built-in prompt. It is always in the list. It can be read but not changed, renamed or deleted. To change it, type a name and press **Save as new**. The copy is yours and can be changed.
+- **Picking a preset loads it.** The prompt on the tab changes at once.
+- **Connection to load with it** is optional. Loading the preset also picks that connection under **Which connection**. **None** leaves it as it is. If the connection was deleted, the preset still loads, and the card says which connection it wanted.
+- When you change a preset of your own after loading it, a note under the picker says how to keep the change.
+- If you changed the Director's prompt, notes or questions before presets were added, they are saved as a preset called **My Director prompt**, and it is picked. Nothing you wrote is lost.
+- Presets follow your account, and go in an export with **The Director’s prompt and notes**. **Start again** on that part deletes them.
+
+The buttons:
+
+- **Put it back** shows after a load. It puts back what you had before the load, with the connection.
+- **Load it again** loads the picked preset again, and drops changes you did not save.
+- **Update selected** saves what is on the tab over the picked preset, with the connection picked under it.
+- **Delete** deletes the picked preset after asking, and loads **A director** in its place.
+- **Save as new** saves what is on the tab under the name in the box.
+- **Rename selected** gives the picked preset the name in the box. Only the name changes.
+
 ## The one thing it does not direct
 
 The built-in prompt tells the Director that the tone of the story is yours. Then it says who a sex scene is between. This is the paragraph, word for word:

@@ -82,7 +82,7 @@ No. Leave **Voice** on **Picked when they first speak**. The first time that per
 
 **Does turning someone off in the floating player turn them off in every chat?**
 
-Yes. The microphone in **Who is voiced** is the same switch as **Do not voice** on their card, and it is saved on the person, not the chat. Groups only sort the Cast tab, so putting someone in a group does not keep them quiet. You do not need to turn off the characters from another story: only the people who speak in a message are voiced. **Who is voiced** lists the people in the message first, and the rest of the cast is folded under **Everyone else**. See [The floating player](stage.md#the-floating-player).
+Yes. The microphone in **Who is voiced** is the same switch as **Do not voice** on their card, and it is saved on the person, not the chat. Groups only sort the Cast tab, so putting someone in a group does not keep them quiet. You do not need to turn off the characters from another story: only the people who speak in a message are voiced. **Who is voiced** lists the people in the message first. The rest of the people heard in this chat are folded under **Everyone else in this chat**. See [The floating player](stage.md#the-floating-player).
 
 **Why did someone new get a voice I did not pick?**
 
@@ -115,6 +115,14 @@ The Director changed a word in it, so the line was read as written: spoken as it
 **Why does the wrong person say a line?**
 
 Add the other names the story uses for them under **Also called** on their card. A Decision model can also help pick speakers. See [How speakers are found](director.md#how-speakers-are-found).
+
+**Can I keep more than one Director prompt?**
+
+Yes. On the Director tab, **Saved prompts** keeps the prompt and its notes under a name, and can pick a connection when one is loaded. Picking a preset loads it. See [Saved prompts](director.md#saved-prompts).
+
+**Can the Decision model have its own samplers, such as temperature?**
+
+No. Lumiverse sends a Decision model only the message and the questions, and takes no samplers for it. The Director's samplers are on the Director tab. See [The Decision model](director.md#the-decision-model).
 
 **Do I need the Director to know who speaks?**
 

@@ -1858,6 +1858,36 @@ describe("cast groups", () => {
   });
 });
 
+describe("Director presets", () => {
+  const body = { prompt: "Read the harbor scenes slowly.", promptRole: "user", askNotes: { refused: "Try once more." }, engineNotes: {}, decisionQuestions: {}, skipPatterns: "^OOC", promptPlace: "sideways" };
+  test("are kept with their prompt, checked, and a name is kept once", async () => {
+    const h = host();
+    await h.ask({ type: "save", settings: { directorPreset: "Harbor", directorPresets: [{ name: "Harbor", connection: "k1", connectionName: "Home box", body }, { name: "Harbor", body: {} }, { name: "  ", body: {} }, "loose"] } });
+    const saved = JSON.parse(h.files.get("u1/settings.json"));
+    expect(saved.directorPresets.length).toBe(1);
+    expect(saved.directorPresets[0].name).toBe("Harbor");
+    expect(saved.directorPresets[0].connection).toBe("k1");
+    expect(saved.directorPresets[0].body.prompt).toBe("Read the harbor scenes slowly.");
+    expect(saved.directorPresets[0].body.promptRole).toBe("user");
+    expect(saved.directorPresets[0].body.promptPlace).toBe("first");
+    expect("skipPatterns" in saved.directorPresets[0].body).toBe(false);
+    expect(saved.directorPreset).toBe("Harbor");
+  });
+
+  test("Start again on the prompt takes them, and on settings keeps them", async () => {
+    const h = host();
+    await h.ask({ type: "save", settings: { directorPreset: "Harbor", directorPresets: [{ name: "Harbor", body }] } });
+    await h.ask({ type: "reset", parts: ["settings"] });
+    let saved = JSON.parse(h.files.get("u1/settings.json"));
+    expect(saved.directorPresets.length).toBe(1);
+    expect(saved.directorPreset).toBe("Harbor");
+    await h.ask({ type: "reset", parts: ["prompt"] });
+    saved = JSON.parse(h.files.get("u1/settings.json"));
+    expect(saved.directorPresets).toEqual([]);
+    expect(saved.directorPreset).toBe("");
+  });
+});
+
 describe("sounds that make sense where they are", () => {
   const msg = { type: "direct", chatId: "c1", messageId: "m6", swipeId: 0, name: "Pell Darrow", text: 'Pell slammed the cellar door. "Stay put." She sat by the window.' };
   const answer = JSON.stringify({
@@ -2655,6 +2685,23 @@ describe("a read that fails never writes", () => {
 describe("saved audio", () => {
   const good = JSON.stringify({ lines: [{ i: 0, speaker: "Oriel", text: "[quietly] Lanterns up." }] });
   const msg = { type: "direct", chatId: "c4", messageId: "m20", swipeId: 0, name: "Oriel", text: '"Lanterns up."' };
+
+  test("says who was heard in one chat, and only that chat", async () => {
+    const two = JSON.stringify({ lines: [{ i: 0, speaker: "Narrator", text: "Rain on the dock." }, { i: 1, speaker: "Brannoch", text: "Lanterns up." }] });
+    const h = host({ answers: [two, good] });
+    await h.ask(Object.assign({}, msg, { text: 'Rain on the dock. "Lanterns up."' }));
+    await h.ask(Object.assign({}, msg, { chatId: "c9", messageId: "m90", name: "Wenna" }));
+    const said = (await h.ask({ type: "chat_people", chatId: "c4" })).find((m: any) => m.type === "chat_people");
+    expect(said.names).toContain("Oriel");
+    expect(said.names).not.toContain("Wenna");
+    expect(said.narration).toBe(true);
+    const other = (await h.ask({ type: "chat_people", chatId: "c9" })).find((m: any) => m.type === "chat_people");
+    expect(other.names).toContain("Wenna");
+    expect(other.names).not.toContain("Brannoch");
+    expect(other.narration).toBe(false);
+    const none = (await h.ask({ type: "chat_people", chatId: "c-new" })).find((m: any) => m.type === "chat_people");
+    expect(none.names).toEqual([]);
+  });
 
   test("lists a saved script with who, when, its chat and its first line", async () => {
     const h = host({ answers: [good] });

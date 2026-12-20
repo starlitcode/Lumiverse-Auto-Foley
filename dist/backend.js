@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.30.2';
+const VERSION = '1.31.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -104,6 +104,8 @@ const DEFAULT_SETTINGS = {
     rateWaits: 2,
     askNote: false,
     askNotes: {},
+    directorPresets: [],
+    directorPreset: '',
     applauseOn: false,
     applauseForAi: true,
     applauseForUser: false,
@@ -801,6 +803,36 @@ function cleanSamplerInput(raw) {
 }
 const RESET_PARTS = ['settings', 'prompt', 'cast', 'chats', 'sounds', 'audio', 'key'];
 const KEEP_AUDIO_CHOICES = [0, 50, 100, 250, 500];
+function cleanDirectorBody(b) {
+    const r = b && typeof b === 'object' ? b : {};
+    return {
+        prompt: str(r.prompt, PROMPT_MAX),
+        promptRole: pick(r.promptRole, ['system', 'user', 'assistant'], 'system'),
+        askNotes: cleanNotes(r.askNotes),
+        askNoteRole: pick(r.askNoteRole, ['system', 'user', 'assistant'], 'user'),
+        engineNotes: cleanEngineNotes(r.engineNotes),
+        engineNoteRole: pick(r.engineNoteRole, ['rules', 'system', 'user', 'assistant'], 'rules'),
+        promptPlace: pick(r.promptPlace, ['first', 'after_message'], 'first'),
+        engineNotePlace: pick(r.engineNotePlace, ['after_prompt', 'before_prompt', 'after_message'], 'after_prompt'),
+        askNotePlace: pick(r.askNotePlace, ['last', 'before_message', 'first'], 'last'),
+        decisionQuestions: cleanQuestions(r.decisionQuestions),
+    };
+}
+// A name is kept once, and an empty name is dropped.
+function cleanDirectorPresets(v) {
+    const out = [];
+    for (const x of Array.isArray(v) ? v : []) {
+        if (!x || typeof x !== 'object')
+            continue;
+        const name = str(x.name, 200).trim();
+        if (!name || out.some((p) => p.name === name))
+            continue;
+        out.push({ name, connection: str(x.connection, 80), connectionName: str(x.connectionName, 200), body: cleanDirectorBody(x.body) });
+        if (out.length >= 200)
+            break;
+    }
+    return out;
+}
 function cleanNotes(v) {
     const out = {};
     if (!v || typeof v !== 'object')
@@ -1126,6 +1158,8 @@ function cleanSettings(raw) {
         rateWaits: Math.round(num(r.rateWaits, 0, 5, d.rateWaits)),
         askNote: bool(r.askNote, d.askNote),
         askNotes: cleanNotes(r.askNotes),
+        directorPresets: cleanDirectorPresets(r.directorPresets),
+        directorPreset: str(r.directorPreset, 200),
         applauseOn: bool(r.applauseOn, d.applauseOn),
         applauseForAi: bool(r.applauseForAi, d.applauseForAi),
         applauseForUser: bool(r.applauseForUser, d.applauseForUser),
@@ -7139,6 +7173,30 @@ async function panelRequest(p, userId) {
                 });
                 return answer({ type: 'kept_list', list });
             }
+            case 'chat_people': {
+                // Who has been heard in one chat: the speakers and authors of the
+                // scripts kept for it, and whether it had narration. The floating
+                // player lists these people under Everyone else.
+                const chatId = str(p.chatId, 200);
+                const s = await loadSettings(userId);
+                await readKeptScripts(userId || '', s);
+                const names = [];
+                let narration = false;
+                for (const x of scripts[userId || ''] || []) {
+                    const sc = x.script;
+                    if (!chatId || String(sc.chatId || '') !== chatId)
+                        continue;
+                    if (sc.author && names.indexOf(sc.author) < 0)
+                        names.push(sc.author);
+                    for (const l of sc.lines) {
+                        if (l.kind === 'narration')
+                            narration = true;
+                        else if (l.kind === 'speech' && l.speaker && names.indexOf(l.speaker) < 0)
+                            names.push(l.speaker);
+                    }
+                }
+                return answer({ type: 'chat_people', names: names.slice(0, 500), narration });
+            }
             case 'kept_edit': {
                 // A saved script's name or folder, from Saved audio. An empty name
                 // goes back to the one made from whose script it is.
@@ -8037,7 +8095,7 @@ async function panelRequest(p, userId) {
                     bgsOk = (await dropVideoBgs(s, userId)) && (await dropMarkPics(s, userId)) && (await dropStickers(s, userId)) && bgsOk;
                 }
                 if (parts.indexOf('settings') >= 0) {
-                    const keep = { cast: s.cast, groups: s.groups, moodList: s.moodList, prompt: s.prompt, promptRole: s.promptRole, engineNoteRole: s.engineNoteRole, askNoteRole: s.askNoteRole, promptPlace: s.promptPlace, engineNotePlace: s.engineNotePlace, askNotePlace: s.askNotePlace, askNotes: s.askNotes, engineNotes: s.engineNotes, decisionQuestions: s.decisionQuestions, exportParts: s.exportParts, importParts: s.importParts, resetParts: s.resetParts, builtInSeen: s.builtInSeen, movedSeen: s.movedSeen, chatsOff: s.chatsOff };
+                    const keep = { cast: s.cast, groups: s.groups, moodList: s.moodList, prompt: s.prompt, promptRole: s.promptRole, engineNoteRole: s.engineNoteRole, askNoteRole: s.askNoteRole, promptPlace: s.promptPlace, engineNotePlace: s.engineNotePlace, askNotePlace: s.askNotePlace, askNotes: s.askNotes, engineNotes: s.engineNotes, decisionQuestions: s.decisionQuestions, directorPresets: s.directorPresets, directorPreset: s.directorPreset, exportParts: s.exportParts, importParts: s.importParts, resetParts: s.resetParts, builtInSeen: s.builtInSeen, movedSeen: s.movedSeen, chatsOff: s.chatsOff };
                     Object.assign(s, fresh, keep);
                 }
                 if (parts.indexOf('prompt') >= 0) {
@@ -8051,6 +8109,8 @@ async function panelRequest(p, userId) {
                     s.promptPlace = 'first';
                     s.engineNotePlace = 'after_prompt';
                     s.askNotePlace = 'last';
+                    s.directorPresets = [];
+                    s.directorPreset = '';
                 }
                 if (parts.indexOf('cast') >= 0) {
                     // Each mood picture is a file of its own, found from the cast.

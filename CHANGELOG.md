@@ -6,17 +6,24 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.30.2
+## 1.31.0
 
 _2026-12-19_
 
+### Added
+
+- **Who is voiced lists only the people heard in this chat.** In the floating player, the people in the message come first, as before. **Everyone else in this chat** now lists only the rest of the people heard in the chat on screen, so the cast of another story is left out. Someone counts as heard here once a message in this chat was written or performed with them in it. The whole cast is still on the Cast tab. Suggested by a Discord user.
+- **Saved prompts for the Director.** Under the prompt on the Director tab, **Saved prompts** keeps the prompt and its notes under a name, so you can switch between them, such as a short prompt for a small model on your own computer. A preset can also pick a connection when it is loaded. The buttons work as Auto Refine's presets do: **Put it back**, **Load it again**, **Update selected**, **Delete**, **Save as new** and **Rename selected**.
+
 ### Fixed
 
+- **The floating player's corner filled in at once as it opened.** The opening circle could end short of the bottom-right corner when the player grew while it opened, and the corner and the shadow then showed in one frame. The circle now follows the player's size and reaches past its shadow.
 - **A message under a button closed and opened again at every tap.** A second tap on a button that says the same thing, such as **Back to defaults** in the Mixer, made its message close and open again, and the rows under it moved up and down. The message now stays where it is, and new words take its place without the rows jumping. Auto Refine and Auto Retry have the same fix.
 - **A long notification was cut off.** Lumiverse shows at most 500 characters of a notification, so a longer warning lost its end, such as what Lumiverse said went wrong. A longer one now ends at a whole sentence and says that the Log has the whole message, and the Log has all of it. Each notification also stays up long enough to read it, up to 30 seconds. Auto Refine and Auto Retry have the same fix.
 
 ### Changed
 
+- **The built-in Director prompt is read-only, and is called A director.** As in Auto Refine, the built-in prompt can be read but not changed. To change it, save a copy under **Saved prompts**. If you had changed the prompt, notes or questions, they are saved as a preset called **My Director prompt** and picked, so nothing is lost. **Add from a file** now saves the shared prompt as a new preset, and keeps yours.
 - **The light edge along the bottom of a button stays while it is pressed.** It went off and on in one frame at each press, which read as a flicker on a phone. A pressed button still goes down and springs back. This holds for every button, and for the buttons in the notice for a Lumiverse on main. Auto Refine and Auto Retry have the same change.
 - **Sounds is now called Add sounds, and its volume is gray while it is off.** In the floating player, the switch for sound effects sat beside the **Sounds** volume, with the same name. The switch is now **Add sounds**, on the Director tab as well. While it is off, the **Sounds** volume and its **Mute** are gray and locked in the Mixer and the player, since no sounds are played.
 - **The Director's built-in prompt and engine notes follow their own rules.** They used words such as "just" and "actually", a few stock phrases, and the "not in a tag and not in a style" pattern the prompt tells the Director to avoid. They are reworded, and a line that repeated the **max_tags** rule is taken out. If you use your own version of the prompt or the engine notes, you are told that the built-in text has changed.

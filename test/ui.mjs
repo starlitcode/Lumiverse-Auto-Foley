@@ -229,6 +229,9 @@ function answer(msg) {
     // Lumiverse closes its drawer when asked. window.__drawerLumi draws the
     // drawer as Lumiverse does, over the app overlay.
     case 'close_drawer': { window.__drawerCloses = (window.__drawerCloses || 0) + 1; if (window.__drawerLumi) document.getElementById('drawer').style.display = 'none'; return reply({ type: 'close_drawer', ok: !window.__drawerStays }); }
+    // window.__chatPeople: who was heard in each chat, by its id. With none
+    // set, everyone in the cast was heard.
+    case 'chat_people': { const v = (window.__chatPeople || {})[msg.chatId]; return reply(Object.assign({ type: 'chat_people' }, v || { names: ['Ferryman', 'Wyn'], narration: true })); }
     case 'kept_list': return reply({ type: 'kept_list', list: window.__keptList || [] });
     // Projects, as the backend keeps them: an index and one file each.
     case 'project_list': return reply({ type: 'projects', ok: true, list: JSON.parse(JSON.stringify(window.__projIndex || [])), folders: [] });
@@ -2591,7 +2594,7 @@ if (section("voice call")) {
     check(quiet.length === 4 && !quietMore, where + ": with no message yet, everyone is listed");
     const order = live.map((r) => r.id).join(",");
     const more = await page.evaluate(() => { const b = window.__widget.querySelector('[data-p="more"]'); return b ? b.textContent : ""; });
-    check(order === "n,a,b" && /Everyone else \(1\)/.test(more), where + ": during a message, its people are listed in the order they speak, with Everyone else (1) under them (" + order + " | " + more + ")");
+    check(order === "n,a,b" && /Everyone else in this chat \(1\)/.test(more), where + ": during a message, its people are listed in the order they speak, with Everyone else (1) under them (" + order + " | " + more + ")");
     const grow = await page.evaluate(async () => {
       window.__widget.querySelector('[data-p="more"]').click();
       await new Promise((r) => setTimeout(r, 90));
@@ -2635,6 +2638,69 @@ if (section("voice call")) {
     check(muted.off === "true" && muted.state === "Not voiced" && muted.badge === "grid", where + ": someone not voiced has a red mic on their picture and says Not voiced (" + JSON.stringify(muted) + ")");
     const m = await page.evaluate(MEASURE, size.touch);
     check(!m.overflow.length, where + ": the list fits. " + m.overflow.slice(0, 2).join("; "));
+    check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
+if (section("player circle")) {
+  console.log("The floating player's opening circle reaches past its far corner, even when the player grows as it opens");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    const where = size.name;
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(300);
+    const got = await page.evaluate(async () => {
+      window.__widget.querySelector(".af-float").click();
+      const card = window.__widget.querySelector(".af-pl");
+      const anim = card && card.getAnimations().find((a) => a.effect && a.effect.getKeyframes().some((k) => /circle/.test(k.clipPath || "")));
+      if (!anim) return { none: true };
+      // The player grows while the circle opens, as its rows fill in.
+      await new Promise((r) => setTimeout(r, 60));
+      const tall = document.createElement("div");
+      tall.style.height = "260px";
+      card.appendChild(tall);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const last = anim.effect.getKeyframes().slice(-1)[0].clipPath;
+      const m = /circle\(([\d.]+)px at ([\d.-]+)px ([\d.-]+)px\)/.exec(last);
+      const r = Number(m[1]), x = Number(m[2]), y = Number(m[3]);
+      const corner = Math.hypot(Math.max(x, card.offsetWidth - x), Math.max(y, card.offsetHeight - y));
+      return { r, corner };
+    });
+    check(!got.none && got.r >= got.corner + 40, where + ": the circle ends past the far corner and the shadow (" + JSON.stringify(got) + ")");
+    check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
+if (section("voiced in this chat")) {
+  console.log("Who is voiced lists only the people heard in the chat on screen");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    const where = size.name;
+    // In this chat the persona and the narrator were heard, and Ysolde wrote
+    // its messages. The Ferryman belongs to another story.
+    await page.evaluate(() => { window.__chatPeople = { chat1: { names: ["Wyn"], narration: true } }; });
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    await page.evaluate(() => { window.__wav = [0.2, 3]; window.__clipMs = 6000; window.__widget.querySelector(".af-float").click(); });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.__widget.querySelector('[data-p="fold"]').click());
+    await page.waitForTimeout(700);
+    const ids = () => page.evaluate(() => [...window.__widget.querySelectorAll(".af-pl-ch")].filter((ch) => !ch.closest("[hidden]")).map((ch) => ch.dataset.person).join(","));
+    const quiet = await ids();
+    check(quiet === "n,c,a", where + ": with no message yet, only the people heard in this chat are listed, in cast order (" + quiet + ")");
+    await page.evaluate(() => window.__widget.querySelector('[data-p="play"]').click());
+    await page.waitForTimeout(1500);
+    const more = await page.evaluate(() => { const b = window.__widget.querySelector('[data-p="more"]'); return b ? b.textContent : ""; });
+    check((await ids()) === "n,a,b" && /Everyone else in this chat \(1\)/.test(more), where + ": the message's people come first, and Everyone else in this chat counts only the rest heard here (" + more + ")");
+    await page.evaluate(() => window.__widget.querySelector('[data-p="more"]').click());
+    await page.waitForTimeout(700);
+    check((await ids()) === "n,a,b,c", where + ": opened, it lists the persona heard here and nobody from another story");
     check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
@@ -5795,6 +5861,81 @@ if (section("play in sight")) {
     check(said && /Making the video|Getting the/.test(first), where + ": making a video says so, in sight (" + first + ")");
     check(first !== later, where + ": and what it says moves on (" + first + " then " + later + ")");
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("director presets")) {
+  console.log("Director presets: A director is read-only, and a copy is saved, loaded with a connection, put back, updated, renamed and deleted");
+  for (const size of SIZES) {
+    const where = size.name;
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__llmList = [{ id: "l1", name: "Fast helper", model: "maker/tiny" }, { id: "l2", name: "Home box", model: "local-small" }]; });
+    await page.click('.af-tab[data-tab="director"]');
+    await page.waitForTimeout(500);
+    const pick = () => page.evaluate(() => document.querySelector("[data-af-dirpresets] select").value);
+    const said = () => page.evaluate(() => (document.querySelector("[data-af-presetsaid]") || {}).textContent || "");
+    const press = async (w) => { await page.evaluate((w) => document.querySelector('[data-af-preset="' + w + '"]').click(), w); await page.waitForTimeout(450); };
+    const prompt = 'textarea[aria-label="The Director’s prompt"]';
+    const locked = () => page.evaluate(() => {
+      const ta = document.querySelector('textarea[aria-label="The Director’s prompt"]');
+      const backs = [...document.querySelectorAll("[data-af-dirpart] button")].filter((b) => /^Back to/.test(b.textContent.trim()) && !b.hidden);
+      const notes = [...document.querySelectorAll("[data-af-engine-note] textarea")];
+      return { prompt: ta.readOnly, backs: backs.length, notes: notes.length > 0 && notes.every((t) => t.readOnly), seg: [...document.querySelectorAll("[data-af-dirpart] .af-seg button")].every((b) => b.disabled) };
+    });
+    const label = await page.evaluate(() => document.querySelector("[data-af-dirpresets] select").selectedOptions[0].textContent);
+    check((await pick()) === "__builtin" && label === "A director", where + ": the built-in prompt is picked, named A director (" + label + ")");
+    const was = await locked();
+    check(was.prompt && was.notes && was.seg && was.backs === 0, where + ": A director is read-only: the prompt, the engine notes and where they go cannot be changed (" + JSON.stringify(was) + ")");
+    await page.fill("[data-af-presetname]", "Small model");
+    await page.selectOption('[data-af-dirpresets] select >> nth=1', "l2");
+    await page.waitForTimeout(300);
+    await press("new");
+    const kept = await page.evaluate(() => JSON.parse(JSON.stringify(window.__settings.directorPresets || [])));
+    check(kept.length === 1 && kept[0].name === "Small model" && kept[0].connection === "l2" && (await pick()) === "Small model", where + ": Save as new keeps a copy with the connection, and picks it (" + JSON.stringify(kept.map((k) => [k.name, k.connection])) + ")");
+    check(/^Saved Small model\.$/.test(await said()) && !(await locked()).prompt, where + ": it says so, and the copy can be changed (" + (await said()) + ")");
+    await page.fill(prompt, "Read the harbor scenes slowly, with long stops.");
+    await page.waitForTimeout(500);
+    const drift = await page.evaluate(() => (document.querySelector("[data-af-presetdrift]") || {}).textContent || "");
+    check(/changed the prompt since loading Small model/.test(drift), where + ": a change says how to keep it (" + drift + ")");
+    await press("update");
+    check((await page.evaluate(() => window.__settings.directorPresets[0].body.prompt)).startsWith("Read the harbor") && /^Updated Small model\.$/.test(await said()), where + ": Update selected saves the change (" + (await said()) + ")");
+    await page.selectOption('[data-af-dirpresets] select >> nth=0', "__builtin");
+    await page.waitForTimeout(500);
+    check((await page.evaluate(() => window.__settings.prompt)) === "" && (await locked()).prompt, where + ": picking A director loads it, read-only");
+    await press("undo");
+    check((await page.evaluate(() => window.__settings.prompt)).startsWith("Read the harbor") && (await pick()) === "Small model", where + ": Put it back restores what was there");
+    await page.selectOption('[data-af-dirpresets] select >> nth=0', "__builtin");
+    await page.waitForTimeout(400);
+    await page.evaluate(() => { window.__settings.directorConnection = ""; });
+    await page.selectOption('[data-af-dirpresets] select >> nth=0', "Small model");
+    await page.waitForTimeout(500);
+    const loaded = await page.evaluate(() => ({ prompt: window.__settings.prompt, conn: window.__settings.directorConnection }));
+    check(loaded.prompt.startsWith("Read the harbor") && loaded.conn === "l2", where + ": loading a preset loads its prompt and picks its connection (" + loaded.conn + ")");
+    await press("update");
+    check(/already holds this\. Nothing changed\./.test(await said()), where + ": Update selected with nothing changed says so (" + (await said()) + ")");
+    await page.fill("[data-af-presetname]", "a director");
+    await press("new");
+    check(/belongs to a built-in prompt/.test(await said()), where + ": the built-in name is refused (" + (await said()) + ")");
+    await page.fill("[data-af-presetname]", "Local");
+    await press("rename");
+    check((await page.evaluate(() => window.__settings.directorPresets.map((p) => p.name).join())) === "Local" && (await pick()) === "Local" && /^Renamed\.$/.test(await said()), where + ": Rename selected renames it (" + (await said()) + ")");
+    await page.evaluate(() => { window.__confirmNo = false; });
+    await press("delete");
+    check((await page.evaluate(() => (window.__settings.directorPresets || []).length)) === 0 && /^Deleted Local\.$/.test(await said()) && (await pick()) === "__builtin" && (await page.evaluate(() => window.__settings.prompt)) === "", where + ": Delete removes the preset and loads A director (" + (await said()) + ")");
+    const m = await page.evaluate(MEASURE, size.touch);
+    check(!m.overflow.length && !m.small.length, where + ": the card fits. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // Someone who changed the Director's prompt before presets keeps it as a
+  // preset of their own, picked, so nothing is lost and nothing is read-only.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, () => { window.__settings = Object.assign({}, window.__settings, { prompt: "My own words for the booth.", engineNotes: { eleven_v3: "Tags in brackets." } }); });
+    await page.click('.af-tab[data-tab="director"]');
+    await page.waitForTimeout(600);
+    const got = await page.evaluate(() => ({ presets: JSON.parse(JSON.stringify(window.__settings.directorPresets || [])), picked: window.__settings.directorPreset, ro: document.querySelector('textarea[aria-label="The Director’s prompt"]').readOnly }));
+    check(got.presets.length === 1 && got.presets[0].name === "My Director prompt" && got.presets[0].body.prompt === "My own words for the booth." && got.presets[0].body.engineNotes.eleven_v3 === "Tags in brackets." && got.picked === "My Director prompt" && !got.ro, "an own prompt from before is kept as My Director prompt, picked, and can be changed (" + JSON.stringify({ n: got.presets.length, picked: got.picked, ro: got.ro }) + ")");
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
 }

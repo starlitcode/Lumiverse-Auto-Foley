@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.30.2';
+const VERSION = '1.31.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -3410,6 +3410,8 @@ const DEFAULTS = {
     retryDirector: 1,
     askNote: false,
     askNotes: {},
+    directorPresets: [],
+    directorPreset: '',
     messageButton: false,
     barButton: false,
     guideSeen: false,
@@ -3815,6 +3817,11 @@ export function setup(ctx, overrides) {
         saveTimer = null;
         sendSave();
     }
+    // The Director's prompt and notes, which a Director preset holds. The
+    // card under Saved prompts sets presetDriftPaint while it is drawn.
+    let presetDriftPaint = () => { };
+    let presetDriftPainted = false;
+    const DIRECTOR_KEYS = ['prompt', 'promptRole', 'askNotes', 'askNoteRole', 'engineNotes', 'engineNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'decisionQuestions'];
     function set(patch) {
         noteUndo(patch);
         Object.assign(S, patch);
@@ -3823,6 +3830,10 @@ export function setup(ctx, overrides) {
         // floating player.
         if (patch && 'soundsOn' in patch)
             paintMutes();
+        // A change to the Director's prompt or notes says, under Saved prompts,
+        // that the preset in use was changed.
+        if (patch && DIRECTOR_KEYS.some((k) => k in patch))
+            presetDriftPaint();
         if (openProject && patch && Object.keys(patch).some(studioKey))
             projectTouch();
     }
@@ -17799,6 +17810,18 @@ export function setup(ctx, overrides) {
     // opens. Lumiverse can size and place the widget more than once before the
     // first frame is drawn, and it draws a move on its next render.
     let opening = null;
+    // How far the open player's shadow reaches past its edge: the 18 pixel
+    // drop and 48 pixel blur of Lumiverse's large shadow.
+    const SHADOW_REACH = 70;
+    // The player can grow while it opens, as its rows are filled in. The
+    // circle is aimed again at each new size, or it ends short of the far
+    // corner and the corner is filled in at once.
+    let openingSeen = null;
+    function stopOpeningSeen() {
+        if (openingSeen)
+            openingSeen.disconnect();
+        openingSeen = null;
+    }
     function aimCircle() {
         const o = opening;
         if (!o || !o.anim || o.anim.playState === 'finished')
@@ -17819,7 +17842,9 @@ export function setup(ctx, overrides) {
             x = (o.from.left + o.from.width / 2 - r.left) / o.z;
             y = (o.from.top + o.from.height / 2 - r.top) / o.z;
         }
-        const far = Math.hypot(Math.max(x, o.card.offsetWidth - x), Math.max(y, o.card.offsetHeight - y)) + 2;
+        // Past the farthest corner by the reach of the player's shadow, so the
+        // corner and the shadow are both drawn before the circle is taken off.
+        const far = Math.hypot(Math.max(x, o.card.offsetWidth - x), Math.max(y, o.card.offsetHeight - y)) + SHADOW_REACH;
         try {
             o.anim.effect.setKeyframes([{ clipPath: 'circle(' + o.r0 + 'px at ' + x + 'px ' + y + 'px)' }, { clipPath: 'circle(' + far + 'px at ' + x + 'px ' + y + 'px)' }]);
         }
@@ -17837,6 +17862,7 @@ export function setup(ctx, overrides) {
             playerMoving = null;
         }
         opening = null;
+        stopOpeningSeen();
         const zoomNow = () => {
             try {
                 return parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
@@ -17871,9 +17897,15 @@ export function setup(ctx, overrides) {
                 });
                 opening = { anim: playerMoving, card, r0, from, z };
                 aimCircle();
+                stopOpeningSeen();
+                if (typeof ResizeObserver === 'function') {
+                    openingSeen = new ResizeObserver(() => aimCircle());
+                    openingSeen.observe(card);
+                }
                 playerMoving.onfinish = () => {
                     playerMoving = null;
                     opening = null;
+                    stopOpeningSeen();
                 };
                 Array.prototype.forEach.call(card.children, (kid) => {
                     kid.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: 90, easing: 'ease-out', fill: 'backwards' });
@@ -18481,6 +18513,64 @@ export function setup(ctx, overrides) {
         }
         return ids;
     }
+    // Who has been heard in the chat on screen: the people in the scripts
+    // kept for it, and the authors of its last 200 messages. Only they are
+    // listed, so the cast of another story stays out of the list. Until the
+    // answer comes, when both reads fail, or when nobody was heard yet, the
+    // whole cast is listed.
+    let heard = null;
+    let heardAsking = '';
+    function heardHere() {
+        const chat = activeChatId();
+        if (!chat)
+            return null;
+        if (heard && heard.chat === chat)
+            return heard.ids;
+        if (heardAsking !== chat)
+            void askHeard(chat);
+        return null;
+    }
+    async function askHeard(chat) {
+        heardAsking = chat;
+        const ids = new Set();
+        let read = false;
+        const add = (m) => {
+            if (m)
+                ids.add(m.id);
+        };
+        try {
+            const r = await rpc({ type: 'chat_people', chatId: chat }, 15000);
+            if (r && Array.isArray(r.names)) {
+                read = true;
+                for (const n of r.names)
+                    add(memberFor(String(n)));
+                if (r.narration)
+                    add(narratorMember());
+            }
+        }
+        catch (_) { }
+        try {
+            const res = await api('/chats/' + encodeURIComponent(chat) + '/messages?tail=true&limit=200');
+            if (res.ok) {
+                const j = await res.json();
+                read = true;
+                for (const m of Array.isArray(j && j.data) ? j.data : [])
+                    if (m && m.name)
+                        add(memberFor(String(m.name)));
+            }
+        }
+        catch (_) { }
+        if (heardAsking === chat)
+            heardAsking = '';
+        if (!read || activeChatId() !== chat)
+            return;
+        heard = { chat, ids };
+        const cast = levelsOpen && floatBox ? floatBox.querySelector('[data-p="cast"]') : null;
+        if (cast) {
+            fillCast(cast);
+            fitWidget();
+        }
+    }
     function fillCast(wrap) {
         const box = wrap.querySelector('.af-pl-cast') || wrap;
         box.innerHTML = '';
@@ -18488,8 +18578,13 @@ export function setup(ctx, overrides) {
         castFor = sc;
         const all = castInOrder();
         const ids = inScript(sc);
-        const here = ids.length ? ids.map((id) => all.find((m) => m.id === id)).filter(Boolean) : all;
-        const rest = ids.length ? all.filter((m) => ids.indexOf(m.id) < 0) : [];
+        const seen = heardHere();
+        if (seen && sc && String(sc.chatId || '') === activeChatId())
+            for (const id of ids)
+                seen.add(id);
+        const pool = seen && seen.size ? all.filter((m) => seen.has(m.id)) : all;
+        const here = ids.length ? ids.map((id) => all.find((m) => m.id === id)).filter(Boolean) : pool;
+        const rest = ids.length ? pool.filter((m) => ids.indexOf(m.id) < 0) : [];
         for (const m of here)
             box.appendChild(castRow(m));
         if (!rest.length)
@@ -18501,7 +18596,7 @@ export function setup(ctx, overrides) {
             more.setAttribute('aria-expanded', everyoneOpen ? 'true' : 'false');
         };
         paintMore();
-        more.lastElementChild.textContent = 'Everyone else (' + rest.length + ')';
+        more.lastElementChild.textContent = (seen && seen.size ? 'Everyone else in this chat (' : 'Everyone else (') + rest.length + ')';
         // The rest of the cast opens and closes over several frames, as the
         // other folds do.
         const restBox = el('<div class="af-sub" data-p="rest"><div class="af-pl-rest"></div></div>');
@@ -22693,16 +22788,16 @@ export function setup(ctx, overrides) {
             { id: 'changed', label: 'After changed words' },
         ];
         again.appendChild(toggle('Send a note when it asks again', 'Off by default. On, the next ask ends with a note on what went wrong, which helps a model that refused by mistake. It makes that ask longer, which costs more.', 'askNote', undefined, () => [
-            segmented('Send the ask-again notes as', [
+            dirPart(segmented('Send the ask-again notes as', [
                 { id: 'system', label: 'System' },
                 { id: 'user', label: 'User' },
                 { id: 'assistant', label: 'Assistant' },
-            ], S.askNoteRole || 'user', (v) => set({ askNoteRole: v }), 'User by default. The note is the last message of the ask made again.'),
-            select('Where the ask-again notes go', [
+            ], S.askNoteRole || 'user', (v) => set({ askNoteRole: v }), 'User by default. The note is the last message of the ask made again.')),
+            dirPart(select('Where the ask-again notes go', [
                 { id: 'last', label: 'Last' },
                 { id: 'before_message', label: 'Before the message' },
                 { id: 'first', label: 'First' },
-            ], S.askNotePlace || 'last', (v) => set({ askNotePlace: v }), 'Last by default, after the message. An Assistant note at the end is read as the start of the answer, and some models return an error for it.'),
+            ], S.askNotePlace || 'last', (v) => set({ askNotePlace: v }), 'Last by default, after the message. An Assistant note at the end is read as the start of the answer, and some models return an error for it.')),
         ].concat(NOTE_PARTS.map((n) => {
             const cur = S.askNotes && typeof S.askNotes[n.id] === 'string' ? S.askNotes[n.id] : (builtInNotes[n.id] || '');
             const f = area(n.label, cur, (v) => {
@@ -22725,10 +22820,10 @@ export function setup(ctx, overrides) {
                 ta.value = builtInNotes[n.id] || '';
             });
             f.appendChild(back);
-            return f;
+            return dirPart(f);
         }))));
         page.appendChild(again);
-        page.appendChild(engineNotesCard());
+        page.appendChild(dirPart(engineNotesCard()));
         const dec = card('Decision model', 'An optional fast model that only answers questions. It picks who says each quoted line, and checks which lines describe a sound. Speakers the text already names, such as "said Wren", are taken from the text first.');
         if (!hostHasDecisions)
             dec.appendChild(notice('warn', 'This Lumiverse has no Decision connections for extensions. Update Lumiverse to use them.'));
@@ -22785,7 +22880,7 @@ export function setup(ctx, overrides) {
                     set({ decisionQuestions: next });
                     f.querySelector('textarea').value = builtInQuestions[q.id] || '';
                 }));
-                return f;
+                return dirPart(f);
             });
             const line = numberRow('How sure it must be (%)', Number(S.decisionSure) || 50, 10, 95, 5, (v) => set({ decisionSure: Math.round(v) }), '50% by default. A speaker it picks, or a sound it finds likely, is used only at this or higher. The Log shows each answer.');
             line.setAttribute('data-af-sure', '');
@@ -22794,19 +22889,21 @@ export function setup(ctx, overrides) {
             return [box, line, ownLine].concat(fields);
         }));
         page.appendChild(dec);
-        const pr = card('The Director’s prompt', 'Everything the Director is told, in full. You can change any of it. The message, your cast and your switches are sent with it as JSON, and the answer has to be JSON in the shape the end of the prompt asks for.');
-        pr.appendChild(segmented('Send it as', [
+        const pr = card('The Director’s prompt', 'Everything the Director is told, in full. To change it, save a copy under Saved prompts. The message, your cast and your switches are sent with it as JSON, and the answer has to be JSON in the shape the end of the prompt asks for.');
+        pr.appendChild(dirPart(segmented('Send it as', [
             { id: 'system', label: 'System' },
             { id: 'user', label: 'User' },
             { id: 'assistant', label: 'Assistant' },
-        ], S.promptRole || 'system', (v) => set({ promptRole: v }), 'System by default. Some models follow a prompt better as a user message. The message itself is always sent as user.'));
-        pr.appendChild(select('Where it goes', [
+        ], S.promptRole || 'system', (v) => set({ promptRole: v }), 'System by default. Some models follow a prompt better as a user message. The message itself is always sent as user.')));
+        pr.appendChild(dirPart(select('Where it goes', [
             { id: 'first', label: 'First' },
             { id: 'after_message', label: 'After the message' },
-        ], S.promptPlace || 'first', (v) => set({ promptPlace: v }), 'First by default, before the message. After the message puts it last, closest to the answer.'));
+        ], S.promptPlace || 'first', (v) => set({ promptPlace: v }), 'First by default, before the message. After the message puts it last, closest to the answer.')));
         const ta = el('<textarea class="af-field af-mono af-tall" spellcheck="false" aria-label="The Director’s prompt"></textarea>');
         ta.value = S.prompt || builtInPrompt;
-        pr.appendChild(ta);
+        if (directorLocked())
+            pr.appendChild(plainNote(esc('A director is built in and cannot be changed. To change it, put a name under Saved prompts below and press Save as new. The copy is yours.')));
+        pr.appendChild(dirPart(ta));
         const prRow = el('<div class="af-row"></div>');
         prRow.appendChild(expandButton('The Director’s prompt', ta));
         const stateText = el('<span class="af-note af-grow"></span>');
@@ -22824,10 +22921,11 @@ export function setup(ctx, overrides) {
         });
         prRow.appendChild(stateText);
         prRow.appendChild(back);
-        pr.appendChild(prRow);
+        pr.appendChild(dirPart(prRow));
         const paintPromptState = () => {
             const custom = !!S.prompt;
-            stateText.textContent = custom ? 'You are using your own version.' : 'You are using the built-in prompt.';
+            const name = S.directorPreset && S.directorPreset !== BUILT_IN_PRESET ? S.directorPreset : '';
+            stateText.textContent = custom ? 'You are using your own version' + (name ? ', in ' + name : '') + '.' : name ? 'The built-in prompt, in ' + name + '.' : 'You are using A director, the built-in prompt.';
         };
         ta.addEventListener('input', () => {
             set({ prompt: ta.value.trim() === builtInPrompt.trim() ? '' : ta.value });
@@ -22865,12 +22963,26 @@ export function setup(ctx, overrides) {
                 sayLine(shareSaid, 'That file is not a shared Director prompt. Nothing was changed.');
                 return;
             }
-            if (!(await askSure('Use the shared prompt', 'The Director\u2019s prompt, notes, questions and patterns are replaced by the ones in the file. Share yours first if you want a way back.', 'Use them', 'danger')))
-                return;
             const str2 = (v) => (typeof v === 'string' ? v : '');
             const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-            set({ prompt: str2(body.prompt), askNotes: obj(body.askNotes), engineNotes: obj(body.engineNotes), decisionQuestions: obj(body.decisionQuestions), skipPatterns: str2(body.skipPatterns), promptRole: str2(body.promptRole) || 'system', askNoteRole: str2(body.askNoteRole) || 'user', engineNoteRole: str2(body.engineNoteRole) || 'rules', promptPlace: str2(body.promptPlace) || 'first', engineNotePlace: str2(body.engineNotePlace) || 'after_prompt', askNotePlace: str2(body.askNotePlace) || 'last' });
-            log('The Director\u2019s prompt, notes, questions and patterns were taken from a shared file.', '', 'setting');
+            // The shared prompt and notes are saved as a preset of their own and
+            // loaded, so the prompt in use before stays in its own preset.
+            let name = 'Shared prompt';
+            const taken = () => (Array.isArray(S.directorPresets) ? S.directorPresets : []).some((p) => p.name === name);
+            for (let n = 2; taken(); n++)
+                name = 'Shared prompt ' + n;
+            if (!(await askSure('Use the shared prompt', 'The prompt and notes in the file are saved as a preset, ' + name + ', and loaded. The patterns to leave out in the file replace yours. Your own presets are kept.', 'Use them', 'warning')))
+                return;
+            keepOwnDirector();
+            for (let n = 2; taken(); n++)
+                name = 'Shared prompt ' + n;
+            const now = Array.isArray(S.directorPresets) ? S.directorPresets : [];
+            const shared = { prompt: str2(body.prompt), promptRole: str2(body.promptRole) || 'system', askNotes: obj(body.askNotes), askNoteRole: str2(body.askNoteRole) || 'user', engineNotes: obj(body.engineNotes), engineNoteRole: str2(body.engineNoteRole) || 'rules', promptPlace: str2(body.promptPlace) || 'first', engineNotePlace: str2(body.engineNotePlace) || 'after_prompt', askNotePlace: str2(body.askNotePlace) || 'last', decisionQuestions: obj(body.decisionQuestions) };
+            set(Object.assign({}, shared, { skipPatterns: str2(body.skipPatterns), directorPresets: now.concat([{ name, connection: '', connectionName: '', body: shared }]), directorPreset: name }));
+            presetBefore = null;
+            presetTyped = name;
+            presetConn = '';
+            log('The Director\u2019s prompt and notes were taken from a shared file, as the preset ' + name + '.', '', 'setting');
             renderTab();
         });
         take.setAttribute('data-af-promptadd', '');
@@ -22879,6 +22991,255 @@ export function setup(ctx, overrides) {
         pr.appendChild(shareRow);
         pr.appendChild(shareSaid);
         page.appendChild(pr);
+        page.appendChild(directorPresetsCard());
+    }
+    const BUILT_IN_PRESET = '__builtin';
+    // The built-in prompt's name in the picker. It is written as a director
+    // running a recording session.
+    const BUILT_IN_NAME = 'A director';
+    function directorBodyNow() {
+        return JSON.parse(JSON.stringify({
+            prompt: S.prompt || '',
+            promptRole: S.promptRole || 'system',
+            askNotes: S.askNotes || {},
+            askNoteRole: S.askNoteRole || 'user',
+            engineNotes: S.engineNotes || {},
+            engineNoteRole: S.engineNoteRole || 'rules',
+            promptPlace: S.promptPlace || 'first',
+            engineNotePlace: S.engineNotePlace || 'after_prompt',
+            askNotePlace: S.askNotePlace || 'last',
+            decisionQuestions: S.decisionQuestions || {},
+        }));
+    }
+    function builtInBody() {
+        return { prompt: '', promptRole: 'system', askNotes: {}, askNoteRole: 'user', engineNotes: {}, engineNoteRole: 'rules', promptPlace: 'first', engineNotePlace: 'after_prompt', askNotePlace: 'last', decisionQuestions: {} };
+    }
+    const sameBody = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    // The preset in use: one of the reader's own, the built-in one, or none.
+    function directorPicked() {
+        const mine = Array.isArray(S.directorPresets) ? S.directorPresets : [];
+        if (S.directorPreset && (S.directorPreset === BUILT_IN_PRESET || mine.some((p) => p.name === S.directorPreset)))
+            return S.directorPreset;
+        return sameBody(directorBodyNow(), builtInBody()) ? BUILT_IN_PRESET : '';
+    }
+    // The built-in prompt is read-only, as Auto Refine's are, so a change is
+    // always made in a copy of the reader's own.
+    function directorLocked() {
+        return directorPicked() === BUILT_IN_PRESET;
+    }
+    // Marks a part a preset holds, and locks it while the built-in prompt is
+    // in use: its text can be read and opened, but not changed.
+    function dirPart(n) {
+        n.setAttribute('data-af-dirpart', '');
+        if (!directorLocked())
+            return n;
+        const all = [n].concat(Array.from(n.querySelectorAll('*')));
+        for (const x of all) {
+            if (x instanceof HTMLTextAreaElement || (x instanceof HTMLInputElement && x.type === 'text'))
+                x.readOnly = true;
+            else if (x instanceof HTMLSelectElement)
+                x.disabled = true;
+            else if (x instanceof HTMLButtonElement && (x.closest('.af-seg') || /^Back to/.test((x.textContent || '').trim()))) {
+                if (x.closest('.af-seg'))
+                    x.disabled = true;
+                else
+                    x.hidden = true;
+            }
+        }
+        return n;
+    }
+    // An own prompt, own notes or own questions that are in no preset of the
+    // reader's own are kept as one and picked, since the built-in prompt is
+    // read-only. Run once the account has answered, and after an import.
+    function keepOwnDirector() {
+        const mine = Array.isArray(S.directorPresets) ? S.directorPresets : [];
+        if (mine.some((p) => p.name === S.directorPreset))
+            return;
+        const now = directorBodyNow();
+        if (sameBody(now, builtInBody()))
+            return;
+        let name = 'My Director prompt';
+        for (let n = 2; mine.some((p) => p.name === name); n++)
+            name = 'My Director prompt ' + n;
+        set({ directorPresets: mine.concat([{ name, connection: '', connectionName: '', body: now }]), directorPreset: name });
+        log('Your own Director prompt and notes were saved as the preset ' + name + '.', '', 'setting');
+    }
+    // What was in use before a preset was loaded over it, for Put it back.
+    let presetBefore = null;
+    let presetSaid = '';
+    let presetAt = 0;
+    // The name typed in the box, and the connection picked to load with a
+    // preset, kept while the tab is drawn again. The connection is saved in a
+    // preset by Save as new and Update selected, as Auto Refine's model setup
+    // is.
+    let presetTyped = '';
+    let presetConn = null;
+    function presetSay(words) {
+        presetSaid = words;
+        presetAt = Date.now();
+    }
+    function directorPresetsCard() {
+        const c = card('Saved prompts', 'Save the Director’s prompt and notes under a name, so you can switch between them, such as a short prompt for a small model on your own computer.');
+        c.setAttribute('data-af-dirpresets', '');
+        const mine = Array.isArray(S.directorPresets) ? S.directorPresets : [];
+        const picked = directorPicked();
+        const own = mine.find((p) => p.name === picked) || null;
+        if (presetConn === null)
+            presetConn = own ? own.connection : '';
+        const redraw = () => renderTab();
+        const load = (id) => {
+            const p = mine.find((x) => x.name === id);
+            if (id !== BUILT_IN_PRESET && !p)
+                return;
+            presetBefore = { body: directorBodyNow(), connection: S.directorConnection || '', picked: S.directorPreset || '' };
+            const next = Object.assign({}, p ? p.body : builtInBody(), { directorPreset: id });
+            let words = '';
+            if (p && p.connection) {
+                const list = llmConnections || [];
+                const conn = list.find((x) => x.id === p.connection);
+                if (conn)
+                    next.directorConnection = p.connection;
+                else if (llmConnections)
+                    words = 'It names a connection that is gone, ' + (p.connectionName || 'one you deleted') + ', so Which connection was left as it is.';
+                else
+                    words = 'The connection list could not be read, so Which connection was left as it is.';
+            }
+            set(next);
+            presetTyped = p ? p.name : '';
+            presetConn = p ? p.connection : '';
+            presetSay(words);
+            log(p ? 'Loaded the Director preset ' + p.name + '.' : 'Loaded ' + BUILT_IN_NAME + ', the built-in Director prompt.', '', 'setting');
+            redraw();
+        };
+        const opts = (picked ? [] : [{ id: '', label: 'None picked' }]).concat([{ id: BUILT_IN_PRESET, label: BUILT_IN_NAME }], mine.map((p) => ({ id: p.name, label: p.name })));
+        c.appendChild(select('Preset', opts, picked, (v) => { if (v)
+            load(v); }, 'Picking one loads it. Put it back undoes the load.'));
+        const nameBox = el('<input type="text" class="af-field" autocomplete="off" placeholder="A name for this preset" aria-label="Preset name" data-af-presetname>');
+        nameBox.value = presetTyped;
+        nameBox.addEventListener('input', () => (presetTyped = nameBox.value));
+        c.appendChild(nameBox);
+        // The connection to load with it, under the name.
+        const list = llmConnections || [];
+        const copts = [{ id: '', label: 'None' }].concat(list.map((x) => ({ id: x.id, label: x.name + (x.model ? ' (' + x.model + ')' : '') })));
+        if (presetConn && !list.some((x) => x.id === presetConn))
+            copts.push({ id: presetConn, label: ((own && own.connectionName) || 'A connection') + ' (gone)' });
+        c.appendChild(select('Connection to load with it', copts, presetConn || '', (v) => { presetConn = v; redraw(); }, 'Optional. Loading this preset also picks this connection. None leaves Which connection as it is.'));
+        if (presetConn && picked === BUILT_IN_PRESET)
+            c.appendChild(plainNote(esc('The built-in prompt cannot hold this. Press Save as new and the copy keeps it.')));
+        const connNameOf = (id) => {
+            const x = list.find((y) => y.id === id);
+            return x ? x.name || x.model || '' : (own && own.connection === id && own.connectionName) || '';
+        };
+        // Changed since it was loaded: say how to keep it. Painted again as the
+        // prompt, notes or questions change, and it comes and goes smoothly.
+        const drift = noticeArea();
+        drift.box.setAttribute('data-af-presetdrift', '');
+        presetDriftPaint = () => {
+            if (!drift.box.isConnected && presetDriftPainted)
+                return;
+            presetDriftPainted = true;
+            const off = !!picked && !sameBody(directorBodyNow(), own ? own.body : builtInBody());
+            drift.show(off
+                ? [{ kind: 'hint', text: own ? 'You have changed the prompt since loading ' + own.name + '. Press Update selected to keep it, or Save as new for a second copy.' : 'You have changed the prompt since loading ' + BUILT_IN_NAME + '. A built-in prompt cannot be written over, so put a name in the box and press Save as new to keep this.' }]
+                : []);
+        };
+        presetDriftPainted = false;
+        presetDriftPaint();
+        c.appendChild(drift.box);
+        const typed = () => presetTyped.trim();
+        const builtInName = (n) => n.toLowerCase() === BUILT_IN_NAME.toLowerCase() || n === BUILT_IN_PRESET || n === 'None picked';
+        const mark = (b, attr, off) => {
+            b.setAttribute('data-af-preset', attr);
+            if (off)
+                b.disabled = true;
+            return b;
+        };
+        const row = el('<div class="af-row af-wrap"></div>');
+        if (presetBefore)
+            row.appendChild(mark(button('Put it back', () => {
+                const was = presetBefore;
+                if (!was)
+                    return;
+                presetBefore = null;
+                if (was.picked === (S.directorPreset || '') && sameBody(was.body, directorBodyNow()) && was.connection === (S.directorConnection || '')) {
+                    presetSay('This is already what was here before. Nothing changed.');
+                    return redraw();
+                }
+                set(Object.assign({}, was.body, { directorConnection: was.connection, directorPreset: was.picked }));
+                const back = mine.find((x) => x.name === was.picked);
+                presetTyped = back ? back.name : '';
+                presetConn = back ? back.connection : '';
+                presetSay('Put back what was here before.');
+                log('Put back the Director prompt a preset replaced.', '', 'setting');
+                redraw();
+            }), 'undo'));
+        row.appendChild(mark(button('Load it again', () => load(picked)), 'load', !picked));
+        row.appendChild(mark(button('Update selected', () => {
+            if (!own)
+                return;
+            if (sameBody(own.body, directorBodyNow()) && own.connection === (presetConn || '')) {
+                presetSay(own.name + ' already holds this. Nothing changed.');
+                return redraw();
+            }
+            set({ directorPresets: mine.map((x) => (x.name === own.name ? { name: x.name, connection: presetConn || '', connectionName: connNameOf(presetConn || ''), body: directorBodyNow() } : x)) });
+            presetBefore = null;
+            presetSay('Updated ' + own.name + '.');
+            redraw();
+        }), 'update', !own));
+        row.appendChild(mark(button('Delete', async () => {
+            if (!own)
+                return;
+            if (!(await askSure('Delete preset', 'Delete the preset ' + own.name + '? It holds a whole prompt, and there is no undo. ' + BUILT_IN_NAME + ' is loaded in its place.', 'Delete', 'danger')))
+                return;
+            presetBefore = null;
+            set(Object.assign({}, builtInBody(), { directorPresets: mine.filter((x) => x.name !== own.name), directorPreset: BUILT_IN_PRESET }));
+            presetTyped = '';
+            presetConn = '';
+            presetSay('Deleted ' + own.name + '.');
+            redraw();
+        }, 'af-danger'), 'delete', !own));
+        c.appendChild(row);
+        const named = el('<div class="af-row af-wrap"></div>');
+        named.appendChild(mark(button('Save as new', () => {
+            const n = typed();
+            if (!n)
+                presetSay('Give it a name first.');
+            else if (builtInName(n))
+                presetSay('That name belongs to a built-in prompt. Pick another.');
+            else if (mine.some((x) => x.name === n))
+                presetSay('There is already a preset called that. Use Update selected, or pick another name.');
+            else {
+                set({ directorPresets: mine.concat([{ name: n, connection: presetConn || '', connectionName: connNameOf(presetConn || ''), body: directorBodyNow() }]), directorPreset: n });
+                presetBefore = null;
+                presetSay('Saved ' + n + '.');
+            }
+            redraw();
+        }, 'af-primary'), 'new'));
+        named.appendChild(mark(button('Rename selected', () => {
+            if (!own)
+                return;
+            const n = typed();
+            if (!n)
+                presetSay('Put the new name in the box first.');
+            else if (n === own.name)
+                presetSay('That is already its name. Type a different one.');
+            else if (builtInName(n) || mine.some((x) => x.name === n))
+                presetSay('There is already a preset called that. Pick another name.');
+            else {
+                const drifted = !sameBody(own.body, directorBodyNow());
+                set({ directorPresets: mine.map((x) => (x.name === own.name ? Object.assign({}, x, { name: n }) : x)), directorPreset: n });
+                presetSay(drifted ? 'Renamed. Only the name changed, so your changes are not saved in it yet.' : 'Renamed.');
+            }
+            redraw();
+        }), 'rename', !own));
+        c.appendChild(named);
+        if (picked === BUILT_IN_PRESET)
+            c.appendChild(plainNote(esc(BUILT_IN_NAME + ' is built in. It cannot be changed. To change it, put a name in the box above and press Save as new. The copy is yours and opens for editing.')));
+        const st = el('<p class="af-note" role="status" data-af-presetsaid></p>');
+        c.appendChild(st);
+        if (presetSaid)
+            sayLine(st, presetSaid, false, { area: c, since: presetAt, forget: () => (presetSaid = '') });
+        return c;
     }
     // ---------- Sounds ----------
     let soundFilter = '';
@@ -36510,7 +36871,7 @@ export function setup(ctx, overrides) {
     ]);
     // The setting keys each part covers. Which parts are ticked are settings
     // too, but they are never carried in a file or put back by a reset.
-    const NOT_SETTINGS = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'stagingSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
+    const NOT_SETTINGS = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'directorPresets', 'directorPreset', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'stagingSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
     const settingKeys = () => Object.keys(DEFAULTS).filter((k) => NOT_SETTINGS.indexOf(k) < 0);
     let transferSaid = '';
     let transferKind = '';
@@ -36570,6 +36931,7 @@ export function setup(ctx, overrides) {
                 body.promptPlace = S.promptPlace || 'first';
                 body.engineNotePlace = S.engineNotePlace || 'after_prompt';
                 body.askNotePlace = S.askNotePlace || 'last';
+                body.directorPresets = JSON.parse(JSON.stringify(S.directorPresets || []));
             }
             if (parts.indexOf('cast') >= 0) {
                 body.cast = JSON.parse(JSON.stringify(S.cast || []));
@@ -36739,7 +37101,23 @@ export function setup(ctx, overrides) {
                 S.engineNotePlace = body.engineNotePlace;
             if (typeof body.askNotePlace === 'string')
                 S.askNotePlace = body.askNotePlace;
+            // Presets in the file are added to yours. One with the same name as
+            // one of yours takes its place.
+            if (Array.isArray(body.directorPresets)) {
+                const mine = (S.directorPresets || []).slice();
+                for (const x of body.directorPresets) {
+                    if (!x || typeof x.name !== 'string' || !x.name.trim())
+                        continue;
+                    const at = mine.findIndex((m) => m.name === x.name);
+                    if (at >= 0)
+                        mine[at] = x;
+                    else
+                        mine.push(x);
+                }
+                S.directorPresets = mine;
+            }
             took.push('the Director’s prompt and notes');
+            keepOwnDirector();
         }
         if (want.indexOf('cast') >= 0 && Array.isArray(body.cast)) {
             S.cast = body.cast;
@@ -38140,6 +38518,7 @@ export function setup(ctx, overrides) {
             told.builtInSeen = mark;
         if (Object.keys(told).length)
             set(told);
+        keepOwnDirector();
         if (ours) {
             log('A change made here had not reached your account, so it was sent up.', '', 'setting');
             save();
