@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.31.0';
+const VERSION = '1.31.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -2372,6 +2372,11 @@ html[data-af-still] .af-q { transition: none; }
 }
 input.af-field[readonly], textarea.af-field[readonly] { caret-color: transparent !important; }
 input.af-field:focus, textarea.af-field:focus { outline: none; border-color: var(--af-accent); box-shadow: 0 0 0 2px var(--af-accent-soft); }
+/* A box that cannot be typed in, such as the built-in Director prompt, takes
+   no mark when it is tapped or pointed at, as in Auto Retry and Auto Refine.
+   It can still be focused to select and copy from, and a ring there said it
+   was waiting for typing. */
+input.af-field[readonly]:focus, textarea.af-field[readonly]:focus { box-shadow: none; border-color: var(--af-line); }
 /* The big editor Expand opens keeps its plain edge while typed in or pointed
    at, as in Auto Retry and Auto Refine: it is one box filling the screen, so
    a mark for focus or for the pointer draws a colored line around the whole
@@ -2400,7 +2405,7 @@ textarea.af-field { resize: vertical; min-height: 64px; }
 textarea.af-mono, .af-mono { font-family: var(--lumiverse-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; }
 textarea.af-tall { min-height: 260px; }
 /* The big editor takes no mark on hover either, the same as on focus. */
-@media (hover: hover) { .af-field:hover:not(:focus):not(:disabled):not(.af-bigta) { border-color: var(--af-accent-line); } }
+@media (hover: hover) { .af-field:hover:not(:focus):not(:disabled):not([readonly]):not(.af-bigta) { border-color: var(--af-accent-line); } }
 
 .af-seg { display: flex; border-radius: var(--af-r); overflow: hidden; border: 1px solid var(--af-line); }
 .af-segbtn {

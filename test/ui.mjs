@@ -5921,6 +5921,26 @@ if (section("director presets")) {
     check((await pick()) === "__builtin" && label === "A director", where + ": the built-in prompt is picked, named A director (" + label + ")");
     const was = await locked();
     check(was.prompt && !was.notes && was.seg && was.backs >= 1, where + ": on A director only the prompt is read-only, and the engine notes can still be changed (" + JSON.stringify(was) + ")");
+    // The read-only box is drawn the same before and after a tap on it, with
+    // the pointer still over it: no focus ring and no hover edge.
+    await page.locator(prompt).scrollIntoViewIfNeeded();
+    await page.mouse.move(1, 1);
+    await page.waitForTimeout(250);
+    const roBox = await page.locator(prompt).boundingBox();
+    const roClip = { x: Math.max(0, roBox.x - 5), y: Math.max(0, roBox.y - 5), width: Math.min(roBox.width + 10, size.width - Math.max(0, roBox.x - 5)), height: roBox.height + 10 };
+    const roBefore = await page.screenshot({ clip: roClip });
+    await page.mouse.click(roBox.x + roBox.width / 2, roBox.y + Math.min(20, roBox.height / 2));
+    await page.waitForTimeout(400);
+    const roFocused = await page.evaluate(() => document.activeElement && document.activeElement.getAttribute("aria-label"));
+    const roAfter = await page.screenshot({ clip: roClip });
+    // Text is smoothed again once the box has focus, which moves a few
+    // pixels by one or two steps of color. A ring or an accent edge moves
+    // whole rows by far more.
+    const roA = decodePixels(roBefore), roB = decodePixels(roAfter);
+    const roMoved = roA && roB ? roA.filter((p, i) => Math.max(Math.abs(p.r - roB[i].r), Math.abs(p.g - roB[i].g), Math.abs(p.b - roB[i].b)) > 12).length : -1;
+    check(roFocused === "The Director’s prompt" && roMoved === 0, where + ": a tap on the read-only prompt draws no ring or edge around it (focused: " + roFocused + ", pixels that changed color: " + roMoved + ")");
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await page.fill("[data-af-presetname]", "Small model");
     await page.selectOption('[data-af-dirpresets] select >> nth=1', "l2");
     await page.waitForTimeout(300);

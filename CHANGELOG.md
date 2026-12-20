@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.31.1
+
+_2026-12-20_
+
+### Fixed
+
+- **The built-in Director prompt showed a colored ring when tapped.** The prompt of **A director** cannot be typed in, but a tap or the pointer still drew the accent edge around it, as if it were waiting for typing. It now keeps its plain edge, as the built-in prompts in Auto Refine do.
+
+---
+
 ## 1.31.0
 
 _2026-12-20_
