@@ -235,8 +235,9 @@ function answer(msg) {
     // drawer as Lumiverse does, over the app overlay.
     case 'close_drawer': { window.__drawerCloses = (window.__drawerCloses || 0) + 1; if (window.__drawerLumi) document.getElementById('drawer').style.display = 'none'; return reply({ type: 'close_drawer', ok: !window.__drawerStays }); }
     // window.__chatPeople: who was heard in each chat, by its id. With none
-    // set, everyone in the cast was heard.
-    case 'chat_people': { const v = (window.__chatPeople || {})[msg.chatId]; return reply(Object.assign({ type: 'chat_people' }, v || { names: ['Ferryman', 'Wyn'], narration: true })); }
+    // set, everyone in the cast was heard. window.__chatPeopleWait holds the
+    // answer back that many milliseconds, as a slow server does.
+    case 'chat_people': { const v = (window.__chatPeople || {})[msg.chatId]; const ans = Object.assign({ type: 'chat_people' }, v || { names: ['Ferryman', 'Wyn'], narration: true }); if (window.__chatPeopleWait) return setTimeout(() => reply(ans), window.__chatPeopleWait); return reply(ans); }
     case 'kept_list': return reply({ type: 'kept_list', list: window.__keptList || [] });
     // Projects, as the backend keeps them: an index and one file each.
     case 'project_list': return reply({ type: 'projects', ok: true, list: JSON.parse(JSON.stringify(window.__projIndex || [])), folders: [] });
@@ -2736,6 +2737,37 @@ if (section("voiced in this chat")) {
     await page.evaluate(() => window.__widget.querySelector('[data-p="more"]').click());
     await page.waitForTimeout(700);
     check((await ids()) === "n,a,b,c", where + ": opened, it lists the persona heard here and nobody from another story");
+    check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // With a slow server, the list is opened before the answer comes. It
+  // never lists the whole cast and then shrinks: it says it is looking, then
+  // lists the people heard here.
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__chatPeople = { chat1: { names: ["Wyn"], narration: true } }; window.__chatPeopleWait = 5000; });
+    const where = size.name + ", slow server";
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    await page.evaluate(() => { window.__widget.querySelector(".af-float").click(); });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      window.__widget.querySelector('[data-p="fold"]').click();
+      window.__rowCounts = [];
+      window.__sawWait = false;
+      const t0 = performance.now();
+      const step = () => {
+        const rows = [...window.__widget.querySelectorAll(".af-pl-ch")].filter((ch) => !ch.closest("[hidden]")).length;
+        window.__rowCounts.push(rows);
+        if (window.__widget.querySelector(".af-pl-wait")) window.__sawWait = true;
+        if (performance.now() - t0 < 7000) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    await page.waitForTimeout(7400);
+    const seen = await page.evaluate(() => ({ most: Math.max(0, ...window.__rowCounts), wait: window.__sawWait, rows: [...window.__widget.querySelectorAll(".af-pl-ch")].filter((ch) => !ch.closest("[hidden]")).map((ch) => ch.dataset.person).join(","), waitLeft: !!window.__widget.querySelector(".af-pl-wait") }));
+    check(seen.wait && seen.most <= 3 && seen.rows === "n,c,a" && !seen.waitLeft, where + ": it says it is looking, never lists the whole cast, then lists the people heard here (" + JSON.stringify(seen) + ")");
     check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
