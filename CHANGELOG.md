@@ -16,6 +16,7 @@ _2026-12-19_
 
 ### Changed
 
+- **Sounds is now called Add sounds, and its volume is gray while it is off.** In the floating player, the switch for sound effects sat beside the **Sounds** volume, with the same name. The switch is now **Add sounds**, on the Director tab as well. While it is off, the **Sounds** volume and its **Mute** are gray and locked in the Mixer and the player, since no sounds are played.
 - **The Director's built-in prompt and engine notes follow their own rules.** They used words such as "just" and "actually", a few stock phrases, and the "not in a tag and not in a style" pattern the prompt tells the Director to avoid. They are reworded, and a line that repeated the **max_tags** rule is taken out. If you use your own version of the prompt or the engine notes, you are told that the built-in text has changed.
 
 ---

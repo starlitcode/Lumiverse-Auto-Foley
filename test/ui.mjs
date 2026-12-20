@@ -2797,6 +2797,43 @@ if (section("player")) {
 }
 
 if (section("muted parts")) {
+  // With Add sounds off no sounds are played, so their volume is gray and
+  // locked, with its Mute, in the Mixer and the floating player. The switch
+  // is called Add sounds in both places it is shown.
+  console.log("With Add sounds off, the Sounds volume is gray and locked");
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1);
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.__widget.querySelector(".af-float").click());
+    await page.waitForTimeout(500);
+    const read = () => page.evaluate(() => {
+      const st = Array.from(document.querySelectorAll(".af-strip")).find((n) => n.querySelector(".af-strip-name") && n.querySelector(".af-strip-name").textContent.trim() === "Sounds");
+      const row = window.__widget.querySelector('.af-pl-vol[data-kind="sound"]');
+      return {
+        mixer: !!st && st.hasAttribute("data-af-muted") && st.querySelector('input[type="range"]').disabled && st.querySelector(".af-btn").disabled,
+        player: !!row && row.hasAttribute("data-af-muted") && row.querySelector("input").disabled && row.querySelector("[data-mute]").disabled,
+        open: !!st && !st.hasAttribute("data-af-muted") && !st.querySelector(".af-btn").disabled && !!row && !row.hasAttribute("data-af-muted") && !row.querySelector("[data-mute]").disabled,
+        label: (window.__widget.querySelector("#af-plsw-soundsOn") || {}).textContent,
+      };
+    });
+    let st = await read();
+    check(st.open && st.label === "Add sounds", "the switch is called Add sounds, and with it on the Sounds volume works (" + JSON.stringify(st) + ")");
+    await page.evaluate(() => window.__widget.querySelector('[data-sw="soundsOn"]').click());
+    await page.waitForTimeout(400);
+    st = await read();
+    check(st.mixer && st.player, "with Add sounds off, the Sounds volume and its Mute are gray and locked in the Mixer and the player (" + JSON.stringify(st) + ")");
+    await page.evaluate(() => window.__widget.querySelector('[data-sw="soundsOn"]').click());
+    await page.waitForTimeout(400);
+    st = await read();
+    check(st.open, "on again, they work again (" + JSON.stringify(st) + ")");
+    check(errors.length === 0, "Add sounds: no page errors (" + errors.join(" | ") + ")");
+    await context.close();
+  }
   // A part of the Mixer that is muted, by its Mute button or by a volume of
   // 0, has its volume slider gray and locked, in the Mixer and the floating
   // player alike. Unmute brings it back: at the level it kept when the button

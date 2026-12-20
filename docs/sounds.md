@@ -11,7 +11,7 @@
 
 ## How sounds are made
 
-On the Director tab, under **Sounds**, pick **How sounds are made**. **Both** is the default.
+On the Director tab, under **Add sounds**, pick **How sounds are made**. **Both** is the default.
 
 It shows only while Auto Foley's connection runs Eleven v3 or v4, the engines that make a sound inside a line. On every other engine, each sound is played as a sound effect.
 
@@ -37,7 +37,7 @@ When **Narration**, under **Reading messages** in the Settings tab, is set to **
 
 ## Only sounds the text shows
 
-**Only sounds the text shows**, under **Sounds** in the Director tab, is on by default.
+**Only sounds the text shows**, under **Add sounds** in the Director tab, is on by default.
 
 - A sound is kept when a word of it is in its line, or in the line before or after. A word counts when it is the same, or starts the same way, such as `slammed` for `slamming`.
 - A sound the text gives no sign of is left out. The Log says how many were left out.
@@ -141,7 +141,7 @@ Your own uploads and links are checked before found and made sounds at every ste
 
 ## Intimate sounds
 
-**Intimate sounds**, under **Sounds** on the Director tab, lets the Director add the sounds of a sex scene between adults, such as kissing or a bed creaking. It is off by default.
+**Intimate sounds**, under **Add sounds** on the Director tab, lets the Director add the sounds of a sex scene between adults, such as kissing or a bed creaking. It is off by default.
 
 ElevenLabs may refuse to make some of these, and Freesound may have none. When that happens, the Log says so. Uploads are the way around this: a clip you upload is played from your library and is never sent anywhere.
 

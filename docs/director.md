@@ -101,7 +101,7 @@ All on the Director tab:
 - **How much acting.** Subtle, Natural or Dramatic. At most 1, 2 or 4 tags in a line.
 - **Voice tags.** Delivery and emotion.
 - **Breaths, sighs and laughs.** Sounds a voice makes. Off takes them out of every line.
-- **Sounds**, and under it **How sounds are made** (on Eleven v3 and v4 only), **Intimate sounds** and **Only sounds the text shows**. See [Sounds](sounds.md).
+- **Add sounds**, and under it **How sounds are made** (on Eleven v3 and v4 only), **Intimate sounds** and **Only sounds the text shows**. See [Sounds](sounds.md).
 - **Find new speakers.** Someone new who speaks is added to the cast. See [The cast](cast.md).
 - **Big moments.** The Director can mark an emotional peak. On ElevenLabs, that line gets a looser voice: one step toward Creative on Eleven v3, or 0.25 lower stability on Eleven v4. The audience can cheer on it.
 

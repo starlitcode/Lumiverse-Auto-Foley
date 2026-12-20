@@ -3932,6 +3932,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     noteUndo(patch);
     Object.assign(S, patch);
     save();
+    // Add sounds off grays out the Sounds volume, in the Mixer and the
+    // floating player.
+    if (patch && 'soundsOn' in patch) paintMutes();
     if (openProject && patch && Object.keys(patch).some(studioKey)) projectTouch();
   }
 
@@ -17369,7 +17372,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     const SWITCHES: { key: string; label: string; title: string }[] = [
       { key: 'autoplay', label: 'Autoplay', title: 'Perform each new reply when it finishes' },
-      { key: 'soundsOn', label: 'Sounds', title: 'Sounds of what happens in the scene' },
+      { key: 'soundsOn', label: 'Add sounds', title: 'Sounds of what happens in the scene' },
       { key: 'narrate', label: 'Narrator', title: 'Read the text outside quotes aloud' },
       { key: 'applauseOn', label: 'Applause', title: 'A cheer at the end of a message or a big moment' },
     ];
@@ -17777,14 +17780,19 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (document.activeElement !== r && r.value !== want) r.value = want;
       fillTo(r, Number(r.value) / 100);
       setText(q(b), r.value + '%');
-      const off = isMuted(kind) && document.activeElement !== r;
+      // With Add sounds off there are no sounds to hear, so their volume is
+      // gray and locked, and so is its Mute.
+      const none = kind === 'sound' && !S.soundsOn;
+      const off = (isMuted(kind) || none) && document.activeElement !== r;
       const row = r.parentElement as HTMLElement;
       if (row.hasAttribute('data-af-muted') !== off) row.toggleAttribute('data-af-muted', off);
       if (r.disabled !== off) r.disabled = off;
-      const mb = row.querySelector('[data-mute]') as HTMLElement;
-      const words = off ? 'Unmute' : 'Mute';
+      const mb = row.querySelector('[data-mute]') as HTMLButtonElement;
+      if (mb.disabled !== none) mb.disabled = none;
+      mb.title = none ? 'Add sounds is off' : '';
+      const words = off && !none ? 'Unmute' : 'Mute';
       if (mb.textContent !== words) mb.textContent = words;
-      mb.setAttribute('aria-pressed', off ? 'true' : 'false');
+      mb.setAttribute('aria-pressed', off && !none ? 'true' : 'false');
     }
     c.querySelectorAll('[data-sw]').forEach((b) => {
       const k = (b as HTMLElement).dataset.sw as string;
@@ -18341,11 +18349,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     const r = vol.querySelector('input[type="range"]') as HTMLInputElement;
     const m = s.querySelector('.af-btn') as HTMLElement;
     const paint = () => {
-      const off = isMuted(kind);
+      // With Add sounds off there are no sounds to hear, so their volume is
+      // gray and locked, and so is its Mute.
+      const none = kind === 'sound' && !S.soundsOn;
+      const muteOff = isMuted(kind);
+      const off = muteOff || none;
       s.toggleAttribute('data-af-muted', off);
       r.disabled = off;
-      m.setAttribute('aria-pressed', off ? 'true' : 'false');
-      m.textContent = off ? 'Unmute' : 'Mute';
+      (m as HTMLButtonElement).disabled = none;
+      m.title = none ? 'Add sounds is off' : '';
+      m.setAttribute('aria-pressed', muteOff && !none ? 'true' : 'false');
+      m.textContent = muteOff && !none ? 'Unmute' : 'Mute';
       const want = String(Math.round((Number(S[key]) || 0) * 100));
       if (r.value !== want) {
         r.value = want;
@@ -21474,7 +21488,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         rows.push(toggle('Voice tags', 'On by default. How a line is said, such as [deadpan], [shouting] or [talking over the rain]. Off: no voice tags at all.', 'tagsOn', paintWarn));
         rows.push(toggle('Breaths, sighs and laughs', 'On by default. Sounds a voice makes, such as [sighs], [laughs] or [gasps]. Off takes them out of every line.', 'breathsOn'));
         rows.push(
-          toggle('Sounds', 'On by default. Sounds of what happens in the scene: a door, footsteps, a glass breaking.', 'soundsOn', paintWarn, () => [
+          toggle('Add sounds', 'On by default. Sounds of what happens in the scene: a door, footsteps, a glass breaking.', 'soundsOn', paintWarn, () => [
             // Only an engine that makes sounds inside a line has a choice to
             // make. Every other engine plays each sound as a sound effect.
             ...(mainEngine().inVoiceSounds ? [soundStyleRow()] : []),
