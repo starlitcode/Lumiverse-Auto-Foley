@@ -1870,7 +1870,7 @@ describe("Director presets", () => {
     expect(saved.directorPresets[0].body.prompt).toBe("Read the harbor scenes slowly.");
     expect(saved.directorPresets[0].body.promptRole).toBe("user");
     expect(saved.directorPresets[0].body.promptPlace).toBe("first");
-    expect("skipPatterns" in saved.directorPresets[0].body).toBe(false);
+    expect(Object.keys(saved.directorPresets[0].body).sort()).toEqual(["prompt", "promptPlace", "promptRole"]);
     expect(saved.directorPreset).toBe("Harbor");
   });
 

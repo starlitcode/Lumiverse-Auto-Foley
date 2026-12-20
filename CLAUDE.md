@@ -392,8 +392,6 @@ Two skills are available. Load them before starting work.
   do it in one tap.
 - A template being tried is never saved until **Use this template**. Every
   way out of the Studio puts the look back.
-- A shared file never holds keys, chat text, persona or character names,
-  account ids or saved audio.
 - The Studio's lessons are taught by a strict teacher with no name: the
   woman with red hair on the README's banner, a sound artist, sure of
   herself and dry. Her lines follow the panel's writing rules, with no
@@ -609,6 +607,15 @@ Every change to the panel or the page has to work on a phone and on a laptop.
   box as it is, even empty, and Copy on an empty box says to build first.
 - The Log has its Copy and clear buttons at its top. **Show in the Log**
   is a fold in Auto Refine and Auto Foley, and settings in Auto Retry.
+- Every dropdown filled from the reader's things is organized under
+  headings. Connections go under their provider, as **Which connection**
+  does. A list of presets puts the built-in ones under **Comes with it** and
+  the reader's own under **Yours**. Things the reader keeps in folders or
+  groups, such as saved audio or the cast, go under those. Check every new
+  dropdown for this before it is called done.
+- Settings, prompts and presets move between devices and people only through
+  **Export to file** and **Import from file**. No part of the panel has a
+  share or add-from-file button of its own.
 - Every dropdown has the drawn arrow: a small rotated square with two
   borders, in the theme's muted text color, on a box around the dropdown.
   Folds and section headings use the triangles ▶ and ▼. The browser's own

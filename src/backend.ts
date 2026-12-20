@@ -1429,19 +1429,12 @@ function cleanSamplerInput(raw: any): Record<string, number | ''> {
 const RESET_PARTS = ['settings', 'prompt', 'cast', 'chats', 'sounds', 'audio', 'key'];
 const KEEP_AUDIO_CHOICES = [0, 50, 100, 250, 500];
 
-// What a Director preset holds: what is on the Director tab. The patterns to
-// leave out are on another tab and are not in it.
+// What a Director preset holds: the Director's prompt, with how and where
+// it is sent. The notes and questions are not in it.
 interface DirectorBody {
   prompt: string;
   promptRole: string;
-  askNotes: Record<string, string>;
-  askNoteRole: string;
-  engineNotes: Record<string, string>;
-  engineNoteRole: string;
   promptPlace: string;
-  engineNotePlace: string;
-  askNotePlace: string;
-  decisionQuestions: Record<string, string>;
 }
 interface DirectorPreset {
   name: string;
@@ -1456,14 +1449,7 @@ function cleanDirectorBody(b: any): DirectorBody {
   return {
     prompt: str(r.prompt, PROMPT_MAX),
     promptRole: pick(r.promptRole, ['system', 'user', 'assistant'] as const, 'system'),
-    askNotes: cleanNotes(r.askNotes),
-    askNoteRole: pick(r.askNoteRole, ['system', 'user', 'assistant'] as const, 'user'),
-    engineNotes: cleanEngineNotes(r.engineNotes),
-    engineNoteRole: pick(r.engineNoteRole, ['rules', 'system', 'user', 'assistant'] as const, 'rules'),
     promptPlace: pick(r.promptPlace, ['first', 'after_message'] as const, 'first'),
-    engineNotePlace: pick(r.engineNotePlace, ['after_prompt', 'before_prompt', 'after_message'] as const, 'after_prompt'),
-    askNotePlace: pick(r.askNotePlace, ['last', 'before_message', 'first'] as const, 'last'),
-    decisionQuestions: cleanQuestions(r.decisionQuestions),
   };
 }
 // A name is kept once, and an empty name is dropped.

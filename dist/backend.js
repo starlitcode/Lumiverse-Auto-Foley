@@ -808,14 +808,7 @@ function cleanDirectorBody(b) {
     return {
         prompt: str(r.prompt, PROMPT_MAX),
         promptRole: pick(r.promptRole, ['system', 'user', 'assistant'], 'system'),
-        askNotes: cleanNotes(r.askNotes),
-        askNoteRole: pick(r.askNoteRole, ['system', 'user', 'assistant'], 'user'),
-        engineNotes: cleanEngineNotes(r.engineNotes),
-        engineNoteRole: pick(r.engineNoteRole, ['rules', 'system', 'user', 'assistant'], 'rules'),
         promptPlace: pick(r.promptPlace, ['first', 'after_message'], 'first'),
-        engineNotePlace: pick(r.engineNotePlace, ['after_prompt', 'before_prompt', 'after_message'], 'after_prompt'),
-        askNotePlace: pick(r.askNotePlace, ['last', 'before_message', 'first'], 'last'),
-        decisionQuestions: cleanQuestions(r.decisionQuestions),
     };
 }
 // A name is kept once, and an empty name is dropped.
