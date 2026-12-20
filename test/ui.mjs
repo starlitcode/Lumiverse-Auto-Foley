@@ -1133,6 +1133,8 @@ if (section("perform")) {
   check(/\ntime: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(UTC[+-]\d+(:\d\d)?\)\n/.test(report), "its time is the reader's own, with the zone (" + (report.match(/\ntime: [^\n]*/) || [""])[0] + ")");
   check(report.includes("cors_proxy = MISSING"), "a missing permission is named");
   check(!/Ysolde|Ferryman|Wyn/.test(report), "no cast name is in the report");
+  check(/\n  narrator: [^\n]*voice type none/.test(report) && /\n  character 1: [^\n]*voice type female/.test(report), "each person's Voice type is in the report (" + (report.match(/\n  character 1:[^\n]*/) || [""])[0].slice(0, 120) + ")");
+  check(!/Hollow Bell/.test(report), "and no voice's name is");
   check(/\n  sayAs: 2 entries\n/.test(report), "the Pronunciations list is counted, not shown (" + (report.match(/\n  sayAs[^\n]*/) || [""])[0] + ")");
   check(report.includes("[npc 1] now has the voice"), "a Log line that names someone uses their role instead");
   check(!report.includes("You are late"), "no message text is in the report");

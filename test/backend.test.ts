@@ -270,6 +270,18 @@ describe("reading a message", () => {
     ]);
   });
 
+  test("a tracker whose opening tag was left out, closed at the end, does not hide the story", () => {
+    // The reader lists the tracker's tag, but the model wrote only its
+    // closer, at the end of the reply.
+    const t = 'Ilse set the lantern down. "Stay."\n\n<ledger:room>Cellar</ledger:room>\n</ledger_state>';
+    const read = h.box.cleanForVoice(t, ["ledger_state"]).replace(/\s+/g, " ").trim();
+    expect(read).toContain("Ilse set the lantern down.");
+    expect(read).toContain("Stay.");
+    expect(read).not.toContain("Cellar");
+    // A thinking closer with the reply after it still ends the thinking.
+    expect(h.box.cleanForVoice("planning the scene</think>Ilse set the lantern down.").trim()).toBe("Ilse set the lantern down.");
+  });
+
   test("quotes are speech and the rest is narration, in order", () => {
     expect(split('Ilse set the lantern down. "You came back." *She did not look up.* "Why?"')).toEqual([
       "narration:Ilse set the lantern down.",

@@ -18,6 +18,7 @@ _2026-12-19_
 
 ### Fixed
 
+- **A reply that ended with only the closing tag of a tracker could be skipped.** When the model left out a tracker's opening tag and wrote only its closing tag, such as `</ledger_state>` at the end, the whole reply counted as thinking and was not read. When the tag is one of your **Extra thinking tag names** and nothing follows it, only the tag is left out, and the story is read. Auto Refine and Auto Retry have the same fix. Reported by a Discord user.
 - **A tracker written as blocks with a colon in their names was read out loud.** Some presets have the model write a tracker as blocks such as `<ledger:room>`, and the model can leave out the tag meant to hold them, so adding that tag under **Extra thinking tag names** did not help. A block whose tag name has a colon is now never read, as a block with a hyphen is. Auto Refine and Auto Retry have the same fix. Reported by a Discord user.
 - **A voice picked for someone new could ignore their Voice type.** Some voice lists, such as Fish Audio’s, give no gender, so **Female** or **Male** had nothing to match. The gender is now read from the voice’s own name and description, such as “young woman” or “deep male voice”. Reported by a Discord user.
 - **The floating player's corner filled in at once as it opened.** The opening circle could end short of the bottom-right corner when the player grew while it opened, and the corner and the shadow then showed in one frame. The circle now follows the player's size and reaches past its shadow.
@@ -26,6 +27,7 @@ _2026-12-19_
 
 ### Changed
 
+- **Debug info says each person's Voice type, and whether their voice reads as female or male.** A voice that does not match the person shows in the report. The voice's name is left out. Reported by a Discord user.
 - **Share the prompt and notes, Add from a file, and sharing a look are gone.** The Director tab and **Saved looks** in the Studio no longer save or add their own files. **Export to file** and **Import from file** on the Settings tab carry the Director's prompt, notes and saved prompts, and the Studio's saved looks, with their pictures and fonts in a full backup.
 - **The built-in Director prompt is read-only, and is called A director.** As in Auto Refine, the built-in prompt can be read but not changed. To change it, save a copy under **Saved prompts**. If you had changed the prompt, it is saved as a preset called **My Director prompt** and picked, so nothing is lost. The notes and questions can be changed as before.
 - **The light edge along the bottom of a button stays while it is pressed.** It went off and on in one frame at each press, which read as a flicker on a phone. A pressed button still goes down and springs back. This holds for every button, and for the buttons in the notice for a Lumiverse on main. Auto Refine and Auto Retry have the same change.

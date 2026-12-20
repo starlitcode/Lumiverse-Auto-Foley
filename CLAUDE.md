@@ -232,6 +232,13 @@ Two skills are available. Load them before starting work.
   add a tag or a setting of its own on top of Auto Foley's, such as a
   default style or a direction saved on the connection, Auto Foley sends
   its own value so Lumiverse's is not used.
+- A voice picked for someone new matches their **Voice type** by the
+  voice's gender. Lumiverse gives one for ElevenLabs, Gemini and Cartesia
+  voices. For a list with none, such as Fish Audio's, the gender is read
+  from the voice's name, description and tags (`voiceGenderFromWords`):
+  common words such as woman or man, and the same words in a few other
+  languages. A voice that says neither stays unknown. Lumiverse does not
+  pass Fish Audio's tags on yet; the code reads them if it ever does.
 - Each engine follows its provider's own docs and defaults, not a choice
   Lumiverse made on its own. Where Lumiverse picks something the provider
   does not, such as MP3 from a Chatterbox server whose own default is WAV,
@@ -411,6 +418,12 @@ Two skills are available. Load them before starting work.
   block was written for an extension or a preset: buttons, stats
   or saved state. Auto Refine hides the same blocks from the rewrite
   (`OTHERS_BLOCKS`).
+
+- A tracker a preset writes in one of the reader's **Extra thinking tag
+  names** is never read. A closer in one of these names with no opener and
+  no words after it, at the end of the reply, is a tracker whose opener the
+  model left out: only the closer goes, and the story is read. Auto Retry
+  and Auto Refine use the same rule.
 
 - All three extensions recognize the same thinking formats. A new one goes into all three,
   with a test for it closed and a test for it opened with no closer, and a row
@@ -779,6 +792,12 @@ Replies to the owner are plain, and never contradict themselves.
   owner asked for. Reword a message instead only if the owner agrees.
 - After a change, say exactly what is different now, not what it used to be
   meant to do.
+- Never state something unchecked as fact. Before saying how another
+  product works, such as a provider's website, Fish Audio or Lumiverse,
+  check its code or docs. If it cannot be checked, say so plainly. This
+  matters most in a reply the owner will send to a user: the owner sends it
+  under their own name, so an unchecked claim becomes misinformation from
+  them.
 
 ## Rules from the owner
 

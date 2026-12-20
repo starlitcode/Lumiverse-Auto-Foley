@@ -1816,10 +1816,25 @@ function voiceGender(g) {
 // that gives none, such as Fish Audio's, where a voice has only the name and
 // description its maker wrote. Whole words only, so a name such as Mandy is
 // not read as man. Words for both, or neither, give nothing.
+// Fish Audio's makers write in many languages, so the common words in
+// Spanish, Portuguese, French, German, Italian, Japanese, Chinese and Korean
+// count too. Chinese and Japanese have no spaces between words, so their
+// characters are matched anywhere. Mum, the British word, is matched too,
+// since it is what a voice's maker may write. Son is left out: it is an
+// everyday word in French and Spanish descriptions.
+const VOICE_FEMALE = /\b(female|feminine|woman|women|girl|girls|lady|ladies|she|her|mother|mom|mum|grandmother|grandma|granny|aunt|sister|daughter|wife|queen|princess|actress|mujer|chica|señora|mulher|menina|femme|fille|frau|mädchen|weiblich|donna|ragazza)\b|[女妇婦]|여자|여성|소녀/;
+const VOICE_MALE = /\b(male|masculine|man|men|boy|boys|guy|guys|gentleman|he|his|father|dad|grandfather|grandpa|uncle|brother|husband|king|prince|actor|hombre|chico|señor|homem|menino|homme|garçon|männlich|junge|uomo|ragazzo)\b|[男]|남자|남성|소년/;
+// The words a voice's gender is read from: its name, its description, and
+// its tags when the list has them. Fish Audio tags many voices, such as
+// "female" or "young", but Lumiverse may not pass the tags on.
+function voiceWords(v) {
+    const tags = Array.isArray(v && v.tags) ? v.tags.map((t) => String(t)).join(' ') : '';
+    return String((v && v.description) || '') + ' ' + String((v && v.name) || '') + ' ' + tags;
+}
 function voiceGenderFromWords(text) {
     const t = String(text || '').toLowerCase();
-    const f = /\b(female|feminine|woman|women|girl|girls|lady|she|her)\b/.test(t);
-    const m = /\b(male|masculine|man|men|boy|boys|guy|gentleman|he|his)\b/.test(t);
+    const f = VOICE_FEMALE.test(t);
+    const m = VOICE_MALE.test(t);
     return f && !m ? 'female' : m && !f ? 'male' : '';
 }
 // The words of a description worth matching, such as gravelly or young.
@@ -4644,7 +4659,7 @@ export function setup(ctx, overrides) {
         let best = [];
         let top = -Infinity;
         for (const v of got.voices) {
-            const has = voiceGender(v.gender) || voiceGenderFromWords(String(v.description || '') + ' ' + String(v.name || ''));
+            const has = voiceGender(v.gender) || voiceGenderFromWords(voiceWords(v));
             let score = used.has(v.id) ? 0 : 4;
             if (want && has)
                 score += want === has ? 6 : -8;
@@ -38060,6 +38075,19 @@ export function setup(ctx, overrides) {
         if (debugPicked.cast) {
             lines.push('');
             const conn = activeConnection();
+            // Whether the picked voice reads as female or male, from the voice list
+            // or from its own name and description, so a voice that does not match
+            // the person's Voice type shows. The voice's name is left out, since a
+            // voice of one's own can be named after somebody.
+            const voiceReads = (m) => {
+                const c = connOf(m);
+                const got = c ? voiceCache[voiceKey(c.id, pickOf(m, c).model || c.model)] || voiceCache[c.id] : null;
+                const v = got ? got.voices.find((x) => String(x.id) === pickOf(m, c).voice) : null;
+                if (!v)
+                    return '';
+                const g = voiceGender(v.gender) || voiceGenderFromWords(voiceWords(v));
+                return g ? ' (reads as ' + g + ')' : ' (gives no gender)';
+            };
             lines.push('tts connection: ' + (conn ? 'found, provider ' + (conn.provider || 'not set') + ', model ' + (conn.model || 'not set') + (conn.lumiModel !== undefined && conn.model !== conn.lumiModel ? ' (typed in Auto Foley, Lumiverse has ' + (conn.lumiModel || 'none') + ')' : '') + ', engine ' + engineFor(conn, conn.model).id + ', key ' + (conn.has_api_key === false ? 'MISSING' : 'saved') : ttsWhy || 'none picked'));
             if (conn && voiceCache[conn.id])
                 lines.push('voices on it: ' + voiceCache[conn.id].voices.length);
@@ -38068,7 +38096,7 @@ export function setup(ctx, overrides) {
             (S.cast || []).forEach((m, k) => {
                 const role = roles[k].role;
                 lines.push('  ' + role + ': added by ' + m.addedBy + (m.connection ? ', own connection ' + (connById(m.connection) ? engineFor(connById(m.connection)).id : 'gone') : '') +
-                    ', voice ' + (pickOf(m, connOf(m)).voice ? 'picked' : 'the connection\'s') + ', model ' + (pickOf(m, connOf(m)).model || 'the connection\'s') +
+                    ', voice type ' + (m.kind === 'narrator' ? 'none' : m.gender || 'any') + ', voice ' + (pickOf(m, connOf(m)).voice ? 'picked' + voiceReads(m) : 'the connection\'s') + ', model ' + (pickOf(m, connOf(m)).model || 'the connection\'s') +
                     (() => { const t = tuneOf(m, connOf(m)); return ', stability ' + t.stability + ', similarity ' + t.similarity + ', style ' + t.style + ', speed ' + t.speed + ', settings kept for ' + Object.keys(m.tunes || {}).length + (Object.keys(m.tunes || {}).length === 1 ? ' connection' : ' connections'); })() + (m.muted ? ', not voiced' : '') +
                     (m.note ? ', has a note' : '') + (m.sample ? ', has a sample line' : ''));
             });
@@ -38386,7 +38414,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
-export const __testing = { untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
+export const __testing = { untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceWords, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same

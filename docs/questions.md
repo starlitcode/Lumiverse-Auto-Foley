@@ -94,7 +94,7 @@ The voice list gave no gender for that voice. Fish Audio's list never says wheth
 
 **How does Auto Foley know whether a voice is male or female?**
 
-From the voice list. ElevenLabs, Gemini and Cartesia say it for each voice. Fish Audio does not, so Auto Foley reads the voice's own name and description, such as "young woman, warm" or "deep male voice". This is the voice's information on Fish Audio, not your **Acting notes**. A voice you made yourself on Fish Audio has the name and description you typed when you made it. If they say neither, add "woman" or "man" to its description on Fish Audio, or pick the voice yourself. Auto Foley does not listen to the voice. See [How people join](cast.md#how-people-join).
+From the voice list. ElevenLabs, Gemini and Cartesia say it for each voice. Fish Audio does not, so Auto Foley reads the voice's own name and description, such as "young woman, warm", "gruff old king" or "deep male voice". Words such as woman, girl, mother, man, boy and father count, and the same words in several other languages, such as 女声 or 男性. This is the voice's information on Fish Audio, not your **Acting notes**. A voice you made yourself on Fish Audio has the name and description you typed when you made it. If they say neither, you can give the voice a name that says it, such as "Mira (woman)", or pick the voice yourself. Auto Foley does not listen to the voice. See [How people join](cast.md#how-people-join).
 
 **Why does a voice sound different than with Lumiverse's own TTS?**
 
