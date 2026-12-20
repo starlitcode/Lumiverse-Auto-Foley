@@ -13,6 +13,7 @@ _2026-12-20_
 ### Fixed
 
 - **The built-in Director prompt showed a colored ring when tapped.** The prompt of **A director** cannot be typed in, but a tap or the pointer still drew the accent edge around it, as if it were waiting for typing. It now keeps its plain edge, as the built-in prompts in Auto Refine do.
+- **Who is voiced showed the whole cast for a moment, then shrank.** In the floating player, the list showed everyone in your cast until Foley had read who is in the chat, then dropped to only this chat's people. Foley now reads that as soon as a chat opens. While it is still reading, the list shows only the people in the message, or says that it is looking.
 
 ---
 

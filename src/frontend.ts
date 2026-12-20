@@ -14192,10 +14192,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     );
   } catch (_) {}
   let lastChat = '';
+  // Who was heard in the chat on screen, for Who is voiced in the floating
+  // player. heardHere and askHeard, with the player, read and fill it.
+  let heard: { chat: string; ids: Set<string> } | null = null;
+  let heardAsking = '';
+  let heardFailed = '';
   const onChat = () => {
     const now = activeChatId();
     if (now === lastChat) return;
     lastChat = now;
+    heardFailed = '';
+    if (now) heardHere();
     if (show && show.chatId && show.chatId !== now) stop('Stopped, because the chat changed');
     if (busyMessage) stopDirecting();
     lastScript = null;
@@ -16692,6 +16699,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // The list grows with the player rather than scrolling in a box of its
     // own, so there is one place to scroll and no second scroll bar.
     '.af-pl-cast{display:flex;flex-direction:column;gap:2px}' +
+    '.af-pl-wait{padding:6px 4px;font-size:12px;line-height:1.4;color:var(--af-muted)}' +
     // Who is voiced, drawn like a voice call. The person speaking has a ring
     // and a soft glow in the theme's good color, which fades in and stays
     // for the whole line, so it never flickers with the words. Someone not
@@ -17686,17 +17694,18 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   // Who has been heard in the chat on screen: the people in the scripts
   // kept for it, and the authors of its last 200 messages. Only they are
-  // listed, so the cast of another story stays out of the list. Until the
-  // answer comes, when both reads fail, or when nobody was heard yet, the
-  // whole cast is listed.
-  let heard: { chat: string; ids: Set<string> } | null = null;
-  let heardAsking = '';
-  function heardHere(): Set<string> | null {
+  // listed, so the cast of another story stays out of the list. It is asked
+  // as the chat opens, so the answer is usually there before the list is.
+  // While it is on its way, only the people in the message are listed, so
+  // the list never shows the whole cast and then shrinks. When both reads
+  // fail, or nobody was heard yet, the whole cast is listed.
+  function heardHere(): { pending: boolean; ids: Set<string> | null } {
     const chat = activeChatId();
-    if (!chat) return null;
-    if (heard && heard.chat === chat) return heard.ids;
+    if (!chat) return { pending: false, ids: null };
+    if (heard && heard.chat === chat) return { pending: false, ids: heard.ids };
+    if (heardFailed === chat) return { pending: false, ids: null };
     if (heardAsking !== chat) void askHeard(chat);
-    return null;
+    return { pending: true, ids: null };
   }
   async function askHeard(chat: string) {
     heardAsking = chat;
@@ -17722,8 +17731,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
     } catch (_) {}
     if (heardAsking === chat) heardAsking = '';
-    if (!read || activeChatId() !== chat) return;
-    heard = { chat, ids };
+    if (activeChatId() !== chat) return;
+    if (read) heard = { chat, ids };
+    else heardFailed = chat;
     const cast = levelsOpen && floatBox ? (floatBox.querySelector('[data-p="cast"]') as HTMLElement | null) : null;
     if (cast) {
       fillCast(cast);
@@ -17737,7 +17747,14 @@ export function setup(ctx: Ctx, overrides?: any) {
     castFor = sc;
     const all = castInOrder();
     const ids = inScript(sc);
-    const seen = heardHere();
+    const asked = heardHere();
+    if (asked.pending) {
+      const known = ids.map((id) => all.find((m) => m.id === id)).filter(Boolean) as Member[];
+      for (const m of known) box.appendChild(castRow(m));
+      if (!known.length) box.appendChild(el('<div class="af-pl-wait">Finding who is in this chat.</div>'));
+      return;
+    }
+    const seen = asked.ids;
     if (seen && sc && String((sc as any).chatId || '') === activeChatId()) for (const id of ids) seen.add(id);
     const pool = seen && seen.size ? all.filter((m) => seen.has(m.id)) : all;
     const here = ids.length ? (ids.map((id) => all.find((m) => m.id === id)).filter(Boolean) as Member[]) : pool;
