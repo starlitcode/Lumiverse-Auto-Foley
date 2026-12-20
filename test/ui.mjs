@@ -1547,6 +1547,51 @@ if (section("buttons and the open tab are raised like keys")) {
   }
 }
 
+if (section("a line stays put when a tap says it again")) {
+  // Back to defaults in the Mixer, pressed with the volumes already at their
+  // defaults, says so in a line. A second and third tap say the same words.
+  // The line stays shown the whole time and the rows under it do not move.
+  // Taken away as the finger landed, it closed and opened at every tap.
+  console.log("A line under a button stays put when a tap says it again");
+  const { context, page, errors } = await open(THEMES[0], SIZES[0], 1);
+  await toTab(page, "stage");
+  await page.waitForTimeout(400);
+  const at = await page.evaluate(() => {
+    const b = Array.from(document.querySelectorAll("#drawer .af-btn")).find((x) => x.textContent.trim() === "Back to defaults");
+    b.scrollIntoView({ block: "center" });
+    const r = b.getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  });
+  await page.waitForTimeout(300);
+  const cdp = await context.newCDPSession(page);
+  const tap = async () => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await page.waitForTimeout(60);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  await tap();
+  await page.waitForTimeout(700);
+  await page.evaluate(() => {
+    window.__seen = [];
+    const step = () => {
+      const n = document.querySelector("#drawer [data-af-already]");
+      const shown = !!n && !n.hidden && n.getBoundingClientRect().height > 1 && Number(getComputedStyle(n).opacity) > 0.9;
+      window.__seen.push({ shown, words: n ? n.textContent : "" });
+      window.__probe = requestAnimationFrame(step);
+    };
+    window.__probe = requestAnimationFrame(step);
+  });
+  for (let k = 0; k < 2; k++) {
+    await tap();
+    await page.waitForTimeout(700);
+  }
+  const seen = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return window.__seen; });
+  const dim = seen.filter((f) => !f.shown).length;
+  check(seen.length > 20 && dim === 0 && /already the default volumes/.test(seen[seen.length - 1].words), "two more taps on Back to defaults keep its line shown (" + dim + " of " + seen.length + " frames not shown)");
+  check(errors.length === 0, "no page errors (" + errors.join(" | ") + ")");
+  await context.close();
+}
+
 if (section("a press is drawn on a busy page")) {
   for (const gap of [60, 120, 200]) {
     console.log("A press is drawn: a second tap " + gap + " ms after the first");
