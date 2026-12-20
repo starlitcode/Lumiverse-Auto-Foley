@@ -1523,6 +1523,15 @@ function stripControlTokens(text) {
         .replace(/<\|(?:end|return|call|message|im_end|eot_id|endoftext)\|>/gi, ' ')
         .replace(/<\|channel>|<channel\|>/gi, ' ');
 }
+// Whether text holds any words once comments, blocks in a thinking tag name or
+// with a hyphen or a colon in their tag name, and every tag are taken out.
+// Auto Retry and Auto Refine use the same rule.
+function wordsAfter(t, alt) {
+    let rest = String(t).replace(/<!--[\s\S]*?-->/g, ' ');
+    rest = rest.replace(new RegExp('<(' + alt + ')(?:\\s[^<>]*)?>[\\s\\S]*?<\\/\\1\\s*>', 'gi'), ' ');
+    rest = rest.replace(/<([a-zA-Z][\w]*[-:][\w:-]*)(?:\s[^<>]*)?>[\s\S]*?<\/\1\s*>/g, ' ');
+    return /[\p{L}\p{N}]/u.test(rest.replace(/<\/?[a-zA-Z][^<>]*>/g, ' '));
+}
 function stripThinking(text, extra, bound) {
     let t = String(text == null ? '' : text);
     const alt = thinkNames(extra || []).map(escapeRe).join('|');
@@ -1546,13 +1555,21 @@ function stripThinking(text, extra, bound) {
         if (close)
             t = ' ' + t.slice(close.index + close[0].length);
     }
-    // A tag closer with no opener in front of it.
+    // A tag closer with no opener in front of it. A closer in one of the
+    // reader's extra names with no words after it is the end of a tracker whose
+    // opener the model left out, at the end of the reply. It ends no thinking,
+    // so only the closer goes and the story stays.
     {
-        const close = new RegExp('<\\/(?:' + alt + ')\\s*>|\\[\\/(?:' + alt + ')\\s*\\]', 'i').exec(t);
+        const close = new RegExp('<\\/(' + alt + ')\\s*>|\\[\\/(' + alt + ')\\s*\\]', 'i').exec(t);
         if (close) {
             const open = new RegExp('<(?:' + alt + ')(?:\\s[^>]*)?>|\\[(?:' + alt + ')(?:\\s[^\\]]*)?\\]|<\\|(?:' + alt + ')\\|?>', 'i');
-            if (!open.test(t.slice(0, close.index)))
-                t = ' ' + t.slice(close.index + close[0].length);
+            const name = String(close[1] || close[2] || '').toLowerCase();
+            const after = close.index + close[0].length;
+            const tracker = thinkTagList((extra || []).join('\n')).indexOf(name) >= 0 && !wordsAfter(t.slice(after), alt);
+            if (tracker)
+                t = t.slice(0, close.index) + ' ' + t.slice(after);
+            else if (!open.test(t.slice(0, close.index)))
+                t = ' ' + t.slice(after);
         }
     }
     t = stripControlTokens(t);

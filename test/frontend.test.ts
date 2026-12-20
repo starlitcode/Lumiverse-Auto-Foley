@@ -504,6 +504,18 @@ describe("picking a voice for someone new", () => {
     expect(voiceGenderFromWords("Mandy")).toBe("");
     expect(voiceGenderFromWords("Friendly narrator")).toBe("");
     expect(voiceGenderFromWords("A man and a woman reading together")).toBe("");
+    expect(voiceGenderFromWords("Warm grandmother telling stories")).toBe("female");
+    expect(voiceGenderFromWords("Gruff old king")).toBe("male");
+    expect(voiceGenderFromWords("温柔女声")).toBe("female");
+    expect(voiceGenderFromWords("落ち着いた男性の声")).toBe("male");
+    expect(voiceGenderFromWords("밝은 여자 목소리")).toBe("female");
+    expect(voiceGenderFromWords("voz de mujer joven")).toBe("female");
+    expect(voiceGenderFromWords("Kingsley")).toBe("");
+    expect(voiceGenderFromWords("Voix douce, son accent est léger")).toBe("");
+    // Tags count too, when the list has them.
+    const { voiceWords } = __testing as any;
+    expect(voiceGenderFromWords(voiceWords({ name: "Lyra", description: "", tags: ["female", "soft"] }))).toBe("female");
+    expect(voiceGenderFromWords(voiceWords({ name: "Lyra" }))).toBe("");
   });
 });
 
