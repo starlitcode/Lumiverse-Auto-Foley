@@ -5060,8 +5060,12 @@ async function direct(userId, p) {
     const key = hash([messageId, str(p.swipeId, 8), text, engine.id].join('\u0001'));
     // The author of a message is in the cast from the first time they speak, so
     // a voice can be picked for them. This comes before the key, so the key
-    // holds the cast as it is directed.
-    const authorAdded = !outside && !findMember(s.cast, author) && s.cast.length < MAX_CAST && author !== 'Someone';
+    // holds the cast as it is directed. Nobody joins the cast from one of
+    // Lumiverse's temporary chats: they are for trying out a connection, with
+    // no character or persona, and their authors are stand-in names such as
+    // Assistant. Their lines are read in the connection's own voice.
+    const temporary = p.temporary === true;
+    const authorAdded = !outside && !temporary && !findMember(s.cast, author) && s.cast.length < MAX_CAST && author !== 'Someone';
     if (authorAdded) {
         const m = narrator();
         m.id = newId();
@@ -5174,7 +5178,7 @@ async function direct(userId, p) {
             if (oocNames.indexOf(g.ooc) < 0)
                 oocNames.push(g.ooc);
         }
-    if (oocNames.length) {
+    if (oocNames.length && !temporary) {
         const addedNow = await addSpeakers(userId, oocNames.filter((n) => !findMember(s.cast, n)).map((n) => ({ name: n, gender: 'unknown', about: '', role: 'main' })), 'chat');
         if (addedNow.length) {
             script.added.push(...addedNow);
@@ -5186,7 +5190,7 @@ async function direct(userId, p) {
     const namedCount = Object.keys(scene.named).length;
     if (namedCount)
         script.log.push('The text names the speaker of ' + namedCount + (namedCount === 1 ? ' quoted line.' : ' quoted lines.'));
-    if (scene.found.length && s.findSpeakers) {
+    if (scene.found.length && s.findSpeakers && !temporary) {
         const addedNow = await addSpeakers(userId, scene.found.map((n) => ({ name: n, gender: 'unknown', about: '' })), 'found');
         if (addedNow.length) {
             script.added.push(...addedNow);
@@ -5329,7 +5333,7 @@ async function direct(userId, p) {
     script.lines = joinSplitQuotes(script.lines, segs);
     if (s.joinNarration)
         script.lines = joinNarration(script.lines);
-    const added = await addSpeakers(userId, done.newSpeakers);
+    const added = temporary ? [] : await addSpeakers(userId, done.newSpeakers);
     if (added.length) {
         script.added.push(...added);
         script.log.push('Added to the cast: ' + added.join(', ') + '.');

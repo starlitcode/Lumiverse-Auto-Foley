@@ -12366,6 +12366,34 @@ export function setup(ctx, overrides) {
     // still working every 10 seconds, however long the Director takes, so a
     // minute with no word means it stopped.
     const directWait = () => (Number(opts.directWaitMs) > 0 ? Number(opts.directWaitMs) : 60000);
+    // Whether a chat is one of Lumiverse's temporary chats. They have no
+    // character or persona: replies are posted under the stand-in name
+    // Assistant, and the backend does not add that name to the cast. The chat
+    // on screen is known already; another chat is read once and kept.
+    const tempChats = new Map();
+    async function isTemporaryChat(chatId) {
+        if (!chatId)
+            return false;
+        if (chatInfo.id === chatId && chatInfo.kind !== 'unknown' && chatInfo.kind !== 'none')
+            return chatInfo.kind === 'temporary';
+        const known = tempChats.get(chatId);
+        if (known !== undefined)
+            return known;
+        try {
+            const res = await api('/chats/' + encodeURIComponent(chatId) + '?messages=false');
+            if (!res.ok)
+                return false;
+            const c = await res.json();
+            const temp = !!(c && c.metadata && c.metadata.temporary === true);
+            tempChats.set(chatId, temp);
+            while (tempChats.size > 40)
+                tempChats.delete(tempChats.keys().next().value);
+            return temp;
+        }
+        catch (_) {
+            return false;
+        }
+    }
     async function getScript(chatId, messageId, fresh, again = 0) {
         const got = await readMessage(chatId, messageId);
         if (!got.msg)
@@ -12388,10 +12416,11 @@ export function setup(ctx, overrides) {
         if (!eng.supported)
             return { why: noTagsWhy(activeConnection()) };
         const engine = directorEngine(eng);
+        const temporary = await isTemporaryChat(chatId);
         const key = messageId + ':' + swipeId + ':' + eng.id + (fresh ? ':fresh' : '');
         let p = preparing.get(key);
         if (!p) {
-            p = rpc({ type: 'direct', chatId, messageId, swipeId, text: String(m.content || ''), name: String(m.name || ''), isUser: !!m.is_user, fresh, engine, members: chatId === activeChatId() ? groupMembers() : [] }, directWait(), true);
+            p = rpc({ type: 'direct', chatId, messageId, swipeId, text: String(m.content || ''), name: String(m.name || ''), isUser: !!m.is_user, temporary, fresh, engine, members: chatId === activeChatId() ? groupMembers() : [] }, directWait(), true);
             preparing.set(key, p);
             p.then(() => preparing.delete(key), () => preparing.delete(key));
         }
