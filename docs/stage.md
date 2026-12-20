@@ -139,10 +139,17 @@ In the player:
 - A line divides these from the options under them.
 - **Voices** and **Sounds** set the two volumes, and **Music** while Scene music is on. Each has its own **Mute**, the same one as in the Mixer.
 - **Autoplay**, **Add sounds**, **Narrator** and **Applause** turn those settings on or off. **Add sounds** is the same switch as on the Director tab.
-- **Who is voiced** lists the cast, like the people in a voice call:
+- **Who is voiced** lists the people in the chat on screen, like the people in a voice call:
   - The people in the message come first in the order they speak. The rest is behind **Everyone else in this chat**, with how many there are.
-  - Only people heard in the chat on screen are listed: the authors of its last 200 messages, and the people in its scripts. The cast of another story is left out. While nobody was heard in a chat yet, or the chat cannot be read, the whole cast is listed, under **Everyone else**.
-  - With no message yet, everyone heard in this chat is listed.
+  - Only people found in the chat on screen are listed. The cast of another story is left out, so a large cast does not fill the player. A person is found in the chat when:
+    - they are one of the chat's characters, or a member of a group chat, even before anyone wrote;
+    - they wrote one of its last 200 messages;
+    - its latest messages say they speak, such as "Hold the lamp," Tamsin said, or name someone in the cast;
+    - they speak in a reply already read in this chat.
+  - Someone found who is not in the cast yet is listed with **Not in the cast yet** under their name. They join the cast the first time a reply is read. Their microphone adds them to the cast now, with **Do not voice** on.
+  - With no message yet, everyone found in this chat is listed.
+  - When nobody was found, a line says so, and nobody is listed. The same happens with no chat open, or when the chat cannot be read. The Cast tab always has everyone.
+  - A temporary chat has no character or persona. Its replies come from a stand-in called Assistant, so nobody from it is offered for the cast.
   - The person speaking has a green ring around their picture, and **Speaking** under their name. The ring fades in and stays for the whole line. It goes while the message is paused.
   - Someone not voiced has a dimmed picture with a red microphone on it, and **Not voiced** under their name.
   - Everyone else has nothing extra, and the kind of part they are under their name.

@@ -6,6 +6,21 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.32.0
+
+_2026-12-20_
+
+### Added
+
+- **Who is voiced lists people in the chat who are not in the cast yet.** In the floating player, the chat's own characters, the members of a group chat, the authors of its messages and the people its latest messages say speak are listed, even before a reply is read. Someone not in the cast yet has **Not in the cast yet** under their name. Their microphone adds them to the cast with **Do not voice** on, so they stay quiet when they first speak.
+
+### Changed
+
+- **Who is voiced never lists your whole cast.** When nobody from the chat was found, it listed everyone in your cast, including people from your other stories. Now a line says that nobody from this chat is in the cast yet, and nobody is listed. A line also says when no chat is open or the chat cannot be read. The Cast tab still has everyone.
+- **A temporary chat offers nobody for the cast.** Its replies come from a stand-in called Assistant, with no character or persona, so Who is voiced lists nobody from it as new.
+
+---
+
 ## 1.31.1
 
 _2026-12-20_
