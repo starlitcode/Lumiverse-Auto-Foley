@@ -121,6 +121,11 @@ window.__settings = {
   // The Studio's first tour is marked read, so it does not stand in front of
   // the checks that open the Studio. The tour's own section turns it back.
   studioTourSeen: true,
+  // The checks change the Director's prompt, which A director, the built-in
+  // prompt, does not allow. They start on a preset of their own.
+  // The presets check clears this to start on A director.
+  directorPresets: [{ name: 'Checks', connection: '', connectionName: '', body: { prompt: '', promptRole: 'system', promptPlace: 'first' } }],
+  directorPreset: 'Checks',
   cast: [
     { id: 'n', name: 'Narrator', kind: 'narrator', addedBy: 'you', aliases: [], voice: '', voiceName: '', model: '', stability: 0.5, similarity: 0.75, style: 0, speed: 1, note: 'Calm and clear.', gender: 'unknown', muted: false },
     { id: 'a', name: 'Ysolde Marrow-Kestrel of the Lower Quays', kind: 'character', addedBy: 'chat', aliases: ['Ysolde'], voice: 'v1', voiceName: 'Hollow Bell', model: 'eleven_v3', stability: 0.5, similarity: 0.75, style: 0.2, speed: 1, note: 'Dry and low.', gender: 'female', muted: false },
@@ -5866,10 +5871,10 @@ if (section("play in sight")) {
 }
 
 if (section("director presets")) {
-  console.log("Director presets: A director is read-only, and a copy is saved, loaded with a connection, put back, updated, renamed and deleted");
+  console.log("Director presets: the prompt of A director is read-only, and a copy is saved, loaded with a connection, put back, updated, renamed and deleted");
   for (const size of SIZES) {
     const where = size.name;
-    const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__llmList = [{ id: "l1", name: "Fast helper", model: "maker/tiny" }, { id: "l2", name: "Home box", model: "local-small" }]; });
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__llmList = [{ id: "l1", name: "Fast helper", model: "maker/tiny" }, { id: "l2", name: "Home box", model: "local-small" }]; window.__settings.directorPresets = []; window.__settings.directorPreset = ""; });
     await page.click('.af-tab[data-tab="director"]');
     await page.waitForTimeout(500);
     const pick = () => page.evaluate(() => document.querySelector("[data-af-dirpresets] select").value);
@@ -5878,14 +5883,14 @@ if (section("director presets")) {
     const prompt = 'textarea[aria-label="The Director’s prompt"]';
     const locked = () => page.evaluate(() => {
       const ta = document.querySelector('textarea[aria-label="The Director’s prompt"]');
-      const backs = [...document.querySelectorAll("[data-af-dirpart] button")].filter((b) => /^Back to/.test(b.textContent.trim()) && !b.hidden);
+      const backs = [...document.querySelectorAll("[data-af-engine-note] button")].filter((b) => /^Back to/.test(b.textContent.trim()) && !b.hidden);
       const notes = [...document.querySelectorAll("[data-af-engine-note] textarea")];
       return { prompt: ta.readOnly, backs: backs.length, notes: notes.length > 0 && notes.every((t) => t.readOnly), seg: [...document.querySelectorAll("[data-af-dirpart] .af-seg button")].every((b) => b.disabled) };
     });
     const label = await page.evaluate(() => document.querySelector("[data-af-dirpresets] select").selectedOptions[0].textContent);
     check((await pick()) === "__builtin" && label === "A director", where + ": the built-in prompt is picked, named A director (" + label + ")");
     const was = await locked();
-    check(was.prompt && was.notes && was.seg && was.backs === 0, where + ": A director is read-only: the prompt, the engine notes and where they go cannot be changed (" + JSON.stringify(was) + ")");
+    check(was.prompt && !was.notes && was.seg && was.backs >= 1, where + ": on A director only the prompt is read-only, and the engine notes can still be changed (" + JSON.stringify(was) + ")");
     await page.fill("[data-af-presetname]", "Small model");
     await page.selectOption('[data-af-dirpresets] select >> nth=1', "l2");
     await page.waitForTimeout(300);
@@ -5930,11 +5935,11 @@ if (section("director presets")) {
   // Someone who changed the Director's prompt before presets keeps it as a
   // preset of their own, picked, so nothing is lost and nothing is read-only.
   {
-    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, () => { window.__settings = Object.assign({}, window.__settings, { prompt: "My own words for the booth.", engineNotes: { eleven_v3: "Tags in brackets." } }); });
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, () => { window.__settings = Object.assign({}, window.__settings, { prompt: "My own words for the booth.", engineNotes: { eleven_v3: "Tags in brackets." }, directorPresets: [], directorPreset: "" }); });
     await page.click('.af-tab[data-tab="director"]');
     await page.waitForTimeout(600);
     const got = await page.evaluate(() => ({ presets: JSON.parse(JSON.stringify(window.__settings.directorPresets || [])), picked: window.__settings.directorPreset, ro: document.querySelector('textarea[aria-label="The Director’s prompt"]').readOnly }));
-    check(got.presets.length === 1 && got.presets[0].name === "My Director prompt" && got.presets[0].body.prompt === "My own words for the booth." && got.presets[0].body.engineNotes.eleven_v3 === "Tags in brackets." && got.picked === "My Director prompt" && !got.ro, "an own prompt from before is kept as My Director prompt, picked, and can be changed (" + JSON.stringify({ n: got.presets.length, picked: got.picked, ro: got.ro }) + ")");
+    check(got.presets.length === 1 && got.presets[0].name === "My Director prompt" && got.presets[0].body.prompt === "My own words for the booth." && !("engineNotes" in got.presets[0].body) && got.picked === "My Director prompt" && !got.ro, "an own prompt from before is kept as My Director prompt, picked, and can be changed (" + JSON.stringify({ n: got.presets.length, picked: got.picked, ro: got.ro }) + ")");
     check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
@@ -5945,12 +5950,12 @@ if (section("lumiverse downloads")) {
   for (const size of SIZES) {
     const where = size.name;
     const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__hostFiles = true; });
-    await page.click('.af-tab[data-tab="director"]');
+    await page.click('.af-tab[data-tab="settings"]');
     await page.waitForTimeout(400);
     const dl = page.waitForEvent("download", { timeout: 8000 }).catch(() => null);
-    await page.evaluate(() => document.querySelector("[data-af-promptshare]").click());
+    await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Export to file").click());
     const d = await dl;
-    check(!!d && d.suggestedFilename() === "auto-foley-director.json", where + ": the page's own download saves it under its name (" + (d ? d.suggestedFilename() : "none") + ")");
+    check(!!d && d.suggestedFilename() === "auto-foley-setup.json", where + ": the page's own download saves it under its name (" + (d ? d.suggestedFilename() : "none") + ")");
     const downloads = await page.evaluate(() => ({ ids: window.__downloads || [], up: (window.__uploads || []).length }));
     check(downloads.ids.length === 0 && downloads.up === 0, where + ": nothing is uploaded to Lumiverse, and its download route is not used (" + JSON.stringify(downloads) + ")");
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
@@ -13767,68 +13772,6 @@ if (section("animation audit")) {
   }
 }
 
-if (section("sharing files")) {
-  console.log("Sharing: a look and the Director's prompt go into a file with no private words, and come back from one; a name in use becomes a copy");
-  for (const size of SIZES) {
-    const { context, page, errors } = await open(THEMES[0], size, 1, `window.__settings.videoByline = "by Pell Orrin"; window.__settings.videoLooks = [{ id: "l1", name: "Harbor", look: { videoFont: "type", videoByline: "by Pell Orrin", videoMarks: [{ id: "w1", text: "PELL" }], videoStickers: [{ id: "k9" }] } }];`);
-    await openWs(page);
-    await wsSec(page, "Saved looks");
-    await page.waitForTimeout(300);
-    const fileOf = async (sel) => {
-      const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }).catch(() => null), page.evaluate((sel) => document.querySelector(sel).click(), sel)]);
-      if (!dl) return null;
-      const fs = await import("node:fs");
-      return fs.readFileSync(await dl.path(), "utf8");
-    };
-    const plain = await fileOf("[data-af-lookshare]");
-    const pb = plain ? JSON.parse(plain) : {};
-    check(pb.kind === "look" && pb.version && pb.look.videoFont === "type" && !/Pell/.test(plain) && !pb.files, size.name + ": a shared look holds the look and its version, and not the line under the title or watermarks");
-    await page.evaluate(() => document.querySelector("[data-af-lookfiles]").click());
-    await page.waitForTimeout(200);
-    const withFiles = JSON.parse((await fileOf("[data-af-lookshare]")) || "{}");
-    check(withFiles.files && withFiles.files.stickers && withFiles.files.stickers.k9, size.name + ": with Include my pictures and fonts, the look's sticker picture is in the file");
-    await page.evaluate((j) => (window.__pickJson = j), plain);
-    await page.evaluate(() => document.querySelector("[data-af-lookadd]").click());
-    await page.waitForTimeout(500);
-    await page.evaluate(() => document.querySelector("[data-af-lookadd]").click());
-    await page.waitForTimeout(500);
-    const names = await page.evaluate(() => window.__settings.videoLooks.map((l) => l.name));
-    check(names.join("|") === "Harbor|Harbor (copy)|Harbor (copy 2)", size.name + ": Add a look from a file adds it, as a copy when the name is in use (" + names.join(", ") + ")");
-    // A shared look with pictures, a font and other files in it: only what
-    // the look uses is put back, each with a new id the look points at.
-    const pic = "data:image/png;base64,AAAA";
-    const shared = {
-      app: "Auto Foley", kind: "look", version: "1", name: "Lantern",
-      look: { videoFont: "own:f1", videoBack1: { id: "main", name: "Main", kind: "picture" }, videoStickers: [{ id: "k9", x: 0.5, y: 0.5, w: 100, h: 100 }] },
-      files: { backgrounds: { main: pic, b2: pic }, stickers: { k9: pic, k5: pic }, fonts: [{ id: "f1", name: "Lantern.ttf", base64: "AAEAAA==" }, { id: "f2", name: "Other.ttf", base64: "AAEAAA==" }], marks: { w1: pic }, moods: { "c1:calm": pic }, projects: [{ entry: { id: "pj1", name: "Quay" }, body: {} }] },
-    };
-    await page.evaluate((j) => { window.__pickJson = j; window.__restored = []; }, JSON.stringify(shared));
-    await page.evaluate(() => document.querySelector("[data-af-lookadd]").click());
-    await page.waitForTimeout(600);
-    const got = await page.evaluate(() => ({ sent: (window.__restored || [])[0] || null, look: (window.__settings.videoLooks.find((l) => l.name === "Lantern") || {}).look || null }));
-    const sent = got.sent || {};
-    const bgIds = Object.keys(sent.backgrounds || {});
-    const kIds = Object.keys(sent.stickers || {});
-    check(!!got.look && bgIds.length === 1 && bgIds[0] !== "main" && got.look.videoBack1.id === bgIds[0], size.name + ": a shared look's background picture gets a new id, and the look uses it (" + bgIds.join(",") + ")");
-    check(!!got.look && kIds.length === 1 && kIds[0] !== "k9" && got.look.videoStickers[0].id === kIds[0], size.name + ": a shared look's sticker gets a new id, and the look uses it");
-    check(!!got.look && (sent.fonts || []).length === 1 && sent.fonts[0].id !== "f1" && got.look.videoFont === "own:" + sent.fonts[0].id, size.name + ": a shared look's font gets a new id, and the look uses it");
-    check(!sent.projects && !sent.moods && !sent.marks, size.name + ": projects, mood pictures and watermarks in a shared look file are left out (" + Object.keys(sent).join(",") + ")");
-    await page.click('[data-af-ws="close"]').catch(() => {});
-    await page.waitForTimeout(300);
-    await page.click('.af-tab[data-tab="director"]');
-    await page.waitForTimeout(400);
-    const dir = JSON.parse((await fileOf("[data-af-promptshare]")) || "{}");
-    check(dir.kind === "director" && "askNotes" in dir && "skipPatterns" in dir && !("cast" in dir), size.name + ": the shared prompt holds the prompt, notes and patterns, and not the cast");
-    await page.evaluate(() => { window.__pickJson = JSON.stringify({ app: "Auto Foley", kind: "director", version: "1", prompt: "<the_director>Shared.</the_director>", askNotes: {}, engineNotes: {}, decisionQuestions: {}, skipPatterns: "" }); window.__asked = 0; });
-    await page.evaluate(() => document.querySelector("[data-af-promptadd]").click());
-    await page.waitForTimeout(600);
-    const took = await page.evaluate(() => ({ asked: window.__asked, variant: window.__askedVariant, prompt: window.__settings.prompt }));
-    check(took.asked === 1 && took.variant === "danger" && /Shared/.test(took.prompt), size.name + ": Add from a file asks first, then uses the shared prompt");
-    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
-    await context.close();
-  }
-}
-
 if (section("background blur")) {
   console.log("A blurred background picture is as soft in a small preview as in the saved video");
   // Black and white stripes, which show how soft the blur is.
@@ -16537,7 +16480,6 @@ if (section("anything added")) {
     { name: "a note, by Add a note", go: ws("Notes"), btn: '[data-af-studio="noteadd"]', sel: "[data-af-videonote]", pick: "last", mode: "open" },
     { name: "a watermark, by Add a watermark", go: ws("Watermarks"), btn: "[data-af-markadd]", sel: "[data-af-mark]", attr: "data-af-mark", mode: "open" },
     { name: "a look, by Save this look", go: async (page) => { await ws("Saved looks")(page); await page.fill("[data-af-lookname]", "Tidepool"); }, btn: "[data-af-looksave]", sel: "[data-af-look]", attr: "data-af-look", mode: "open" },
-    { name: "a look, by Add a look from a file", go: async (page) => { await ws("Saved looks")(page); await page.evaluate(() => (window.__pickJson = JSON.stringify({ app: "Auto Foley", kind: "look", name: "Brine", look: {} }))); }, btn: "[data-af-lookadd]", sel: "[data-af-look]", attr: "data-af-look", mode: "open" },
     { name: "a color, by Add a color", go: ws("Shape and words"), btn: '[data-af-stop-add="videoWordFill"]', sel: '[data-af-row^="videoWordFillStop"]', attr: "data-af-row", mode: "open" },
     { name: "a font, by Add a font", go: async (page) => { await page.evaluate((b64) => { window.__fontFile = { name: "Plain.ttf", base64: b64 }; }, fontB64); await ws("Shape and words")(page); }, btn: '[data-af-font-add="videoFont"]', sel: '[data-af-row="videoFont"] [data-af-fontsample]', pick: "shown", mode: "open", skip: !fontB64 },
     { name: "a shape, by Add the shape", go: ws("Background"), btn: "[data-af-shape-add]", sel: "[data-af-shape]", attr: "data-af-shape", mode: "auto" },

@@ -118,7 +118,7 @@ Add the other names the story uses for them under **Also called** on their card.
 
 **Can I keep more than one Director prompt?**
 
-Yes. On the Director tab, **Saved prompts** keeps the prompt and its notes under a name, and can pick a connection when one is loaded. Picking a preset loads it. See [Saved prompts](director.md#saved-prompts).
+Yes. On the Director tab, **Saved prompts** keeps the Director's prompt under a name, and can pick a connection when one is loaded. Picking a preset loads it. The notes and questions are not in a preset, and can always be changed. See [Saved prompts](director.md#saved-prompts).
 
 **Can the Decision model have its own samplers, such as temperature?**
 

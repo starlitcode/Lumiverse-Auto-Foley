@@ -244,7 +244,7 @@ The two questions the Decision model is asked are in the Director tab, under **U
 
 ## The prompt
 
-The Director tab shows the whole prompt. The built-in one, **A director**, can be read but not changed. To change it, save a copy under [Saved prompts](#saved-prompts), and change the copy.
+The Director tab shows the whole prompt. The built-in one, **A director**, can be read but not changed. To change it, save a copy under [Saved prompts](#saved-prompts), and change the copy. The notes and questions can be changed either way.
 
 - **Send it as** sends the prompt as the system message, the default, or as a user or assistant message. Some models follow a prompt better as a user message. The message itself is always sent as user.
 - **Where it goes** sends the prompt **First** (the default), before the message, or **After the message**, so it is the last thing read before the answer.
@@ -268,20 +268,16 @@ The built-in prompt's main points:
 - **A clean run.** A line that sounds right with no tags goes back with none.
 
 
-### Sharing the prompt
-
-- **Share the prompt and notes**, under the prompt on the Director tab, saves a file, `auto-foley-director.json`. It holds the prompt, the notes for asking again and for each voice engine, the Decision questions, the patterns to leave out, and where each is sent. It never holds the cast, keys or anything from a chat.
-- **Add from a file** asks first. The prompt, notes and questions in the file are saved as a new preset, **Shared prompt**, and loaded. Your own presets are kept. The patterns to leave out in the file replace yours.
 ### Saved prompts
 
 **Saved prompts**, under the prompt on the Director tab, keeps more than one version of the prompt under a name, so you can switch between them. For example, a short prompt for a small model on your own computer, and the full one for a model online.
 
-- A preset holds what is on the Director tab: the prompt, the notes for asking again and for each voice engine, the Decision questions, and where each is sent. The patterns to leave out are not in it, since they decide what is read in every chat, whatever the prompt.
-- **A director** is the built-in prompt. It is always in the list. It can be read but not changed, renamed or deleted. To change it, type a name and press **Save as new**. The copy is yours and can be changed.
+- A preset holds the Director's prompt, with **Send it as** and **Where it goes**. The notes for asking again and for each voice engine, the Decision questions and the patterns to leave out are not in it. They can always be changed, whichever preset is picked.
+- **A director** is the built-in prompt. It is always in the list. Its prompt can be read but not changed, and it cannot be renamed or deleted. To change it, type a name and press **Save as new**. The copy is yours and can be changed.
 - **Picking a preset loads it.** The prompt on the tab changes at once.
 - **Connection to load with it** is optional. Loading the preset also picks that connection under **Which connection**. **None** leaves it as it is. If the connection was deleted, the preset still loads, and the card says which connection it wanted.
-- When you change a preset of your own after loading it, a note under the picker says how to keep the change.
-- If you changed the Director's prompt, notes or questions before presets were added, they are saved as a preset called **My Director prompt**, and it is picked. Nothing you wrote is lost.
+- When you change the prompt after loading a preset, a note under the picker says how to keep the change.
+- If you changed the Director's prompt before presets were added, it is saved as a preset called **My Director prompt**, and it is picked. Nothing you wrote is lost.
 - Presets follow your account, and go in an export with **The Director’s prompt and notes**. **Start again** on that part deletes them.
 
 The buttons:

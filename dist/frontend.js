@@ -3817,11 +3817,11 @@ export function setup(ctx, overrides) {
         saveTimer = null;
         sendSave();
     }
-    // The Director's prompt and notes, which a Director preset holds. The
+    // The Director's prompt, which a Director preset holds. The
     // card under Saved prompts sets presetDriftPaint while it is drawn.
     let presetDriftPaint = () => { };
     let presetDriftPainted = false;
-    const DIRECTOR_KEYS = ['prompt', 'promptRole', 'askNotes', 'askNoteRole', 'engineNotes', 'engineNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'decisionQuestions'];
+    const DIRECTOR_KEYS = ['prompt', 'promptRole', 'promptPlace'];
     function set(patch) {
         noteUndo(patch);
         Object.assign(S, patch);
@@ -16548,6 +16548,10 @@ export function setup(ctx, overrides) {
     }
     // A dropdown. Options with a group are sorted under that heading, in the
     // order the groups first come, the same as Auto Refine's lists.
+    // Where a sound in the library came from, as its card and lists say it.
+    function soundSource(x) {
+        return x.source === 'upload' ? 'Yours' : x.source === 'link' ? 'A link' : x.source === 'found' ? 'Found on Freesound' : 'Made by ElevenLabs';
+    }
     function optionsHtml(options, value) {
         const one = (o) => '<option value="' + esc(o.id) + '"' + (o.id === value ? ' selected' : '') + '>' + esc(o.label) + '</option>';
         let html = options.filter((o) => !o.group).map(one).join('');
@@ -18925,7 +18929,7 @@ export function setup(ctx, overrides) {
             ], S.applauseWhen, (v) => set({ applauseWhen: v }), 'End of a message is the default: one cheer when a message finishes. Big moments cheers after a line the Director marks as a peak, which needs Big moments on in the Director tab.'),
             numberRow('How long they cheer (seconds)', Number(S.applauseSeconds) || 5, 1, 15, 1, (v) => set({ applauseSeconds: v }), '5 seconds by default. The cheer fades out at the end, so the next part is not held up.'),
             numberRow('How loud they cheer (%)', Math.round((Number(S.applauseVolume) || 0) * 100), 0, 100, 5, (v) => set({ applauseVolume: v / 100 }), '60% by default, of the Sounds volume on the Stage tab.'),
-            select('Applause sound', [{ id: '', label: 'The built-in cheering crowd' }].concat(sounds.map((x) => ({ id: String(x.id), label: String(x.name) }))), S.applauseSound, (v) => set({ applauseSound: v }), 'The built-in cheer by default. Any sound in your library can be used instead. Upload one in the Sounds tab.'),
+            select('Applause sound', [{ id: '', label: 'The built-in cheering crowd' }].concat(sounds.map((x) => ({ id: String(x.id), label: String(x.name), group: soundSource(x) }))), S.applauseSound, (v) => set({ applauseSound: v }), 'The built-in cheer by default. Any sound in your library can be used instead. Upload one in the Sounds tab.'),
             (() => {
                 const row = el('<div class="af-row"></div>');
                 row.appendChild(button('Hear it', async () => {
@@ -22788,16 +22792,16 @@ export function setup(ctx, overrides) {
             { id: 'changed', label: 'After changed words' },
         ];
         again.appendChild(toggle('Send a note when it asks again', 'Off by default. On, the next ask ends with a note on what went wrong, which helps a model that refused by mistake. It makes that ask longer, which costs more.', 'askNote', undefined, () => [
-            dirPart(segmented('Send the ask-again notes as', [
+            segmented('Send the ask-again notes as', [
                 { id: 'system', label: 'System' },
                 { id: 'user', label: 'User' },
                 { id: 'assistant', label: 'Assistant' },
-            ], S.askNoteRole || 'user', (v) => set({ askNoteRole: v }), 'User by default. The note is the last message of the ask made again.')),
-            dirPart(select('Where the ask-again notes go', [
+            ], S.askNoteRole || 'user', (v) => set({ askNoteRole: v }), 'User by default. The note is the last message of the ask made again.'),
+            select('Where the ask-again notes go', [
                 { id: 'last', label: 'Last' },
                 { id: 'before_message', label: 'Before the message' },
                 { id: 'first', label: 'First' },
-            ], S.askNotePlace || 'last', (v) => set({ askNotePlace: v }), 'Last by default, after the message. An Assistant note at the end is read as the start of the answer, and some models return an error for it.')),
+            ], S.askNotePlace || 'last', (v) => set({ askNotePlace: v }), 'Last by default, after the message. An Assistant note at the end is read as the start of the answer, and some models return an error for it.'),
         ].concat(NOTE_PARTS.map((n) => {
             const cur = S.askNotes && typeof S.askNotes[n.id] === 'string' ? S.askNotes[n.id] : (builtInNotes[n.id] || '');
             const f = area(n.label, cur, (v) => {
@@ -22820,10 +22824,10 @@ export function setup(ctx, overrides) {
                 ta.value = builtInNotes[n.id] || '';
             });
             f.appendChild(back);
-            return dirPart(f);
+            return f;
         }))));
         page.appendChild(again);
-        page.appendChild(dirPart(engineNotesCard()));
+        page.appendChild(engineNotesCard());
         const dec = card('Decision model', 'An optional fast model that only answers questions. It picks who says each quoted line, and checks which lines describe a sound. Speakers the text already names, such as "said Wren", are taken from the text first.');
         if (!hostHasDecisions)
             dec.appendChild(notice('warn', 'This Lumiverse has no Decision connections for extensions. Update Lumiverse to use them.'));
@@ -22880,7 +22884,7 @@ export function setup(ctx, overrides) {
                     set({ decisionQuestions: next });
                     f.querySelector('textarea').value = builtInQuestions[q.id] || '';
                 }));
-                return dirPart(f);
+                return f;
             });
             const line = numberRow('How sure it must be (%)', Number(S.decisionSure) || 50, 10, 95, 5, (v) => set({ decisionSure: Math.round(v) }), '50% by default. A speaker it picks, or a sound it finds likely, is used only at this or higher. The Log shows each answer.');
             line.setAttribute('data-af-sure', '');
@@ -22932,64 +22936,6 @@ export function setup(ctx, overrides) {
             paintPromptState();
         });
         paintPromptState();
-        // Sharing: the prompt with its notes, questions and patterns, in a
-        // file. It never holds keys, the cast or anything from a chat.
-        const shareRow = el('<div class="af-row af-wrap"></div>');
-        const shareSaid = el('<p class="af-note" role="status" data-af-promptsharesaid></p>');
-        const share = button('Share the prompt and notes', async () => {
-            const body = { app: 'Auto Foley', kind: 'director', version: VERSION, prompt: S.prompt || '', promptRole: S.promptRole || 'system', askNotes: S.askNotes || {}, askNoteRole: S.askNoteRole || 'user', engineNotes: S.engineNotes || {}, engineNoteRole: S.engineNoteRole || 'rules', promptPlace: S.promptPlace || 'first', engineNotePlace: S.engineNotePlace || 'after_prompt', askNotePlace: S.askNotePlace || 'last', decisionQuestions: S.decisionQuestions || {}, skipPatterns: S.skipPatterns || '' };
-            if (!(await saveFile(new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }), 'auto-foley-director.json')))
-                sayLine(shareSaid, 'The browser would not save the file. Some private windows block downloads.');
-        });
-        share.setAttribute('data-af-promptshare', '');
-        const take = button('Add from a file', async () => {
-            let files = [];
-            try {
-                files = await ctx.uploads.pickFile({ accept: ['application/json', '.json'], multiple: false, maxSizeBytes: 2 * 1024 * 1024 });
-            }
-            catch (e) {
-                sayLine(shareSaid, 'The file picker could not open: ' + String((e && e.message) || e));
-                return;
-            }
-            const f = files && files[0];
-            if (!f)
-                return;
-            let body = null;
-            try {
-                body = JSON.parse(new TextDecoder().decode(f.bytes));
-            }
-            catch (_) { }
-            if (!body || body.app !== 'Auto Foley' || body.kind !== 'director') {
-                sayLine(shareSaid, 'That file is not a shared Director prompt. Nothing was changed.');
-                return;
-            }
-            const str2 = (v) => (typeof v === 'string' ? v : '');
-            const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-            // The shared prompt and notes are saved as a preset of their own and
-            // loaded, so the prompt in use before stays in its own preset.
-            let name = 'Shared prompt';
-            const taken = () => (Array.isArray(S.directorPresets) ? S.directorPresets : []).some((p) => p.name === name);
-            for (let n = 2; taken(); n++)
-                name = 'Shared prompt ' + n;
-            if (!(await askSure('Use the shared prompt', 'The prompt and notes in the file are saved as a preset, ' + name + ', and loaded. The patterns to leave out in the file replace yours. Your own presets are kept.', 'Use them', 'warning')))
-                return;
-            keepOwnDirector();
-            for (let n = 2; taken(); n++)
-                name = 'Shared prompt ' + n;
-            const now = Array.isArray(S.directorPresets) ? S.directorPresets : [];
-            const shared = { prompt: str2(body.prompt), promptRole: str2(body.promptRole) || 'system', askNotes: obj(body.askNotes), askNoteRole: str2(body.askNoteRole) || 'user', engineNotes: obj(body.engineNotes), engineNoteRole: str2(body.engineNoteRole) || 'rules', promptPlace: str2(body.promptPlace) || 'first', engineNotePlace: str2(body.engineNotePlace) || 'after_prompt', askNotePlace: str2(body.askNotePlace) || 'last', decisionQuestions: obj(body.decisionQuestions) };
-            set(Object.assign({}, shared, { skipPatterns: str2(body.skipPatterns), directorPresets: now.concat([{ name, connection: '', connectionName: '', body: shared }]), directorPreset: name }));
-            presetBefore = null;
-            presetTyped = name;
-            presetConn = '';
-            log('The Director\u2019s prompt and notes were taken from a shared file, as the preset ' + name + '.', '', 'setting');
-            renderTab();
-        });
-        take.setAttribute('data-af-promptadd', '');
-        shareRow.appendChild(share);
-        shareRow.appendChild(take);
-        pr.appendChild(shareRow);
-        pr.appendChild(shareSaid);
         page.appendChild(pr);
         page.appendChild(directorPresetsCard());
     }
@@ -22998,21 +22944,10 @@ export function setup(ctx, overrides) {
     // running a recording session.
     const BUILT_IN_NAME = 'A director';
     function directorBodyNow() {
-        return JSON.parse(JSON.stringify({
-            prompt: S.prompt || '',
-            promptRole: S.promptRole || 'system',
-            askNotes: S.askNotes || {},
-            askNoteRole: S.askNoteRole || 'user',
-            engineNotes: S.engineNotes || {},
-            engineNoteRole: S.engineNoteRole || 'rules',
-            promptPlace: S.promptPlace || 'first',
-            engineNotePlace: S.engineNotePlace || 'after_prompt',
-            askNotePlace: S.askNotePlace || 'last',
-            decisionQuestions: S.decisionQuestions || {},
-        }));
+        return { prompt: S.prompt || '', promptRole: S.promptRole || 'system', promptPlace: S.promptPlace || 'first' };
     }
     function builtInBody() {
-        return { prompt: '', promptRole: 'system', askNotes: {}, askNoteRole: 'user', engineNotes: {}, engineNoteRole: 'rules', promptPlace: 'first', engineNotePlace: 'after_prompt', askNotePlace: 'last', decisionQuestions: {} };
+        return { prompt: '', promptRole: 'system', promptPlace: 'first' };
     }
     const sameBody = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     // The preset in use: one of the reader's own, the built-in one, or none.
@@ -23035,8 +22970,14 @@ export function setup(ctx, overrides) {
             return n;
         const all = [n].concat(Array.from(n.querySelectorAll('*')));
         for (const x of all) {
-            if (x instanceof HTMLTextAreaElement || (x instanceof HTMLInputElement && x.type === 'text'))
+            // Readable rather than disabled, so a line can still be selected and
+            // copied, and dimmed with a title saying why, as Auto Refine's
+            // built-in prompts are.
+            if (x instanceof HTMLTextAreaElement || (x instanceof HTMLInputElement && x.type === 'text')) {
                 x.readOnly = true;
+                x.style.opacity = '0.75';
+                x.title = 'Part of ' + BUILT_IN_NAME + ', which cannot be changed. Save it as your own first.';
+            }
             else if (x instanceof HTMLSelectElement)
                 x.disabled = true;
             else if (x instanceof HTMLButtonElement && (x.closest('.af-seg') || /^Back to/.test((x.textContent || '').trim()))) {
@@ -23048,9 +22989,9 @@ export function setup(ctx, overrides) {
         }
         return n;
     }
-    // An own prompt, own notes or own questions that are in no preset of the
-    // reader's own are kept as one and picked, since the built-in prompt is
-    // read-only. Run once the account has answered, and after an import.
+    // An own prompt that is in no preset of the reader's own is kept as one
+    // and picked, since the built-in prompt is read-only. Run once the
+    // account has answered, and after an import.
     function keepOwnDirector() {
         const mine = Array.isArray(S.directorPresets) ? S.directorPresets : [];
         if (mine.some((p) => p.name === S.directorPreset))
@@ -23062,7 +23003,7 @@ export function setup(ctx, overrides) {
         for (let n = 2; mine.some((p) => p.name === name); n++)
             name = 'My Director prompt ' + n;
         set({ directorPresets: mine.concat([{ name, connection: '', connectionName: '', body: now }]), directorPreset: name });
-        log('Your own Director prompt and notes were saved as the preset ' + name + '.', '', 'setting');
+        log('Your own Director prompt was saved as the preset ' + name + '.', '', 'setting');
     }
     // What was in use before a preset was loaded over it, for Put it back.
     let presetBefore = null;
@@ -23079,7 +23020,7 @@ export function setup(ctx, overrides) {
         presetAt = Date.now();
     }
     function directorPresetsCard() {
-        const c = card('Saved prompts', 'Save the Director’s prompt and notes under a name, so you can switch between them, such as a short prompt for a small model on your own computer.');
+        const c = card('Saved prompts', 'Save the Director’s prompt under a name, so you can switch between prompts, such as a short one for a small model on your own computer.');
         c.setAttribute('data-af-dirpresets', '');
         const mine = Array.isArray(S.directorPresets) ? S.directorPresets : [];
         const picked = directorPicked();
@@ -23111,7 +23052,9 @@ export function setup(ctx, overrides) {
             log(p ? 'Loaded the Director preset ' + p.name + '.' : 'Loaded ' + BUILT_IN_NAME + ', the built-in Director prompt.', '', 'setting');
             redraw();
         };
-        const opts = (picked ? [] : [{ id: '', label: 'None picked' }]).concat([{ id: BUILT_IN_PRESET, label: BUILT_IN_NAME }], mine.map((p) => ({ id: p.name, label: p.name })));
+        // Under a heading each, as Auto Retry's preset lists are, so the
+        // built-in prompt is never taken for one of yours.
+        const opts = (picked ? [] : [{ id: '', label: 'None picked' }]).concat([{ id: BUILT_IN_PRESET, label: BUILT_IN_NAME, group: 'Comes with it' }], mine.map((p) => ({ id: p.name, label: p.name, group: 'Yours' })));
         c.appendChild(select('Preset', opts, picked, (v) => { if (v)
             load(v); }, 'Picking one loads it. Put it back undoes the load.'));
         const nameBox = el('<input type="text" class="af-field" autocomplete="off" placeholder="A name for this preset" aria-label="Preset name" data-af-presetname>');
@@ -23120,7 +23063,8 @@ export function setup(ctx, overrides) {
         c.appendChild(nameBox);
         // The connection to load with it, under the name.
         const list = llmConnections || [];
-        const copts = [{ id: '', label: 'None' }].concat(list.map((x) => ({ id: x.id, label: x.name + (x.model ? ' (' + x.model + ')' : '') })));
+        // Grouped by provider, as under Which connection.
+        const copts = [{ id: '', label: 'None' }].concat(list.map((x) => ({ id: x.id, label: x.name + (x.model ? ' (' + x.model + ')' : ''), group: x.provider ? providerName(x.provider) : undefined })));
         if (presetConn && !list.some((x) => x.id === presetConn))
             copts.push({ id: presetConn, label: ((own && own.connectionName) || 'A connection') + ' (gone)' });
         c.appendChild(select('Connection to load with it', copts, presetConn || '', (v) => { presetConn = v; redraw(); }, 'Optional. Loading this preset also picks this connection. None leaves Which connection as it is.'));
@@ -23488,7 +23432,7 @@ export function setup(ctx, overrides) {
     function soundRow(s) {
         const r = el('<div class="af-sound" data-af-sound="' + esc(String(s.id)) + '"><button type="button" class="af-round" title="Play" aria-label="Play">' + ICON_PLAY + '</button>' +
             '<div class="af-sound-main"><div class="af-sound-name"></div><div class="af-sound-meta">' +
-            (s.source === 'upload' ? 'Yours' : s.source === 'link' ? 'A link' : s.source === 'found' ? 'Found on Freesound' : 'Made by ElevenLabs') + ' · ' +
+            soundSource(s) + ' · ' +
             (s.source === 'link' ? '' : Math.max(1, Math.round((s.bytes || 0) / 1024)) + ' KB · ') + 'played ' + (s.uses === 1 ? 'once' : (s.uses || 0) + ' times') + '</div>' +
             (s.source === 'found' && s.credit ? creditHtml(s.credit) : '') +
             '<input type="text" class="af-field" placeholder="Trigger words, with commas"></div>' +
@@ -26576,7 +26520,9 @@ export function setup(ctx, overrides) {
                 return;
             }
             let pick = String(left[0].id);
-            const sel = select('A color for one person', left.map((m) => ({ id: String(m.id), label: m.name })), pick, (v) => (pick = v), 'Their ring and name in the video, in place of their kind\u2019s.');
+            // Sorted under their cast groups, as on the Cast tab.
+            const groupName = (m) => (m.group ? (groups().find((g) => g.id === m.group) || { name: '' }).name : '') || undefined;
+            const sel = select('A color for one person', left.map((m) => ({ id: String(m.id), label: m.name, group: groupName(m) })), pick, (v) => (pick = v), 'Their ring and name in the video, in place of their kind\u2019s.');
             sel.setAttribute('data-af-videoperson-pick', '');
             people.appendChild(sel);
             const add = button('Give them a color', () => {
@@ -31608,90 +31554,6 @@ export function setup(ctx, overrides) {
         }
         return { el: wrap, paint };
     }
-    // Shared looks. A shared file never holds the line under the title or
-    // the watermarks, which carry your name, nor keys or account ids.
-    let lookShareFiles = false;
-    function sharedLookOnly(look) {
-        const out = {};
-        for (const k of LOOK_KEYS)
-            if (k in look && k !== 'videoByline' && k !== 'videoMarks')
-                out[k] = JSON.parse(JSON.stringify(look[k]));
-        if (look.videoBack1)
-            out.videoBack1 = JSON.parse(JSON.stringify(look.videoBack1));
-        return out;
-    }
-    // A shared look as it is added: its background, its stickers and its
-    // fonts each get a new id, and the look is pointed at them, so it never
-    // replaces or borrows a picture or font of the reader's own. Of the files
-    // in it, only the pictures and fonts the look itself uses are kept.
-    // Projects, mood pictures, watermarks and anything else are left out.
-    function sharedLookAdded(look, files) {
-        const out = { backgrounds: {}, stickers: {}, fonts: [] };
-        const has = files && typeof files === 'object';
-        const fresh = (prefix) => rid(prefix).replace(/[^a-z0-9]/gi, '').slice(0, 24);
-        const picOf = (group, id) => (has && group && typeof group === 'object' && typeof group[id] === 'string' ? group[id] : '');
-        const back = look.videoBack1;
-        if (back && typeof back === 'object') {
-            const pic = picOf(files && files.backgrounds, back.id);
-            back.id = fresh('bg');
-            if (pic)
-                out.backgrounds[back.id] = pic;
-        }
-        if (Array.isArray(look.videoStickers))
-            look.videoStickers = look.videoStickers.map((k) => {
-                if (!k || typeof k !== 'object')
-                    return k;
-                const pic = picOf(files && files.stickers, k.id);
-                const id = fresh('k');
-                if (pic)
-                    out.stickers[id] = pic;
-                return Object.assign({}, k, { id });
-            });
-        const fonts = has && Array.isArray(files.fonts) ? files.fonts : [];
-        const fontIds = {};
-        for (const k of Object.keys(look)) {
-            const v = look[k];
-            if (typeof v !== 'string' || !/^own:/.test(v))
-                continue;
-            const old = v.slice(4);
-            if (!fontIds[old]) {
-                fontIds[old] = fresh('f');
-                const f = fonts.find((x) => x && String(x.id) === old);
-                if (f)
-                    out.fonts.push({ id: fontIds[old], name: f.name, base64: f.base64 });
-            }
-            look[k] = 'own:' + fontIds[old];
-        }
-        return out;
-    }
-    async function shareLook(l, said) {
-        const body = { app: 'Auto Foley', kind: 'look', version: VERSION, name: l.name, look: sharedLookOnly(l.look) };
-        if (lookShareFiles) {
-            let r = null;
-            try {
-                r = await rpc({ type: 'backup_files' }, 120000);
-            }
-            catch (_) { }
-            if (!r || !r.ok) {
-                sayLine(said, (r && r.error) || 'The pictures and fonts could not be read: the backend did not answer. Nothing was saved.');
-                return;
-            }
-            // Only what this look uses.
-            const back = body.look.videoBack1;
-            const stickers = (Array.isArray(body.look.videoStickers) ? body.look.videoStickers : []).map((k) => k.id);
-            const fonts = Object.values(body.look).filter((v) => typeof v === 'string' && /^own:/.test(v)).map((v) => String(v).slice(4));
-            body.files = {
-                backgrounds: back && r.files.backgrounds[back.id] ? { [back.id]: r.files.backgrounds[back.id] } : {},
-                stickers: Object.fromEntries(Object.entries(r.files.stickers || {}).filter(([id]) => stickers.indexOf(id) >= 0)),
-                fonts: (r.files.fonts || []).filter((f) => fonts.indexOf(f.id) >= 0),
-            };
-        }
-        const file = 'auto-foley-look-' + (l.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase().replace(/^-|-$/g, '') || 'look') + '.json';
-        if (!(await saveFile(new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }), file)))
-            sayLine(said, 'The browser would not save the file. Some private windows block downloads.');
-        else
-            log('A look was shared as a file: ' + l.name + (body.files ? ', with its pictures and fonts.' : '.'), '', 'setting');
-    }
     // The settings a saved look changes: its own, and its background, put
     // into your list.
     function lookPatch(l) {
@@ -31743,11 +31605,8 @@ export function setup(ctx, overrides) {
                 set({ videoLooks: looks.filter((x) => x.id !== l.id) });
                 drawLooks(box);
             }, 'af-danger');
-            const share = button('Share', () => void shareLook(l, said));
-            share.setAttribute('data-af-lookshare', '');
             row.appendChild(name);
             row.appendChild(use);
-            row.appendChild(share);
             row.appendChild(del);
             box.appendChild(row);
         }
@@ -31777,79 +31636,6 @@ export function setup(ctx, overrides) {
                 },
             }).el);
         }
-        // Sharing: a look in a file, with or without your pictures and fonts.
-        const inc = personSwitch('Include my pictures and fonts', 'Off by default. On, the file also holds the look\u2019s background picture, stickers and fonts, so the person you share it with gets them too.', lookShareFiles, (on) => {
-            lookShareFiles = on;
-        });
-        inc.setAttribute('data-af-row', 'lookShareFiles');
-        inc.querySelector('input').setAttribute('data-af-lookfiles', '');
-        box.appendChild(inc);
-        const addFile = button('Add a look from a file', async () => {
-            let files = [];
-            try {
-                files = await ctx.uploads.pickFile({ accept: ['application/json', '.json'], multiple: false, maxSizeBytes: 40 * 1024 * 1024 });
-            }
-            catch (e) {
-                sayLine(said, 'The file picker could not open: ' + String((e && e.message) || e));
-                return;
-            }
-            const f = files && files[0];
-            if (!f)
-                return;
-            let body = null;
-            try {
-                body = JSON.parse(new TextDecoder().decode(f.bytes));
-            }
-            catch (_) { }
-            if (!body || body.app !== 'Auto Foley' || body.kind !== 'look' || !body.look || typeof body.look !== 'object') {
-                sayLine(said, 'That file is not a shared Auto Foley look. Nothing was added.');
-                return;
-            }
-            const now = Array.isArray(S.videoLooks) ? S.videoLooks : [];
-            if (now.length >= LOOKS_MAX) {
-                sayLine(said, 'Twenty looks is the most that can be saved. Delete one first.');
-                return;
-            }
-            let n = String(body.name || 'A shared look').trim().slice(0, 60) || 'A shared look';
-            // A name already used gets a copy of its own, so nothing is replaced.
-            if (now.some((x) => x.name === n)) {
-                const base = n.slice(0, 48);
-                n = base + ' (copy)';
-                for (let k = 2; now.some((x) => x.name === n); k++)
-                    n = base + ' (copy ' + k + ')';
-            }
-            const look = sharedLookOnly(body.look);
-            const brought = sharedLookAdded(look, body.files);
-            const lookId = rid('lk');
-            set({ videoLooks: now.concat([{ id: lookId, name: n, look }]) });
-            let more = '';
-            if (Object.keys(brought.backgrounds).length || Object.keys(brought.stickers).length || brought.fonts.length) {
-                let r = null;
-                try {
-                    r = await rpc({ type: 'restore_files', files: brought }, 180000);
-                }
-                catch (_) { }
-                const done = countWords((r && r.done) || {});
-                const skip = countWords((r && r.skip) || {});
-                if (done.length)
-                    more += ' Put back ' + done.join(', ') + '.';
-                if (skip.length)
-                    more += ' Skipped ' + skip.join(', ') + ', already on your account. Nothing was replaced.';
-                const unread = countWords((r && r.unread) || {});
-                if (unread.length)
-                    more += ' Left out ' + unread.join(', ') + ': the one already on your account could not be read, so it was not written over. Try again in a moment.';
-                if (!r || !r.ok)
-                    more += ' Its pictures and fonts could not be put back: ' + ((r && r.error) || 'the backend did not answer.');
-            }
-            log('A shared look was added: ' + n + '.', '', 'setting');
-            drawLooks(box);
-            arrive(box.querySelector('[data-af-look="' + lookId + '"]'));
-            sayLine(box.querySelector('[data-af-lookssaid]'), 'Added the look ' + n + '.' + more, !more);
-        });
-        addFile.setAttribute('data-af-lookadd', '');
-        const fileRow = el('<div class="af-row af-wrap"></div>');
-        fileRow.appendChild(addFile);
-        box.appendChild(fileRow);
         const newId = rid('lk');
         const newName = el('<input type="text" class="af-field af-look-name" maxlength="60" autocomplete="off" placeholder="A name for this look">');
         newName.id = newId;
@@ -32240,7 +32026,9 @@ export function setup(ctx, overrides) {
             }
             else {
                 let pick = String(list[0].key);
-                pickBox.appendChild(select('Saved performance', list.map((x) => ({ id: String(x.key), label: savedTitle(x) })), pick, (v) => (pick = v)));
+                // Sorted under their folders, as in Saved audio.
+                const folderName = (id) => (savedFolders().find((f) => f.id === id) || { name: '' }).name;
+                pickBox.appendChild(select('Saved performance', list.map((x) => ({ id: String(x.key), label: savedTitle(x), group: x.folder && folderName(x.folder) ? folderName(x.folder) : undefined })), pick, (v) => (pick = v)));
                 const said = el('<div class="af-status" aria-live="polite"></div>');
                 const go = button('Use it', async () => {
                     const e = list.find((x) => String(x.key) === pick);
@@ -36932,6 +36720,7 @@ export function setup(ctx, overrides) {
                 body.engineNotePlace = S.engineNotePlace || 'after_prompt';
                 body.askNotePlace = S.askNotePlace || 'last';
                 body.directorPresets = JSON.parse(JSON.stringify(S.directorPresets || []));
+                body.directorPreset = S.directorPreset || '';
             }
             if (parts.indexOf('cast') >= 0) {
                 body.cast = JSON.parse(JSON.stringify(S.cast || []));
@@ -37117,6 +36906,10 @@ export function setup(ctx, overrides) {
                 S.directorPresets = mine;
             }
             took.push('the Director’s prompt and notes');
+            // The preset the file had picked is picked again. A file with none
+            // has its prompt kept as a preset of its own, so it is not left as an
+            // unsaved change to the preset picked before.
+            S.directorPreset = typeof body.directorPreset === 'string' ? body.directorPreset : '';
             keepOwnDirector();
         }
         if (want.indexOf('cast') >= 0 && Array.isArray(body.cast)) {

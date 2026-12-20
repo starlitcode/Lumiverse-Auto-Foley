@@ -755,15 +755,6 @@ Shapes and stickers are placed by dragging them on the preview. See [A design of
 - Up to 20 looks, saved to your account.
 - With two or more looks, **Compare side by side** shows them at once. See [Compare side by side](#compare-side-by-side).
 
-#### Sharing a look
-
-- **Share**, beside a saved look, saves it in a file, `auto-foley-look-` and its name. The file holds the look and the version of Auto Foley.
-- It never holds the line under the title or the watermarks, which carry your name, and never keys, chat text or account ids.
-- With **Include my pictures and fonts** on, the file also holds the look's background picture, its stickers and its fonts. It is off by default.
-- **Add a look from a file** adds a shared look to **Saved looks**. A name already used gets " (copy)" after it, so nothing is replaced.
-- The look's background picture, stickers and fonts are added as new ones of your own, so they never replace or use one you have. The line under the button says what was added.
-- Only the pictures and fonts the look uses are taken from the file. Anything else in it, such as projects, mood pictures or watermarks, is left out.
-
 ### Back to the built-in look
 
 **Back to the built-in look**, at the top of **Templates** and under **Saved looks**, puts back every setting of the look, exactly as the **The built-in look** template sets it. It asks first. If your look now is not saved under **Saved looks**, it offers to save it first, as **Use this template** does. Your shape of video, watermarks, the words of the line under the title, notes, pictures, fonts and projects stay. **Undo** takes it back in one step. If nothing would change, it says so and asks nothing.
