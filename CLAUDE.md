@@ -405,9 +405,10 @@ Two skills are available. Load them before starting work.
 
 ## Thinking formats
 
-- A block whose tag name has a dash in it, such as `<path-pick>...</path-pick>`,
-  is never read, with what is inside it. HTML has no tag names with a dash,
-  so such a block was written for an extension or a preset: buttons, stats
+- A block whose tag name has a dash or a colon in it, such as
+  `<path-pick>...</path-pick>` or `<ledger:room>...</ledger:room>`, is never
+  read, with what is inside it. HTML has no tag names with either, so such a
+  block was written for an extension or a preset: buttons, stats
   or saved state. Auto Refine hides the same blocks from the rewrite
   (`OTHERS_BLOCKS`).
 

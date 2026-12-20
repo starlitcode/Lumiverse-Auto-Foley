@@ -205,6 +205,10 @@ interface Settings {
   // Empty asks the default connection.
   backupOn: boolean;
   backupConnection: string;
+  // The second Director's own samplers, used while backupOwnSamplers is on.
+  // Off, it is sent the Director's.
+  backupOwnSamplers: boolean;
+  backupSamplers: Record<string, number | ''>;
   strength: Strength;
   tagsOn: boolean;
   breathsOn: boolean;
@@ -644,6 +648,8 @@ const DEFAULT_SETTINGS: Settings = {
   directorConnection: '',
   backupOn: false,
   backupConnection: '',
+  backupOwnSamplers: false,
+  backupSamplers: {},
   strength: 'natural',
   tagsOn: true,
   breathsOn: true,
@@ -1687,6 +1693,8 @@ function cleanSettings(raw: any): Settings {
     directorConnection: str(r.directorConnection, 80),
     backupOn: bool(r.backupOn, d.backupOn),
     backupConnection: str(r.backupConnection, 80),
+    backupOwnSamplers: bool(r.backupOwnSamplers, d.backupOwnSamplers),
+    backupSamplers: cleanSamplerInput(r.backupSamplers),
     strength: pick(r.strength, ['subtle', 'natural', 'dramatic'] as const, d.strength),
     tagsOn: bool(r.tagsOn, d.tagsOn),
     breathsOn: bool(r.breathsOn, d.breathsOn),
@@ -2250,12 +2258,14 @@ function cleanForVoice(raw: string, extra?: string[], bound?: ThinkPair[], skips
   // A style or script block is never read, even one that is never closed,
   // since its text is code: colors, gradients and the like.
   t = t.replace(/<(style|script)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ');
-  // A block with a hyphen in its tag name, such as <note-card>...</note-card>,
-  // is never read, with what is inside it. HTML has no element names with a
-  // hyphen, so such a name was made up by an extension or a preset, which asks
-  // the model to write data or buttons into the reply: choices to click,
-  // stats or saved state. Lumiverse draws it as a widget, not as story text.
-  t = t.replace(/<([a-zA-Z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)+)\b[^<>]{0,2000}>[\s\S]{0,20000}?<\/\1\s*>/g, ' ');
+  // A block with a hyphen or a colon in its tag name, such as
+  // <note-card>...</note-card> or <ledger:room>...</ledger:room>, is never
+  // read, with what is inside it. HTML has no element names with either, so
+  // such a name was made up by an extension or a preset, which asks the model
+  // to write data or buttons into the reply: choices to click, stats or saved
+  // state. A preset's tracker can come as a run of these blocks with no tag
+  // around them. Lumiverse draws it as a widget, not as story text.
+  t = t.replace(/<([a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+)\b[^<>]{0,2000}>[\s\S]{0,20000}?<\/\1\s*>/g, ' ');
   // A line break or the end of a block, such as a heading in a note or a
   // row of a table, is marked here and ends a sentence once the tags are
   // gone. Without a stop, the voice reads a heading with no period straight
@@ -5563,7 +5573,7 @@ async function addUsed(script: Script, usage: any, sent: string[], back: string,
   if (!counted) script.counted = false;
 }
 
-async function askDirector(userId: string | undefined, s: Settings, payload: any, connection: string, script: Script, run: DirectRun): Promise<{ answer: any }> {
+async function askDirector(userId: string | undefined, s: Settings, payload: any, connection: string, script: Script, run: DirectRun, samplers: Record<string, number | ''> = s.samplers): Promise<{ answer: any }> {
   let waits = 0;
   let asks = 0;
   let note = '';
@@ -5599,7 +5609,7 @@ async function askDirector(userId: string | undefined, s: Settings, payload: any
       const req: any = { messages: directorMessages(s, s.prompt.trim() || BUILT_IN_PROMPT, JSON.stringify(sent), own, note) };
       const reasoning = reasoningFor(s);
       if (reasoning) req.reasoning = reasoning;
-      if (Object.keys(s.samplers).length) req.parameters = Object.assign({}, s.samplers);
+      if (Object.keys(samplers).length) req.parameters = Object.assign({}, samplers);
       if (connection) req.connection_id = connection;
       if (userId) req.userId = userId;
       const res = await withTimeout(req, waitSecs, run);
@@ -5944,11 +5954,11 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
       answer = (await askDirector(userId, s, payload, s.directorConnection, script, run)).answer;
     }
     // The second Director, on another connection, gets the same request
-    // with a fresh count of asks. When it also sends back nothing usable,
+    // with a fresh count of asks, and its own samplers when it has them. When it also sends back nothing usable,
     // the message is read as written, so it still plays.
     if (!answer && !run.stopped && s.backupOn && s.backupConnection !== s.directorConnection) {
       script.log.push('The second Director was asked.');
-      answer = (await askDirector(userId, s, payload, s.backupConnection, script, run)).answer;
+      answer = (await askDirector(userId, s, payload, s.backupConnection, script, run, s.backupOwnSamplers ? s.backupSamplers : s.samplers)).answer;
       if (answer) script.log.push('The second Director directed the message.');
     }
   } finally {

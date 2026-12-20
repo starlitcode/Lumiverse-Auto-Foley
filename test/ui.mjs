@@ -2680,6 +2680,34 @@ if (section("player circle")) {
   }
 }
 
+if (section("backup samplers")) {
+  console.log("The second Director can have samplers of its own, under its switch");
+  for (const size of SIZES) {
+    const where = size.name;
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__settings.backupOn = true; window.__llmList = [{ id: "l1", name: "Fast helper", model: "maker/tiny" }, { id: "l2", name: "Home box", model: "local-small" }]; });
+    await page.click('.af-tab[data-tab="director"]');
+    await page.waitForTimeout(600);
+    const shown = () => page.evaluate(() => [...document.querySelectorAll("[data-af-backupsampler]")].filter((i) => !i.closest("[hidden]") && i.getBoundingClientRect().height > 0).length);
+    check((await shown()) === 0, where + ": off, the second Director has no sampler boxes of its own");
+    await page.evaluate(() => {
+      // The innermost row that holds the switch: outer rows hold it too.
+      const rows = [...document.querySelectorAll("[data-af-row]")].filter((r) => /Its own samplers/.test(r.textContent));
+      rows[rows.length - 1].querySelector(".af-box").click();
+    });
+    await page.waitForTimeout(700);
+    check((await shown()) > 3 && (await page.evaluate(() => window.__settings.backupOwnSamplers)) === true, where + ": on, its sampler boxes open under the switch (" + (await shown()) + ", " + JSON.stringify(await page.evaluate(() => [window.__probe, window.__settings.backupOwnSamplers, window.__settings.backupOn])) + ")");
+    await page.fill('[data-af-backupsampler="temperature"]', "0.5");
+    await page.evaluate(() => document.querySelector('[data-af-backupsampler="temperature"]').dispatchEvent(new Event("change", { bubbles: true })));
+    await page.waitForTimeout(200);
+    const saved = await page.evaluate(() => ({ own: window.__settings.backupSamplers, main: window.__settings.samplers || {} }));
+    check(saved.own && saved.own.temperature === 0.5 && !("temperature" in saved.main), where + ": a value typed there is saved for the second Director only (" + JSON.stringify(saved) + ")");
+    const m = await page.evaluate(MEASURE, size.touch);
+    check(!m.overflow.length && !m.small.length, where + ": it fits. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("voiced in this chat")) {
   console.log("Who is voiced lists only the people heard in the chat on screen");
   for (const size of SIZES) {
@@ -13412,7 +13440,7 @@ if (section("result lines go away")) {
     const already = await state();
     await page.waitForTimeout(4400);
     const later = await state();
-    check(/already the built-in prompt/.test(already) && later === "You are using the built-in prompt.", where + ": the line beside Back to the built-in prompt goes back to what is in use after a few seconds (" + JSON.stringify([already, later]) + ")");
+    check(/already the built-in prompt/.test(already) && later === "You are using your preset Checks.", where + ": the line beside Back to the built-in prompt goes back to what is in use after a few seconds (" + JSON.stringify([already, later]) + ")");
     // Debug info: Built. stays while nothing is done, and goes when the box
     // is edited. Its space closes over several frames.
     await toTab(page, "settings");

@@ -261,6 +261,15 @@ describe("reading a message", () => {
     ]);
   });
 
+  test("a tracker written as blocks with a colon in their names is not read, even with no tag around it", () => {
+    // A preset's tracker can come as a run of blocks such as <ledger:room>,
+    // with the tag that should hold them left out by the model.
+    expect(split('Ilse set the lantern down. "Stay."\n\n<ledger:room>\n  <spot>Cellar</spot>\n  <lamp>lit</lamp>\n</ledger:room>\n<ledger:mood>Ilse: wary, tired</ledger:mood>\n<fn:recap_check>Nothing new.</fn:recap_check>')).toEqual([
+      "narration:Ilse set the lantern down.",
+      "speech:Stay.",
+    ]);
+  });
+
   test("quotes are speech and the rest is narration, in order", () => {
     expect(split('Ilse set the lantern down. "You came back." *She did not look up.* "Why?"')).toEqual([
       "narration:Ilse set the lantern down.",
@@ -2768,6 +2777,18 @@ describe("the second Director", () => {
     expect(h.calls.generate.length).toBe(2);
     expect(sc.directed).toBe(false);
     expect(sc.log.join(" ")).toContain("The message is read as written.");
+  });
+
+  test("gets the Director's samplers, or its own while Its own samplers is on", async () => {
+    const same = host({ answers: ["I can't help with that.", good] });
+    await same.ask({ type: "save", settings: { retryDirector: 0, backupOn: true, backupConnection: "second", samplers: { temperature: 0.9, top_k: 40 } } });
+    await same.ask(msg);
+    expect(same.calls.generate[1].parameters).toMatchObject({ temperature: 0.9, top_k: 40 });
+    const own = host({ answers: ["I can't help with that.", good] });
+    await own.ask({ type: "save", settings: { retryDirector: 0, backupOn: true, backupConnection: "second", samplers: { temperature: 0.9, top_k: 40 }, backupOwnSamplers: true, backupSamplers: { temperature: 0.5 } } });
+    await own.ask(msg);
+    expect(own.calls.generate[0].parameters).toMatchObject({ temperature: 0.9, top_k: 40 });
+    expect(own.calls.generate[1].parameters).toEqual({ temperature: 0.5 });
   });
 
   test("is not asked while it is off", async () => {
