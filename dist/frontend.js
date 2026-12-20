@@ -1812,6 +1812,16 @@ function voiceGender(g) {
         return 'neutral';
     return '';
 }
+// A voice's gender from the words of its description and name, for a list
+// that gives none, such as Fish Audio's, where a voice has only the name and
+// description its maker wrote. Whole words only, so a name such as Mandy is
+// not read as man. Words for both, or neither, give nothing.
+function voiceGenderFromWords(text) {
+    const t = String(text || '').toLowerCase();
+    const f = /\b(female|feminine|woman|women|girl|girls|lady|she|her)\b/.test(t);
+    const m = /\b(male|masculine|man|men|boy|boys|guy|gentleman|he|his)\b/.test(t);
+    return f && !m ? 'female' : m && !f ? 'male' : '';
+}
 // The words of a description worth matching, such as gravelly or young.
 const DESCRIBE_SKIP = new Set(['and', 'the', 'a', 'an', 'with', 'of', 'voice', 'delivery', 'sounds', 'sound', 'very', 'bit', 'little']);
 function describeWords(text) {
@@ -3304,6 +3314,8 @@ const DEFAULTS = {
     directorConnection: '',
     backupOn: false,
     backupConnection: '',
+    backupOwnSamplers: false,
+    backupSamplers: {},
     strength: 'natural',
     tagsOn: true,
     breathsOn: true,
@@ -4623,15 +4635,16 @@ export function setup(ctx, overrides) {
         const used = new Set((S.cast || []).map((c) => pickOf(c, conn).voice).filter(Boolean));
         if (conn.voice)
             used.add(conn.voice);
-        // Each voice is scored: a gender that fits, words its description shares
-        // with how the person sounds, and nobody else using it. The best one is
+        // Each voice is scored: a gender that fits, from the list or from the
+        // voice's own description, words its description shares with how the
+        // person sounds, and nobody else using it. The best one is
         // taken, and a tie is broken at random.
         const want = voiceGender(m.gender);
         const about = describeWords(m.note);
         let best = [];
         let top = -Infinity;
         for (const v of got.voices) {
-            const has = voiceGender(v.gender);
+            const has = voiceGender(v.gender) || voiceGenderFromWords(String(v.description || '') + ' ' + String(v.name || ''));
             let score = used.has(v.id) ? 0 : 4;
             if (want && has)
                 score += want === has ? 6 : -8;
@@ -22588,20 +22601,20 @@ export function setup(ctx, overrides) {
         { id: 'presence_penalty', label: 'Presence penalty', min: -2, max: 2, step: '0.05', help: 'Makes a word less likely once it has been used at all. 0 is off. Best left blank here.' },
         { id: 'repetition_penalty', label: 'Repetition penalty', min: 0, max: 2, step: '0.01', help: 'Makes repeated words less likely. 1 is off. Best left blank here.' },
     ];
-    function samplerRow(f) {
+    function samplerRow(f, key = 'samplers') {
         const id = rid('smp');
         const wrap = el('<div class="af-col"></div>');
         wrap.setAttribute('data-af-row', id);
         wrap.appendChild(labelRow(f.label, f.help, id));
         const i = el('<input type="number" class="af-field" id="' + id + '" inputmode="decimal" min="' + f.min + '" max="' + f.max + '" step="' + f.step + '" placeholder="Leave to the connection">');
-        i.setAttribute('data-af-sampler', f.id);
-        const cur = (S.samplers || {})[f.id];
+        i.setAttribute(key === 'samplers' ? 'data-af-sampler' : 'data-af-backupsampler', f.id);
+        const cur = (S[key] || {})[f.id];
         i.value = cur === '' || cur == null ? '' : String(cur);
         // Saved when the box is left, held to the sampler's range, the same as in
         // Auto Refine. Cleared hands it back to the connection, which is not the
         // same as sending zero, so the key goes rather than being set to 0.
         i.addEventListener('change', () => {
-            const next = Object.assign({}, S.samplers || {});
+            const next = Object.assign({}, S[key] || {});
             const raw = String(i.value).trim();
             const v = Number(raw);
             if (!raw || !Number.isFinite(v)) {
@@ -22613,7 +22626,7 @@ export function setup(ctx, overrides) {
                 next[f.id] = held;
                 i.value = String(held);
             }
-            set({ samplers: next });
+            set({ [key]: next });
         });
         wrap.appendChild(i);
         return wrap;
@@ -22722,6 +22735,14 @@ export function setup(ctx, overrides) {
             connBox.appendChild(select('Which connection', withGone(S.directorConnection), def && S.directorConnection === def.id ? '' : S.directorConnection, (v) => set({ directorConnection: v }), 'Any connection you set up in Lumiverse. The first choice is your default connection. A fast, low-cost model is enough, and costs less on every message. ' + (llmWhy || '')));
             backBox.innerHTML = '';
             backBox.appendChild(select('Second Director’s connection', withGone(S.backupConnection), def && S.backupConnection === def.id ? '' : S.backupConnection, (v) => set({ backupConnection: v }), 'Pick a different connection from the first, such as another provider. The same one is not asked twice.'));
+            // Off, the second Director is sent the Director's samplers. On, its
+            // own, since a provider can refuse a sampler another one takes.
+            backBox.appendChild(toggle('Its own samplers', 'Off by default, so it gets the Director\u2019s samplers. On, it gets these, and a blank one is left to its connection.', 'backupOwnSamplers', undefined, () => {
+                const rows = el('<div class="af-col"></div>');
+                for (const f of SAMPLER_FIELDS)
+                    rows.appendChild(samplerRow(f, 'backupSamplers'));
+                return [rows];
+            }));
         };
         const backBox = el('<div></div>');
         drawConn();
@@ -22929,7 +22950,7 @@ export function setup(ctx, overrides) {
         const paintPromptState = () => {
             const custom = !!S.prompt;
             const name = S.directorPreset && S.directorPreset !== BUILT_IN_PRESET ? S.directorPreset : '';
-            stateText.textContent = custom ? 'You are using your own version' + (name ? ', in ' + name : '') + '.' : name ? 'The built-in prompt, in ' + name + '.' : 'You are using A director, the built-in prompt.';
+            stateText.textContent = name ? 'You are using your preset ' + name + '.' : custom ? 'You are using your own version.' : 'You are using ' + BUILT_IN_NAME + ', the built-in prompt.';
         };
         ta.addEventListener('input', () => {
             set({ prompt: ta.value.trim() === builtInPrompt.trim() ? '' : ta.value });
@@ -38365,7 +38386,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
-export const __testing = { untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
+export const __testing = { untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same

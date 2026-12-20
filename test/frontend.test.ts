@@ -495,6 +495,16 @@ describe("picking a voice for someone new", () => {
   test("a description gives the words worth matching", () => {
     expect(Array.from(describeWords("Gravelly, textured voice.")).sort()).toEqual(["gravelly", "textured"]);
   });
+  // A list with no gender, such as Fish Audio's: the voice's own words say it.
+  test("a voice with no gender in its list gets one from its description and name", () => {
+    const { voiceGenderFromWords } = __testing as any;
+    expect(voiceGenderFromWords("Young woman, soft and slow")).toBe("female");
+    expect(voiceGenderFromWords("Deep male narrator")).toBe("male");
+    expect(voiceGenderFromWords("An old man by the fire")).toBe("male");
+    expect(voiceGenderFromWords("Mandy")).toBe("");
+    expect(voiceGenderFromWords("Friendly narrator")).toBe("");
+    expect(voiceGenderFromWords("A man and a woman reading together")).toBe("");
+  });
 });
 
 
