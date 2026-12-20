@@ -10,6 +10,7 @@ The Stage tab shows the message being performed. This page also covers the playe
   - A part is muted by its **Mute** button or by a volume of 0. While it is muted, its volume slider is gray and locked, here and in the floating player.
   - **Unmute** brings it back. Muted with the button, it keeps its volume. Dragged to 0, it comes back at the volume it had before.
   - **Mute** is for this page only. A volume of 0 is saved like any other volume.
+  - While **Add sounds** is off on the Director tab, no sounds are played, so the **Sounds** volume and its **Mute** are gray and locked.
 - **Log**: what happened, newest last. See [The Log](#the-log).
 
 ## The buttons of every player
@@ -137,7 +138,7 @@ In the player:
   - A reply still being written has no words yet, so the latest one with words in it is played.
 - A line divides these from the options under them.
 - **Voices** and **Sounds** set the two volumes, and **Music** while Scene music is on. Each has its own **Mute**, the same one as in the Mixer.
-- **Autoplay**, **Sounds**, **Narrator** and **Applause** turn those settings on or off.
+- **Autoplay**, **Add sounds**, **Narrator** and **Applause** turn those settings on or off. **Add sounds** is the same switch as on the Director tab.
 - **Who is voiced** lists the cast, like the people in a voice call:
   - The people in the message come first in the order they speak. The rest of the cast is behind **Everyone else**, with how many there are. With no message yet, everyone is listed.
   - The person speaking has a green ring around their picture, and **Speaking** under their name. The ring fades in and stays for the whole line. It goes while the message is paused.
