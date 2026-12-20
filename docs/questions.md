@@ -88,6 +88,14 @@ Yes. The microphone in **Who is voiced** is the same switch as **Do not voice** 
 
 Nobody had picked a voice for them, so Auto Foley gave them one from your connection that nobody else in the cast uses. Pick another on their card. See [How people join](cast.md#how-people-join).
 
+**Why did a woman get a man's voice, when her Voice type is Female?**
+
+The voice list gave no gender for that voice. Fish Audio's list never says whether a voice is male or female, and nor do voices on your own computer. Auto Foley then reads it from the voice's own name and description, and a voice that says neither can be picked for anyone. Pick the voice yourself on her card. See [How people join](cast.md#how-people-join).
+
+**How does Auto Foley know whether a voice is male or female?**
+
+From the voice list. ElevenLabs, Gemini and Cartesia say it for each voice. Fish Audio does not, so Auto Foley reads the voice's own name and description, such as "young woman, warm" or "deep male voice". This is the voice's information on Fish Audio, not your **Acting notes**. A voice you made yourself on Fish Audio has the name and description you typed when you made it. If they say neither, add "woman" or "man" to its description on Fish Audio, or pick the voice yourself. Auto Foley does not listen to the voice. See [How people join](cast.md#how-people-join).
+
 **Why does a voice sound different than with Lumiverse's own TTS?**
 
 Auto Foley does not use the voice settings saved on the connection in Lumiverse. It sends each person's settings from the Cast tab, or the voice service's own defaults. See [Settings saved on the connection](engines.md#settings-saved-on-the-connection).
@@ -170,6 +178,10 @@ No. If your model uses a thinking tag that is not on the list, add its name unde
 **Why does it read a tracker or status block out loud?**
 
 Some presets, cards and extensions have the model write a tracker into every reply, inside a tag of its own, such as `<story_state>`. Add the name of the tag around the whole tracker under **Extra thinking tag names** on the Settings tab. One name covers everything inside it, so the tags inside do not need adding. To find the name, open the message's edit box in Lumiverse and look at the first tag of the tracker, such as `<story_state>`. Type the name without the brackets. The preset's own prompt names the tag too. A tracker written as blocks with a colon or a dash in their names, such as `<ledger:room>`, is skipped on its own, even when the model leaves out the tag around it. See [When something goes wrong](troubleshooting.md#it-plays-but-not-as-expected).
+
+**Why does it still read a tracker after I added its tag name?**
+
+The model can leave out the tag around the tracker and write its blocks on their own, such as `<ledger:room>` or `<ledger:mood>`. A block whose tag name has a colon or a dash is never read, so these are skipped even without the tag around them. If a tracker is still read, open the message's edit box in Lumiverse and check which tags it uses, and add those names. See [Everything else left out](settings.md#everything-else-left-out).
 
 **Can a note, letter or sign in the story be read in a character's voice?**
 
