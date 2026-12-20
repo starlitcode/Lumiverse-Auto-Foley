@@ -140,7 +140,7 @@ In the player:
 - **Voices** and **Sounds** set the two volumes, and **Music** while Scene music is on. Each has its own **Mute**, the same one as in the Mixer.
 - **Autoplay**, **Add sounds**, **Narrator** and **Applause** turn those settings on or off. **Add sounds** is the same switch as on the Director tab.
 - **Who is voiced** lists the people in the chat on screen, like the people in a voice call:
-  - The people in the message come first in the order they speak. The rest is behind **Everyone else in this chat**, with how many there are.
+  - The people in the message come first in the order they speak. The rest of the people found in this chat are listed under them. When there are more than three, they are behind **Everyone else in this chat**, with how many there are.
   - Only people found in the chat on screen are listed. The cast of another story is left out, so a large cast does not fill the player. A person is found in the chat when:
     - they are one of the chat's characters, or a member of a group chat, even before anyone wrote;
     - they wrote one of its last 200 messages;

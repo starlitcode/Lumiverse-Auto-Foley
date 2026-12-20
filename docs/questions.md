@@ -82,7 +82,7 @@ No. Leave **Voice** on **Picked when they first speak**. The first time that per
 
 **Does turning someone off in the floating player turn them off in every chat?**
 
-Yes. The microphone in **Who is voiced** is the same switch as **Do not voice** on their card, and it is saved on the person, not the chat. Groups only sort the Cast tab, so putting someone in a group does not keep them quiet. You do not need to turn off the characters from another story: only the people who speak in a message are voiced. **Who is voiced** lists the people in the message first. The rest of the people found in this chat are folded under **Everyone else in this chat**. See [The floating player](stage.md#the-floating-player).
+Yes. The microphone in **Who is voiced** is the same switch as **Do not voice** on their card, and it is saved on the person, not the chat. Groups only sort the Cast tab, so putting someone in a group does not keep them quiet. You do not need to turn off the characters from another story: only the people who speak in a message are voiced. **Who is voiced** lists the people in the message first. The rest of the people found in this chat are listed under them, and folded under **Everyone else in this chat** when there are more than three. See [The floating player](stage.md#the-floating-player).
 
 **Why does Who is voiced list someone as Not in the cast yet?**
 

@@ -17,6 +17,7 @@ _2026-12-20_
 ### Changed
 
 - **Who is voiced never lists your whole cast.** When nobody from the chat was found, it listed everyone in your cast, including people from your other stories. Now a line says that nobody from this chat is in the cast yet, and nobody is listed. A line also says when no chat is open or the chat cannot be read. The Cast tab still has everyone.
+- **Everyone else in this chat folds only when it holds more than three people.** While a message plays, the people in it come first. Up to three more people from the chat are now listed under them, with no fold to open.
 - **Nobody joins the cast from a temporary chat.** Lumiverse's temporary chats are for trying out a connection, with no character or persona, and their replies come from a stand-in called Assistant. Reading one added Assistant to your cast as a character, along with anyone the Director found in it. Now nobody is added, its lines are read in the connection's own voice, and Who is voiced offers nobody from it.
 
 ---

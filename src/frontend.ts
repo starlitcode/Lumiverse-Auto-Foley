@@ -17718,6 +17718,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // fold, so a large cast is not one long list. With no message yet, the
   // people found in this chat are listed.
   let everyoneOpen = false;
+  const REST_FOLD_OVER = 3;
   let castFor: Script | null | undefined;
   function inScript(sc: Script | null): string[] {
     const ids: string[] = [];
@@ -17850,6 +17851,14 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     const restCount = rest.length + (ids.length ? freshRows.length : 0);
     if (!restCount) return;
+    // A few people are listed as they are, under the people in the message.
+    // Only more than REST_FOLD_OVER go behind the fold, so a small chat
+    // needs no extra tap and a large one keeps the player short.
+    if (restCount <= REST_FOLD_OVER) {
+      for (const m of rest) box.appendChild(castRow(m));
+      if (ids.length) for (const r of freshRows) box.appendChild(r);
+      return;
+    }
     // The arrow is turned by the fold's own style when it is open, as on
     // every other fold.
     const more = el('<button type="button" class="af-fold af-pl-more" data-p="more"><span class="af-caret">▶</span><span></span></button>') as HTMLButtonElement;
