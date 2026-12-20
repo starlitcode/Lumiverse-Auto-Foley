@@ -2579,7 +2579,9 @@ if (section("find someone")) {
 if (section("voice call")) {
   console.log("Who is voiced looks like a voice call: a green ring while speaking, red when not voiced");
   for (const size of SIZES) {
-    const { context, page, errors } = await open(THEMES[0], size);
+    // Three more people the chat names, so more than three are left out of
+    // the message and go behind the fold.
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__chatPeople = { chat1: { names: ["Ferryman", "Wyn"], found: ["Tamsin Reed", "Odile Fenwick", "Bram Holt"], narration: true } }; });
     const where = size.name;
     await toTab(page, "settings");
     await page.waitForTimeout(200);
@@ -2591,7 +2593,7 @@ if (section("voice call")) {
     await page.waitForTimeout(500);
     const rows = () =>
       page.evaluate(() =>
-        [...window.__widget.querySelectorAll(".af-pl-ch")].filter((ch) => !ch.closest("[hidden]")).map((ch) => ({
+        [...window.__widget.querySelectorAll(".af-pl-ch[data-person]")].filter((ch) => !ch.closest("[hidden]")).map((ch) => ({
           id: ch.dataset.person,
           speaking: ch.dataset.speaking,
           off: ch.dataset.off,
@@ -2612,7 +2614,7 @@ if (section("voice call")) {
     check(quiet.length === 4 && !quietMore, where + ": with no message yet, everyone is listed");
     const order = live.map((r) => r.id).join(",");
     const more = await page.evaluate(() => { const b = window.__widget.querySelector('[data-p="more"]'); return b ? b.textContent : ""; });
-    check(order === "n,a,b" && /Everyone else in this chat \(1\)/.test(more), where + ": during a message, its people are listed in the order they speak, with Everyone else (1) under them (" + order + " | " + more + ")");
+    check(order === "n,a,b" && /Everyone else in this chat \(4\)/.test(more), where + ": during a message, its people are listed in the order they speak, with Everyone else (4) under them (" + order + " | " + more + ")");
     const grow = await page.evaluate(async () => {
       window.__widget.querySelector('[data-p="more"]').click();
       await new Promise((r) => setTimeout(r, 90));
@@ -2743,10 +2745,8 @@ if (section("voiced in this chat")) {
     await page.evaluate(() => window.__widget.querySelector('[data-p="play"]').click());
     await page.waitForTimeout(1500);
     const more = await page.evaluate(() => { const b = window.__widget.querySelector('[data-p="more"]'); return b ? b.textContent : ""; });
-    check((await ids()) === "n,a,b" && /Everyone else in this chat \(1\)/.test(more), where + ": the message's people come first, and Everyone else in this chat counts only the rest heard here (" + more + ")");
-    await page.evaluate(() => window.__widget.querySelector('[data-p="more"]').click());
-    await page.waitForTimeout(700);
-    check((await ids()) === "n,a,b,c", where + ": opened, it lists the persona heard here and nobody from another story");
+    // Three or fewer more people are listed as they are, with no fold.
+    check((await ids()) === "n,a,b,c" && !more, where + ": the message's people come first, then the one other person heard here, with no fold and nobody from another story (" + more + ")");
     check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
