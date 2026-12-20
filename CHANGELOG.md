@@ -20,6 +20,7 @@ _2026-12-19_
 - **The light edge along the bottom of a button stays while it is pressed.** It went off and on in one frame at each press, which read as a flicker on a phone. A pressed button still goes down and springs back. This holds for every button, and for the buttons in the notice for a Lumiverse on main. Auto Refine and Auto Retry have the same change.
 - **Sounds is now called Add sounds, and its volume is gray while it is off.** In the floating player, the switch for sound effects sat beside the **Sounds** volume, with the same name. The switch is now **Add sounds**, on the Director tab as well. While it is off, the **Sounds** volume and its **Mute** are gray and locked in the Mixer and the player, since no sounds are played.
 - **The Director's built-in prompt and engine notes follow their own rules.** They used words such as "just" and "actually", a few stock phrases, and the "not in a tag and not in a style" pattern the prompt tells the Director to avoid. They are reworded, and a line that repeated the **max_tags** rule is taken out. If you use your own version of the prompt or the engine notes, you are told that the built-in text has changed.
+- **Questions people ask says whether turning someone off holds in every chat.** It does: the microphone in **Who is voiced** is the same switch as **Do not voice** on their card, and groups only sort the Cast tab. Asked about by a Discord user.
 
 ---
 

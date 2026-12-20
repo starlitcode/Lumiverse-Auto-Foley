@@ -80,6 +80,10 @@ Yes. On the Cast tab, type its name or ID in the **Voice** box and leave the box
 
 No. Leave **Voice** on **Picked when they first speak**. The first time that person speaks, Auto Foley picks one of your connection's voices that nobody else in the cast uses. It looks for one that matches their **Voice type**, and their **Acting notes** when the voice list has descriptions. The voice is saved on their card, and you can change it. This works for people you add and people the AI adds. The narrator is different: with no voice picked, the narrator uses the connection's own voice. See [How people join](cast.md#how-people-join).
 
+**Does turning someone off in the floating player turn them off in every chat?**
+
+Yes. The microphone in **Who is voiced** is the same switch as **Do not voice** on their card, and it is saved on the person, not the chat. Groups only sort the Cast tab, so putting someone in a group does not keep them quiet. You do not need to turn off the characters from another story: only the people who speak in a message are voiced. **Who is voiced** lists the people in the message first, and the rest of the cast is folded under **Everyone else**. See [The floating player](stage.md#the-floating-player).
+
 **Why did someone new get a voice I did not pick?**
 
 Nobody had picked a voice for them, so Auto Foley gave them one from your connection that nobody else in the cast uses. Pick another on their card. See [How people join](cast.md#how-people-join).
