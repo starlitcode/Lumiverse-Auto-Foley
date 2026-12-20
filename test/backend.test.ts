@@ -570,6 +570,24 @@ describe("writing styles and text not meant to be heard", () => {
     expect([h.box.cleanSettings({}).oocRead, h.box.cleanSettings({ oocRead: "voice" }).oocRead, h.box.cleanSettings({ oocRead: "loud" }).oocRead]).toEqual(["narration", "voice", "narration"]);
   });
 
+  test("nobody joins the cast from a temporary chat", async () => {
+    const answer = JSON.stringify({ lines: [{ i: 0, speaker: "Assistant", text: "Sure." }, { i: 1, speaker: "Narrator", text: "Odric Vane said." }], new_speakers: [{ name: "Quay Clerk", gender: "male", about: "fast" }] });
+    const text = '"Sure," Odric Vane said.';
+    const t = host({ answers: [answer] });
+    await t.ask({ type: "save", settings: { cast: [{ id: "n", name: "Narrator", kind: "narrator" }] } });
+    const temp = (await t.ask({ type: "direct", chatId: "tmp1", messageId: "m1", swipeId: 0, name: "Assistant", temporary: true, text })).find((m: any) => m.type === "script").script;
+    const kept = JSON.parse(t.files.get("u1/settings.json")).cast.map((m: any) => m.name);
+    expect(temp.added).toEqual([]);
+    expect(kept).toEqual(["Narrator"]);
+    // The same reply in an ordinary chat adds its author and the people it finds.
+    const o = host({ answers: [answer] });
+    await o.ask({ type: "save", settings: { cast: [{ id: "n", name: "Narrator", kind: "narrator" }] } });
+    await o.ask({ type: "direct", chatId: "c1", messageId: "m1", swipeId: 0, name: "Assistant", text });
+    const names = JSON.parse(o.files.get("u1/settings.json")).cast.map((m: any) => m.name);
+    expect(names).toContain("Assistant");
+    expect(names).toContain("Quay Clerk");
+  });
+
   test("a note read in its own voice keeps its speaker, who joins the cast", async () => {
     const d = host({ answers: [JSON.stringify({ lines: [{ i: 0, speaker: "Brisk", text: "Brisk lit the stove." }, { i: 1, speaker: "Brisk", text: "that stove line got me" }], new_speakers: [] })] });
     await d.ask({ type: "save", settings: { oocRead: "voice", cast: [{ id: "a", name: "Brisk", kind: "character" }] } });

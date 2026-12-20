@@ -14,6 +14,9 @@
 | They wrote the message | Character, or Persona for your own messages | The first time one of their messages is performed |
 | The Director found them | NPC, with an **Added by AI** badge | **Find new speakers** is on, and someone speaks who is not in the cast |
 | You added them | Whatever you pick | You press **Add someone** |
+| They are in the chat on screen | Character, Persona or NPC | You press their microphone in **Who is voiced**, which adds them with **Do not voice** on |
+
+Nobody joins the cast from one of Lumiverse's temporary chats. A temporary chat is for trying out a connection: it has no character or persona, and its replies come from a stand-in called Assistant. Their lines are read in the connection's own voice.
 
 Anyone with no voice picked, whether the AI added them or you did, gets one the first time they speak. Auto Foley gives them one of your connection's voices that nobody else in the cast uses. It picks one that matches **Voice type**, and one whose description shares words with their **Acting notes**, when it can. Some voice lists, such as Fish Audio's, give no gender. For those, the gender is read from the voice's own name and description, such as "young woman" or "deep male voice". A voice whose name and description say neither can still be picked for anyone, so pick those voices yourself. The voice is saved on their card, the Log names it, and you can change it. The narrator is the one exception: with no voice picked, the narrator uses the connection's own voice.
 

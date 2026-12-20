@@ -164,6 +164,7 @@ function answer(msg) {
     case 'direct': {
       // Each ask's id, so a check can see an ask sent again under its own id.
       window.__directIds = (window.__directIds || []).concat(msg.requestId);
+      window.__directTemporary = (window.__directTemporary || []).concat(msg.temporary === true);
       // An answer lost while the page was put away: nothing comes back, not
       // even the word that the backend is still working.
       if (window.__directLost > 0) { window.__directLost--; return; }
@@ -2792,6 +2793,12 @@ if (section("voiced in this chat")) {
       check(/:off$/.test(after.cast) && after.fresh === "Tamsin Reed|Not in the cast yet" && kept.join() === "character,true", where + ": turning them off adds them to the cast with Do not voice on (" + JSON.stringify(after) + " " + kept.join() + ")");
     } else if (c.name === "a temporary chat") {
       check(got.cast === "" && got.fresh === "" && !got.more && /^A temporary chat has no character or persona/.test(got.line), where + ": nobody from it is offered for the cast, and a line says why (" + JSON.stringify(got) + ")");
+      // A reply read here is sent to be directed as from a temporary chat,
+      // so the backend adds nobody to the cast.
+      await page.evaluate(() => window.__widget.querySelector('[data-p="play"]').click());
+      await page.waitForTimeout(1500);
+      const told = await page.evaluate(() => window.__directTemporary || []);
+      check(told.length > 0 && told.every((x) => x === true), where + ": a reply read here is marked as from a temporary chat (" + JSON.stringify(told) + ")");
     } else if (c.name === "a group before anyone wrote") {
       check(got.cast === "a" && got.fresh === "Odile Fenwick|Not in the cast yet" && !got.line, where + ": the chat's own characters are listed before anyone wrote, in the cast or not (" + JSON.stringify(got) + ")");
     } else if (c.name === "no chat open") {
