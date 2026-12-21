@@ -5286,6 +5286,87 @@ if (section("reminders")) {
   }
 }
 
+if (section("line box fits")) {
+  console.log("The Now playing box and the floating player's line box fit each line, and move smoothly between lines");
+  for (const size of SIZES) for (const zoom of [1, 1.25, 0.85]) {
+    const { context, page, errors } = await open(THEMES[0], size, zoom);
+    const where = size.name + ", zoom " + zoom;
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    await page.evaluate(() => {
+      window.__wav = [0.1, 0.9];
+      window.__clipMs = 1000;
+      const line = (i, text) => ({ i, kind: "narration", speaker: "Narrator", text, plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "" });
+      const long = "The tide came in over the flats while the gulls argued above the pier, and the lamps along the harbor wall went on one by one as the fog rolled in from the open water past the breakwater and the moored boats.";
+      window.__script = { key: "kfit", messageId: "m1", author: "Narrator", directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [line(0, "The bell rang."), line(1, long), line(2, "Quiet now."), line(3, "The bell rang again.")] };
+      window.__widget.querySelector(".af-float").click();
+    });
+    await page.waitForTimeout(500);
+    await toTab(page, "stage");
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      // The box starts at the top of the drawer, with room under it to grow.
+      document.querySelector('[data-af="theater"]').scrollIntoView({ block: "start" });
+      window.__frames = [];
+      window.__recording = true;
+      const tick = () => {
+        if (!window.__recording) return;
+        const th = document.querySelector('[data-af="theater"]');
+        const said = window.__widget.querySelector('[data-p="said"]');
+        const text = window.__widget.querySelector('[data-p="saidtext"]');
+        // Only the part of the box in sight counts: the part below the
+        // bottom of the box that scrolls, or of the window, is set at once.
+        const seen = (el) => {
+          if (!el) return 0;
+          const r = el.getBoundingClientRect();
+          let bottom = window.innerHeight;
+          for (let p = el.parentElement; p; p = p.parentElement) {
+            const o = getComputedStyle(p).overflowY;
+            if (o === "auto" || o === "scroll" || o === "hidden") bottom = Math.min(bottom, p.getBoundingClientRect().bottom);
+          }
+          return Math.max(0, Math.min(r.bottom, bottom) - r.top) / z;
+        };
+        window.__frames.push({
+          text: text ? text.textContent : "",
+          thH: th ? th.getBoundingClientRect().height / z : 0,
+          saidH: said ? said.getBoundingClientRect().height / z : 0,
+          thSeen: seen(th),
+          saidSeen: seen(said),
+        });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      window.__widget.querySelector('[data-p="play"]').click();
+    });
+    await page.waitForFunction(() => window.__frames.filter((f) => f.text === "The bell rang again.").length > 40, null, { timeout: 20000 });
+    const frames = await page.evaluate(() => { window.__recording = false; return window.__frames; });
+    const settled = (text, key) => {
+      const run = frames.filter((f) => f.text === text);
+      return run.length ? run[run.length - 1][key] : 0;
+    };
+    // The short line after the long one fits itself again, close to the
+    // short line before the long one.
+    for (const key of ["thH", "saidH"]) {
+      const shortH = settled("The bell rang.", key);
+      const longH = frames.reduce((m, f) => Math.max(m, f[key]), 0);
+      const afterH = settled("Quiet now.", key);
+      const name = key === "thH" ? "the Now playing box" : "the floating player's line box";
+      check(longH - shortH > 20 && Math.abs(afterH - shortH) < 3, where + ": " + name + " fits a short line after a long one (" + [shortH, longH, afterH].map(Math.round).join(", ") + ")");
+      // Between two lines the height in sight moves over several frames.
+      const sk = key === "thH" ? "thSeen" : "saidSeen";
+      const span = frames.reduce((m, f) => Math.max(m, f[sk]), 0) - frames.reduce((m, f) => Math.min(m, f[sk]), 1e9);
+      let big = 0;
+      for (let k = 1; k < frames.length; k++) big = Math.max(big, Math.abs(frames[k][sk] - frames[k - 1][sk]));
+      check(span > 20 && big <= span * 0.6, where + ": " + name + " moves between lines with no jump (largest step " + Math.round(big) + " of " + Math.round(span) + ")");
+    }
+    check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
 if (section("smooth now playing")) {
   console.log("The Now playing box and the floating player's line box change smoothly when a performance starts and ends");
   // Each frame, the line box's opacity and height are read on the Stage and

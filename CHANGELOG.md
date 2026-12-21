@@ -14,6 +14,10 @@ _2026-12-20_
 
 - **Light words later on this device (ms)**, on the Settings tab. It moves the lit words later, for a phone or computer that plays its sound later than the browser says, so every word lights a little early. It is 0 by default and kept in this browser only. Debug info shows it.
 
+### Changed
+
+- **The Now playing box on the Stage tab fits each line.** It kept the height of the longest line in the message, so a short line sat in a box with a lot of empty space under it. It now grows and shrinks to each line, smoothly. The line box in the floating player changes its height smoothly between lines too, where it changed in one step.
+
 ### Fixed
 
 - **A line could be given to the wrong person when the action next to it said who spoke.** In `"Not tonight." Odile set the cup down.`, the action after the quote was not read as a clue, only an action before it. A line that repeats another person's words, such as their thought just before it, could then go to that person. Now an action right before or after a quote, in the same paragraph and starting with a name from the cast, points at that person. When the Decision model picks someone else, its pick is not used, and the Director decides with the action as its clue.

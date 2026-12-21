@@ -180,7 +180,7 @@ In the player:
 - Raise it when every lit word runs a little ahead of the voice. Some phones play their sound later than the browser says.
 - Try 250 first. Then go up or down by 50 until the lit word matches the voice.
 - It is kept in this browser only, so a phone and a computer can each have their own.
-- It moves the lit words on the Stage tab, in the chat and in the players.
+- It moves the lit words on the Stage tab and in the chat. The sound, the bar that fills as a line plays, and videos you make are not changed.
 
 ### Follow the spoken word
 
