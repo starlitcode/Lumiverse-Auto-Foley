@@ -2430,6 +2430,19 @@ describe("who is in the scene, read on this device", () => {
     expect(got.likely).toEqual({ 1: "Wren Halloway" });
   });
 
+  test("an action just after a quote, in the same paragraph, only points at someone", () => {
+    // The persona's thought comes first, and the quote echoes it, but the
+    // action after the quote says who spoke.
+    const got = read('*The east door.* Odile kept her eyes on the map.\n\n"The east door?" Wren dropped the lantern on the crate. "That door has been bricked up since spring."');
+    expect(got.named).toEqual({});
+    expect(got.likely[1]).toBe("Wren Halloway");
+    // The first sentence after a quote has to start with the name: a speech
+    // tag with a pronoun points at nobody.
+    expect(read('"Out," she said. Wren flinched.').likely).toEqual({});
+    // A new paragraph after the quote is often someone answering.
+    expect(read('"Out."\n\nWren flinched.').likely).toEqual({});
+  });
+
   test("a pronoun names nobody", () => {
     expect(read('"Fine," she said.').named).toEqual({});
   });
