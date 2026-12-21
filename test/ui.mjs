@@ -351,6 +351,7 @@ window.__fetch = async (url, init) => {
   if (u.includes('/personas?')) return json({ data: [{ id: 'p1', name: 'Wyn' }], total: 1 });
   // window.__charExpr: the expressions saved on the character in Lumiverse.
   if (u.includes('/characters/c')) return json(Object.assign({ id: 'c', name: 'Ysolde Marrow-Kestrel of the Lower Quays' }, window.__charExpr ? { extensions: { expressions: window.__charExpr } } : {}));
+  if (u.includes('/settings/activePersonaId')) return json({ key: 'activePersonaId', value: 'p1' });
   if (u.includes('/settings/voiceSettings')) return json({ key: 'voiceSettings', value: { ttsEnabled: true, ttsAutoPlay: true, ttsConnectionId: 't1' } });
   // window.__msgAudio: audio Lumiverse saved on m1. A DELETE of an
   // attachment is kept in window.__attachDropped.
@@ -570,7 +571,7 @@ window.__ctx = {
       return [{ name: 'face.png', mimeType: 'image/png', bytes: new Uint8Array(await b.arrayBuffer()) }];
     },
   },
-  permissions: { getGranted: async () => (window.__granted || ['generation', 'decisions', 'cors_proxy', 'ui_panels', 'app_manipulation']).slice() },
+  permissions: { getGranted: async () => (window.__granted || ['generation', 'decisions', 'cors_proxy', 'ui_panels', 'app_manipulation', 'chats', 'characters', 'personas']).slice() },
   events: { on(name, fn) { (listeners[name] = listeners[name] || []).push(fn); return () => { listeners[name] = listeners[name].filter((f) => f !== fn); }; } },
   sendToBackend(msg) { window.__sent.push(msg); answer(msg); },
   onBackendMessage(fn) { backendFns.add(fn); return () => backendFns.delete(fn); },
@@ -834,6 +835,26 @@ if (section("layout")) {
       check(!errors.length, theme.name + ", " + size.name + ": no console errors. " + errors.slice(0, 2).join("; "));
       await context.close();
     }
+  }
+}
+
+if (section("names in a message")) {
+  console.log("{{user}} and {{char}} in a message are read as the names, as Lumiverse shows them");
+  const cases = [
+    // A greeting, before anything of yours: your active persona.
+    ["a greeting is read with your active persona and the character's name", [{ id: "m1", name: "Ysolde Marrow-Kestrel of the Lower Quays", is_user: false, content: "{{user}} wakes before the gulls, and {{char}} waits. <USER> yawns.", swipe_id: 0 }], "Wyn wakes before the gulls, and Ysolde Marrow-Kestrel of the Lower Quays waits. Wyn yawns."],
+    // A reply after a message of yours: the name on that message.
+    ["a reply is read with the name on your message before it", [{ id: "u1", name: "Bram", is_user: true, content: "Morning.", swipe_id: 0 }, { id: "m1", name: "Ysolde Marrow-Kestrel of the Lower Quays", is_user: false, content: "{{user}}'s tea has gone cold.", swipe_id: 0 }], "Bram's tea has gone cold."],
+  ];
+  for (const [what, list, want] of cases) {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0]);
+    await page.evaluate((l) => { window.__onlyMessages = l; }, list);
+    await pressMessage(page);
+    await page.waitForTimeout(900);
+    const got = await page.evaluate(() => (window.__sent.filter((m) => m.type === "direct").pop() || {}).text || "");
+    check(got === want, what + " (" + got + ")");
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
   }
 }
 
@@ -4182,7 +4203,7 @@ if (section("voice levels")) {
       check(seen.volumes.some((v) => v === 1), "the quiet voices play at full volume");
       await toTab(page, "stage");
       await page.waitForTimeout(200);
-      check(/turned down by 6 dB/.test(await page.locator(".af-log").first().textContent()), "the Log says which voice was turned down, and by how much");
+      check(/turned down by 6 decibels/.test(await page.locator(".af-log").first().textContent()), "the Log says which voice was turned down, and by how much");
     } else {
       check(seen.volumes.length > 0 && !down.length, "with Even out voice levels off, every voice plays at its own volume (" + seen.volumes.join(",") + ")");
     }
@@ -8067,7 +8088,7 @@ if (section("connection settings")) {
     await page.locator('.af-person[data-person="a"] [data-af-more] .af-fold').first().click();
     await page.waitForTimeout(500);
     const labels = await page.evaluate(() => Array.from(document.querySelectorAll('.af-person[data-person="a"] [data-af-more] .af-lab')).map((x) => x.textContent.trim()));
-    const want = ["Repetition penalty", "Volume (dB)", "Read numbers as words", "Quality guard", "Keep the voice the same across parts", "Part length", "Shortest part", "Most audio per part (tokens)", "Early stop", "Dictionary ID", "Dictionary version"];
+    const want = ["Repetition penalty", "Volume (decibels)", "Read numbers as words", "Quality guard", "Keep the voice the same across parts", "Part length", "Shortest part", "Most audio per part (tokens)", "Early stop", "Dictionary ID", "Dictionary version"];
     check(want.every((x) => labels.some((l) => l.indexOf(x) === 0)), where + ": More settings has every Fish Audio setting (" + labels.join(", ") + ")");
     // A number is held to its range when the box is left.
     const box = page.locator('.af-person[data-person="a"] [data-af-more] .af-col', { hasText: "Part length" }).locator("input").first();
@@ -13034,12 +13055,12 @@ if (section("video matches preview")) {
 
 if (section("permission notices")) {
   console.log("Each permission refused is said where it is needed, and the notice follows a grant or a refusal at once");
-  const ALL = ["generation", "decisions", "cors_proxy", "ui_panels", "app_manipulation"];
+  const ALL = ["generation", "decisions", "cors_proxy", "ui_panels", "app_manipulation", "chats", "characters", "personas"];
   for (const size of SIZES) {
     const { context, page, errors } = await open(THEMES[0], size, 1, `window.__granted = ${JSON.stringify(ALL)}; window.__noApp = true; Object.assign(window.__settings, { directorOn: true, decisionsOn: true, soundsOn: true, makeSounds: true, widgetOn: true });`);
     await page.waitForTimeout(500);
     const text = () => page.evaluate(() => document.body.innerText);
-    const NAMES = { generation: /Generation permission is refused/, decisions: /Decision models permission is refused/, cors_proxy: /CORS proxy permission is refused/, ui_panels: /UI panels permission \(ui_panels\) is refused/ };
+    const NAMES = { generation: /Generation permission is refused/, decisions: /Decision models permission is refused/, cors_proxy: /CORS proxy permission is refused/, ui_panels: /UI panels permission \(ui_panels\) is refused/, chats: /The Chats permission is refused, so macros/, characters: /The Characters permission is refused, so macros/, personas: /The Personas permission is refused, so macros/ };
     for (const p of Object.keys(NAMES)) {
       await page.evaluate((l) => window.__permChange(l), ALL.filter((x) => x !== p));
       await page.waitForTimeout(300);

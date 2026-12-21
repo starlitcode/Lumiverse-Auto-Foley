@@ -4630,7 +4630,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     return names;
   }
 
-  async function readMessage(chatId: string, messageId: string): Promise<{ msg?: any; why?: string }> {
+  async function readMessage(chatId: string, messageId: string): Promise<{ msg?: any; list?: any[]; why?: string }> {
     if (!chatId) return { why: 'No chat is open.' };
     try {
       const res = await api('/chats/' + encodeURIComponent(chatId) + '/messages?tail=true&limit=200');
@@ -4639,7 +4639,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       const list = Array.isArray(j && j.data) ? j.data : [];
       const msg = list.find((m: any) => m && String(m.id) === messageId);
       if (!msg) return { why: 'That message is not in the last 200 messages of this chat, so Auto Foley cannot read it.' };
-      return { msg };
+      return { msg, list };
     } catch (e) {
       return { why: netTrouble(e, 'Reading the message') };
     }
@@ -5529,7 +5529,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       sh.toldLevel.add(key);
       const it = sh.items[k];
       const who = it && it.line ? (it.line.kind === 'narration' && narratorName() === 'Narrator' ? 'The narrator' : speakerName(it.line) || 'A voice') : 'A voice';
-      log(who + ' is louder than the quietest voice here, so it is turned down by ' + db + ' dB.');
+      log(who + ' is louder than the quietest voice here, so it is turned down by ' + db + ' decibels.');
     }
     return gain;
   }
@@ -12054,12 +12054,57 @@ export function setup(ctx: Ctx, overrides?: any) {
       return false;
     }
   }
+  // {{user}} is, as Lumiverse fills it in: the name on your own message;
+  // in a reply, the name on your last message before it, or else your first
+  // message in the chat; or else your active persona. {{char}} is the name
+  // the reply is posted under, or else the chat's first character, or else
+  // Assistant, as Lumiverse says when it has no character.
+  async function withShownNames(text: string, chatId: string, m: any, list: any[]): Promise<string> {
+    if (text.indexOf('{{') < 0 && !/<USER>|<BOT>|<CHAR>/.test(text)) return text;
+    const named = (x: any) => !!(x && x.is_user && String(x.name || '').trim());
+    let user = '';
+    if (m.is_user) user = String(m.name || '').trim();
+    else {
+      const at = list.findIndex((x) => x && x.id === m.id);
+      for (let i = (at >= 0 ? at : list.length) - 1; i >= 0 && !user; i--) if (named(list[i])) user = String(list[i].name).trim();
+      if (!user) {
+        const first = list.find(named);
+        if (first) user = String(first.name).trim();
+      }
+    }
+    if (!user) user = (await activePersonaName()) || 'User';
+    let char = !m.is_user ? String(m.name || '').trim() : '';
+    if (!char) {
+      try {
+        const res = await api('/chats/' + encodeURIComponent(chatId) + '?messages=false');
+        if (res.ok) char = (await characterNames(chatCharacterIds(await res.json()).slice(0, 1)))[0] || '';
+      } catch (_) {}
+    }
+    return fillShownNames(text, user, char || 'Assistant');
+  }
+  // The persona picked in Lumiverse, or the default one.
+  async function activePersonaName(): Promise<string> {
+    try {
+      let id = '';
+      const set = await api('/settings/activePersonaId');
+      if (set.ok) id = String(((await set.json()) || {}).value || '');
+      const res = await api('/personas?limit=200');
+      if (!res.ok) return '';
+      const j = await res.json();
+      const all: any[] = Array.isArray(j) ? j : Array.isArray(j && j.data) ? j.data : [];
+      const p = all.find((x) => x && x.id === id) || all.find((x) => x && x.is_default);
+      return p ? String(p.name || '').trim() : '';
+    } catch (_) {
+      return '';
+    }
+  }
   async function getScript(chatId: string, messageId: string, fresh: boolean, again = 0): Promise<{ script?: Script; meta?: any; why?: string }> {
     const got = await readMessage(chatId, messageId);
     if (!got.msg) return { why: got.why };
     const m = got.msg;
     const swipeId = Number.isInteger(m.swipe_id) ? m.swipe_id : 0;
     directedText.set(messageId, String(m.content || ''));
+    const said = await withShownNames(String(m.content || ''), chatId, m, got.list || []);
     while (directedText.size > 60) directedText.delete(directedText.keys().next().value as string);
     // The Director writes for the engine of Auto Foley's connection. Each
     // line is fitted again to the engine that speaks it, when a person in the
@@ -12076,7 +12121,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     let p = preparing.get(key);
     if (!p) {
       p = rpc(
-        { type: 'direct', chatId, messageId, swipeId, text: String(m.content || ''), name: String(m.name || ''), isUser: !!m.is_user, temporary, fresh, engine, members: chatId === activeChatId() ? groupMembers() : [] },
+        { type: 'direct', chatId, messageId, swipeId, text: said, name: String(m.name || ''), isUser: !!m.is_user, temporary, fresh, engine, members: chatId === activeChatId() ? groupMembers() : [] },
         directWait(),
         true,
       );
@@ -18528,7 +18573,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }),
     );
     c.appendChild(
-      numberRow('Light words later on this device (ms)', wordDelay, 0, WORD_DELAY_MAX, 10, (v) => {
+      numberRow('Light words later on this device (milliseconds)', wordDelay, 0, WORD_DELAY_MAX, 10, (v) => {
         wordDelay = v;
         try {
           localStorage.setItem(WORD_DELAY_KEY, String(v));
@@ -18642,7 +18687,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (S.musicOn) mixer.appendChild(strip('Music', 'music', 'musicVolume'));
     if (S.ambienceOn) mixer.appendChild(strip('Background', 'ambience', 'ambienceVolume'));
     mix.appendChild(mixer);
-    mix.appendChild(toggle('Even out voice levels', 'On by default. A voice louder than the quietest one in the message is turned down, by 6 dB at most.', 'evenVoices'));
+    mix.appendChild(toggle('Even out voice levels', 'On by default. A voice louder than the quietest one in the message is turned down, by 6 decibels at most.', 'evenVoices'));
     const speedRow = numberRow('Voice speed', Math.min(2, Math.max(0.5, Number(S.voiceSpeed) || 1)), 0.5, 2, 0.05, (v) => {
       set({ voiceSpeed: v });
       if (audio && audio.dataset && audio.dataset.kind === 'voice') setSpeed(audio);
@@ -21105,7 +21150,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       out.push(num('temperature', 'Temperature', 0, 1, 0.05, 0.7, 'How much each take varies. 0.70 by default. Lower is steadier.'));
       out.push(num('top_p', 'Top P', 0, 1, 0.05, 0.7, 'How wide the choice of sounds is. 0.70 by default.'));
       out.push(num('repetition', 'Repetition penalty', 1, 2, 0.05, 1.2, 'Above 1 stops the voice repeating the same sound. 1.20 by default.'));
-      out.push(num('volume', 'Volume (dB)', -20, 20, 0.5, 0, 'Louder above 0, quieter below. 0 by default, no change.'));
+      out.push(num('volume', 'Volume (decibels)', -20, 20, 0.5, 0, 'Louder above 0, quieter below. 0 by default, no change.'));
       out.push(personSwitch('Steady loudness', 'On by default. Keeps lines at the same loudness.', own.normalize !== false, (v) => setP('normalize', v ? undefined : false)));
       out.push(personSwitch('Read numbers as words', 'On by default. Reads 42 as forty-two, and dates and units the same way.', own.readNumbers !== false, (v) => setP('readNumbers', v ? undefined : false)));
       out.push(personSwitch('Quality guard', 'Off by default. Asks Fish Audio to catch a bad take. Some models do not have it.', own.qualityGuard === true, (v) => setP('qualityGuard', v ? true : undefined)));
@@ -23506,11 +23551,11 @@ export function setup(ctx: Ctx, overrides?: any) {
         set({ [k + 'Dark']: v });
         onChange();
       }, '65% by default.')),
-      bye(slider('How soft', numOr(S[k + 'Soft'], 18), 0, 40, 1, (v) => (v ? v + ' px' : 'Sharp'), (v) => {
+      bye(slider('How soft', numOr(S[k + 'Soft'], 18), 0, 40, 1, (v) => (v ? v + ' pixels' : 'Sharp'), (v) => {
         set({ [k + 'Soft']: v });
         onChange();
       }, '18 by default, in pixels of a 1080-pixel frame.')),
-      bye(slider('How far below', numOr(S[k + 'Far'], 2), 0, 20, 1, (v) => (v ? v + ' px' : 'Right behind'), (v) => {
+      bye(slider('How far below', numOr(S[k + 'Far'], 2), 0, 20, 1, (v) => (v ? v + ' pixels' : 'Right behind'), (v) => {
         set({ [k + 'Far']: v });
         onChange();
       }, '2 by default.')),
@@ -35114,7 +35159,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             return r;
           })(),
           (() => {
-            const r = slider('How soft', numOr(S.mpShadowSoft, 8), 0, 40, 1, (v) => (v ? v + ' px' : 'Sharp'), (v) => {
+            const r = slider('How soft', numOr(S.mpShadowSoft, 8), 0, 40, 1, (v) => (v ? v + ' pixels' : 'Sharp'), (v) => {
               set({ mpShadowSoft: v });
               paintColors();
             }, '8 by default.');
@@ -36035,6 +36080,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (S.decisionsOn && !has('decisions')) out.push('The Decision models permission is refused, so the Decision model cannot be asked.' + where);
     if (S.soundsOn && S.makeSounds && !has('cors_proxy')) out.push('The CORS proxy permission is refused, so new sound effects cannot be found or made. Sounds already in your library still play.' + where);
     if (S.widgetOn && !has('ui_panels')) out.push('The UI panels permission (ui_panels) is refused, so the floating player cannot be shown.' + where);
+    const fill = ['chats', 'characters', 'personas'].filter((p) => !has(p));
+    const names = fill.map((p) => p[0].toUpperCase() + p.slice(1));
+    const said = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+    if (fill.length) out.push('The ' + said + ' permission' + (fill.length > 1 ? 's are' : ' is') + ' refused, so macros in a message other than {{user}} and {{char}} are read as written.' + where);
     return out;
   }
 
@@ -36769,7 +36818,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       } catch (_) {}
       try {
         lines.push('screen: ' + window.innerWidth + ' x ' + window.innerHeight + ', touch: ' + (matchMedia('(pointer: coarse)').matches ? 'yes' : 'no'));
-        lines.push('words lit later on this device: ' + wordDelay + ' ms');
+        lines.push('words lit later on this device: ' + wordDelay + ' milliseconds');
       } catch (_) {}
     }
     if (debugPicked.activity) {
@@ -37057,7 +37106,30 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
 }
 
-export const __testing = { untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceWords, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
+// The names in a message, filled in as Lumiverse shows them in the chat
+// (resolveDisplayMacros in its frontend): {{user}}, {{char}}, {{charName}},
+// {{notChar}}, {{not_char}} and the older <USER>, <BOT> and <CHAR>. A
+// {{setvar}}, {{setgvar}} or {{setchatvar}} is taken out, and a <json>
+// block is left as it is. Lumiverse leaves these in the message and fills
+// them in only on screen, so a greeting such as "{{user}} wakes" was read
+// with the macro in it.
+const SHOWN_OLD: Array<[string, string]> = [['<USER>', '{{user}}'], ['<BOT>', '{{char}}'], ['<CHAR>', '{{char}}']];
+const SHOWN_SETTER = /\{\{\s*(?:setvar|setgvar|setchatvar)\b(?:(?!\}\}).)*\}\}/gis;
+function fillShownNames(text: string, user: string, char: string): string {
+  if (text.indexOf('{{') < 0 && !/<USER>|<BOT>|<CHAR>/.test(text)) return text;
+  const names: Record<string, string> = { user, char, charName: char, notChar: user, not_char: user };
+  return text
+    .split(/(<json>[\s\S]*?<\/json>)/i)
+    .map((part, i) => {
+      if (i % 2) return part;
+      let out = part;
+      for (const [old, now] of SHOWN_OLD) out = out.split(old).join(now);
+      return out.replace(/\{\{([a-zA-Z_]+)\}\}/g, (all, k) => (Object.prototype.hasOwnProperty.call(names, k) ? names[k] : all)).replace(SHOWN_SETTER, '');
+    })
+    .join('');
+}
+
+export const __testing = { fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceWords, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),

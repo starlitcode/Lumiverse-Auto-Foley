@@ -11,7 +11,10 @@
     "decisions",
     "cors_proxy",
     "ui_panels",
-    "app_manipulation"
+    "app_manipulation",
+    "chats",
+    "characters",
+    "personas"
   ],
   "entry_frontend": "dist/frontend.js",
   "entry_backend": "dist/backend.js",

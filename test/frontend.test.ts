@@ -1245,3 +1245,23 @@ describe("file names", () => {
     expect(fileName('Wren: "Hold on!"')).toBe("Wren Hold on");
   });
 });
+
+describe("names in a message, filled in as Lumiverse shows them", () => {
+  const { fillShownNames } = __testing;
+  test("{{user}} and {{char}} become the names", () => {
+    expect(fillShownNames("At dawn, Wren leaned on {{user}} and said nothing to {{char}}.", "Ilse", "Wren")).toBe("At dawn, Wren leaned on Ilse and said nothing to Wren.");
+    expect(fillShownNames("{{user}}'s coat hung by the door.", "Ilse", "Wren")).toBe("Ilse's coat hung by the door.");
+  });
+  test("the other names Lumiverse fills in, and the older forms", () => {
+    expect(fillShownNames("{{charName}} waved. {{notChar}} and {{not_char}} waved back. <USER> met <BOT> and <CHAR>.", "Ilse", "Wren")).toBe("Wren waved. Ilse and Ilse waved back. Ilse met Wren and Wren.");
+  });
+  test("a macro that sets a value is taken out, and others stay", () => {
+    expect(fillShownNames("The kettle sang.{{setvar::mood::calm}} {{random::a::b}}", "Ilse", "Wren")).toBe("The kettle sang. {{random::a::b}}");
+  });
+  test("a <json> block is left as it is", () => {
+    expect(fillShownNames('{{user}} nods. <json>{"who":"{{user}}"}</json>', "Ilse", "Wren")).toBe('Ilse nods. <json>{"who":"{{user}}"}</json>');
+  });
+  test("text with no names is left as it is", () => {
+    expect(fillShownNames("Rain on the tin roof.", "Ilse", "Wren")).toBe("Rain on the tin roof.");
+  });
+});

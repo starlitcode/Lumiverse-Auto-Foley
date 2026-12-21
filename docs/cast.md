@@ -66,7 +66,7 @@ On Fish Audio, **More settings** has every setting Lumiverse shows for Fish Audi
 | Temperature | 0.70 | How much each take varies. Lower is steadier. |
 | Top P | 0.70 | How wide the choice of sounds is. |
 | Repetition penalty | 1.20 | Above 1 stops the voice repeating the same sound. |
-| Volume (dB) | 0 | Louder above 0, quieter below. Auto Foley holds it from -20 to 20. |
+| Volume (decibels) | 0 | Louder above 0, quieter below. Auto Foley holds it from -20 to 20. |
 | Steady loudness | On | Keeps lines at the same loudness. S2 models only. |
 | Read numbers as words | On | Reads 42 as forty-two, and dates and units the same way. |
 | Quality guard | Off | Asks Fish Audio to catch a bad take. Some models do not have it. |

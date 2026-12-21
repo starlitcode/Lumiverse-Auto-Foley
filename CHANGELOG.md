@@ -12,11 +12,14 @@ _2026-12-21_
 
 ### Changed
 
+- **Auto Foley asks for three more permissions: Chats, Characters and Personas.** Lumiverse needs them to fill in the macros in a message, such as `{{random}}`, before the Director reads it. Nothing in the chat is changed: a macro that would set a value does not set it. Refused, those macros are read as written, and the panel says so.
+- **Units are written as whole words.** **Light words later on this device (ms)** is now **Light words later on this device (milliseconds)**, and **Volume (dB)** on a person's voice is **Volume (decibels)**. The shadow sliders in the Studio say pixels, and the Log and the Mixer's help say decibels.
 - **Words too long for their line wrap to a second line.** Long names were cut off with "…": the chat's name on the floating player, names in Now playing, on the Cast tab and in Who is voiced, the Mixer's labels, buttons in a row of choices, and the Studio's names and section buttons. They now wrap, so all of each shows. A dropdown still shows one line, since a dropdown cannot wrap.
 - **The floating player shows the Foley mark once.** It was in a small square beside Auto Foley at the top, and again in the round face under it. The small one is gone. The round face shows the person speaking while a reply plays, and the Foley mark when nothing plays.
 
 ### Fixed
 
+- **`{{user}}` and `{{char}}` in a message were shown and read as written.** Lumiverse keeps them in the message and fills them in only on screen, so a greeting such as "{{user}} wakes" was read with the macro in it. They are now filled in the way Lumiverse shows them: your persona's name and the character's name. The older `<USER>`, `<BOT>` and `<CHAR>` are filled in too.
 - **With Glass effects on, the tabs at the top could turn clear for a moment.** On a phone, a strip that had just been held at the top while you scrolled showed the rows under it sharp, with no blur, until the phone saw it was held. The blur is now under the tabs before they are held, so the rows never show sharp through them. Without a pattern behind the panel, the tabs at rest look the same as before.
 - **The floating player flashed in another place as it opened.** It was measured while it was still the size of the round button, so it read too tall, and for a frame it was drawn higher up to make room. It now opens where the button was.
 - **The floating player moved up while Who is voiced opened or closed.** Its box was made as tall as the screen while the list moved, and Lumiverse moved it up to keep it inside the screen. It now stays still while the list opens and closes.

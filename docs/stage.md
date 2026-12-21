@@ -60,7 +60,7 @@ Voices from different providers, or different voices on one provider, can be lou
 
 1. Each voice clip is measured while someone speaks. Silence is not counted.
 2. Each voice keeps the average of its last six clips, for as long as the page is open.
-3. A voice louder than the quietest voice in the message is turned down to match it, by 6 dB at most. A decibel (dB) is a step of loudness.
+3. A voice louder than the quietest voice in the message is turned down to match it, by 6 decibels at most. A decibel is a step of loudness.
 4. The Log says which voice was turned down, and by how much.
 
 A quiet voice is never turned up, since the browser cannot play a clip louder than it is. Sounds and the cheer are not changed. A clip is measured once it is made, which is usually before it plays. A clip that is not measured yet plays as it is.
@@ -180,7 +180,7 @@ The last word of a line stays lit for about half a second before the next line s
 
 ### Light words later on this device
 
-**Light words later on this device (ms)** is on the Settings tab, just below **Light up words in the chat**. It is 0 by default, and goes up to 1000.
+**Light words later on this device (milliseconds)** is on the Settings tab, just below **Light up words in the chat**. It is 0 by default, and goes up to 1000.
 
 - Raise it when every lit word runs a little ahead of the voice. Some phones play their sound later than the browser says.
 - Try 250 first. Then go up or down by 50 until the lit word matches the voice.

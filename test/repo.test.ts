@@ -38,6 +38,10 @@ describe("the permissions it asks for", () => {
     cors_proxy: /spindle\.cors\(/,
     ui_panels: /ui\.createFloatWidget\(/,
     app_manipulation: /ui\.mountApp\(/,
+    // All three let Lumiverse fill in the macros of a chat's message.
+    chats: /spindle\.macros\.resolve\(/,
+    characters: /spindle\.macros\.resolve\(/,
+    personas: /spindle\.macros\.resolve\(/,
   };
 
   test("every one is used by the code", () => {
@@ -50,7 +54,7 @@ describe("the permissions it asks for", () => {
 
   test("the privacy page lists each one", () => {
     const page = read("docs/privacy.md");
-    const names: Record<string, string> = { generation: "Generation", decisions: "Decision models", cors_proxy: "CORS proxy", ui_panels: "UI panels", app_manipulation: "App manipulation" };
+    const names: Record<string, string> = { generation: "Generation", decisions: "Decision models", cors_proxy: "CORS proxy", ui_panels: "UI panels", app_manipulation: "App manipulation", chats: "Chats", characters: "Characters", personas: "Personas" };
     for (const p of asked) expect(page).toContain("| " + names[p] + " |");
   });
 });
