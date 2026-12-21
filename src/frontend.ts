@@ -16907,6 +16907,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     '@media (hover:hover){.af-mp-ic:not(:disabled):hover{background:var(--lumiverse-primary-020,rgba(147,112,219,.2))}}' +
     '@media (hover:hover){.af-mp-play:not(:disabled):hover{background:var(--lumiverse-primary-050,rgba(147,112,219,.5))}}' +
     '@media (pointer:coarse){.af-mp-play,.af-mp-ic{width:32px;height:32px}}' +
+    // Stop is used less than the others, so it is narrower and its square
+    // smaller, which leaves more room for the line. On a touch screen it
+    // stays 32 pixels tall to tap.
+    '.af-mp .af-mp-ic[data-af-mp="stop"]{width:20px}.af-mp .af-mp-ic[data-af-mp="stop"] svg{width:11px;height:11px}' +
+    '@media (pointer:coarse){.af-mp .af-mp-ic[data-af-mp="stop"]{width:24px}}' +
     // The line is thin, in a button 28 pixels tall, 32 on a touch screen, so
     // it is easy to tap.
     // Up and down on the line still scroll the chat on a touch screen. A
