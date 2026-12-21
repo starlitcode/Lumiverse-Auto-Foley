@@ -3492,6 +3492,39 @@ if (section("sync")) {
     check(!errors.length, "held line: no console errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
+  // A line's last word, said at the very end of its sound, stays lit for
+  // about half a second before the next line shows.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1]);
+    await page.evaluate(() => {
+      window.__wav = [0.1, 0.9];
+      window.__clipMs = 1000;
+      const line = (i, text) => ({ i, kind: "narration", speaker: "Narrator", text, plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "" });
+      window.__script = { key: "klast", messageId: "m1", author: "Narrator", directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [line(0, "The gate swung shut behind the cart."), line(1, "Rain came after.")] };
+    });
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      window.__seen = [];
+      const tick = () => {
+        const line = document.querySelector('[data-af="line"]');
+        if (line) window.__seen.push({ t: performance.now(), text: line.textContent, lit: line.querySelectorAll(".af-w.af-said").length, all: line.querySelectorAll(".af-w").length });
+        if (window.__seen.length < 600) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await pressMessage(page);
+    await page.waitForFunction(() => window.__seen.some((f) => /Rain came after/.test(f.text)), null, { timeout: 10000 }).catch(() => {});
+    const shown = await page.evaluate(() => {
+      const first = window.__seen.filter((f) => /gate swung/.test(f.text));
+      const full = first.find((f) => f.all && f.lit === f.all);
+      const next = window.__seen.find((f) => /Rain came after/.test(f.text));
+      return full && next ? Math.round(next.t - full.t) : -1;
+    });
+    check(shown >= 420, "a line's last word stays lit about half a second before the next line shows (" + shown + " ms)");
+    check(!errors.length, "last word: no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
 }
 
 if (section("steady clock")) {
