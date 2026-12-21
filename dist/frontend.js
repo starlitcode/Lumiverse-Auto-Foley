@@ -20105,6 +20105,11 @@ export function setup(ctx, overrides) {
     function heldLine() {
         if (!show || !voiceEnded || !lastVoice || voiceEnded.el !== lastVoice.el || lastVoice.started !== show.startedAt)
             return null;
+        // A sound or the cheer that comes next has a subtitle of its own, and a
+        // short one would be over before a held line let it show.
+        const next = show.items[show.index];
+        if (next && next.kind !== 'voice')
+            return null;
         let lastStart = 0;
         for (const t of lastVoice.starts)
             if (t != null && t > lastStart)
