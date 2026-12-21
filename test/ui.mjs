@@ -5658,6 +5658,9 @@ if (section("widget fixes")) {
         label: sw.closest("label") === null && !!sw.getAttribute("aria-labelledby"),
         drag: getComputedStyle(w.querySelector(".af-pl-top")).touchAction,
         bars: !!w.querySelector(".af-pl-bars"),
+        // Symbols in the top row that are not on a button.
+        topMarks: [...w.querySelectorAll(".af-pl-top svg")].filter((x) => !x.closest("button")).length,
+        face: !!w.querySelector('.af-pl-now [data-p="face"] svg'),
       };
     });
     check(got.fits, where + ": a three-line line shows in full, with nothing cut off");
@@ -5665,6 +5668,7 @@ if (section("widget fixes")) {
     check(got.wordsLeft && got.boxFlips && got.label, where + ": pressing a quick switch's words does nothing, pressing the switch flips it (" + JSON.stringify(got) + ")");
     check(got.drag === "none", where + ": the top bar can be dragged on a phone without the page scrolling (" + got.drag + ")");
     check(!got.bars, where + ": no moving bars symbol");
+    check(got.topMarks === 0 && got.face, where + ": the Foley mark shows once, in the round face, and not again beside Auto Foley at the top (" + got.topMarks + ")");
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }

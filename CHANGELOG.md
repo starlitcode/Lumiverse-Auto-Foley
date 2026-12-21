@@ -10,6 +10,10 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 _2026-12-21_
 
+### Changed
+
+- **The floating player shows the Foley mark once.** It was in a small square beside Auto Foley at the top, and again in the round face under it. The small one is gone. The round face shows the person speaking while a reply plays, and the Foley mark when nothing plays.
+
 ### Fixed
 
 - **Extra thinking tag names used only the first 20 names.** A name after the 20th was left out with no message, so a tracker named near the end of a long list was read aloud. Every name is used now, however many there are.
