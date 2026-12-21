@@ -3094,15 +3094,15 @@ describe("settings", () => {
 describe("Extra thinking tag names counts names, not lines", () => {
   const h = host();
   // Each line names a tag twice, opened and closed, as a reader may paste
-  // them from a preset. Twenty such lines are twenty names, and the line
-  // after them must still count.
+  // them from a preset. Every name counts, however long the list, so the
+  // thirtieth name still does.
   const lines = ["<!-- TRACK_START -->"];
-  for (let i = 1; i <= 20; i++) lines.push("<gauge" + i + ">,</gauge" + i + ">");
+  for (let i = 1; i <= 30; i++) lines.push("<gauge" + i + ">,</gauge" + i + ">");
   const typed = lines;
 
-  test("a twenty-first line is kept when it holds the twentieth name", () => {
+  test("the thirtieth name in a long list still counts", () => {
     const kept = h.box.cleanSettings({ extraThinkTags: typed }).extraThinkTags;
-    const said = h.box.splitSegments("The ferry left at noon. <gauge20>fuel 40</gauge20>", kept).map((s: any) => s.text).join(" | ");
+    const said = h.box.splitSegments("The ferry left at noon. <gauge30>fuel 40</gauge30>", kept).map((s: any) => s.text).join(" | ");
     expect(said).toBe("The ferry left at noon.");
   });
 
