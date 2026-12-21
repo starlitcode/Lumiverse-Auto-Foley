@@ -192,8 +192,13 @@ Two skills are available. Load them before starting work.
   "fade with the height" reads the frames Chrome draws.
 - Only the voice boxes have a character limit, as a guide: Acting notes,
   the Gemini style, the Fish direction and the Sample line. The Director's
-  prompt, notes, questions, patterns, Your own faces and both Pronunciations
-  lists have none.
+  prompt, notes, questions, patterns, Your own faces, both Pronunciations
+  lists and a scene mood's **What it is for** have none. A note on a video
+  is held to 300 characters, the most the frame shows.
+- A list a person fills, such as tag names, words, swaps or saved prompts,
+  is never cut off at a count. A cap drops entries with no warning.
+  `test/no-caps.test.ts` fails on a list that stops at a fixed count. A cap
+  found anywhere else is reported to the owner, not left in place.
 - `test/host-calls.test.ts` needs a `try {` within 60 lines above every
   `spindle.x.y(` call. Keep comments above the `try`, not between it and the call.
 - The built-in prompt, notes, Decision questions and patterns carry a mark
@@ -727,6 +732,12 @@ are the defaults. An effect the owner asks for overrides them.
 - Widgets, such as the floating button, are more complex, and these rules do
   not bind them. The owner decides how they move. Without a request, choose
   what suits the widget.
+- In the open floating player, a part about to open past the bottom of the
+  screen, such as Who is voiced, first moves the player up over a few
+  frames (`makeRoom`), then opens. The player stays there when the part
+  closes. Moved after the part had opened, it jumped up, and back down on
+  closing. Someone new in Who is voiced fades in, and the list grows over
+  several frames.
 - A glow or a light-up is slow and runs once, so it reads as a glow and
   never as a blink. Nothing flashes more than once.
 - Something that comes and goes with a switch opens and closes smoothly. Its
