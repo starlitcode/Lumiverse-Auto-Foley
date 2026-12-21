@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.33.2';
+const VERSION = '1.33.3';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -18054,9 +18054,20 @@ export function setup(ctx, overrides) {
         widget.setSize(w, h);
         widgetWH = { w, h };
     }
+    // The top an open player keeps, or -1 while it is still opening, while it
+    // grows up from a button low on the screen, or when less than a third of
+    // the screen is left below it, as after the phone is turned.
+    function keptTop(vh, d) {
+        if (!playerOpen || !floatHome || !placedAt || opening || playerMoving)
+            return -1;
+        if (floatHome.y + d / 2 > vh / 2)
+            return -1;
+        return vh - placedAt.y - 8 >= vh / 3 ? placedAt.y : -1;
+    }
     function fitWidget() {
         if (!widget || !floatBox || holdSize)
             return;
+        let topKept = -1;
         const d = widgetSize;
         // Lumiverse's UI Scale zooms the page, so the screen is this many CSS
         // pixels wide and tall.
@@ -18077,12 +18088,18 @@ export function setup(ctx, overrides) {
             // it sits in shrinks it: just after it opens, the widget is still the
             // button's size, and a card that narrow wraps its words into a column
             // and measures far too tall.
+            // Once it has opened, a player that grows down keeps its top where it
+            // is, and a part that opens past the bottom of the screen, such as Who
+            // is voiced, scrolls inside the card. Moved to fit, the whole player
+            // jumped up when a part opened and down when it closed.
+            const room = vh - (topKept = keptTop(vh, d)) - 8;
+            const most = topKept >= 0 ? Math.floor(room) : Math.floor(vh - 16);
             if (card) {
-                card.style.maxHeight = Math.floor(vh - 16) + 'px';
+                card.style.maxHeight = most + 'px';
                 card.style.width = card.style.minWidth = w + 'px';
             }
             // One pixel spare, so a height with a fraction in it does not scroll.
-            h = Math.min(vh - 16, Math.ceil(card ? card.offsetHeight : 320) + 1);
+            h = Math.min(most, Math.ceil(card ? card.offsetHeight : 320) + 1);
         }
         try {
             if (typeof widget.getPosition !== 'function' || typeof widget.moveTo !== 'function') {
@@ -18101,7 +18118,7 @@ export function setup(ctx, overrides) {
                     wantY = floatHome.y + d / 2 > vh / 2 ? floatHome.y + d - h : floatHome.y;
                 }
                 const x = Math.round(Math.max(8, Math.min(wantX, vw - w - 8)));
-                const y = Math.round(Math.max(8, Math.min(wantY, vh - h - 8)));
+                const y = topKept >= 0 ? topKept : Math.round(Math.max(8, Math.min(wantY, vh - h - 8)));
                 // Lumiverse keeps a widget inside the screen. A size that does not
                 // fit where the widget is moves it there and then, and a move is
                 // drawn on its next render, so the widget showed for a frame in the
