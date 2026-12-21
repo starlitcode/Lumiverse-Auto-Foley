@@ -17,6 +17,7 @@ _2026-12-21_
 
 ### Fixed
 
+- **With Glass effects on, the tabs at the top could turn clear for a moment.** On a phone, a strip that had just been held at the top while you scrolled showed the rows under it sharp, with no blur, until the phone saw it was held. The blur is now under the tabs before they are held, so the rows never show sharp through them. Without a pattern behind the panel, the tabs at rest look the same as before.
 - **The floating player flashed in another place as it opened.** It was measured while it was still the size of the round button, so it read too tall, and for a frame it was drawn higher up to make room. It now opens where the button was.
 - **The floating player moved up while Who is voiced opened or closed.** Its box was made as tall as the screen while the list moved, and Lumiverse moved it up to keep it inside the screen. It now stays still while the list opens and closes.
 - **Extra thinking tag names used only the first 20 names.** A name after the 20th was left out with no message, so a tracker named near the end of a long list was read aloud. Every name is used now, however many there are.
