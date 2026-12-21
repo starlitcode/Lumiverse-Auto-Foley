@@ -823,8 +823,6 @@ function cleanDirectorPresets(v) {
         if (!name || out.some((p) => p.name === name))
             continue;
         out.push({ name, connection: str(x.connection, 80), connectionName: str(x.connectionName, 200), body: cleanDirectorBody(x.body) });
-        if (out.length >= 200)
-            break;
     }
     return out;
 }
@@ -1416,7 +1414,7 @@ async function boundPairs(userId) {
             if (c.is_default)
                 conns[''] = info;
         }
-        for (const c of Array.isArray(list) ? list.slice(0, 40) : []) {
+        for (const c of Array.isArray(list) ? list : []) {
             const b = c && c.reasoning_bindings && c.reasoning_bindings.settings;
             const open = String((b && b.prefix) || '');
             const close = String((b && b.suffix) || '');
@@ -1426,8 +1424,6 @@ async function boundPairs(userId) {
             if (pairs.some((x) => x.needs === open.toLowerCase()))
                 continue;
             pairs.push({ needs: open.toLowerCase(), open: escapeRe(open), close: escapeRe(close) });
-            if (pairs.length >= 10)
-                break;
         }
     }
     catch (e) {

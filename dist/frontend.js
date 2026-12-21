@@ -4512,8 +4512,6 @@ export function setup(ctx, overrides) {
                 const name = String(b.getAttribute('title') || '').trim();
                 if (name && out.indexOf(name) < 0)
                     out.push(name);
-                if (out.length >= 16)
-                    break;
             }
         }
         catch (_) { }
