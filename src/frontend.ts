@@ -17138,6 +17138,14 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
 
   // The size the widget takes: the round button, or the card at its height.
+  // The size last asked of Lumiverse for the widget, so fitWidget knows
+  // whether the widget grows or shrinks.
+  let widgetWH = { w: 0, h: 0 };
+  function sizeWidget(w: number, h: number) {
+    if (!widget) return;
+    widget.setSize(w, h);
+    widgetWH = { w, h };
+  }
   function fitWidget() {
     if (!widget || !floatBox || holdSize) return;
     const d = widgetSize;
@@ -17154,14 +17162,22 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (playerOpen) {
       const card = floatBox.querySelector('.af-pl') as HTMLElement | null;
       w = Math.min(PLAYER_W, vw - 16);
-      // A card taller than the screen scrolls inside itself.
-      if (card) card.style.maxHeight = Math.floor(vh - 16) + 'px';
+      // A card taller than the screen scrolls inside itself. It is given
+      // its width before it is measured, as a least width too, since the box
+      // it sits in shrinks it: just after it opens, the widget is still the
+      // button's size, and a card that narrow wraps its words into a column
+      // and measures far too tall.
+      if (card) {
+        card.style.maxHeight = Math.floor(vh - 16) + 'px';
+        card.style.width = card.style.minWidth = w + 'px';
+      }
       // One pixel spare, so a height with a fraction in it does not scroll.
       h = Math.min(vh - 16, Math.ceil(card ? card.offsetHeight : 320) + 1);
     }
     try {
-      widget.setSize(w, h);
-      if (typeof widget.getPosition === 'function' && typeof widget.moveTo === 'function') {
+      if (typeof widget.getPosition !== 'function' || typeof widget.moveTo !== 'function') {
+        sizeWidget(w, h);
+      } else {
         const at = widget.getPosition();
         // Open, the player grows away from the side of the screen the button
         // is nearest: up from a button low on the screen, and to the left
@@ -17175,7 +17191,16 @@ export function setup(ctx: Ctx, overrides?: any) {
         }
         const x = Math.round(Math.max(8, Math.min(wantX, vw - w - 8)));
         const y = Math.round(Math.max(8, Math.min(wantY, vh - h - 8)));
-        if (x !== at.x || y !== at.y) widget.moveTo(x, y);
+        // Lumiverse keeps a widget inside the screen. A size that does not
+        // fit where the widget is moves it there and then, and a move is
+        // drawn on its next render, so the widget showed for a frame in the
+        // wrong place. A widget that grows is moved first, and one that
+        // shrinks is sized first, so neither step runs past the screen.
+        const moved = x !== at.x || y !== at.y;
+        const grows = w >= widgetWH.w && h >= widgetWH.h;
+        if (moved && grows) widget.moveTo(x, y);
+        sizeWidget(w, h);
+        if (moved && !grows) widget.moveTo(x, y);
         if (playerOpen && floatHome) {
           placedAt = { x, y };
           aimCircle();
@@ -17769,8 +17794,10 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
 
   // Opens or closes a part of the open player over several frames. The
-  // widget is made tall enough first, and fitted to the card once the part
-  // has finished moving.
+  // widget is made as tall as the room below its top first, and fitted to
+  // the card once the part has finished moving. Lumiverse keeps a widget
+  // inside the screen, so a height past the bottom would move the whole
+  // player up while the part moves, and back down after.
   function revealInPlayer(box: HTMLElement, open: boolean) {
     if (calm() || !widget) {
       box.hidden = !open;
@@ -17783,7 +17810,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     } catch (_) {}
     const vh = (window.innerHeight || 640) / zoom;
     try {
-      widget.setSize(Math.min(PLAYER_W, (window.innerWidth || 360) / zoom - 16), Math.floor(vh - 16));
+      let top = 8;
+      if (typeof widget.getPosition === 'function') top = Number(widget.getPosition().y) || 8;
+      const card = floatBox ? (floatBox.querySelector('.af-pl') as HTMLElement | null) : null;
+      const now = card ? Math.ceil(card.offsetHeight) + 1 : 0;
+      sizeWidget(Math.min(PLAYER_W, (window.innerWidth || 360) / zoom - 16), Math.max(now, Math.floor(vh - top - 8)));
     } catch (_) {}
     holdSize = true;
     reveal(box, open);
@@ -18242,6 +18273,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     floatHome = playerOpen ? { x: start.x, y: start.y } : null;
     try {
       widget = ctx.ui.createFloatWidget({ width: d, height: d, initialPosition: start, snapToEdge: false, tooltip: 'Auto Foley', chromeless: true });
+      widgetWH = { w: d, h: d };
     } catch (_) {
       widget = null;
       widgetFailed = true;

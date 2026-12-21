@@ -502,10 +502,22 @@ window.__ctx = {
       return (window.__floatApi = {
         root: r,
         destroy() { surface.remove(); window.__widgetGone = true; },
-        setSize(w, h) { surface.style.width = w + 'px'; surface.style.height = h + 'px'; },
+        // Lumiverse keeps a widget inside the screen: a size that would run
+        // past the bottom moves it up (clampLayoutRect in placement-helper.ts).
+        setSize(w, h) {
+          // In CSS pixels: UI Scale zooms the page.
+          const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+          const vh = window.innerHeight / z, vw = window.innerWidth / z;
+          h = Math.min(h, vh); w = Math.min(w, vw);
+          const y = Math.max(0, Math.min(at.y, vh - h)), x = Math.max(0, Math.min(at.x, vw - w));
+          at = { x, y };
+          // A size and a move go through the same render in Lumiverse.
+          const put = () => { surface.style.width = w + 'px'; surface.style.height = h + 'px'; surface.style.left = at.x + 'px'; surface.style.top = at.y + 'px'; };
+          if (window.__lateMove) requestAnimationFrame(() => requestAnimationFrame(put)); else put();
+        },
         getPosition() { return at; },
         // Lumiverse draws a move on its next render. A check can ask for that.
-        moveTo(x, y) { at = { x, y }; const put = () => { surface.style.left = x + 'px'; surface.style.top = y + 'px'; }; if (window.__lateMove) requestAnimationFrame(() => requestAnimationFrame(put)); else put(); },
+        moveTo(x, y) { at = { x, y }; const put = () => { surface.style.left = at.x + 'px'; surface.style.top = at.y + 'px'; }; if (window.__lateMove) requestAnimationFrame(() => requestAnimationFrame(put)); else put(); },
       });
     },
   },
@@ -5613,6 +5625,60 @@ if (section("smooth now playing")) {
     check(after.idle && after.hint, where + ": after the last line both boxes show their hint again (" + JSON.stringify(after) + ")");
     check(after.clean, where + ": once it settles, no motion style is left on the boxes");
     check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
+if (section("player stays put")) {
+  console.log("The open player stays where it is while it opens and while Who is voiced opens and closes");
+  for (const size of SIZES) for (const zoom of [1, 1.25, 0.85]) {
+    const { context, page, errors } = await open(THEMES[0], size, zoom);
+    const where = size.name + ", zoom " + zoom;
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    // A button in the top half, as a reader may drag it. Lumiverse draws a
+    // move on its next render, and keeps the widget inside the screen.
+    await page.evaluate(() => window.__floatApi.moveTo(16, 230));
+    await page.waitForTimeout(100);
+    const opened = await page.evaluate(async () => {
+      window.__lateMove = true;
+      const w = window.__widget;
+      const tops = [];
+      w.querySelector(".af-float").click();
+      const t0 = performance.now();
+      await new Promise((res) => { const step = () => { tops.push(Math.round(w.getBoundingClientRect().top)); if (performance.now() - t0 < 700) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+      // The places drawn, in order, each once.
+      return tops.filter((t, i) => i === 0 || t !== tops[i - 1]);
+    });
+    // Where the button was, or higher up only as far as the screen needs.
+    check(opened.length <= 2 && Math.abs(opened[0] - 230 * zoom) <= 1 && (opened.length === 1 || opened[1] < opened[0]), where + ": the player opens from the button's place, with no frame drawn anywhere else (" + opened.join(", ") + ")");
+    // Closed, and opened again higher up, so Who is voiced has room to open
+    // below it.
+    await page.evaluate(() => window.__widget.querySelector('[data-p="close"]').click());
+    await page.waitForTimeout(900);
+    await page.evaluate(() => window.__floatApi.moveTo(16, 60));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.__widget.querySelector(".af-float").click());
+    await page.waitForTimeout(900);
+    for (const way of ["opens", "closes"]) {
+      const tops = await page.evaluate(async () => {
+        const w = window.__widget;
+        const out = [];
+        const fold = w.querySelector('[data-p="fold"]');
+        fold.focus();
+        fold.click();
+        const t0 = performance.now();
+        await new Promise((res) => { const step = () => { out.push([performance.now() - t0, Math.round(w.querySelector(".af-pl-top").getBoundingClientRect().top)]); if (performance.now() - t0 < 600) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+        return { moving: [...new Set(out.filter((x) => x[0] < 340).map((x) => x[1]))], all: [...new Set(out.map((x) => x[1]))] };
+      });
+      check(tops.moving.length === 1, where + ": the player does not move while Who is voiced " + way + " (" + tops.moving.join(", ") + ")");
+      // At 125% the phone's screen is too short for the open list below
+      // the player, so it moves up once it has opened.
+      if (zoom !== 1.25) check(tops.all.length === 1, where + ": nor after (" + tops.all.join(", ") + ")");
+    }
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
 }
