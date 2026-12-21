@@ -19153,17 +19153,22 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
   }
   let wordDelay = wordDelayMs();
-  // With words lit later, a line's last words would light after its sound
-  // has ended, when the next line is already shown. So a line whose sound
-  // ended on its own stays shown for the delay, and its words go on
-  // lighting. voiceEnded is the clip that ended and when; lastVoice is what
-  // was worked out for the line it played.
+  // A line whose sound ended on its own stays shown a little longer, so its
+  // last word is seen lit: for the delay set above, since its last words
+  // light that much after they are said, and long enough that the last
+  // word is lit for LAST_WORD_MS. The next line's sound starts on time.
+  // voiceEnded is the clip that ended and when; lastVoice is what was
+  // worked out for the line it played.
+  const LAST_WORD_MS = 500;
   let voiceEnded: { el: any; at: number } | null = null;
   let lastVoice: { el: any; index: number; started: any; parts: Part[]; starts: number[]; dur: number } | null = null;
   function heldLine(): { k: number; parts: Part[]; item: number } | null {
-    if (!(wordDelay > 0) || !show || !voiceEnded || !lastVoice || voiceEnded.el !== lastVoice.el || lastVoice.started !== show.startedAt) return null;
+    if (!show || !voiceEnded || !lastVoice || voiceEnded.el !== lastVoice.el || lastVoice.started !== show.startedAt) return null;
+    let lastStart = 0;
+    for (const t of lastVoice.starts) if (t != null && t > lastStart) lastStart = t;
+    const hold = Math.max(wordDelay, wordDelay + LAST_WORD_MS - Math.max(0, lastVoice.dur - lastStart) * 1000);
     const since = performance.now() - voiceEnded.at;
-    if (since >= wordDelay) return null;
+    if (since >= hold) return null;
     const t = lastVoice.dur + (since - wordDelay) / 1000;
     let k = -1;
     for (let j = 0; j < lastVoice.starts.length; j++) if (lastVoice.starts[j] != null && lastVoice.starts[j] <= t) k = j;

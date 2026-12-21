@@ -173,6 +173,10 @@ In the player:
 - Nothing in the message is changed.
 - Some older browsers cannot light words. The audio still plays.
 
+### The last word of a line
+
+The last word of a line stays lit for about half a second before the next line shows in **Now playing**. The next line's sound starts on time. Its box shows a moment later, with any word already said lit.
+
 ### Light words later on this device
 
 **Light words later on this device (ms)** is on the Settings tab, just below **Light up words in the chat**. It is 0 by default, and goes up to 1000.
@@ -180,7 +184,7 @@ In the player:
 - Raise it when every lit word runs a little ahead of the voice. Some phones play their sound later than the browser says.
 - Try 250 first. Then go up or down by 50 until the lit word matches the voice.
 - It is kept in this browser only, so a phone and a computer can each have their own.
-- A line stays on the Stage tab for that time after its sound ends, so its last word lights too.
+- A line stays on the Stage tab for that time longer after its sound ends, so its last word lights too.
 - It moves the lit words on the Stage tab and in the chat. The sound, the bar that fills as a line plays, and videos you make are not changed.
 
 ### Follow the spoken word
