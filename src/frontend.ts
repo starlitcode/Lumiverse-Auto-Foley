@@ -4570,7 +4570,6 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (b.closest(OTHER_UI)) continue;
         const name = String(b.getAttribute('title') || '').trim();
         if (name && out.indexOf(name) < 0) out.push(name);
-        if (out.length >= 16) break;
       }
     } catch (_) {}
     return out.length >= 2 ? out : [];

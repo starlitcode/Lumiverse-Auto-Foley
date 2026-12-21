@@ -21,6 +21,7 @@ _2026-12-21_
 
 ### Fixed
 
+- **Long lists were cut short.** Only the first 200 Director saved prompts were kept. Only the first 40 connections were read for a Prefix and Suffix, and only 10 of those were used, so thinking from another connection could be read aloud. In a group chat, only the first 16 members were sent to the Decision model. Every entry is now used.
 - **The floating player jumped up and down as Who is voiced opened and closed.** With the list open, the player was taller than the room below it, so it was moved up to fit, and moved back down when the list closed. An open player now keeps its top where it is, and a list that does not fit below scrolls inside the player.
 
 ---
