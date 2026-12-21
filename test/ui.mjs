@@ -5734,7 +5734,6 @@ if (section("player stays put")) {
     await page.waitForTimeout(200);
     await page.evaluate(() => window.__widget.querySelector(".af-float").click());
     await page.waitForTimeout(900);
-    let fitsBelow = true;
     for (const way of ["opens", "closes"]) {
       const tops = await page.evaluate(async () => {
         const w = window.__widget;
@@ -5744,16 +5743,14 @@ if (section("player stays put")) {
         fold.click();
         const t0 = performance.now();
         await new Promise((res) => { const step = () => { out.push([performance.now() - t0, Math.round(w.querySelector(".af-pl-top").getBoundingClientRect().top)]); if (performance.now() - t0 < 600) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
-        // Whether the open player still fits below where it started. When
-        // it does not, it moves up once the list has opened, as it should.
-        const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+        // A list that does not fit below scrolls inside the player, which
+        // stays inside the screen.
         const card = w.querySelector(".af-pl").getBoundingClientRect();
-        const fits = (out[0][1] + card.height) / z <= innerHeight / z - 8;
-        return { moving: [...new Set(out.filter((x) => x[0] < 340).map((x) => x[1]))], all: [...new Set(out.map((x) => x[1]))], fits };
+        return { moving: [...new Set(out.filter((x) => x[0] < 340).map((x) => x[1]))], all: [...new Set(out.map((x) => x[1]))], inside: card.bottom <= innerHeight + 1 };
       });
       check(tops.moving.length === 1, where + ": the player does not move while Who is voiced " + way + " (" + tops.moving.join(", ") + ")");
-      if (way === "opens") fitsBelow = tops.fits;
-      if (fitsBelow) check(tops.all.length === 1, where + ": nor after (" + tops.all.join(", ") + ")");
+      check(tops.all.length === 1, where + ": nor after, even when the list does not fit below (" + tops.all.join(", ") + ")");
+      check(tops.inside, where + ": it stays inside the screen after Who is voiced " + way);
     }
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();

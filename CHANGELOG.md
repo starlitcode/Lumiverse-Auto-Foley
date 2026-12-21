@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.33.3
+
+_2026-12-21_
+
+### Fixed
+
+- **The floating player jumped up and down as Who is voiced opened and closed.** With the list open, the player was taller than the room below it, so it was moved up to fit, and moved back down when the list closed. An open player now keeps its top where it is, and a list that does not fit below scrolls inside the player.
+
+---
+
 ## 1.33.2
 
 _2026-12-21_
