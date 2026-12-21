@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.33.0';
+const VERSION = '1.33.1';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -1368,7 +1368,8 @@ function escapeRe(t) {
 // The names typed under Extra thinking tag names: one a line, or several on
 // a line with commas between. A name starts with a letter and holds letters,
 // digits, _, - or :, at most 40 characters. Brackets and pipes typed around
-// a name are taken off, and so is a space inside one. At most 20 are kept, and a built-in name is not
+// a name are taken off, and so is a space inside one. Every name is kept, so a
+// tracker at the end of a long list still counts. A built-in name is not
 // repeated. The same in Auto Retry, Auto Refine and Auto Foley.
 function thinkTagList(raw) {
     const out = [];
@@ -1379,8 +1380,6 @@ function thinkTagList(raw) {
         if (THINK_TAGS.indexOf(name) >= 0 || out.indexOf(name) >= 0)
             continue;
         out.push(name);
-        if (out.length >= 20)
-            break;
     }
     return out;
 }

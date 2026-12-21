@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.33.1
+
+_2026-12-21_
+
+### Fixed
+
+- **Extra thinking tag names used only the first 20 names.** A name after the 20th was left out with no message, so a tracker named near the end of a long list was read aloud. Every name is used now, however many there are.
+
+---
+
 ## 1.33.0
 
 _2026-12-21_
