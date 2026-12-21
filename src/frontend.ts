@@ -16650,11 +16650,22 @@ export function setup(ctx: Ctx, overrides?: any) {
     const strip = 'background-color:transparent;background-image:' + layer('var(--af-fill-subtle)') + ';';
     const pat = 'background-color:transparent;background-image:' + layer(PAT_MIX) + ',' + layer(PAT_MIX) + ';';
     const under = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;' + frost + '}';
+    // At rest the layer only blurs, with no saturation, so the strip looks
+    // as it did: the drawer's glass behind it is already blurred.
+    const soft = blur.split(' saturate(')[0];
+    const rest = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;backdrop-filter:' + soft + ';-webkit-backdrop-filter:' + soft + ';}';
     return (
       on + '.af-stick.af-stuck .af-tabs{' + strip + '}' +
       on + '.af[data-af-pattern] .af-stick.af-stuck .af-tabs{' + pat + '}' +
       on + '.af-stick.af-stuck .af-tabs,' + on + '.af-stick.af-stuck .af-tab{position:relative}' +
       on + '.af-stick.af-stuck .af-tabs' + under +
+      // The layer is there before the strip is held too, with no pattern
+      // behind it. A phone can be a moment late to see the strip held
+      // while it scrolls, and the rows then showed sharp through the
+      // tabs. Not held, it blurs only the drawer's own glass behind it,
+      // which looks the same.
+      on + '.af:not([data-af-pattern]) .af-stick .af-tabs,' + on + '.af:not([data-af-pattern]) .af-stick .af-tab{position:relative}' +
+      on + '.af:not([data-af-pattern]) .af-stick .af-tabs' + rest +
       '@container scroll-state(stuck: top){' + on + '.af-stick .af-tabs{' + strip + '}' +
       on + '.af[data-af-pattern] .af-stick .af-tabs{' + pat + '}' +
       on + '.af-stick .af-tabs,' + on + '.af-stick .af-tab{position:relative}' +

@@ -1897,6 +1897,12 @@ if (section("glass tabs held at the top")) {
         await page.evaluate(() => { document.getElementById("drawer").scrollTop = 0; });
         await page.waitForTimeout(300);
         const rest = await look();
+        // The blur layer is under the tabs before the strip is held, so a
+        // phone that sees the strip held a moment late never shows the rows
+        // sharp through it. With a pattern it waits until the strip is held,
+        // so the pattern behind the strip at rest is not blurred.
+        const restUnder = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector("[data-af-stick] .af-tabs"), "::before"); return /blur/.test((cs.backdropFilter || "") + (cs.webkitBackdropFilter || "")); });
+        check(restUnder === (pattern === "none"), size.name + ", " + kind + ", pattern " + pattern + ": the blur under the tabs is there before the strip is held" + (pattern === "none" ? "" : ", except with a pattern") + " (" + restUnder + ")");
         await page.evaluate(() => { const d = document.getElementById("drawer"); d.scrollTop = d.scrollHeight; });
         await page.waitForTimeout(400);
         const edge = await page.evaluate(() => Math.round(document.querySelector("[data-af-stick]").getBoundingClientRect().top - document.getElementById("drawer").getBoundingClientRect().top));
