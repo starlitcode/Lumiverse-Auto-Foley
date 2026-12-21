@@ -13,6 +13,7 @@ _2026-12-20_
 ### Added
 
 - **Light words later on this device (ms)**, on the Settings tab. It moves the lit words later, for a phone or computer that plays its sound later than the browser says, so every word lights a little early. It is 0 by default and kept in this browser only. Debug info shows it.
+- **A knob on the line of the player under a message.** Hold the line and move along it to choose a point, and the message goes there when you let go. On a computer, the knob also shows while the mouse is over the line.
 
 ### Changed
 
@@ -25,6 +26,7 @@ _2026-12-20_
 - **A line could start over after a pause.** On a phone, a paused line could start again from its beginning when Play was pressed. It now goes on from where it was paused.
 - **Clear saved audio left the player under a message that was playing or paused.** It stayed until you left the chat. That message now stops, and its player goes at once.
 - **A line could be given to the wrong person when the action next to it said who spoke.** In `"Not tonight." Odile set the cup down.`, the action after the quote was not read as a clue, only an action before it. A line that repeats another person's words, such as their thought just before it, could then go to that person. Now an action right before or after a quote, in the same paragraph and starting with a name from the cast, points at that person. When the Decision model picks someone else, its pick is not used, and the Director decides with the action as its clue.
+- **A quote cut off with a dash was read out of order.** In `"Hold-" *thud* "-still."`, both pieces were read as one line, then what cut in. A quote whose second piece starts with a dash is now read in order: the first piece, what cut in, then the rest.
 
 ---
 

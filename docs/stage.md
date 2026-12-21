@@ -97,6 +97,7 @@ The Log on the Stage tab says what happened, newest last. Anything that went wro
 - **Back one part** and **Next part** move one part back or on while the message plays.
 - **Stop** stops the message. While the Director writes the script, Stop cancels it, and Play waits until there is something to play. See [The buttons of every player](#the-buttons-of-every-player).
 - Tap the line to go to that point of the message. In the part playing, it goes to that point in the audio.
+- Hold the line and move along it to choose a point. A round knob shows where you are, and the message goes there when you let go. On a computer, the knob also shows where the message is while the mouse is over the line.
 - A reply Lumiverse is still writing has no words yet. If you press its button, its player says **Plays when it is done**, and the reply plays once it is finished.
   - Press the button again, or **Stop**, to cancel it. The player closes.
   - A reply stopped before it is done is not played.

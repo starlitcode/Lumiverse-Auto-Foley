@@ -912,6 +912,12 @@ describe("a quote split by a speech tag is read as one line", () => {
     expect(join('"I thought—" she said, "the boat was ours."').length).toBe(2);
   });
 
+  test("a quote that goes on after a dash stays in order, with what cut in between", () => {
+    const t = '"Stop-" *crack* "-pulling at the rope," Marisol said.';
+    expect(join(t).map((l) => l.plain)).toEqual(lines(t).map((l) => l.plain));
+    expect(join('"Stop\u2014" A gull shrieked. "\u2014pulling at it."').length).toBe(3);
+  });
+
   test("pieces in two paragraphs, or by two people, stay apart", () => {
     expect(join('"Wait," she said.\n\n"the boat is gone."').length).toBe(3);
     expect(join(text, (ls) => (ls[3].speaker = "Narrator")).length).toBe(4);
