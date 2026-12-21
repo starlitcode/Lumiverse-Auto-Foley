@@ -3815,6 +3815,48 @@ if (section("message player")) {
     await page.waitForTimeout(300);
     const p3 = await partNow();
     check(total > 1 && Number(p3) === total, where + ": a tap near the end of the line goes to the last part (" + p3 + " of " + total + ")");
+    // Held, the line shows a knob under the pointer that follows it, and the
+    // message goes to that point once it is let go, only once.
+    {
+      const y = seekBox.y + seekBox.height / 2;
+      const clip = { x: Math.floor(seekBox.x), y: Math.floor(seekBox.y), width: Math.ceil(seekBox.width), height: Math.ceil(seekBox.height) };
+      await page.mouse.move(seekBox.x + 4, y);
+      await page.mouse.down();
+      await page.mouse.move(seekBox.x + seekBox.width * 0.3, y, { steps: 3 });
+      const mid = seekBox.x + seekBox.width * 0.55;
+      await page.mouse.move(mid, y, { steps: 3 });
+      await page.waitForTimeout(250);
+      const held = await page.evaluate(() => {
+        const k = document.querySelector("[data-af-player] .af-mp-knob");
+        const r = k.getBoundingClientRect();
+        const bar = document.querySelector("[data-af-player] .af-mp-bar").getBoundingClientRect();
+        const fill = document.querySelector("[data-af-player] .af-mp-bar i").getBoundingClientRect();
+        return { cx: r.left + r.width / 2, w: r.width, opacity: Number(getComputedStyle(k).opacity), fillTo: fill.right, barLeft: bar.left };
+      });
+      const during = await page.screenshot({ clip });
+      // The same frame with the knob hidden, so only the knob differs.
+      await page.evaluate(() => document.querySelector("[data-af-player] .af-mp-knob").style.setProperty("visibility", "hidden"));
+      const hidden = await page.screenshot({ clip });
+      await page.evaluate(() => document.querySelector("[data-af-player] .af-mp-knob").style.removeProperty("visibility"));
+      let differ = 0;
+      {
+        const A = decodePixels(hidden) || [], B = decodePixels(during) || [];
+        const n = Math.min(A.length, B.length);
+        for (let i = 0; i < n; i++) if (Math.abs(A[i].r - B[i].r) + Math.abs(A[i].g - B[i].g) + Math.abs(A[i].b - B[i].b) > 40) differ++;
+      }
+      check(held.opacity === 1 && Math.abs(held.cx - mid) <= 2 && held.w >= 12, where + ": a held line shows a knob under the pointer (" + JSON.stringify(held) + ", mid " + Math.round(mid) + ")");
+      check(Math.abs(held.fillTo - mid) <= 2, where + ": the line fills up to the knob while it is held");
+      check(differ >= 40, where + ": the knob is drawn (" + differ + " pixels differ)");
+      const jumps = await page.evaluate(() => { window.__jumpsSeen = 0; const sk = document.querySelector("[data-af-player] [data-af-mp=seek]"); window.__seenLabel = sk.getAttribute("aria-label"); const mo = new MutationObserver(() => window.__jumpsSeen++); mo.observe(sk, { attributes: true, attributeFilter: ["aria-label"] }); window.__jumpEye = mo; return 0; });
+      await page.mouse.up();
+      await page.waitForTimeout(400);
+      const landed = await partNow();
+      const want = Math.floor(0.55 * total) + 1;
+      const seen = await page.evaluate(() => { window.__jumpEye.disconnect(); return window.__jumpsSeen; });
+      check(Number(landed) === want && seen <= 1, where + ": let go, it goes to the part under the knob, once (" + landed + " of " + total + ", want " + want + ", changes " + seen + jumps + ")");
+      const gone = await page.evaluate(() => Number(getComputedStyle(document.querySelector("[data-af-player] .af-mp-knob")).opacity));
+      if (size.touch) check(gone === 0, where + ": the knob goes once the line is let go (" + gone + ")");
+    }
     if (size.touch) check(seekBox.height >= 32, where + ": the line is at least 32 pixels tall to tap (" + seekBox.height + ")");
     if (size.touch) {
       const small = await page.evaluate(() => Array.from(document.querySelectorAll("[data-af-player] button")).filter((b) => b.getBoundingClientRect().height < 32).length);

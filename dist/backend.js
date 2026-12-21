@@ -3079,7 +3079,12 @@ function voiceTypeOf(v) {
 // is split when its first piece does not end a sentence and its second
 // starts with a small letter, the same person says both, all three are in
 // one paragraph, and nothing else belongs between the two pieces, such as a
-// sound, a scene that starts or your own faces.
+// sound, a scene that starts or your own faces. A second piece that starts
+// with a dash, as in "Hold-" then "-still", goes on after something cut in,
+// so the pieces and what is between them stay in that order.
+function quoteResumes(second) {
+    return /^["“‘'«\s]*[-\u2013\u2014]/u.test(String(second || ''));
+}
 function quoteBreaks(plain) {
     const t = String(plain || '').replace(/["”’'»)\]\s]+$/u, '');
     if (!/[\p{L}\p{N}]/u.test(t))
@@ -3132,6 +3137,7 @@ function joinSplitQuotes(lines, segs) {
             paraOf(n) === paraOf(b) &&
             quoteBreaks(a.plain) &&
             quoteGoesOn(b.plain) &&
+            !quoteResumes(b.plain) &&
             !a.after &&
             !b.before &&
             !b.scene &&

@@ -13671,7 +13671,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       '<button type="button" class="af-mp-ic" data-af-mp="next" aria-label="Next part" title="Next part">' + ICON_SKIP + '</button>' +
       '<button type="button" class="af-mp-ic" data-af-mp="stop" aria-label="Stop" title="Stop">' + ICON_STOP + '</button>' +
       '<span class="af-mp-run">' +
-      '<button type="button" class="af-mp-seek" data-af-mp="seek" aria-label="Go to a point in the message" title="Go to a point in the message"><span class="af-mp-bar" aria-hidden="true"><i></i></span></button>' +
+      '<button type="button" class="af-mp-seek" data-af-mp="seek" aria-label="Go to a point in the message" title="Go to a point in the message"><span class="af-mp-bar" aria-hidden="true"><i></i></span><b class="af-mp-knob" aria-hidden="true"></b></button>' +
       '<span class="af-mp-text" data-af-mp="text"></span>' +
       '</span>' +
       '</div></div>';
@@ -13697,14 +13697,69 @@ export function setup(ctx: Ctx, overrides?: any) {
       else dropWait(now, 'Stopped');
     });
     // A tap on the line goes to that point of the message: the part there,
-    // and the point in it when it is the part playing.
+    // and the point in it when it is the part playing. A finger or the mouse
+    // held on the line shows a knob that follows it, and the message goes
+    // to that point when it is let go.
     const seek = box.querySelector('[data-af-mp="seek"]') as HTMLButtonElement;
+    const fracAt = (x: number): number => {
+      const r = (seek.querySelector('.af-mp-bar') as HTMLElement).getBoundingClientRect();
+      return r.width > 0 ? Math.min(0.999, Math.max(0, (x - r.left) / r.width)) : -1;
+    };
+    let dragId: number | null = null;
+    let dragFrac = 0;
+    let dragDone = false;
+    const showDrag = (frac: number) => {
+      dragFrac = frac;
+      seek.style.setProperty('--af-mp-at', String(frac));
+      const fill = seek.querySelector('.af-mp-bar i') as HTMLElement | null;
+      if (fill) fill.style.width = (frac * 100).toFixed(1) + '%';
+    };
+    const endDrag = () => {
+      dragId = null;
+      (box as any)._afDrag = false;
+      seek.removeAttribute('data-af-drag');
+    };
+    seek.addEventListener('pointerdown', (e: PointerEvent) => {
+      dragDone = false;
+      if (e.button !== 0 || !mineNow() || !show) return;
+      const frac = fracAt(e.clientX);
+      if (frac < 0) return;
+      dragId = e.pointerId;
+      (box as any)._afDrag = true;
+      seek.setAttribute('data-af-drag', '');
+      try {
+        seek.setPointerCapture(e.pointerId);
+      } catch (_) {}
+      showDrag(frac);
+    });
+    seek.addEventListener('pointermove', (e: PointerEvent) => {
+      if (e.pointerId !== dragId) return;
+      const frac = fracAt(e.clientX);
+      if (frac >= 0) showDrag(frac);
+    });
+    seek.addEventListener('pointerup', (e: PointerEvent) => {
+      if (e.pointerId !== dragId) return;
+      endDrag();
+      dragDone = true;
+      goTo(dragFrac);
+    });
+    seek.addEventListener('pointercancel', (e: PointerEvent) => {
+      if (e.pointerId !== dragId) return;
+      endDrag();
+      paintPlayerBar(box, mineNow());
+    });
     seek.addEventListener('click', (e: MouseEvent) => {
       e.stopPropagation();
+      // A press already went to its point when it was let go.
+      if (dragDone) {
+        dragDone = false;
+        return;
+      }
+      const frac = fracAt(e.clientX);
+      if (frac >= 0) goTo(frac);
+    });
+    function goTo(frac: number) {
       if (!mineNow() || !show) return;
-      const r = (seek.querySelector('.af-mp-bar') as HTMLElement).getBoundingClientRect();
-      if (!(r.width > 0)) return;
-      const frac = Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width));
       const total = show.items.length;
       const k = Math.floor(frac * total);
       const within = frac * total - k;
@@ -13714,7 +13769,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         } catch (_) {}
         paintPlayerBar(box, true);
       } else jumpTo(k);
-    });
+    }
     const btn = box.querySelector('[data-af-mp="play"]') as HTMLButtonElement;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -13861,7 +13916,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   // How far through the whole message it is, on every frame while it plays.
   function paintPlayerBar(box: HTMLElement, mine: boolean) {
     const fill = box.querySelector('.af-mp-bar i') as HTMLElement | null;
-    if (!fill) return;
+    // While a finger or the mouse holds the line, the line follows it.
+    if (!fill || (box as any)._afDrag) return;
     let frac = 0;
     if (mine && show) {
       const total = show.items.length || 1;
@@ -13872,6 +13928,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     const w = (frac * 100).toFixed(1) + '%';
     if (fill.style.width !== w) fill.style.width = w;
+    const seekBtn = box.querySelector('[data-af-mp="seek"]') as HTMLElement | null;
+    if (seekBtn) seekBtn.style.setProperty('--af-mp-at', frac.toFixed(4));
   }
 
   // Keeps the buttons in step with the page. The host redraws messages as the
@@ -16851,7 +16909,16 @@ export function setup(ctx: Ctx, overrides?: any) {
     '@media (pointer:coarse){.af-mp-play,.af-mp-ic{width:32px;height:32px}}' +
     // The line is thin, in a button 28 pixels tall, 32 on a touch screen, so
     // it is easy to tap.
-    '.af-mp-seek{width:100%;height:28px;display:flex;align-items:center;padding:0;border:none;background:transparent;cursor:pointer}' +
+    // Up and down on the line still scroll the chat on a touch screen. A
+    // finger moved along it drags the knob.
+    '.af-mp-seek{position:relative;width:100%;height:28px;display:flex;align-items:center;padding:0;border:none;background:transparent;cursor:pointer;touch-action:pan-y}' +
+    // The knob shows where the message goes while the line is held, and
+    // where it is while the mouse is over it on a computer.
+    '.af-mp-knob{position:absolute;top:50%;left:calc(var(--af-mp-at,0) * 100%);width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;pointer-events:none;' +
+    'background:var(--af-mp-accent,var(--lumiverse-primary,rgb(147,112,219)));box-shadow:0 0 0 2px var(--lumiverse-bg,rgba(20,16,28,.9));opacity:0;transition:opacity .12s ease-out}' +
+    '.af-mp-seek[data-af-drag] .af-mp-knob{opacity:1}' +
+    '@media (hover:hover){.af-mp-seek:not(:disabled):hover .af-mp-knob{opacity:1}}' +
+    'html[data-af-still] .af-mp-knob{transition:none}@media (prefers-reduced-motion:reduce){.af-mp-knob{transition:none}}' +
     '.af-mp-seek:disabled{cursor:default}' +
     '.af-mp-seek .af-mp-bar{flex:1 1 auto;width:100%}' +
     '@media (pointer:coarse){.af-mp-seek{height:32px}}' +

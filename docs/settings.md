@@ -319,7 +319,7 @@ Anything else in quote marks is speech.
 All of these have to be true:
 
 1. The first piece of the quote does not end a sentence. It ends with a comma, a dash or three dots, not with `.`, `!` or `?`.
-2. The second piece starts with a small letter.
+2. The second piece starts with a small letter, not with a dash. A dash there, as in `"Hold-"` then `"-still"`, means something cut in. Then the pieces and what is between them are read in order.
 3. The same person says both pieces.
 4. The two pieces and the speech tag are in one paragraph.
 5. Nothing else belongs between the two pieces, such as a sound, a scene that starts there, someone else saying it too, or your own faces.
