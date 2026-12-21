@@ -17,7 +17,7 @@ _2026-12-20_
 ### Changed
 
 - **The Now playing box on the Stage tab fits each line.** It kept the height of the longest line in the message, so a short line sat in a box with a lot of empty space under it. It now grows and shrinks to each line, smoothly. The line box in the floating player changes its height smoothly between lines too, where it changed in one step.
-- **The last word of a line stays lit for about half a second.** The next line took the Now playing box as soon as its sound started, so a line's last word was lit only while it was said. The next line's sound still starts on time, and its box shows a moment later.
+- **The last word of a line stays lit for about half a second.** The next line took the Now playing box as soon as its sound started, so a line's last word was lit only while it was said. The next line's sound still starts on time, and its box shows a moment later. A sound or the cheer of the audience that comes next shows at once.
 - **The player under a message says Auto Foley while it plays or is paused.** It said the part playing, such as "Paused · Part 4 of 18", which was cut short on a phone. Its buttons show whether it plays or is paused, and its line shows how far through it is. A screen reader still hears the part, from the line.
 
 ### Fixed

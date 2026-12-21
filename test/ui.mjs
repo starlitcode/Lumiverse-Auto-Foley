@@ -4773,8 +4773,8 @@ if (section("kept")) {
   const parts = await page.evaluate(async () => {
     const seen = [];
     for (let k = 0; k < 60; k++) {
-      const t = document.querySelector("[data-af-player] [data-af-mp=text]");
-      const m = t && t.textContent.match(/^Part (\d+)/);
+      const t = document.querySelector("[data-af-player] [data-af-mp=seek]");
+      const m = t && (t.getAttribute("aria-label") || "").match(/^Part (\d+)/);
       if (m && seen.indexOf(m[1]) < 0) seen.push(m[1]);
       await new Promise((r) => setTimeout(r, 50));
     }

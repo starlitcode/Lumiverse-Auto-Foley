@@ -175,7 +175,7 @@ In the player:
 
 ### The last word of a line
 
-The last word of a line stays lit for about half a second before the next line shows in **Now playing**. The next line's sound starts on time. Its box shows a moment later, with any word already said lit.
+The last word of a line stays lit for about half a second before the next line shows in **Now playing**. The next line's sound starts on time. Its box shows a moment later, with any word already said lit. A sound or the cheer of the audience that comes next shows at once.
 
 ### Light words later on this device
 
