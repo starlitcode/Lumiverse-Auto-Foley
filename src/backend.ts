@@ -1165,7 +1165,7 @@ function cleanSceneMoods(v: any): SceneMood[] {
     if (!id || out.some((x) => x.id === id)) continue;
     let name = line(m.name, 30) || 'Mood';
     for (let n = 2; out.some((x) => x.name.toLowerCase() === name.toLowerCase()); n++) name = (line(m.name, 26) || 'Mood') + ' ' + n;
-    out.push({ id, name, about: line(m.about, 200), search: line(m.search, 80) });
+    out.push({ id, name, about: line(m.about, Infinity), search: line(m.search, 80) });
   }
   return out;
 }
@@ -1563,11 +1563,11 @@ function cleanChatsOff(v: any): string[] {
   return out.slice(-CHATS_OFF_CAP);
 }
 
-// At most ten notes, each at most 300 characters. A note being written can
-// be empty for a moment, so it is kept.
+// Each note at most 300 characters, the most a video's frame shows. A note
+// being written can be empty for a moment, so it is kept.
 function cleanNotesList(v: any): Settings['videoNotes'] {
   if (!Array.isArray(v)) return [];
-  return v.slice(0, 10).filter((n: any) => n && typeof n === 'object').map((n: any) => ({
+  return v.filter((n: any) => n && typeof n === 'object').map((n: any) => ({
     text: str(n.text, 300),
     when: pick(n.when, ['all', 'start', 'end', 'from'] as const, 'all'),
     from: Math.round(num(n.from, 0, 3600, 0) * 10) / 10,

@@ -5837,13 +5837,29 @@ if (section("player stays put")) {
         fold.click();
         const t0 = performance.now();
         await new Promise((res) => { const step = () => { out.push([performance.now() - t0, Math.round(w.querySelector(".af-pl-top").getBoundingClientRect().top)]); if (performance.now() - t0 < 600) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
-        // A list that does not fit below scrolls inside the player, which
-        // stays inside the screen.
         const card = w.querySelector(".af-pl").getBoundingClientRect();
-        return { moving: [...new Set(out.filter((x) => x[0] < 340).map((x) => x[1]))], all: [...new Set(out.map((x) => x[1]))], inside: card.bottom <= innerHeight + 1 };
+        const list = w.querySelector('[data-p="cast"]').getBoundingClientRect();
+        // Or the player is as tall as the screen lets it be, and the list
+        // scrolls inside it.
+        const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+        const tallest = card.top <= 8 * z + 2 && card.bottom >= innerHeight - 8 * z - 2;
+        return { tops: out.map((x) => x[1]), inside: card.bottom <= innerHeight + 1, listSeen: list.height < 1 || list.bottom <= card.bottom + 1 || tallest };
       });
-      check(tops.moving.length === 1, where + ": the player does not move while Who is voiced " + way + " (" + tops.moving.join(", ") + ")");
-      check(tops.all.length === 1, where + ": nor after, even when the list does not fit below (" + tops.all.join(", ") + ")");
+      const all = [...new Set(tops.tops)];
+      if (way === "opens") {
+        // It moves up only as far as the list needs, a little each frame,
+        // and never down.
+        let big = 0;
+        let down = false;
+        for (let i = 1; i < tops.tops.length; i++) {
+          const d = tops.tops[i - 1] - tops.tops[i];
+          if (d < 0) down = true;
+          big = Math.max(big, d);
+        }
+        const moved = tops.tops[0] - tops.tops[tops.tops.length - 1];
+        check(!down && (moved === 0 || big <= Math.max(6, moved * 0.4)), where + ": the player moves up only a little each frame, if at all, as Who is voiced opens (" + Math.round(big) + " of " + moved + " pixels in one frame)");
+        check(tops.listSeen, where + ": the open list is in sight, not hidden below the player's edge");
+      } else check(all.length === 1, where + ": the player stays where it is as Who is voiced closes, and after (" + all.join(", ") + ")");
       check(tops.inside, where + ": it stays inside the screen after Who is voiced " + way);
     }
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));

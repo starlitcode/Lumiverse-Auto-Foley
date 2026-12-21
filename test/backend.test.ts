@@ -3236,7 +3236,7 @@ describe("scene music", () => {
     const s = h.box.cleanSettings({ sceneMoodList: many });
     expect(s.sceneMoodList.length).toBe(30);
     expect(s.sceneMoodList.slice(0, 3).map((m: any) => m.name)).toEqual(["Gloom", "Gloom 2", "Gloom 3"]);
-    expect(s.sceneMoodList[0].about.length).toBe(200);
+    expect(s.sceneMoodList[0].about.length).toBe(300);
   });
 
   test("with Scene music off, no mood is asked for or kept", async () => {
@@ -4435,5 +4435,18 @@ describe("Start again, sounds, clears and keys when the account fails", () => {
     const h = host({ files: new Map(first.files), failRead: (p) => p === "clips/index.json" });
     const out = (await h.ask({ type: "reset_check", parts: ["chats", "audio"] })).find((m: any) => m.type === "reset_check");
     expect(out.already).toEqual(["chats"]);
+  });
+});
+
+describe("lists and texts with no limit", () => {
+  test("every video note is kept, and What it is for is kept whole", async () => {
+    const h = host();
+    const notes = Array.from({ length: 12 }, (_, k) => ({ text: "Note " + (k + 1), when: "all", from: 0, secs: 4, place: "bottom" }));
+    const about = "Slow rain on a tin roof while two people talk quietly in the kitchen. ".repeat(5).trim();
+    await h.ask({ type: "save", settings: { videoNotes: notes, sceneMoodList: [{ id: "rainy", name: "Rainy", about, search: "rain" }] } });
+    const saved = JSON.parse(h.files.get("u1/settings.json"));
+    expect(saved.videoNotes.length).toBe(12);
+    expect(saved.videoNotes[11].text).toBe("Note 12");
+    expect(saved.sceneMoodList[0].about).toBe(about);
   });
 });
