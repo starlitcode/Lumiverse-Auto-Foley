@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.33.2
+
+_2026-12-21_
+
+### Fixed
+
+- **A part played again came out twice in a download.** After Back, or a tap on the line that went back to a part already heard, that part was kept a second time. Download audio, the ZIP, a video and Save the performance to the message then held it twice. Each part is now kept once, in its place in the message.
+- **The Log said "1 decibels".** A count of one is now said in the singular, as in "turned down by 1 decibel". The same goes for pixels on the shadow sliders, seconds and milliseconds.
+
+---
+
 ## 1.33.1
 
 _2026-12-21_

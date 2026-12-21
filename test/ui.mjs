@@ -838,6 +838,47 @@ if (section("layout")) {
   }
 }
 
+if (section("a part heard again")) {
+  console.log("A part played again after Back is kept once, in its place, for downloads and videos");
+  for (const size of SIZES) {
+    const where = size.name;
+    const { context, page, errors } = await open(THEMES[0], size);
+    // The place Lumiverse leaves under a message, where its player goes.
+    await page.evaluate(() => {
+      window.__onlyMessages = [{ id: "m1", name: "Ysolde Marrow-Kestrel of the Lower Quays", is_user: false, content: 'The lamp swung over the empty dock.\n\n"Who left the gate open?" she asked.\n\nNobody answered her from the dark.', swipe_id: 0 }];
+      const p = document.querySelector('[data-message-id="m1"] p');
+      const mount = document.createElement("span");
+      mount.setAttribute("data-spindle-mount", "message_body_after");
+      mount.setAttribute("data-spindle-scope", "message:m1:bubble:body-after");
+      mount.style.display = "contents";
+      p.after(mount);
+      window.__clipMs = 1500;
+    });
+    await page.waitForTimeout(300);
+    await pressMessage(page);
+    const label = () => page.evaluate(() => (document.querySelector("[data-af-player] [data-af-mp=seek]") || { getAttribute: () => "" }).getAttribute("aria-label") || "");
+    // Part 2 has started: Back, near its start, goes to part 1, which plays again.
+    await page.waitForFunction(() => /^Part [2-9] of/.test((document.querySelector("[data-af-player] [data-af-mp=seek]") || { getAttribute: () => "" }).getAttribute("aria-label") || ""), null, { timeout: 20000 });
+    const total = Number(((await label()).match(/of (\d+)/) || [])[1] || 0);
+    await page.evaluate(() => document.querySelector("[data-af-player] [data-af-mp=back]").click());
+    // Played to the end.
+    await page.waitForFunction(() => !document.querySelector("[data-af-player] [data-af-mp=seek]"), null, { timeout: 30000 }).catch(() => {});
+    await page.waitForTimeout(800);
+    await openWs(page);
+    await page.waitForTimeout(400);
+    await wsSec(page, "The performance and scenes");
+    const rows = await page.evaluate(() => {
+      const f = [...document.querySelectorAll(".af-fold")].find((b) => /Which parts go in/.test(b.textContent));
+      if (f && f.getAttribute("aria-expanded") !== "true") f.click();
+      return new Promise((r) => setTimeout(() => r([...document.querySelectorAll("[data-af-studiopart]")].map((n) => (n.textContent || "").replace(/^\s*\d+\.\s*/, "").trim())), 400));
+    });
+    const once = new Set(rows).size === rows.length;
+    check(total > 1 && rows.length > 0 && rows.length <= total && once, where + ": each part is in the list once, after one was played again (" + rows.length + " of " + total + ": " + JSON.stringify(rows) + ")");
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("names in a message")) {
   console.log("{{user}} and {{char}} in a message are read as the names, as Lumiverse shows them");
   const cases = [

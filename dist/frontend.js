@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.33.1';
+const VERSION = '1.33.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -5529,7 +5529,7 @@ export function setup(ctx, overrides) {
             sh.toldLevel.add(key);
             const it = sh.items[k];
             const who = it && it.line ? (it.line.kind === 'narration' && narratorName() === 'Narrator' ? 'The narrator' : speakerName(it.line) || 'A voice') : 'A voice';
-            log(who + ' is louder than the quietest voice here, so it is turned down by ' + db + ' decibels.');
+            log(who + ' is louder than the quietest voice here, so it is turned down by ' + inUnits(db, 'decibel') + '.');
         }
         return gain;
     }
@@ -5900,6 +5900,25 @@ export function setup(ctx, overrides) {
             return 'auto-foley ' + fileName(sh.fileTitle) + ' ' + day;
         return S.videoNames !== false ? 'auto-foley ' + fileName(sh.title || chatInfo.name || 'chat') + ' ' + day : 'auto-foley ' + day;
     }
+    // A part heard, kept for downloads and videos. Each part is kept once, in
+    // the script's order: a part played again, after Back or a jump, or made
+    // again, takes the place of the copy kept before. Kept each time it was
+    // heard, a line played three times was in a download three times.
+    function keepPlayed(sh, blob, k) {
+        const had = sh.played.findIndex((x) => x.k === k);
+        if (had >= 0) {
+            sh.played[had] = { blob, k };
+            sh.playedRev = (sh.playedRev || 0) + 1;
+            return;
+        }
+        const after = sh.played.findIndex((x) => x.k > k);
+        if (after < 0) {
+            sh.played.push({ blob, k });
+            return;
+        }
+        sh.played.splice(after, 0, { blob, k });
+        sh.playedRev = (sh.playedRev || 0) + 1;
+    }
     // Every clip heard, decoded at one rate and joined end to end, with when
     // each one starts. Null when the browser cannot decode them.
     // A clip that cannot be read is left out, and counted in skipped.
@@ -5969,7 +5988,11 @@ export function setup(ctx, overrides) {
     // Each clip heard, decoded once, for the show it belongs to.
     const decodedFor = new WeakMap();
     function decodeShow(sh) {
-        const had = decodedFor.get(sh);
+        const rev = sh.playedRev || 0;
+        let had = decodedFor.get(sh);
+        // A part replaced or moved: all of it is decoded again.
+        if (had && had.rev !== rev)
+            had = undefined;
         if (had && had.n === sh.played.length)
             return had.p;
         // Clips decoded before are kept, and only the new ones are decoded, so
@@ -6003,7 +6026,7 @@ export function setup(ctx, overrides) {
             }
             return out;
         })();
-        decodedFor.set(sh, { n: sh.played.length, p });
+        decodedFor.set(sh, { n: sh.played.length, rev, p });
         return p;
     }
     // The parts left out of what is kept, for the performance they belong to.
@@ -11878,7 +11901,7 @@ export function setup(ctx, overrides) {
             // The cheer is not saved with the message: it is the audience, not
             // the performance. A linked sound cannot be saved.
             if (how === 'ended' && sh.items[at].kind !== 'applause' && typeof got.blob !== 'string')
-                sh.played.push({ blob: got.blob, k: at });
+                keepPlayed(sh, got.blob, at);
             if (sh.jumped) {
                 sh.jumped = false;
                 continue;
@@ -13474,7 +13497,7 @@ export function setup(ctx, overrides) {
             }
             if (!blob)
                 continue;
-            sh.played.push({ blob, k });
+            keepPlayed(sh, blob, k);
             if (it.kind === 'voice') {
                 const v = await voicedOf(blob);
                 if (!v)
@@ -14504,7 +14527,7 @@ export function setup(ctx, overrides) {
             const text = busy ? (directorWriting ? 'Writing, ' + secs + ' s' : 'Loading') : held ? 'Plays when done' : 'Auto Foley';
             const whole = busy
                 ? directorWriting
-                    ? 'Writing the script, ' + secs + ' seconds'
+                    ? 'Writing the script, ' + inUnits(secs, 'second')
                     : 'Getting the script'
                 : held
                     ? 'Plays when the reply is done'
@@ -24725,11 +24748,11 @@ export function setup(ctx, overrides) {
                 set({ [k + 'Dark']: v });
                 onChange();
             }, '65% by default.')),
-            bye(slider('How soft', numOr(S[k + 'Soft'], 18), 0, 40, 1, (v) => (v ? v + ' pixels' : 'Sharp'), (v) => {
+            bye(slider('How soft', numOr(S[k + 'Soft'], 18), 0, 40, 1, (v) => (v ? inUnits(v, 'pixel') : 'Sharp'), (v) => {
                 set({ [k + 'Soft']: v });
                 onChange();
             }, '18 by default, in pixels of a 1080-pixel frame.')),
-            bye(slider('How far below', numOr(S[k + 'Far'], 2), 0, 20, 1, (v) => (v ? v + ' pixels' : 'Right behind'), (v) => {
+            bye(slider('How far below', numOr(S[k + 'Far'], 2), 0, 20, 1, (v) => (v ? inUnits(v, 'pixel') : 'Right behind'), (v) => {
                 set({ [k + 'Far']: v });
                 onChange();
             }, '2 by default.')),
@@ -26707,9 +26730,11 @@ export function setup(ctx, overrides) {
     // The performance the Studio was last built for, so a new one played
     // while the tab is open is picked up once, not on every paint.
     let studioFor;
-    // How many parts it had then. A performance still playing grows, and each
-    // new part heard is added to the preview and the downloads.
-    let studioForN = 0;
+    // How many parts it had then, and how often one was replaced. A
+    // performance still playing grows, and each new part heard, or a part
+    // heard again, is added to the preview and the downloads.
+    let studioForN = '';
+    const playedMark = (sh) => (sh ? sh.played.length + ':' + (sh.playedRev || 0) : '');
     function paintStudio() {
         paintQuick();
         const r = studioRefs;
@@ -26718,13 +26743,13 @@ export function setup(ctx, overrides) {
         const now = keptShow();
         if (now !== studioFor && !videoRun) {
             studioFor = now;
-            studioForN = now ? now.played.length : 0;
+            studioForN = playedMark(now);
             // Drawn again, since its list of parts belongs to that performance.
             renderWorkspace();
             return;
         }
-        if (now && now.played.length !== studioForN && !videoRun) {
-            studioForN = now.played.length;
+        if (now && playedMark(now) !== studioForN && !videoRun) {
+            studioForN = playedMark(now);
             studioBuild(true);
             studioPartsRefill();
         }
@@ -35698,7 +35723,7 @@ export function setup(ctx, overrides) {
     function renderStudio(sec, stage, topActs) {
         const sh = keptShow();
         studioFor = sh;
-        studioForN = sh ? sh.played.length : 0;
+        studioForN = playedMark(sh);
         // The gallery of saved scripts: each one can be opened here.
         sec('saved', 'Saved audio', (b) => b.appendChild(savedCard()));
         // ---- the performance ----
@@ -36901,7 +36926,7 @@ export function setup(ctx, overrides) {
                         return r;
                     })(),
                     (() => {
-                        const r = slider('How soft', numOr(S.mpShadowSoft, 8), 0, 40, 1, (v) => (v ? v + ' pixels' : 'Sharp'), (v) => {
+                        const r = slider('How soft', numOr(S.mpShadowSoft, 8), 0, 40, 1, (v) => (v ? inUnits(v, 'pixel') : 'Sharp'), (v) => {
                             set({ mpShadowSoft: v });
                             paintColors();
                         }, '8 by default.');
@@ -38624,7 +38649,7 @@ export function setup(ctx, overrides) {
             catch (_) { }
             try {
                 lines.push('screen: ' + window.innerWidth + ' x ' + window.innerHeight + ', touch: ' + (matchMedia('(pointer: coarse)').matches ? 'yes' : 'no'));
-                lines.push('words lit later on this device: ' + wordDelay + ' milliseconds');
+                lines.push('words lit later on this device: ' + inUnits(wordDelay, 'millisecond'));
             }
             catch (_) { }
         }
@@ -38913,6 +38938,10 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
+// A number with its unit as a whole word, one or more: 1 decibel, 2 decibels.
+function inUnits(n, unit) {
+    return n + ' ' + unit + (Math.abs(Number(n)) === 1 ? '' : 's');
+}
 // The names in a message, filled in as Lumiverse shows them in the chat
 // (resolveDisplayMacros in its frontend): {{user}}, {{char}}, {{charName}},
 // {{notChar}}, {{not_char}} and the older <USER>, <BOT> and <CHAR>. A
@@ -38938,7 +38967,7 @@ function fillShownNames(text, user, char) {
     })
         .join('');
 }
-export const __testing = { fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceWords, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
+export const __testing = { inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceWords, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same

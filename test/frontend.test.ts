@@ -1265,3 +1265,13 @@ describe("names in a message, filled in as Lumiverse shows them", () => {
     expect(fillShownNames("Rain on the tin roof.", "Ilse", "Wren")).toBe("Rain on the tin roof.");
   });
 });
+
+describe("a number with its unit", () => {
+  const { inUnits } = __testing;
+  test("one is said in the singular, any other number in the plural", () => {
+    expect(inUnits(1, "decibel")).toBe("1 decibel");
+    expect(inUnits(6, "decibel")).toBe("6 decibels");
+    expect(inUnits(0, "millisecond")).toBe("0 milliseconds");
+    expect(inUnits(-1, "decibel")).toBe("-1 decibel");
+  });
+});
