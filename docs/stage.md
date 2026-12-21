@@ -93,7 +93,7 @@ The Log on the Stage tab says what happened, newest last. Anything that went wro
 
 - A message Auto Foley has performed gets a small player under its text.
 - It plays the saved script and saved audio, so playing it again spends nothing.
-- While it plays, it says which part is playing and how far through the message it is. **Pause** pauses it.
+- While it plays, its line fills to show how far through the message it is, and its words say **Auto Foley**. **Pause** pauses it, and **Play** goes on from the same place.
 - **Back one part** and **Next part** move one part back or on while the message plays.
 - **Stop** stops the message. While the Director writes the script, Stop cancels it, and Play waits until there is something to play. See [The buttons of every player](#the-buttons-of-every-player).
 - Tap the line to go to that point of the message. In the part playing, it goes to that point in the audio.
@@ -180,6 +180,7 @@ In the player:
 - Raise it when every lit word runs a little ahead of the voice. Some phones play their sound later than the browser says.
 - Try 250 first. Then go up or down by 50 until the lit word matches the voice.
 - It is kept in this browser only, so a phone and a computer can each have their own.
+- A line stays on the Stage tab for that time after its sound ends, so its last word lights too.
 - It moves the lit words on the Stage tab and in the chat. The sound, the bar that fills as a line plays, and videos you make are not changed.
 
 ### Follow the spoken word

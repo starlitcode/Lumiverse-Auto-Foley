@@ -11650,6 +11650,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (kind === 'applause') fadeApplause(el);
       const finish = () => {
         if (audio !== el) return;
+        if (kind === 'voice') voiceEnded = { el, at: performance.now() };
         settle = null;
         try {
           URL.revokeObjectURL(el.src);
@@ -11731,6 +11732,22 @@ export function setup(ctx: Ctx, overrides?: any) {
     });
   }
 
+  // A phone can unload a clip that is paused for a while and load it again
+  // from the start when it plays, so the line starts over. Where it was
+  // paused is kept, and put back before it plays and again once it plays.
+  function keepPlace(el: any) {
+    const at = Number(el._afPausedAt) || 0;
+    el._afPausedAt = 0;
+    if (!(at > 0)) return;
+    const put = () => {
+      try {
+        if (audio === el && Number(el.currentTime) < at - 0.25) el.currentTime = at;
+      } catch (_) {}
+    };
+    put();
+    if (typeof el.addEventListener === 'function') el.addEventListener('playing', put, { once: true });
+  }
+
   function togglePause() {
     if (!show) {
       if (lastScript) startShow(lastScript, lastMeta, 0);
@@ -11742,11 +11759,15 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (audio) {
         try {
           audio.pause();
+          audio._afPausedAt = Number(audio.currentTime) || 0;
         } catch (_) {}
       }
     } else {
       phase = show.items[show.index] && show.items[show.index].kind === 'sound' ? 'Playing a sound' : 'Speaking';
-      if (audio) startClip(audio);
+      if (audio) {
+        keepPlace(audio);
+        startClip(audio);
+      }
     }
     musicPause(paused);
     ambPause(paused);
@@ -13813,17 +13834,24 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       const total = mine ? show!.items.length : 0;
       const at = mine ? Math.min(show!.index, total - 1) : 0;
-      // Short words, so the player stays small under the message.
+      // Short words, so the player stays small under the message. While it
+      // plays or is paused, its buttons say so, and the words stay its name.
       const text = busy
         ? directorWriting
           ? 'Writing the script, ' + secsSince(directorSince) + ' s'
           : 'Getting the script'
-        : mine
-          ? (paused ? 'Paused · ' : '') + 'Part ' + (at + 1) + ' of ' + total
-          : held
-            ? 'Plays when it is done'
-            : 'Auto Foley';
+        : held
+          ? 'Plays when it is done'
+          : 'Auto Foley';
       setText(box.querySelector('[data-af-mp="text"]') as HTMLElement, text);
+      // The part playing is said on the line, for a screen reader and as a
+      // title on a computer.
+      const seekSaid = mine ? 'Part ' + (at + 1) + ' of ' + total + '. Go to a point in the message' : 'Go to a point in the message';
+      const seekBtn = box.querySelector('[data-af-mp="seek"]') as HTMLElement | null;
+      if (seekBtn && seekBtn.getAttribute('aria-label') !== seekSaid) {
+        seekBtn.setAttribute('aria-label', seekSaid);
+        seekBtn.title = seekSaid;
+      }
       paintPlayerBar(box, mine);
       if (mine || busy || held) box.setAttribute('data-af-live', '');
       else box.removeAttribute('data-af-live');
@@ -19010,8 +19038,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     const lineBox = q('line');
     const cue = q('cue');
     const sh = show;
-    const it = sh ? sh.items[Math.min(sh.index, sh.items.length - 1)] : null;
-    const key = sh && it ? sh.index + ':' + it.kind : 'none';
+    // A line held on for Light words later stays shown until its delay ends.
+    const held = sh ? heldLine() : null;
+    const index = held ? held.item : sh ? sh.index : 0;
+    const it = sh ? sh.items[Math.min(index, sh.items.length - 1)] : null;
+    const key = sh && it ? index + ':' + it.kind : 'none';
     if (stageRefs.theaterItem === key) return;
     const carried = stageRefs.theaterItem === -1 ? stageRefs.theaterWas : null;
     const was = carried ? carried.key : stageRefs.theaterItem;
@@ -19122,6 +19153,22 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
   }
   let wordDelay = wordDelayMs();
+  // With words lit later, a line's last words would light after its sound
+  // has ended, when the next line is already shown. So a line whose sound
+  // ended on its own stays shown for the delay, and its words go on
+  // lighting. voiceEnded is the clip that ended and when; lastVoice is what
+  // was worked out for the line it played.
+  let voiceEnded: { el: any; at: number } | null = null;
+  let lastVoice: { el: any; index: number; started: any; parts: Part[]; starts: number[]; dur: number } | null = null;
+  function heldLine(): { k: number; parts: Part[]; item: number } | null {
+    if (!(wordDelay > 0) || !show || !voiceEnded || !lastVoice || voiceEnded.el !== lastVoice.el || lastVoice.started !== show.startedAt) return null;
+    const since = performance.now() - voiceEnded.at;
+    if (since >= wordDelay) return null;
+    const t = lastVoice.dur + (since - wordDelay) / 1000;
+    let k = -1;
+    for (let j = 0; j < lastVoice.starts.length; j++) if (lastVoice.starts[j] != null && lastVoice.starts[j] <= t) k = j;
+    return { k, parts: lastVoice.parts, item: lastVoice.index };
+  }
   function audioClock(el2: any): number {
     const ct = Number(el2.currentTime) || 0;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -19138,6 +19185,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Back, and is followed.
   let litAt = { item: '', t: -1 };
   function voiceNow(): { k: number; parts: Part[]; item: number } | null {
+    const held = heldLine();
+    if (held) return held;
     const el2 = audio;
     if (!show || !el2 || !el2.dataset || el2.dataset.kind !== 'voice') return null;
     const it = show.items[show.index];
@@ -19161,6 +19210,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const now = litAt.item === item && raw < litAt.t && raw > litAt.t - 0.4 ? litAt.t : raw;
     litAt = { item, t: now };
     const st = syncCache.starts;
+    lastVoice = { el: el2, index: show.index, started: show.startedAt, parts: syncCache.parts, starts: st, dur };
     let k = -1;
     for (let j = 0; j < st.length; j++) if (st[j] != null && st[j] <= now) k = j;
     return { k, parts: syncCache.parts, item: show.index };
@@ -35589,7 +35639,9 @@ export function setup(ctx: Ctx, overrides?: any) {
         const r = await rpc({ type: 'clips_clear' }, 60000);
         if (r && r.error) log(r.error, 'bad');
         // With nothing saved, no entry stays in Saved audio and no message
-        // has a player to play it.
+        // has a player to play it. A message playing or paused is stopped,
+        // so its player goes too.
+        if (show && show.messageId && !show.outside) stop('Stopped');
         savedForget('all');
         keptState = r;
         showKept(r);
