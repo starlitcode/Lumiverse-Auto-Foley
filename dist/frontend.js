@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.33.3';
+const VERSION = '1.34.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -1355,6 +1355,66 @@ function engineAbility(e) {
 }
 function stripTags(text) {
     return tidy(String(text || '').replace(/\[[^\]]*\]/g, ' '));
+}
+// A line's words as the floating player shows them, each word in a span
+// with the number of its part, so the word being spoken can be lit. The
+// parts are counted as lineParts counts them: a tag is one part and shows
+// nothing, and the words one of your own faces stands for share its part.
+// The text is the same as stripTags gives, spaces and line breaks included.
+function saidWords(text, faces) {
+    const raw = [];
+    const pieces = [];
+    for (const p of String(text || '').split(/(\[[^\]]*\])/g)) {
+        if (!p)
+            continue;
+        if (/^\[[^\]]*\]$/.test(p)) {
+            raw.push({ kind: 'tag', text: p.slice(1, -1) });
+            pieces.push(' ');
+            continue;
+        }
+        for (const t of p.split(/(\s+)/)) {
+            if (!t)
+                continue;
+            if (/^\s+$/.test(t))
+                pieces.push(t);
+            else {
+                pieces.push(raw.length);
+                raw.push({ kind: 'word', text: t });
+            }
+        }
+    }
+    // Where each part goes once your own faces are counted as one part each.
+    const at = [];
+    const groups = faceGroups(raw, faces);
+    let g = 0;
+    let n = 0;
+    for (let k = 0; k < raw.length; k++) {
+        const grp = groups[g];
+        if (grp && k >= grp.from && k < grp.to) {
+            at[k] = n;
+            if (k === grp.to - 1) {
+                n++;
+                g++;
+            }
+            continue;
+        }
+        at[k] = n++;
+    }
+    let out = '';
+    let gap = '';
+    for (const p of pieces) {
+        if (typeof p === 'string') {
+            gap += p;
+            continue;
+        }
+        const word = raw[p].text;
+        // As tidy does: no space before a stop or a comma, none at the start.
+        if (out && !/^[,.!?\u2026;:]/.test(word))
+            out += esc(gap.replace(/[ \t]+/g, ' '));
+        gap = '';
+        out += '<span class="af-pl-w" data-af-part="' + at[p] + '">' + esc(word) + '</span>';
+    }
+    return out;
 }
 function tidy(text) {
     return String(text || '')
@@ -17683,12 +17743,13 @@ export function setup(ctx, overrides) {
         '.af-pl-id b{display:block;font-size:14px;font-weight:650;overflow-wrap:anywhere}' +
         '.af-pl-id small{display:block;font-size:11.5px;color:var(--af-muted);overflow-wrap:anywhere}' +
         '.af-pl .af-round{width:34px;height:34px}' +
-        '.af-pl-said{min-height:44px;padding:8px 10px;border-radius:var(--af-r-md);background:var(--af-fill);border:1px solid var(--af-line);font-size:13px;line-height:1.45;' +
+        '.af-pl-said{position:relative;min-height:44px;padding:8px 10px;border-radius:var(--af-r-md);background:var(--af-fill);border:1px solid var(--af-line);font-size:13px;line-height:1.45;' +
         // The whole line shows. A long one scrolls inside the box, up to eight
         // lines tall, so nothing is cut off at the bottom.
         'max-height:calc(1.45em * 8 + 18px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere;white-space:pre-line}' +
         '.af-pl-said[data-quiet]{color:var(--af-muted)}' +
         '.af-pl-saidtext{display:block}' +
+        '.af-pl-w[data-lit]{background-color:var(--af-word,var(--lumiverse-primary-020,rgba(147,112,219,.3)));border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}' +
         '.af-pl-tr{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;min-height:52px;padding:0 40px}' +
         '.af-pl-tr .af-pl-side{position:absolute;top:50%;transform:translateY(-50%);width:32px;height:32px;border-radius:9px;background:transparent;color:var(--af-muted)}' +
         '.af-pl-tr .af-pl-side:first-child{left:0}.af-pl-tr .af-pl-side:last-child{right:0}' +
@@ -18793,6 +18854,15 @@ export function setup(ctx, overrides) {
             fitWidget();
             return;
         }
+        holdPlayerTall();
+        reveal(box, open);
+    }
+    // While part of the player moves, the widget reaches to the bottom of the
+    // screen and keeps that size, so nothing that moves is cut off by a widget
+    // that shrank first. It is fitted to the card once the move has ended.
+    function holdPlayerTall() {
+        if (!widget)
+            return;
         let zoom = 1;
         try {
             zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
@@ -18809,14 +18879,20 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
         holdSize = true;
-        reveal(box, open);
+        if (holdTimer) {
+            clearTimeout(holdTimer);
+            timers.delete(holdTimer);
+        }
         const t = setTimeout(() => {
             timers.delete(t);
+            holdTimer = null;
             holdSize = false;
             fitWidget();
         }, 380);
+        holdTimer = t;
         timers.add(t);
     }
+    let holdTimer = null;
     // Who is voiced: a switch for each person in the cast, the same as Do not
     // voice in the Cast tab.
     function paintLevels() {
@@ -18969,8 +19045,41 @@ export function setup(ctx, overrides) {
             fitWidget();
         }
     }
+    // Who is voiced, filled again as the chat, the message or the cast
+    // changes. While the list is in sight, the people already in it stay as
+    // they are, someone new fades and slides in, and the list's height moves
+    // over several frames, so the rows under it do not jump.
     function fillCast(wrap) {
         const box = wrap.querySelector('.af-pl-cast') || wrap;
+        const smooth = !calm() && !wrap.hidden && box.childElementCount > 0 && !!box.getClientRects().length;
+        // A person is known by name, so someone added to the cast from their
+        // row stays put rather than fading in again.
+        const keyOf = (n) => {
+            const name = n.querySelector('.af-pl-name');
+            if (name)
+                return 'who:' + (name.textContent || '').trim().toLowerCase();
+            return n.classList.contains('af-pl-more') ? 'more' : 'wait:' + n.textContent;
+        };
+        const rowsIn = () => Array.from(box.querySelectorAll('.af-pl-ch, .af-pl-wait, .af-pl-more'));
+        const had = new Set(smooth ? rowsIn().map(keyOf) : []);
+        const from = smooth ? box.offsetHeight : 0;
+        buildCast(wrap, box);
+        if (!smooth)
+            return;
+        holdPlayerTall();
+        fitLine(box, from);
+        for (const r of rowsIn()) {
+            if (had.has(keyOf(r)) || !r.getClientRects().length)
+                continue;
+            r.style.opacity = '0';
+            r.style.transform = 'translateY(-4px)';
+            stepFold(r, [], [0, 1, -4, 0, 0.25], 300, [0, 0, 0.58, 1], () => {
+                r.style.opacity = '';
+                r.style.transform = '';
+            });
+        }
+    }
+    function buildCast(wrap, box) {
         box.innerHTML = '';
         const sc = currentScript();
         castFor = sc;
@@ -19198,8 +19307,20 @@ export function setup(ctx, overrides) {
             saidText = q('saidtext');
         }
         const quiet = !words;
+        // A voice line's words go in one span each, so the word being spoken can
+        // be lit. They are written again only when the line changes.
+        const lineKey = show && it && it.kind === 'voice' && line && words ? show.startedAt + ':' + show.index + ':' + line.text : '';
         const put = () => {
-            setText(saidText, text);
+            if (lineKey) {
+                if (saidText.dataset.line !== lineKey) {
+                    saidText.innerHTML = saidWords(line ? line.text : '', line ? line.faces : undefined);
+                    saidText.dataset.line = lineKey;
+                }
+            }
+            else {
+                delete saidText.dataset.line;
+                setText(saidText, text);
+            }
             if (quiet)
                 said.setAttribute('data-quiet', '');
             else
@@ -19553,7 +19674,7 @@ export function setup(ctx, overrides) {
         }, '100 by default. Lower makes the pattern in the Studio fainter.'));
         strong.hidden = !S.studioPattern;
         c.appendChild(strong);
-        c.appendChild(toggle('Light up words in the chat', 'On by default. The word being spoken is lit in the message itself, as it is said. It changes nothing in the message. Some older browsers cannot light words.', 'chatHighlight', () => {
+        c.appendChild(toggle('Light up spoken words', 'On by default. The word being spoken is lit in the message and in the floating player, as it is said. It changes nothing in the message. Some older browsers cannot light words in the message.', 'chatHighlight', () => {
             if (!S.chatHighlight)
                 clearChatWords();
         }, () => {
@@ -20427,6 +20548,7 @@ export function setup(ctx, overrides) {
                 });
         }
         paintChatWords(v);
+        paintFloatWords(v);
         if (show) {
             const players = document.querySelectorAll('[data-af-player]');
             for (let i = 0; i < players.length; i++)
@@ -20435,6 +20557,41 @@ export function setup(ctx, overrides) {
         }
         if (show)
             theaterRaf = requestAnimationFrame(theaterTick);
+    }
+    // The word being spoken is lit in the floating player's line too, with the
+    // same timing and color as in the chat, and kept in view if the line
+    // scrolls. Light up spoken words turns both off.
+    function paintFloatWords(v) {
+        if (!floatBox || !playerOpen)
+            return;
+        const said = floatBox.querySelector('[data-p="said"]');
+        const text = floatBox.querySelector('[data-p="saidtext"]');
+        if (!said || !text)
+            return;
+        const k = S.chatHighlight && v && show && text.dataset.line && text.dataset.line.indexOf(show.startedAt + ':' + v.item + ':') === 0 ? v.k : -1;
+        const was = text.dataset.lit === undefined ? -1 : Number(text.dataset.lit);
+        if (was === k && (k < 0 || text.querySelector('[data-lit]')))
+            return;
+        text.dataset.lit = String(k);
+        let first = null;
+        text.querySelectorAll('.af-pl-w').forEach((w) => {
+            const on = Number(w.dataset.afPart) === k;
+            if (on && !first)
+                first = w;
+            if (w.hasAttribute('data-lit') !== on)
+                w.toggleAttribute('data-lit', on);
+        });
+        // Only the line's own box scrolls, never the page.
+        const w = first;
+        if (w && said.scrollHeight > said.clientHeight + 1) {
+            // The box is the words' offset parent, so offsetTop is from its top.
+            const top = w.offsetTop;
+            const pad = 8;
+            if (top < said.scrollTop + pad)
+                said.scrollTop = Math.max(0, top - pad);
+            else if (top + w.offsetHeight > said.scrollTop + said.clientHeight - pad)
+                said.scrollTop = top + w.offsetHeight - said.clientHeight + pad;
+        }
     }
     // ---- Words lit in the chat ----
     // The word being spoken is lit in the message itself, in the chat. It uses
@@ -38984,7 +39141,7 @@ function fillShownNames(text, user, char) {
     })
         .join('');
 }
-export const __testing = { inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceWords, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
+export const __testing = { saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceWords, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same

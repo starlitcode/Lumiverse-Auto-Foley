@@ -131,7 +131,7 @@ In the player:
 - **The top** shows the chat.
 - **Now playing** shows who is speaking, with their picture or first letter, and which part is playing.
 - **On air**, beside it, lights red while a message plays and amber while it is paused. It is dim the rest of the time. The **Now playing** card on the Stage tab has the same light.
-- **The box under it** shows the line being spoken, or the sound playing, like a page of a script. The first line fades in when a message starts, and the last one fades out when it ends. The line on its left side has the color of whoever is speaking: slate for the narrator, violet for characters, teal for you, pink for NPCs, and amber for sounds.
+- **The box under it** shows the line being spoken, or the sound playing, like a page of a script. The word being spoken is lit, as in the chat, while **Light up spoken words** is on. A long line scrolls inside the box to keep the lit word in sight. The first line fades in when a message starts, and the last one fades out when it ends. The line on its left side has the color of whoever is speaking: slate for the narrator, violet for characters, teal for you, pink for NPCs, and amber for sounds.
 - **The buttons**: **Prepare replies ahead** on the left, a switch that lights up while it is on, then back one part, Play or Pause, the next part, and **Stop** on the right. Turning it on also prepares the latest reply at once.
 - **The bar** under them moves through the part playing. Drag it to go back or forward in that part.
 - **The strip** has a mark for each part of the message: lines, sounds and the cheer. Tap a mark to go to that part.
@@ -158,11 +158,11 @@ In the player:
   - The green and red are your theme's own colors for good and bad.
 - Where it sits, and whether it is open, are kept in this browser. With reduce motion on, it opens and closes at once, and no ring is drawn.
 
-## Lit words in the chat
+## Lit words
 
-**Light up words in the chat**, in the Settings tab, is on by default.
+**Light up spoken words**, in the Settings tab, is on by default.
 
-- The word being spoken is lit in the message itself, as it is said.
+- The word being spoken is lit in the message itself, as it is said, and in the line in [the floating player](#the-floating-player).
 - The timing comes from the audio itself. Each line's audio is read for its syllables. A vowel is a peak in how loud the voice is, and the sounds between two vowels are a dip.
 - Each word takes about as many syllables as it has, in order. It also takes about its share of the time, by its number of letters, so a long word gets more time than a short one. A word said slowly or held keeps the next word dark until it ends. A breath or a soft sound in a pause is not a syllable.
 - A voice pauses at a full stop, and often at a comma. A pause there moves the next word to where the voice starts again. A pause in the middle of a phrase or of a word counts against that fit.
@@ -172,7 +172,7 @@ In the player:
 - Some devices update the audio's timer only a few times a second. Between those updates, Auto Foley counts the time itself, so the words still light one at a time. A lit word does not go dark again while its line plays.
 - The browser's clock for the audio already allows for the delay of the phone or of Bluetooth headphones. Each word is lit when you hear it.
 - Nothing in the message is changed.
-- Some older browsers cannot light words. The audio still plays.
+- Some older browsers cannot light words in the message. The audio still plays, and the floating player still lights them.
 
 ### The last word of a line
 
@@ -180,17 +180,17 @@ The last word of a line stays lit for about half a second before the next line s
 
 ### Light words later on this device
 
-**Light words later on this device (milliseconds)** is on the Settings tab, just below **Light up words in the chat**. It is 0 by default, and goes up to 1000.
+**Light words later on this device (milliseconds)** is on the Settings tab, just below **Light up spoken words**. It is 0 by default, and goes up to 1000.
 
 - Raise it when every lit word runs a little ahead of the voice. Some phones play their sound later than the browser says.
 - Try 250 first. Then go up or down by 50 until the lit word matches the voice.
 - It is kept in this browser only, so a phone and a computer can each have their own.
 - A line stays on the Stage tab for that time longer after its sound ends, so its last word lights too.
-- It moves the lit words on the Stage tab and in the chat. The sound, the bar that fills as a line plays, and videos you make are not changed.
+- It moves the lit words on the Stage tab, in the chat and in the floating player. The sound, the bar that fills as a line plays, and videos you make are not changed.
 
 ### Follow the spoken word
 
-**Follow the spoken word** sits under **Light up words in the chat**, and shows only while that is on. It is off by default.
+**Follow the spoken word** sits under **Light up spoken words**, and shows only while that is on. It is off by default.
 
 1. Turn it on in the Settings tab.
 2. Play a message. When the lit word is near the top or the bottom of the chat, or out of sight, the chat scrolls so the word is a third of the way down.

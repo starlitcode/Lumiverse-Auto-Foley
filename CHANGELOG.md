@@ -6,9 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.33.3
+## 1.34.0
 
 _2026-12-21_
+
+### Added
+
+- **The floating player lights the word being spoken.** The line in the player lights each word as the voice says it, with the same timing and color as in the chat. A long line scrolls inside its box to keep the lit word in sight.
+
+### Changed
+
+- **Light up words in the chat is now called Light up spoken words.** It turns the lit words off in the chat and in the floating player.
+- **People in Who is voiced come in smoothly.** Someone new in the list fades and slides in, and the list grows over several frames. Before, the list changed all at once and the rows under it jumped. The same goes for **Everyone else in this chat**.
 
 ### Fixed
 
@@ -555,7 +564,7 @@ _2026-12-07_
 
 ### Fixed
 
-- **Lit words keep pace with the voice.** The lit words could run ahead of the voice, then stop and wait for it. They were spread evenly over the time the voice sounded, so a word said slowly made the next words light early. Now each line's audio is read for its syllables, and each word is lit with its own, for about its share of the time by its letters. This covers the chat, the Stage and videos. On test lines read by nine voices, a word now lights within 0.1 seconds of being said 70% of the time, up from 54%. See [Lit words in the chat](docs/stage.md#lit-words-in-the-chat).
+- **Lit words keep pace with the voice.** The lit words could run ahead of the voice, then stop and wait for it. They were spread evenly over the time the voice sounded, so a word said slowly made the next words light early. Now each line's audio is read for its syllables, and each word is lit with its own, for about its share of the time by its letters. This covers the chat, the Stage and videos. On test lines read by nine voices, a word now lights within 0.1 seconds of being said 70% of the time, up from 54%. See [Lit words in the chat](docs/stage.md#lit-words).
 
 ---
 
