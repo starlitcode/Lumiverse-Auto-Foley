@@ -5766,7 +5766,13 @@ async function fillMacros(text: string, chatId: string, userId?: string): Promis
 
 async function direct(userId: string | undefined, p: any): Promise<Script> {
   const s = await loadSettings(userId);
-  const text = await fillMacros(str(p.text, 40000), str(p.chatId, 80), userId);
+  // The message as the panel sent it, with the names it shows on screen.
+  // Lumiverse fills in its other macros for the Director, but a macro such
+  // as {{random}} can come out different each time, so a kept script is
+  // found by the message as sent, and played again rather than directed
+  // again at each press.
+  const given = str(p.text, 40000);
+  const text = await fillMacros(given, str(p.chatId, 80), userId);
   const author = str(p.name, 80).trim() || 'Someone';
   const isUser = p.isUser === true;
   const messageId = str(p.messageId, 80);
@@ -5781,7 +5787,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   // what was kept after that, until its words change or Direct again is
   // pressed. Settings and the extension's own version are left out, so a
   // changed setting or an update does not direct every message again.
-  const key = hash([messageId, str(p.swipeId, 8), text, engine.id].join('\u0001'));
+  const key = hash([messageId, str(p.swipeId, 8), given, engine.id].join('\u0001'));
   // The author of a message is in the cast from the first time they speak, so
   // a voice can be picked for them. This comes before the key, so the key
   // holds the cast as it is directed. Nobody joins the cast from one of
@@ -5802,12 +5808,15 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   }
   await readKeptScripts(uid, s);
   const skip = s.skipOn ? skipsFor(s.skipPatterns) : { list: [], bad: [] };
-  const segs = splitSegments(text, { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, quotedWords: s.quotedWords, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces, ooc: s.oocRead, boxes: s.boxRead });
-  const readKey = hash(readWords(segs.map((g) => g.text).join(' ')));
+  const splitOpts = { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, quotedWords: s.quotedWords, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces, ooc: s.oocRead, boxes: s.boxRead };
+  const segs = splitSegments(text, splitOpts);
+  // What is read, from the message as sent, for the same reason as the key.
+  const sentSegs = text === given ? segs : splitSegments(given, splitOpts);
+  const readKey = hash(readWords(sentSegs.map((g) => g.text).join(' ')));
   // Set when a kept script is passed over because what is read has changed.
   let readNow = false;
   if (!p.fresh && !outside) {
-    let kept = keptScript(uid, key, messageId, segs.map((g) => g.text).join('\n'), engine.id);
+    let kept = keptScript(uid, key, messageId, sentSegs.map((g) => g.text).join('\n'), engine.id);
     if (kept && readChanged(kept, readKey)) {
       kept = null;
       readNow = true;
