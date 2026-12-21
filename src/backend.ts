@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.32.1';
+const VERSION = '1.32.2';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -5493,6 +5493,15 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
       const tail = prev.text.match(/[^.!?…]+[.!?…]*\s*$/);
       const last = tail ? tail[0].trim() : '';
       const first = last.match(new RegExp('^' + NAME, 'u'));
+      if (first) take(g.i, first[1], false);
+    }
+    // An action just after a quote, in the same paragraph, points the same
+    // way: "Who asked?" Wren pushed the chair back. Only its first sentence,
+    // and only when it starts with one cast name, so a speech tag with a
+    // pronoun, such as "she said. Wren flinched.", points at nobody.
+    if (!out.likely[g.i] && next && next.kind === 'narration' && next.para === g.para) {
+      const head = next.text.match(/^\s*[^.!?…]+/);
+      const first = head ? head[0].trim().match(new RegExp('^' + NAME, 'u')) : null;
       if (first) take(g.i, first[1], false);
     }
   }

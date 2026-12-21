@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.32.2
+
+_2026-12-20_
+
+### Fixed
+
+- **A line could be given to the wrong person when the action after it said who spoke.** In `"Not tonight." Odile set the cup down.`, the action after the quote was not read as a clue, only an action before it. When the Decision model was not sure, the Director could pick someone else, such as your own character when the line echoed their thought. An action right after a quote, in the same paragraph and starting with a name from the cast, now points the Director at that person.
+
+---
+
 ## 1.32.1
 
 _2026-12-20_

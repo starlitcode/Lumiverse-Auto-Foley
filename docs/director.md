@@ -205,6 +205,7 @@ Before the Director is asked, Auto Foley reads the message for clues. A sure clu
 **Likely:**
 
 - An action just before the quote, in the same paragraph, such as `Odile set the cup down. "Not tonight."`
+- An action just after the quote, in the same paragraph, such as `"Not tonight." Odile set the cup down.` Only the first sentence after the quote counts, and it has to start with the name.
 - The same speaker going on in a paragraph, when nobody else is named in between.
 - Two people taking turns: a paragraph that opens with a quote nobody is named for goes to whoever did not speak in the paragraph before.
 
