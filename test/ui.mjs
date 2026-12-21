@@ -3769,7 +3769,11 @@ if (section("message player")) {
     await page.waitForTimeout(400);
     const busy = await look();
     // The wait counts its seconds, so the words are the longest they get.
-    check(!!busy && /^Writing the script, \d+ s$/.test(busy.text) && busy.inside && !busy.sideways, where + ": while the script is written, with a large font, it fits inside the message (" + JSON.stringify(busy) + ")");
+    check(!!busy && /^Writing, \d+ s$/.test(busy.text) && busy.inside && !busy.sideways, where + ": while the script is written, with a large font, it fits inside the message (" + JSON.stringify(busy) + ")");
+    {
+      const t = await page.evaluate(() => document.querySelector("[data-af-player] [data-af-mp=text]").title);
+      check(/^Writing the script, \d+ seconds$/.test(t), where + ": the whole words are the title of the short ones (" + t + ")");
+    }
     await bigStyle.evaluate((n) => n.remove());
     await page.waitForTimeout(1800);
     const got = await look();
@@ -12063,7 +12067,7 @@ if (section("still being written")) {
     await page.evaluate(() => window.__emit("GENERATION_STARTED", { chatId: "chat1", generationId: "g1", targetMessageId: "m1" }));
     await press();
     const waiting = await player();
-    check(!!waiting && waiting.text === "Plays when it is done" && waiting.play && !waiting.stop, say + ": pressed while it is written, its player says it plays when it is done (" + JSON.stringify(waiting) + ")");
+    check(!!waiting && waiting.text === "Plays when done" && waiting.play && !waiting.stop, say + ": pressed while it is written, its player says it plays when it is done (" + JSON.stringify(waiting) + ")");
     check((await directs()) === 0 && (await lit()) === "true", say + ": nothing is read yet, and the button is lit");
     await press();
     check((await player()) === null && (await lit()) === null && (await directs()) === 0, say + ": a second press lets it go and closes the player");

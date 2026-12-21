@@ -14441,16 +14441,22 @@ export function setup(ctx, overrides) {
             }
             const total = mine ? show.items.length : 0;
             const at = mine ? Math.min(show.index, total - 1) : 0;
-            // Short words, so the player stays small under the message. While it
-            // plays or is paused, its buttons say so, and the words stay its name.
-            const text = busy
+            // Short words, so the player stays small under the message on a phone.
+            // While it plays or is paused, its buttons say so, and the words stay
+            // its name. The whole words are its title.
+            const secs = directorWriting ? secsSince(directorSince) : 0;
+            const text = busy ? (directorWriting ? 'Writing, ' + secs + ' s' : 'Loading') : held ? 'Plays when done' : 'Auto Foley';
+            const whole = busy
                 ? directorWriting
-                    ? 'Writing the script, ' + secsSince(directorSince) + ' s'
+                    ? 'Writing the script, ' + secs + ' seconds'
                     : 'Getting the script'
                 : held
-                    ? 'Plays when it is done'
+                    ? 'Plays when the reply is done'
                     : 'Auto Foley';
-            setText(box.querySelector('[data-af-mp="text"]'), text);
+            const textEl = box.querySelector('[data-af-mp="text"]');
+            setText(textEl, text);
+            if (textEl.title !== whole)
+                textEl.title = whole;
             // The part playing is said on the line, for a screen reader and as a
             // title on a computer.
             const seekSaid = mine ? 'Part ' + (at + 1) + ' of ' + total + '. Go to a point in the message' : 'Go to a point in the message';
