@@ -18040,7 +18040,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     // last line. A line after a line changes at once, as the words do.
     const flips = said.hasAttribute('data-quiet') !== quiet;
     if ((said as any)._afSwap || (flips && (said as any)._afPainted)) swapIn(said, [saidText], put);
-    else put();
+    else if (saidText.textContent !== text && (said as any)._afPainted) {
+      // A line after a line: the box fits the new line, moving smoothly.
+      const from = said.offsetHeight;
+      put();
+      fitLine(said, from);
+    } else put();
     (said as any)._afPainted = true;
     // The page's margin rule takes the color of whoever is speaking.
     const whoKind = it && it.kind === 'voice' && line ? partWho(line) : it ? 'sound' : '';
@@ -19047,6 +19052,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       return;
     }
     const line = it.line;
+    // The box fits each line. Its height before the change is read here, so
+    // it can move from it to the new line's height over several frames.
+    const th = q('theater') as HTMLElement;
+    const from = th.offsetHeight;
     // A line read as written says why, under it, while it plays.
     cue.innerHTML = line.note ? '<span class="af-note">' + esc(line.note) + '</span>' : '';
     const name = speakerName(line);
@@ -19056,15 +19065,36 @@ export function setup(ctx: Ctx, overrides?: any) {
     lineBox.innerHTML = parts
       .map((p, k) => (p.kind === 'word' ? '<span class="af-w" data-af-part="' + k + '">' + esc(p.text) + '</span>' : '<span class="af-chip ' + (p.kind === 'sound' ? 'af-chip-insound' : 'af-chip-tag') + '" data-af-part="' + k + '">' + esc(p.text) + '</span>'))
       .join(' ');
-    // The box keeps the tallest line of this message, so a short line after a
-    // long one does not pull the rest of the tab up.
-    const th = q('theater') as HTMLElement;
-    const h = th.offsetHeight;
-    if (h > (stageRefs.theaterTall || 0)) {
-      stageRefs.theaterTall = h;
-      th.style.minHeight = h + 'px';
-    }
+    fitLine(th, from);
     void weights;
+  }
+
+  // Moves a line's box, on the Stage or in the floating player, from the
+  // height it had to the one its new line needs, one frame at a time, as a
+  // part opens: 300 ms to grow, 220 ms to shrink. While a performance starts
+  // or ends, swapIn moves it instead. offsetHeight is in CSS pixels, so UI
+  // Scale does not change it, and the box is moved as border-box so its
+  // padding counts inside the height.
+  function fitLine(th: HTMLElement, from: number) {
+    const any = th as any;
+    if (any._afSwap) return;
+    th.style.height = '';
+    th.style.boxSizing = '';
+    const to = th.offsetHeight;
+    if (calm() || !from || Math.abs(to - from) <= 1 || !th.getClientRects().length) {
+      th.style.overflow = '';
+      return;
+    }
+    th.style.boxSizing = 'border-box';
+    th.style.overflow = 'hidden';
+    const grow = to > from;
+    stepFold(th, [['height', from, to]], [1, 1, 0, 0, 0], grow ? 300 : 220, [0, 0, 0.58, 1], () => {
+      th.style.height = '';
+      th.style.boxSizing = '';
+      th.style.overflow = '';
+      th.style.opacity = '';
+      th.style.transform = '';
+    });
   }
 
   // Where the voice is in the line playing: the part being spoken and the
