@@ -16785,8 +16785,6 @@ export function setup(ctx: Ctx, overrides?: any) {
     // The top bar is where the open player is dragged from. touch-action keeps
     // a phone from taking the press as a scroll and canceling the drag.
     '.af-pl-top{display:flex;align-items:center;gap:9px;min-width:0;margin:-2px -2px 0 0;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}' +
-    '.af-pl-mark{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none;background:var(--af-accent-soft);color:var(--af-accent-text)}' +
-    '.af-pl-mark svg{width:17px;height:17px}' +
     '.af-pl-now{display:flex;align-items:center;gap:9px;min-width:0}' +
     '.af-pl-now .af-avatar{width:34px;height:34px;font-size:13px;flex:none}' +
     '.af-pl-now .af-avatar svg{width:16px;height:16px}' +
@@ -17617,7 +17615,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     ];
     const c = el(
       '<div class="af af-pl" role="group" aria-label="Auto Foley player">' +
-        '<div class="af-pl-top"><span class="af-pl-mark">' + ICON + '</span><div class="af-pl-id"><b>Auto Foley</b><small data-p="sub"></small></div>' +
+        '<div class="af-pl-top"><div class="af-pl-id"><b>Auto Foley</b><small data-p="sub"></small></div>' +
         '<button type="button" class="af-round" data-p="menu" aria-label="More" title="More">' + ICON_MORE + '</button>' +
         '<button type="button" class="af-round" data-p="close" aria-label="Close the player" title="Close the player">' + ICON_DOWN + '</button></div>' +
         '<div class="af-pl-now"><span class="af-avatar" data-p="face"></span><div class="af-pl-id"><span class="af-pl-cap" data-p="cap">Now playing</span><b data-p="who"></b></div>' +
