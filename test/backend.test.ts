@@ -2078,7 +2078,7 @@ describe("the Decision model", () => {
     await setup(h);
     const first = (await h.ask(msg)).find((m) => m.type === "script").script;
     expect(first.decided[0]).toBe("fast-judge answered. An answer is used at 50% sure or more.");
-    expect(first.decided).toContain('"Go." is Tobin, 65% sure. Used.');
+    expect(first.decided).toContain('"No," is Tobin, 65% sure. Used.');
     expect(first.decided).toContain('"Mara looked at Tobin." describes a sound: 40%.');
     await h.ask({ type: "save", settings: { decisionsOn: true, decisionSure: 80, cast: [{ id: "a", name: "Mara Vell", kind: "character" }, { id: "b", name: "Tobin", kind: "npc" }] } });
     const second = (await h.ask(Object.assign({}, msg, { messageId: "m3" }))).find((m) => m.type === "script").script;
@@ -2104,7 +2104,7 @@ describe("the Decision model", () => {
     });
     await setup(h);
     const script = (await h.ask(msg)).find((m) => m.type === "script").script;
-    expect(script.decided).toContain('"Go." is Tobin, 70% sure. Used. Next: Mara Vell 25%, someone else 5%.');
+    expect(script.decided).toContain('"No," is Tobin, 70% sure. Used. Next: Mara Vell 25%, someone else 5%.');
   });
 
   test("a pick it is unsure of is left to the Director", async () => {
@@ -4022,6 +4022,16 @@ describe("the Decision model and the reader's own characters", () => {
     expect(half.script.decided[0]).toBe("fast-judge answered. An answer is used at 50% sure or more, and at 80% for one of your own characters in a reply.");
     const sure = await run(0.85, reply);
     expect(sure.sent.find((l: any) => l.i === 1).speaker).toBe("Wren");
+  });
+  test("an action after the line that names someone else wins over a sure pick", async () => {
+    // The quote repeats the persona's words, which can mislead the model, but
+    // the action right after it says who spoke.
+    const echo = Object.assign({}, reply, { text: '"Better now?" Mara pulled the shutter closed.' });
+    const got = await run(0.9, echo);
+    const line = got.sent.find((l: any) => l.i === 0);
+    expect(line.speaker).toBeUndefined();
+    expect(line.likely_speaker).toBe("Mara Vell");
+    expect(got.script.decided).toContain('"Better now?" is Wren, 90% sure, but the text around it points at Mara Vell. Not used.');
   });
   test("in the reader's own message, the usual line applies", async () => {
     const own = await run(0.55, mine);
