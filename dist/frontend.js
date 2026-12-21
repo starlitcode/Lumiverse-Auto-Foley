@@ -9182,7 +9182,6 @@ export function setup(ctx, overrides) {
         g.drawImage(wordTmp, 0, 0, tw, th, bx, by, tw / sc, th / sc);
         g.restore();
     }
-    const NOTES_MAX = 10;
     function videoNotes() {
         return (Array.isArray(S.videoNotes) ? S.videoNotes : []).filter((n) => n && String(n.text || '').trim());
     }
@@ -18849,11 +18848,108 @@ export function setup(ctx, overrides) {
     function revealInPlayer(box, open) {
         if (calm() || !widget) {
             box.hidden = !open;
-            fitWidget();
+            if (open)
+                makeRoom(() => heightWith(box), () => fitWidget());
+            else
+                fitWidget();
             return;
         }
-        holdPlayerTall();
-        reveal(box, open);
+        if (!open) {
+            holdPlayerTall();
+            reveal(box, false);
+            return;
+        }
+        makeRoom(() => heightWith(box), () => {
+            holdPlayerTall();
+            reveal(box, true);
+        });
+    }
+    // The player's whole height with a part open at its full height, measured
+    // without showing it. A part held at a height while it moves counts at
+    // the height its contents take.
+    function heightWith(box) {
+        const card = floatBox ? floatBox.querySelector('.af-pl') : null;
+        if (!card)
+            return 0;
+        const was = box.hidden;
+        box.hidden = false;
+        const h = card.scrollHeight - box.offsetHeight + box.scrollHeight;
+        box.hidden = was;
+        return h;
+    }
+    // A part about to open past the bottom of the screen, such as Who is
+    // voiced, first moves the whole player up as far as its new height needs,
+    // need measuring that height, over a few
+    // frames, and opens once there is room. The player keeps its new place
+    // when the part closes again. Moved after the part had opened, the player
+    // jumped up at the end, and back down once it closed.
+    let gliding = 0;
+    function makeRoom(need, then) {
+        const at = placedAt;
+        if (!widget || !at || typeof widget.moveTo !== 'function')
+            return then();
+        const goal = () => {
+            let zoom = 1;
+            try {
+                zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+            }
+            catch (_) { }
+            const n = need();
+            return n > 0 ? Math.max(8, Math.round((window.innerHeight || 640) / zoom - 8 - n)) : Infinity;
+        };
+        let want = goal();
+        let from = at.y;
+        if (want >= from)
+            return then();
+        const x = at.x;
+        const run = ++gliding;
+        // The card may take the room below its new top at once, so it grows into
+        // that room with the part, rather than in one step once the move ends.
+        const put = (y) => {
+            placedAt = { x, y };
+            try {
+                widget.moveTo(x, y);
+            }
+            catch (_) { }
+            const card = floatBox ? floatBox.querySelector('.af-pl') : null;
+            if (card) {
+                let zoom = 1;
+                try {
+                    zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+                }
+                catch (_) { }
+                card.style.maxHeight = Math.floor((window.innerHeight || 640) / zoom - y - 8) + 'px';
+            }
+        };
+        if (calm()) {
+            put(want);
+            return then();
+        }
+        let spent = 0;
+        let last = 0;
+        const step = (now) => {
+            // A newer move, or the player closed: what was waiting goes on at once.
+            if (run !== gliding || !playerOpen || !widget)
+                return then();
+            if (last)
+                spent += Math.min(FOLD_FRAME_MS, Math.max(0, now - last));
+            last = now;
+            // What it makes room for can grow while the player moves, such as the
+            // people in a chat read just then. It goes on from where it is to the
+            // new place.
+            const more = goal();
+            if (more < want) {
+                from = placedAt ? placedAt.y : from;
+                want = more;
+                spent = 0;
+            }
+            const k = Math.min(1, spent / 220);
+            put(Math.round(from + (want - from) * curveAt([0, 0, 0.58, 1], k)));
+            if (k < 1)
+                return void requestAnimationFrame(step);
+            then();
+        };
+        requestAnimationFrame(step);
     }
     // While part of the player moves, the widget reaches to the bottom of the
     // screen and keeps that size, so nothing that moves is cut off by a widget
@@ -19064,18 +19160,39 @@ export function setup(ctx, overrides) {
         buildCast(wrap, box);
         if (!smooth)
             return;
-        holdPlayerTall();
-        fitLine(box, from);
-        for (const r of rowsIn()) {
-            if (had.has(keyOf(r)) || !r.getClientRects().length)
-                continue;
+        const fresh = rowsIn().filter((r) => !had.has(keyOf(r)) && !!r.getClientRects().length);
+        for (const r of fresh) {
             r.style.opacity = '0';
             r.style.transform = 'translateY(-4px)';
-            stepFold(r, [], [0, 1, -4, 0, 0.25], 300, [0, 0, 0.58, 1], () => {
-                r.style.opacity = '';
-                r.style.transform = '';
-            });
         }
+        const fadeIn = () => {
+            for (const r of fresh) {
+                stepFold(r, [], [0, 1, -4, 0, 0.25], 300, [0, 0, 0.58, 1], () => {
+                    r.style.opacity = '';
+                    r.style.transform = '';
+                });
+            }
+        };
+        // Who is voiced still opening: it opens on to the new height instead,
+        // so it does not stop short and then jump to it.
+        if (wrap !== box && wrap._afStep) {
+            makeRoom(() => heightWith(wrap), () => { });
+            holdPlayerTall();
+            reveal(wrap, true);
+            fadeIn();
+            return;
+        }
+        // Held at its old height while the player makes room, if it needs to.
+        const need = box.offsetHeight > from ? heightWith(box) : 0;
+        const measure = () => Math.max(need, heightWith(box));
+        box.style.boxSizing = 'border-box';
+        box.style.overflow = 'hidden';
+        box.style.height = from + 'px';
+        makeRoom(need ? measure : () => 0, () => {
+            holdPlayerTall();
+            fitLine(box, from);
+            fadeIn();
+        });
     }
     function buildCast(wrap, box) {
         box.innerHTML = '';
@@ -22140,8 +22257,8 @@ export function setup(ctx, overrides) {
                     // Each field is a row of its own, so its ? opens next to it.
                     const aboutRow = el('<div class="af-col"></div>');
                     aboutRow.setAttribute('data-af-row', aboutId);
-                    aboutRow.appendChild(labelRow('What it is for', 'The Director reads this. Up to 200 characters.', aboutId));
-                    const about = el('<textarea class="af-field" rows="2" maxlength="200" spellcheck="true" id="' + aboutId + '" data-af-scenemoodabout></textarea>');
+                    aboutRow.appendChild(labelRow('What it is for', 'The Director reads this.', aboutId));
+                    const about = el('<textarea class="af-field" rows="2" spellcheck="true" id="' + aboutId + '" data-af-scenemoodabout></textarea>');
                     about.value = mood.about;
                     about.addEventListener('change', () => {
                         const v = about.value.replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -32443,15 +32560,12 @@ export function setup(ctx, overrides) {
             // Duplicate puts a copy of the note, with its words and times, right
             // after it.
             const dupNote = button('Duplicate', () => {
-                if (notes.length >= NOTES_MAX)
-                    return;
                 notes.splice(i + 1, 0, { ...n });
                 keep();
                 drawNoteEditors(box, changed);
                 arrive(box.querySelectorAll('[data-af-videonote]')[i + 1]);
             });
             dupNote.setAttribute('data-af-notedup', String(i));
-            dupNote.disabled = notes.length >= NOTES_MAX;
             row.appendChild(dupNote);
             row.appendChild(button('Remove this note', async () => {
                 await leave(one);
@@ -32463,8 +32577,6 @@ export function setup(ctx, overrides) {
             box.appendChild(one);
         });
         const add = (from) => {
-            if (notes.length >= NOTES_MAX)
-                return;
             notes.push(from == null ? { text: '', when: 'all', from: 0, secs: 4, place: 'bottom' } : { text: '', when: 'from', from: Math.round(from * 10) / 10, secs: 4, place: 'bottom' });
             keep();
             drawNoteEditors(box, changed);
@@ -32479,11 +32591,10 @@ export function setup(ctx, overrides) {
         addOne.setAttribute('data-af-studio', 'noteadd');
         const addHere = button('Add a note here', () => add(studioView.at || 0));
         addHere.setAttribute('data-af-studio', 'notehere');
-        addOne.disabled = addHere.disabled = notes.length >= NOTES_MAX;
         addRow.appendChild(addOne);
         addRow.appendChild(addHere);
         box.appendChild(addRow);
-        box.appendChild(plainNote(notes.length >= NOTES_MAX ? 'Ten notes is the most a video can have.' : 'Add a note here starts it where the preview is. Notes are saved, so they can be used on the next video.'));
+        box.appendChild(plainNote('Add a note here starts it where the preview is. Notes are saved, so they can be used on the next video.'));
     }
     let projectList = null;
     let projectListWhy = '';

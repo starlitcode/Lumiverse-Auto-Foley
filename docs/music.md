@@ -40,7 +40,7 @@ The Director picks from the **Scene moods** list, under **Scene music** on the S
 Open **Scene moods** under **Scene music**. Each mood has:
 
 - **Name**: what the Director picks it by, and what the panel shows. Each mood needs a name of its own.
-- **What it is for**: a short description the Director reads, up to 200 characters.
+- **What it is for**: a short description the Director reads.
 - **Freesound search words**: what scene music for it is searched for. Empty uses the name and "music".
 
 **Add a mood** adds one at the end, up to 30. **Move up** and **Move down** change the order. **Delete** asks first, and says which backgrounds and tracks use the mood:

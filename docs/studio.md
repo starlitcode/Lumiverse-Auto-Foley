@@ -725,7 +725,7 @@ A note is a few words for whoever watches, in a dark box at the top or the botto
 - **Add a note** adds one for the whole video. **Add a note here** adds one that starts where the preview is.
 - **When it shows**: **The whole video**, **At the start** or **At the end**, which show for 4 seconds, or **From a time**, with **From** and **For how long** in seconds.
 - **Where**: **Top** or **Bottom**. Two notes in the same place at the same time are stacked.
-- Up to 10 notes, each up to 300 characters. **Duplicate** puts a copy of a note, with its words and times, right after it. **Remove this note** takes one out.
+- As many notes as you like, each up to 300 characters. **Duplicate** puts a copy of a note, with its words and times, right after it. **Remove this note** takes one out.
 - Notes are saved to your account, so they can be used on the next video.
 - Hidden words are covered in notes too.
 
