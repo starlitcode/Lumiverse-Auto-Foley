@@ -12,6 +12,7 @@ _2026-12-21_
 
 ### Changed
 
+- **Words too long for their line wrap to a second line.** Long names were cut off with "…": the chat's name on the floating player, names in Now playing, on the Cast tab and in Who is voiced, the Mixer's labels, buttons in a row of choices, and the Studio's names and section buttons. They now wrap, so all of each shows. A dropdown still shows one line, since a dropdown cannot wrap.
 - **The floating player shows the Foley mark once.** It was in a small square beside Auto Foley at the top, and again in the round face under it. The small one is gone. The round face shows the person speaking while a reply plays, and the Foley mark when nothing plays.
 
 ### Fixed

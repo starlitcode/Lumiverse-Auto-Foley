@@ -757,7 +757,7 @@ async function showTab(page, id) {
 // What is drawn: overflow past the side, tap targets, and contrast measured
 // against the nearest painted surface behind each piece of text.
 const MEASURE = (touch) => {
-  const out = { overflow: [], small: [], contrast: [] };
+  const out = { overflow: [], small: [], contrast: [], cut: [] };
   // The Studio's workspace, while it is open, or else the drawer.
   const af = document.querySelector('[data-af-ws]') || document.querySelector('.af');
   const box = af.getBoundingClientRect();
@@ -795,6 +795,9 @@ const MEASURE = (touch) => {
     if (r.right > box.right + 1.5 || r.left < box.left - 1.5) out.overflow.push(name + ' runs off the side (' + Math.round(r.left) + '..' + Math.round(r.right) + ' in ' + Math.round(box.left) + '..' + Math.round(box.right) + ')');
     const tappable = el.matches('button, select, input, .af-box');
     if (touch && tappable && r.height < 32) out.small.push(name + ' is ' + Math.round(r.height) + 'px tall');
+    // Words that do not fit wrap to another line. A dropdown cannot wrap,
+    // and a tab's name never needs to: fitTabs makes room for it.
+    if (cs.textOverflow === 'ellipsis' && !el.matches('select, .af-tab') && el.scrollWidth > el.clientWidth + 1) out.cut.push(name + ' is cut off: ' + (el.textContent || '').trim().slice(0, 40));
     const ownText = Array.prototype.some.call(el.childNodes, (n) => n.nodeType === 3 && n.textContent.trim());
     if (!ownText) continue;
     const fg = parse(cs.color);
@@ -825,6 +828,7 @@ if (section("layout")) {
         check(!m.overflow.length, where + ": nothing runs off the side. " + m.overflow.slice(0, 3).join("; "));
         check(!m.small.length, where + ": tap targets are at least 32px. " + m.small.slice(0, 3).join("; "));
         check(!m.contrast.length, where + ": text is readable. " + m.contrast.slice(0, 3).join("; "));
+        check(!m.cut.length, where + ": no words are cut off with dots. " + m.cut.slice(0, 3).join("; "));
         if (shots && theme.name !== "hostile light") await page.screenshot({ path: join(shots, `${theme.name}-${size.name}-${id}.png`), fullPage: true });
       }
       check(!errors.length, theme.name + ", " + size.name + ": no console errors. " + errors.slice(0, 2).join("; "));
@@ -5726,6 +5730,9 @@ if (section("widget fixes")) {
         bars: !!w.querySelector(".af-pl-bars"),
         // Symbols in the top row that are not on a button.
         topMarks: [...w.querySelectorAll(".af-pl-top svg")].filter((x) => !x.closest("button")).length,
+        // Words that do not fit, such as a long chat name, wrap to another line.
+        cut: [...w.querySelectorAll("*")].filter((x) => getComputedStyle(x).textOverflow === "ellipsis" && x.scrollWidth > x.clientWidth + 1).map((x) => (x.textContent || "").trim().slice(0, 40)),
+        sub: w.querySelector('[data-p="sub"]').textContent,
         face: !!w.querySelector('.af-pl-now [data-p="face"] svg'),
       };
     });
@@ -5734,6 +5741,7 @@ if (section("widget fixes")) {
     check(got.wordsLeft && got.boxFlips && got.label, where + ": pressing a quick switch's words does nothing, pressing the switch flips it (" + JSON.stringify(got) + ")");
     check(got.drag === "none", where + ": the top bar can be dragged on a phone without the page scrolling (" + got.drag + ")");
     check(!got.bars, where + ": no moving bars symbol");
+    check(!got.cut.length && got.sub.length > 30, where + ": nothing in the player is cut off with dots, a long chat name included (" + JSON.stringify(got.cut) + ")");
     check(got.topMarks === 0 && got.face, where + ": the Foley mark shows once, in the round face, and not again beside Auto Foley at the top (" + got.topMarks + ")");
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
