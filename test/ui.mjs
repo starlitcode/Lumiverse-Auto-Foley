@@ -3459,6 +3459,39 @@ if (section("sync")) {
     check(!errors.length, "word delay: no console errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
+  // With words lit 300 ms later, a line's last word still lights before the
+  // next line is shown, though its sound ends sooner.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => {
+      const m = { "lv-auto-foley:wordDelay": "300" };
+      Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } } });
+    });
+    await page.evaluate(() => {
+      window.__wav = [0.1, 0.9];
+      window.__clipMs = 1000;
+      const line = (i, text) => ({ i, kind: "narration", speaker: "Narrator", text, plain: "", tags: [], inSounds: [], big: false, before: "", after: "", note: "" });
+      window.__script = { key: "kheld", messageId: "m1", author: "Narrator", directed: true, added: [], sent: 10, back: 10, counted: true, log: [], lines: [line(0, "The gate swung shut behind the cart."), line(1, "Rain came after.")] };
+    });
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      window.__seen = [];
+      const tick = () => {
+        const line = document.querySelector('[data-af="line"]');
+        if (line) window.__seen.push({ text: line.textContent, lit: line.querySelectorAll(".af-w.af-said").length, all: line.querySelectorAll(".af-w").length });
+        if (window.__seen.length < 600) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await pressMessage(page);
+    await page.waitForFunction(() => window.__seen.some((f) => /Rain came after/.test(f.text)), null, { timeout: 10000 }).catch(() => {});
+    const first = await page.evaluate(() => window.__seen.filter((f) => /gate swung/.test(f.text)));
+    const most = first.reduce((m, f) => Math.max(m, f.lit), 0);
+    const all = first.length ? first[0].all : 0;
+    check(all > 0 && most === all, "with words lit 300 ms later, every word of a line lights before the next line shows (" + most + " of " + all + ")");
+    check(!errors.length, "held line: no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
 }
 
 if (section("steady clock")) {
@@ -3684,6 +3717,7 @@ if (section("message player")) {
           pad: getComputedStyle(inner).paddingLeft,
           label: box.querySelector("[data-af-mp=play]").getAttribute("aria-label"),
           text: box.querySelector("[data-af-mp=text]").textContent,
+          seek: box.querySelector("[data-af-mp=seek]").getAttribute("aria-label"),
           btnH: btn.height,
           inside: pill.left >= msg.left - 1 && pill.right <= msg.right + 1 && text.right <= pill.right + 1,
           mid: Math.abs((pill.left + pill.right) / 2 - (msg.left + msg.right) / 2),
@@ -3709,12 +3743,30 @@ if (section("message player")) {
     if (shots) await page.locator('[data-message-id="m1"]').screenshot({ path: shots + "/message-player-" + mode + "-" + size.name + ".png" });
     check(!!got && got.open, where + ": the player opens under the message");
     check(!!got && got.pad === (mode === "bubble" ? "22px" : "0px"), where + ": it has the message text's side padding (" + (got && got.pad) + ")");
-    check(!!got && got.label === "Pause" && /^Part \d+ of \d+/.test(got.text), where + ": while it plays, it says the part and offers Pause (" + JSON.stringify(got) + ")");
+    check(!!got && got.label === "Pause" && got.text === "Auto Foley" && /^Part \d+ of \d+\./.test(got.seek), where + ": while it plays, it shows its name, offers Pause, and its line says the part (" + JSON.stringify(got) + ")");
     check(!!got && got.inside && !got.sideways, where + ": it fits inside the message, with no sideways scrolling");
     check(!!got && !got.cut, where + ": with room to spare, its words are not cut off (" + (got && got.text) + ")");
     if (size.touch) check(!!got && got.btnH >= 32, where + ": its button is at least 32 pixels high (" + (got && got.btnH) + ")");
+    // Paused, it says only that, and Play goes on where it stopped, even when
+    // the phone loaded the clip again from its start while it was paused.
+    {
+      const paused = await page.evaluate(async () => {
+        const a = window.__Audio.all.filter((x) => !x.paused && x.dataset && x.dataset.kind === "voice").pop();
+        if (!a) return null;
+        document.querySelector("[data-af-player] [data-af-mp=play]").click();
+        await new Promise((r) => setTimeout(r, 150));
+        const at = a.currentTime;
+        const text = document.querySelector("[data-af-player] [data-af-mp=text]").textContent;
+        a.currentTime = 0;
+        document.querySelector("[data-af-player] [data-af-mp=play]").click();
+        await new Promise((r) => setTimeout(r, 30));
+        return { at, text, now: a.currentTime, playing: !a.paused };
+      });
+      check(!!paused && paused.text === "Auto Foley", where + ": paused, it still shows only its name (" + (paused && paused.text) + ")");
+      check(!!paused && paused.playing && paused.at > 0.05 && paused.now >= paused.at - 0.02, where + ": Play goes on where it was paused, even when the clip went back to its start (" + JSON.stringify(paused) + ")");
+    }
     // Next and Back move through the message.
-    const partNow = () => page.evaluate(() => (document.querySelector("[data-af-player] [data-af-mp=text]").textContent.match(/Part (\d+)/) || [])[1] || "");
+    const partNow = () => page.evaluate(() => (document.querySelector("[data-af-player] [data-af-mp=seek]").getAttribute("aria-label").match(/Part (\d+)/) || [])[1] || "");
     const p0 = await partNow();
     await page.evaluate(() => document.querySelector("[data-af-player] [data-af-mp=next]").click());
     await page.waitForTimeout(300);
@@ -3724,7 +3776,7 @@ if (section("message player")) {
     const p2 = await partNow();
     check(Number(p1) === Number(p0) + 1 && Number(p2) === Number(p0), where + ": Next moves on one part and Back returns (" + [p0, p1, p2].join(" ") + ")");
     // A tap near the end of the line goes to the last part.
-    const total = await page.evaluate(() => Number((document.querySelector("[data-af-player] [data-af-mp=text]").textContent.match(/of (\d+)/) || [])[1] || 0));
+    const total = await page.evaluate(() => Number((document.querySelector("[data-af-player] [data-af-mp=seek]").getAttribute("aria-label").match(/of (\d+)/) || [])[1] || 0));
     const seekBox = await page.locator("[data-af-player] [data-af-mp=seek]").boundingBox();
     await page.mouse.click(seekBox.x + seekBox.width - 3, seekBox.y + seekBox.height / 2);
     await page.waitForTimeout(300);
@@ -6440,6 +6492,40 @@ if (section("player at the press")) {
       return out;
     });
     check(closing.some((h) => h > 0 && h < top - 4) && closing[closing.length - 1] === -1, where + ": when its audio is cleared, it closes over several frames, then it is gone (" + closing.slice(0, 22).join(",") + ")");
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // Cleared while its message is paused part way: the performance stops and
+  // the player goes, with no need to leave the chat.
+  for (const size of SIZES) {
+    const where = size.name + ", paused";
+    const { context, page, errors } = await open(THEMES[0], size);
+    await page.evaluate(() => {
+      const msg = document.querySelector('[data-message-id="m1"]');
+      const p = msg.querySelector("p");
+      const content = document.createElement("div");
+      content.setAttribute("data-component", "MessageContent");
+      p.replaceWith(content);
+      content.appendChild(p);
+      const mount = document.createElement("span");
+      mount.setAttribute("data-spindle-mount", "message_body_after");
+      mount.setAttribute("data-spindle-scope", "message:m1:minimal:body-after");
+      mount.style.display = "contents";
+      content.after(mount);
+      window.__clipMs = 5000;
+      window.__wav = [0.1, 4.8];
+    });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => document.querySelector('#mount [data-af-slot="message"]').click());
+    await page.waitForFunction(() => window.__Audio.all.some((a) => !a.paused && a.dataset && a.dataset.kind === "voice"), null, { timeout: 10000 }).catch(() => {});
+    await page.evaluate(() => document.querySelector("[data-af-player] [data-af-mp=play]").click());
+    await page.waitForTimeout(300);
+    await page.click('.af-tab[data-tab="settings"]');
+    await page.waitForTimeout(500);
+    await page.locator('[data-af-row="keepAudio"] .af-btn', { hasText: "Clear saved audio" }).click();
+    await page.waitForTimeout(800);
+    const left = await page.evaluate(() => !!document.querySelector("[data-af-player]"));
+    check(!left, where + ": when its audio is cleared while it is paused, the player under the message goes");
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
@@ -18598,7 +18684,7 @@ if (section("the same controls on every player")) {
 
     // The message: the player under it, the Stage tab and the floating
     // player all work on it.
-    const part = () => page.evaluate(() => Number(((document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || "").match(/Part (\d+)/)?.[1] || 0));
+    const part = () => page.evaluate(() => Number(((document.querySelector("[data-af-player] [data-af-mp=seek]") || { getAttribute: () => "" }).getAttribute("aria-label") || "").match(/Part (\d+)/)?.[1] || 0));
     const players = [
       { name: "the player under the message", sel: { back: "[data-af-player] [data-af-mp=back]", play: "[data-af-player] [data-af-mp=play]", next: "[data-af-player] [data-af-mp=next]", stop: "[data-af-player] [data-af-mp=stop]" } },
       { name: "the Stage tab", sel: { back: '.af [data-af="back"]', play: '.af [data-af="play"]', next: '.af [data-af="skip"]', stop: '.af [data-af="stop"]' } },
@@ -18621,11 +18707,11 @@ if (section("the same controls on every player")) {
       }
       if (first) {
         await pressMessage(page);
-        await page.waitForFunction(() => /Part \d+ of/.test((document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
+        await page.waitForFunction(() => /Part \d+ of/.test(((document.querySelector("[data-af-player] [data-af-mp=seek]") || { getAttribute: () => "" }).getAttribute("aria-label")) || ""), null, { timeout: 10000 }).catch(() => {});
         first = false;
       } else {
         await press(page, pl.sel.play);
-        await page.waitForFunction(() => /Part \d+ of/.test((document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
+        await page.waitForFunction(() => /Part \d+ of/.test(((document.querySelector("[data-af-player] [data-af-mp=seek]") || { getAttribute: () => "" }).getAttribute("aria-label")) || ""), null, { timeout: 10000 }).catch(() => {});
       }
       await page.waitForTimeout(300);
       const on = await drawn(page, pl.sel);
@@ -18663,7 +18749,7 @@ if (section("the same controls on every player")) {
     await page.waitForTimeout(300);
     // Play then starts from the first part.
     await press(page, players[0].sel.play);
-    await page.waitForFunction(() => /Part \d+ of/.test((document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(() => /Part \d+ of/.test(((document.querySelector("[data-af-player] [data-af-mp=seek]") || { getAttribute: () => "" }).getAttribute("aria-label")) || ""), null, { timeout: 10000 }).catch(() => {});
     check((await part()) === 1, where + ": after Stop, Play starts from the first part (" + (await part()) + ")");
     // Stop also lets go of a script still being written.
     await press(page, players[0].sel.stop);

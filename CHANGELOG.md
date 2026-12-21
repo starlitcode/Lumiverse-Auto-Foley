@@ -12,14 +12,17 @@ _2026-12-20_
 
 ### Added
 
-- **Light words later on this device (ms)**, on the Settings tab. It moves the lit words later, for a phone or computer that plays its sound later than the browser says, so every word lights a little early. It is 0 by default and kept in this browser only. Debug info shows it.
+- **Light words later on this device (ms)**, on the Settings tab. It moves the lit words later, for a phone or computer that plays its sound later than the browser says, so every word lights a little early. It is 0 by default and kept in this browser only. A line stays on the Stage tab for that delay after its sound ends, so its last word lights too. Debug info shows it.
 
 ### Changed
 
 - **The Now playing box on the Stage tab fits each line.** It kept the height of the longest line in the message, so a short line sat in a box with a lot of empty space under it. It now grows and shrinks to each line, smoothly. The line box in the floating player changes its height smoothly between lines too, where it changed in one step.
+- **The player under a message says Auto Foley while it plays or is paused.** It said the part playing, such as "Paused · Part 4 of 18", which was cut short on a phone. Its buttons show whether it plays or is paused, and its line shows how far through it is. A screen reader still hears the part, from the line.
 
 ### Fixed
 
+- **A line could start over after a pause.** On a phone, a paused line could start again from its beginning when Play was pressed. It now goes on from where it was paused.
+- **Clear saved audio left the player under a message that was playing or paused.** It stayed until you left the chat. That message now stops, and its player goes at once.
 - **A line could be given to the wrong person when the action next to it said who spoke.** In `"Not tonight." Odile set the cup down.`, the action after the quote was not read as a clue, only an action before it. A line that repeats another person's words, such as their thought just before it, could then go to that person. Now an action right before or after a quote, in the same paragraph and starting with a name from the cast, points at that person. When the Decision model picks someone else, its pick is not used, and the Director decides with the action as its clue.
 
 ---
