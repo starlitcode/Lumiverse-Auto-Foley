@@ -18842,7 +18842,7 @@ if (section("the same controls on every player")) {
     await page.waitForTimeout(400);
     const writing = await drawn(page, players[0].sel);
     const wText = await page.evaluate(() => (document.querySelector("[data-af-player] [data-af-mp=text]") || {}).textContent || "");
-    if (/script/.test(wText)) {
+    if (/^Writing, \d+ s$/.test(wText)) {
       check(writing.play.icon === "play" && writing.play.off && !writing.stop.off, where + ": while the script is written, Play shows ▶ and waits, and Stop can be pressed (" + wText + ")");
       await press(page, players[0].sel.stop);
       await page.waitForTimeout(300);
