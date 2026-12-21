@@ -3858,6 +3858,10 @@ if (section("message player")) {
       if (size.touch) check(gone === 0, where + ": the knob goes once the line is let go (" + gone + ")");
     }
     if (size.touch) check(seekBox.height >= 32, where + ": the line is at least 32 pixels tall to tap (" + seekBox.height + ")");
+    {
+      const w = await page.evaluate(() => ["stop", "next"].map((k) => { const r = document.querySelector("[data-af-player] [data-af-mp=" + k + "] svg").getBoundingClientRect(); const b = document.querySelector("[data-af-player] [data-af-mp=" + k + "]").getBoundingClientRect(); return { box: b.width, icon: r.width }; }));
+      check(w[0].box < w[1].box && w[0].icon < w[1].icon, where + ": Stop is smaller than Next, so the line has more room (" + JSON.stringify(w) + ")");
+    }
     if (size.touch) {
       const small = await page.evaluate(() => Array.from(document.querySelectorAll("[data-af-player] button")).filter((b) => b.getBoundingClientRect().height < 32).length);
       check(small === 0, where + ": every button in the player is at least 32 pixels high");
