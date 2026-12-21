@@ -4940,6 +4940,7 @@ async function askDecisions(
   author: string,
   known?: Record<number, string>,
   members?: string[],
+  clues?: Record<number, string>,
 ): Promise<{ speakers: Record<number, string>; hints: Record<number, number>; log: string[]; decided: string[]; cost: number }> {
   const out = { speakers: {} as Record<number, string>, hints: {} as Record<number, number>, log: [] as string[], decided: [] as string[], cost: 0 };
   const sure = s.decisionSure / 100;
@@ -5026,7 +5027,14 @@ async function askDecisions(
         });
       const also = others.length ? ' Next: ' + others.join(', ') + '.' : '';
       const own = k >= 0 && !!people[k] && people[k].kind === 'persona' && !ownMessage;
-      if (k >= 0 && people[k] && known && conf >= (own ? ownSure : sure)) {
+      // An action next to the quote that names someone else wins over the
+      // model, which can be misled by a line that repeats another person's
+      // words. The quote goes to the Director with that clue.
+      const clue = clues && clues[i] && k >= 0 && people[k] && clues[i] !== people[k].name ? clues[i] : '';
+      if (clue && known && conf >= (own ? ownSure : sure)) {
+        unsure++;
+        out.decided.push('"' + textOf(i) + '" is ' + pickName + ', ' + pct(conf) + ' sure, but the text around it points at ' + clue + '. Not used.' + also);
+      } else if (k >= 0 && people[k] && known && conf >= (own ? ownSure : sure)) {
         out.speakers[i] = people[k].name;
         picked++;
         out.decided.push('"' + textOf(i) + '" is ' + pickName + ', ' + pct(conf) + ' sure. Used.' + also);
@@ -5381,8 +5389,12 @@ interface SceneRead {
   // Narration lines that are speech in script style, such as "Wren: Hold
   // on.", by line number: who says it and the words.
   script: Record<number, { name: string; text: string }>;
-  // Quoted lines where only an action next to them points at someone.
+  // Quoted lines where only an action next to them, or the lines around
+  // them, point at someone.
   likely: Record<number, string>;
+  // The ones of those an action in the same paragraph points at, right
+  // before or right after the quote.
+  beats: Record<number, string>;
   // Cast members the message names, the author first.
   inScene: string[];
   // Names the text says speak who are not in the cast.
@@ -5418,7 +5430,7 @@ function withoutLabel(seg: Segment, text: string, more: Partial<Segment>): Segme
 }
 
 function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRead {
-  const out: SceneRead = { named: {}, script: {}, likely: {}, inScene: [], found: [], handles: {} };
+  const out: SceneRead = { named: {}, script: {}, likely: {}, beats: {}, inScene: [], found: [], handles: {} };
   const NAME = '(\\p{Lu}[\\p{L}\'’-]+(?:\\s\\p{Lu}[\\p{L}\'’-]+){0,2})';
   const AFTER_A = new RegExp('^\\s*' + NAME + '\\s+(?:' + SPEECH_VERBS + ')\\b', 'u');
   // JavaScript's \b only knows ASCII letters, so a name that ends in an
@@ -5494,6 +5506,7 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
       const last = tail ? tail[0].trim() : '';
       const first = last.match(new RegExp('^' + NAME, 'u'));
       if (first) take(g.i, first[1], false);
+      if (out.likely[g.i]) out.beats[g.i] = out.likely[g.i];
     }
     // An action just after a quote, in the same paragraph, points the same
     // way: "Who asked?" Wren pushed the chair back. Only its first sentence,
@@ -5503,6 +5516,7 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
       const head = next.text.match(/^\s*[^.!?…]+/);
       const first = head ? head[0].trim().match(new RegExp('^' + NAME, 'u')) : null;
       if (first) take(g.i, first[1], false);
+      if (out.likely[g.i]) out.beats[g.i] = out.likely[g.i];
     }
   }
   // The same speaker goes on in a paragraph: a quote with no name of its own,
@@ -5906,7 +5920,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   if (s.decisionsOn) {
     const left = segs.filter((g) => g.kind === 'narration' || !fixed[g.i]);
     const members = Array.isArray(p.members) ? p.members.slice(0, 16).map((n: any) => str(n, 80)).filter(Boolean) : [];
-    const d = await askDecisions(userId, s, left.length ? segs : [], author, fixed, members);
+    const d = await askDecisions(userId, s, left.length ? segs : [], author, fixed, members, scene.beats);
     for (const k of Object.keys(d.speakers)) if (!fixed[Number(k)]) fixed[Number(k)] = d.speakers[Number(k)];
     hints = d.hints;
     script.log.push(...d.log);

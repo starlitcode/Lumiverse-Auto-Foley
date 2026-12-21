@@ -4229,7 +4229,7 @@ function candidates(cast, text, author, members) {
         .sort((a, b) => b.s - a.s);
     return scored.slice(0, MAX_CHOICES).map((x) => x.c);
 }
-async function askDecisions(userId, s, segs, author, known, members) {
+async function askDecisions(userId, s, segs, author, known, members, clues) {
     const out = { speakers: {}, hints: {}, log: [], decided: [], cost: 0 };
     const sure = s.decisionSure / 100;
     // A reply is mostly the other characters speaking, so a guess that a line
@@ -4320,7 +4320,15 @@ async function askDecisions(userId, s, segs, author, known, members) {
             });
             const also = others.length ? ' Next: ' + others.join(', ') + '.' : '';
             const own = k >= 0 && !!people[k] && people[k].kind === 'persona' && !ownMessage;
-            if (k >= 0 && people[k] && known && conf >= (own ? ownSure : sure)) {
+            // An action next to the quote that names someone else wins over the
+            // model, which can be misled by a line that repeats another person's
+            // words. The quote goes to the Director with that clue.
+            const clue = clues && clues[i] && k >= 0 && people[k] && clues[i] !== people[k].name ? clues[i] : '';
+            if (clue && known && conf >= (own ? ownSure : sure)) {
+                unsure++;
+                out.decided.push('"' + textOf(i) + '" is ' + pickName + ', ' + pct(conf) + ' sure, but the text around it points at ' + clue + '. Not used.' + also);
+            }
+            else if (k >= 0 && people[k] && known && conf >= (own ? ownSure : sure)) {
                 out.speakers[i] = people[k].name;
                 picked++;
                 out.decided.push('"' + textOf(i) + '" is ' + pickName + ', ' + pct(conf) + ' sure. Used.' + also);
@@ -4689,7 +4697,7 @@ function withoutLabel(seg, text, more) {
     return out;
 }
 function readScene(segs, cast, author) {
-    const out = { named: {}, script: {}, likely: {}, inScene: [], found: [], handles: {} };
+    const out = { named: {}, script: {}, likely: {}, beats: {}, inScene: [], found: [], handles: {} };
     const NAME = '(\\p{Lu}[\\p{L}\'’-]+(?:\\s\\p{Lu}[\\p{L}\'’-]+){0,2})';
     const AFTER_A = new RegExp('^\\s*' + NAME + '\\s+(?:' + SPEECH_VERBS + ')\\b', 'u');
     // JavaScript's \b only knows ASCII letters, so a name that ends in an
@@ -4772,6 +4780,8 @@ function readScene(segs, cast, author) {
             const first = last.match(new RegExp('^' + NAME, 'u'));
             if (first)
                 take(g.i, first[1], false);
+            if (out.likely[g.i])
+                out.beats[g.i] = out.likely[g.i];
         }
         // An action just after a quote, in the same paragraph, points the same
         // way: "Who asked?" Wren pushed the chair back. Only its first sentence,
@@ -4782,6 +4792,8 @@ function readScene(segs, cast, author) {
             const first = head ? head[0].trim().match(new RegExp('^' + NAME, 'u')) : null;
             if (first)
                 take(g.i, first[1], false);
+            if (out.likely[g.i])
+                out.beats[g.i] = out.likely[g.i];
         }
     }
     // The same speaker goes on in a paragraph: a quote with no name of its own,
@@ -5218,7 +5230,7 @@ async function direct(userId, p) {
     if (s.decisionsOn) {
         const left = segs.filter((g) => g.kind === 'narration' || !fixed[g.i]);
         const members = Array.isArray(p.members) ? p.members.slice(0, 16).map((n) => str(n, 80)).filter(Boolean) : [];
-        const d = await askDecisions(userId, s, left.length ? segs : [], author, fixed, members);
+        const d = await askDecisions(userId, s, left.length ? segs : [], author, fixed, members, scene.beats);
         for (const k of Object.keys(d.speakers))
             if (!fixed[Number(k)])
                 fixed[Number(k)] = d.speakers[Number(k)];

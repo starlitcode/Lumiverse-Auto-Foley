@@ -12,7 +12,7 @@ _2026-12-20_
 
 ### Fixed
 
-- **A line could be given to the wrong person when the action after it said who spoke.** In `"Not tonight." Odile set the cup down.`, the action after the quote was not read as a clue, only an action before it. When the Decision model was not sure, the Director could pick someone else, such as your own character when the line echoed their thought. An action right after a quote, in the same paragraph and starting with a name from the cast, now points the Director at that person.
+- **A line could be given to the wrong person when the action next to it said who spoke.** In `"Not tonight." Odile set the cup down.`, the action after the quote was not read as a clue, only an action before it. A line that repeats another person's words, such as their thought just before it, could then go to that person. Now an action right before or after a quote, in the same paragraph and starting with a name from the cast, points at that person. When the Decision model picks someone else, its pick is not used, and the Director decides with the action as its clue.
 
 ---
 

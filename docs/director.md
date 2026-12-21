@@ -215,6 +215,8 @@ Before the Director is asked, Auto Foley reads the message for clues. A sure clu
 
 Then the Decision model, when it is on, picks speakers for the quotes that have no speaker yet. The Director picks the rest.
 
+An action right before or right after a quote wins over the Decision model. When the model picks someone else, its pick is not used, and the Director decides with the action as its clue. A line that repeats another person's words, such as their thought just before it, can make the model pick that person.
+
 With the Director off, each likely clue is used as it is. A sure clue, or the Decision model's pick, comes first. A quote with no clue at all goes to the character the message is posted under. None of this costs anything except the Decision model, when it is on.
 
 ## The Decision model
