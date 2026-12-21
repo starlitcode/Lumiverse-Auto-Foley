@@ -6,9 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.32.2
+## 1.33.0
 
 _2026-12-20_
+
+### Added
+
+- **Light words later on this device (ms)**, on the Settings tab. It moves the lit words later, for a phone or computer that plays its sound later than the browser says, so every word lights a little early. It is 0 by default and kept in this browser only. Debug info shows it.
 
 ### Fixed
 

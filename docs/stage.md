@@ -173,6 +173,15 @@ In the player:
 - Nothing in the message is changed.
 - Some older browsers cannot light words. The audio still plays.
 
+### Light words later on this device
+
+**Light words later on this device (ms)** is on the Settings tab, just below **Light up words in the chat**. It is 0 by default, and goes up to 1000.
+
+- Raise it when every lit word runs a little ahead of the voice. Some phones play their sound later than the browser says.
+- Try 250 first. Then go up or down by 50 until the lit word matches the voice.
+- It is kept in this browser only, so a phone and a computer can each have their own.
+- It moves the lit words on the Stage tab, in the chat and in the players.
+
 ### Follow the spoken word
 
 **Follow the spoken word** sits under **Light up words in the chat**, and shows only while that is on. It is off by default.
