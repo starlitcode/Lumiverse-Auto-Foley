@@ -5693,6 +5693,7 @@ if (section("player stays put")) {
     await page.waitForTimeout(200);
     await page.evaluate(() => window.__widget.querySelector(".af-float").click());
     await page.waitForTimeout(900);
+    let fitsBelow = true;
     for (const way of ["opens", "closes"]) {
       const tops = await page.evaluate(async () => {
         const w = window.__widget;
@@ -5702,12 +5703,16 @@ if (section("player stays put")) {
         fold.click();
         const t0 = performance.now();
         await new Promise((res) => { const step = () => { out.push([performance.now() - t0, Math.round(w.querySelector(".af-pl-top").getBoundingClientRect().top)]); if (performance.now() - t0 < 600) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
-        return { moving: [...new Set(out.filter((x) => x[0] < 340).map((x) => x[1]))], all: [...new Set(out.map((x) => x[1]))] };
+        // Whether the open player still fits below where it started. When
+        // it does not, it moves up once the list has opened, as it should.
+        const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+        const card = w.querySelector(".af-pl").getBoundingClientRect();
+        const fits = (out[0][1] + card.height) / z <= innerHeight / z - 8;
+        return { moving: [...new Set(out.filter((x) => x[0] < 340).map((x) => x[1]))], all: [...new Set(out.map((x) => x[1]))], fits };
       });
       check(tops.moving.length === 1, where + ": the player does not move while Who is voiced " + way + " (" + tops.moving.join(", ") + ")");
-      // At 125% the phone's screen is too short for the open list below
-      // the player, so it moves up once it has opened.
-      if (zoom !== 1.25) check(tops.all.length === 1, where + ": nor after (" + tops.all.join(", ") + ")");
+      if (way === "opens") fitsBelow = tops.fits;
+      if (fitsBelow) check(tops.all.length === 1, where + ": nor after (" + tops.all.join(", ") + ")");
     }
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
@@ -8513,11 +8518,15 @@ if (section("cast groups move smoothly")) {
         const at = where === "near the top" ? r.top + 120 : where === "in the middle" ? r.top + r.height / 2 : r.bottom - 110;
         d.scrollTop += g.top - at;
         if (holds) {
+          // A browser holds a row it can see. One out of sight below the
+          // drawer is not held, as scroll anchoring picks its row from what
+          // is in view.
           const other = () => document.querySelector('.af-group[data-group="g3"]');
           let was = other().getBoundingClientRect().top;
           new ResizeObserver(() => {
             const now = other().getBoundingClientRect().top;
-            if (Math.abs(now - was) > 0.5) d.scrollTop += now - was;
+            const seen = was < d.getBoundingClientRect().bottom;
+            if (seen && Math.abs(now - was) > 0.5) d.scrollTop += now - was;
             was = other().getBoundingClientRect().top;
           }).observe(document.querySelector(".af"));
         }
@@ -8545,11 +8554,15 @@ if (section("cast groups move smoothly")) {
           return { most: Math.round(most), height: Math.round(body.getBoundingClientRect().height), hidden: body.hidden };
         }, sel);
       const opened = await run();
-      check(opened.most <= 60, say + ": opening, no row in sight jumps (" + opened.most + " pixels at most in one frame)");
+      // A frame of the move is at most 9% of the height opening, over 300
+      // ms, and 13% closing, over 220 ms, on the ease-out curve. A jump
+      // would be all of it at once.
+      const step = (part) => Math.max(60, Math.ceil(part * (opened.height || 0)) + 4);
+      check(opened.most <= step(0.09), say + ": opening, no row in sight jumps (" + opened.most + " pixels at most in one frame)");
       check(!opened.hidden && opened.height > 300, say + ": it ends open, all of it (" + JSON.stringify(opened) + ")");
       await page.waitForTimeout(300);
       const shut = await run();
-      check(shut.most <= 60, say + ": closing, no row in sight jumps (" + shut.most + " pixels at most in one frame)");
+      check(shut.most <= step(0.13), say + ": closing, no row in sight jumps (" + shut.most + " pixels at most in one frame)");
       check(shut.hidden, say + ": it ends closed (" + JSON.stringify(shut) + ")");
       // A person's card in the group, the last one, put where the group was.
       // A card is taller than the room left, so most of it opens out of

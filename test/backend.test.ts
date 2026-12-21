@@ -74,7 +74,9 @@ function host(opts: {
         (calls as any).macros = ((calls as any).macros || []).concat([{ text, o }]);
         // A Lumiverse that never answers.
         if (opts.hangMacros) return await new Promise(() => {});
-        return { text: text.replace(/\{\{user\}\}/g, "Tamsin").replace(/\{\{char\}\}/g, "Orrin"), diagnostics: [] };
+        // {{roll}} comes out different each time, as {{random}} can.
+        const roll = (calls as any).macros.length;
+        return { text: text.replace(/\{\{user\}\}/g, "Tamsin").replace(/\{\{char\}\}/g, "Orrin").replace(/\{\{roll\}\}/g, String(roll)), diagnostics: [] };
       },
     },
     toast: {
@@ -1315,6 +1317,16 @@ describe("directing a message, end to end", () => {
     expect(!!script).toBe(true);
     expect(script.script.lines.map((l: any) => l.text).join(" ")).toBe("{{char}} waved.");
   }, 30000);
+
+  test("a macro that comes out different each time does not direct the message again at each press", async () => {
+    const h = host();
+    await h.ask({ type: "save", settings: { directorOn: false } });
+    const ask = () => h.ask({ type: "direct", chatId: "c7", messageId: "m11", swipeId: 0, name: "Orrin", text: "Orrin rolled a {{roll}}." });
+    const first = (await ask()).find((m) => m.type === "script").script;
+    const again = (await ask()).find((m) => m.type === "script").script;
+    expect(first.lines.map((l: any) => l.text).join(" ")).toBe("Orrin rolled a 1.");
+    expect(again.fromKept).toBe(true);
+  });
 
   test("a message with no macros is not sent to be filled in", async () => {
     const h = host();
