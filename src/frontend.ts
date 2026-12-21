@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.32.2';
+const VERSION = '1.33.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -18377,6 +18377,14 @@ export function setup(ctx: Ctx, overrides?: any) {
       }),
     );
     c.appendChild(
+      numberRow('Light words later on this device (ms)', wordDelay, 0, WORD_DELAY_MAX, 10, (v) => {
+        wordDelay = v;
+        try {
+          localStorage.setItem(WORD_DELAY_KEY, String(v));
+        } catch (_) {}
+      }, '0 by default. Raise it when the lit word runs ahead of the voice. Kept on this device only.'),
+    );
+    c.appendChild(
       toggle('Change the character’s expression as they speak', 'Off by default. Lumiverse shows the character’s expression that fits the mood of each line. It uses the expressions saved on the character.', 'expressionsFollow'),
     );
     c.appendChild(
@@ -19070,6 +19078,20 @@ export function setup(ctx: Ctx, overrides?: any) {
   // time it has been playing since it last moved is added, up to 0.3
   // seconds, at the clip's own speed.
   let clockAt: { el: any; ct: number; wall: number } = { el: null, ct: -1, wall: 0 };
+  // How much later than the audio's clock a word is lit, in milliseconds.
+  // Kept in this browser only, since the right value depends on the device:
+  // a phone can play its sound later than its clock says.
+  const WORD_DELAY_KEY = 'lv-auto-foley:wordDelay';
+  const WORD_DELAY_MAX = 1000;
+  function wordDelayMs(): number {
+    try {
+      const v = Math.round(Number(localStorage.getItem(WORD_DELAY_KEY)));
+      return Number.isFinite(v) ? Math.min(WORD_DELAY_MAX, Math.max(0, v)) : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+  let wordDelay = wordDelayMs();
   function audioClock(el2: any): number {
     const ct = Number(el2.currentTime) || 0;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -19102,9 +19124,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       syncCache = { mark, parts: lp.parts, starts: partTimes(lp.weights, voiced || [], dur, lp.ends, show.syllables.get(show.index), lp.sizes) };
     }
     // A word is lit when it is heard. The browser's clock for the audio
-    // already allows for the time the device takes to play it, Bluetooth
-    // headphones included, so it is used as it is.
-    const raw = audioClock(el2);
+    // allows for the time the device takes to play it on most devices, so
+    // it is used as it is, less the delay the reader set on this device.
+    const raw = audioClock(el2) - wordDelay / 1000;
     const item = show.startedAt + ':' + show.index;
     const now = litAt.item === item && raw < litAt.t && raw > litAt.t - 0.4 ? litAt.t : raw;
     litAt = { item, t: now };
@@ -36538,6 +36560,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       } catch (_) {}
       try {
         lines.push('screen: ' + window.innerWidth + ' x ' + window.innerHeight + ', touch: ' + (matchMedia('(pointer: coarse)').matches ? 'yes' : 'no'));
+        lines.push('words lit later on this device: ' + wordDelay + ' ms');
       } catch (_) {}
     }
     if (debugPicked.activity) {

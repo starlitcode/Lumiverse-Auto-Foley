@@ -3430,6 +3430,35 @@ if (section("sync")) {
     check(!errors.length, "sound delay: no console errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
+  // Light words later on this device, set to 300 ms: the first word lights
+  // 0.3 s after the voice starts on the clip's clock.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => {
+      // The test page has no storage of its own, so a stand-in holds it.
+      const m = { "lv-auto-foley:wordDelay": "300" };
+      Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } } });
+    });
+    await page.evaluate(() => {
+      window.__wav = [0.8, 1.6];
+      window.__clipMs = 2400;
+    });
+    await toTab(page, "stage");
+    await page.waitForTimeout(600);
+    await pressMessage(page);
+    await page.waitForFunction(() => document.querySelector('[data-af="theater"]') && document.querySelector('[data-af="theater"]').dataset.state === "voice", null, { timeout: 8000 });
+    const first = await page.evaluate(async () => {
+      const playing = () => window.__Audio.all.filter((a) => !a.paused && a.dataset && a.dataset.kind === "voice").pop();
+      for (let k = 0; k < 200; k++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        const a = playing();
+        if (a && document.querySelectorAll('[data-af="line"] .af-w.af-said').length) return a.currentTime;
+      }
+      return null;
+    });
+    check(first !== null && first >= 1.08 && first < 1.3, "with words lit 300 ms later, the first word lights 0.3 s after the voice starts (at " + (first === null ? "never" : first.toFixed(3)) + " s of 1.1)");
+    check(!errors.length, "word delay: no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
 }
 
 if (section("steady clock")) {
