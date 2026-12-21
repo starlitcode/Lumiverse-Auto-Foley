@@ -2807,6 +2807,100 @@ if (section("backup samplers")) {
   }
 }
 
+if (section("floating player lights words")) {
+  console.log("The floating player lights the word being spoken, as the chat does");
+  for (const size of SIZES) for (const lit of [true, false]) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    const where = size.name + (lit ? "" : ", Light up spoken words off");
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    if (!lit) await page.evaluate(() => document.querySelector('[data-af-row="chatHighlight"] .af-box').click());
+    await page.waitForTimeout(150);
+    await page.evaluate(() => { window.__wav = [0.2, 3]; window.__clipMs = 6000; window.__widget.querySelector(".af-float").click(); });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.__widget.querySelector('[data-p="play"]').click());
+    // Each frame for a while: the lit word's part, how many are lit, and
+    // whether the words still read as the line.
+    const seen = await page.evaluate(async () => {
+      const w = window.__widget;
+      const out = [];
+      const t0 = performance.now();
+      await new Promise((res) => {
+        const step = () => {
+          const on = [...w.querySelectorAll('[data-p="saidtext"] .af-pl-w[data-lit]')];
+          const spans = w.querySelectorAll('[data-p="saidtext"] .af-pl-w').length;
+          out.push({ parts: [...new Set(on.map((x) => Number(x.dataset.afPart)))], spans, bg: on.length ? getComputedStyle(on[0]).backgroundColor : "" });
+          if (performance.now() - t0 < 4000) requestAnimationFrame(step); else res();
+        };
+        requestAnimationFrame(step);
+      });
+      return out;
+    });
+    const withWords = seen.filter((f) => f.spans > 0);
+    const litParts = [...new Set(seen.flatMap((f) => f.parts))];
+    check(withWords.length > 0, where + ": a voice line's words are one span each");
+    if (lit) {
+      check(seen.every((f) => f.parts.length <= 1), where + ": one word at a time is lit");
+      check(litParts.length >= 3, where + ": the lit word moves on through the line (" + litParts.join(",") + ")");
+      const bg = (seen.find((f) => f.bg) || {}).bg || "";
+      check(!!bg && bg !== "rgba(0, 0, 0, 0)", where + ": the lit word has the lit-word color (" + bg + ")");
+    } else check(litParts.length === 0, where + ": with the switch off, no word is lit");
+    check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
+if (section("people join smoothly")) {
+  console.log("Someone new in Who is voiced fades and slides in, and the list grows over several frames");
+  for (const size of SIZES) for (const zoom of [1, 1.25, 0.85]) {
+    const { context, page, errors } = await open(THEMES[0], size, zoom);
+    const where = size.name + ", zoom " + zoom;
+    await page.evaluate(() => { window.__chatPeople = { chat1: { names: ["Wyn"], narration: true } }; });
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    await page.evaluate(() => window.__floatApi.moveTo(16, 40));
+    await page.waitForTimeout(150);
+    await page.evaluate(() => { window.__wav = [0.2, 3]; window.__clipMs = 6000; window.__widget.querySelector(".af-float").click(); });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.__widget.querySelector('[data-p="fold"]').click());
+    await page.waitForTimeout(800);
+    // The message brings someone who was not listed. Each frame, the new
+    // row's opacity, the list's height and the first row's opacity.
+    const frames = await page.evaluate(async () => {
+      const w = window.__widget;
+      const list = w.querySelector(".af-pl-cast") || w.querySelector('[data-p="cast"]');
+      const out = [];
+      w.querySelector('[data-p="play"]').click();
+      const t0 = performance.now();
+      await new Promise((res) => {
+        const step = () => {
+          const b = w.querySelector('.af-pl-ch[data-person="b"]');
+          const n = w.querySelector('.af-pl-ch[data-person="n"]');
+          out.push({ b: b ? Number(getComputedStyle(b).opacity) : -1, n: n ? Number(getComputedStyle(n).opacity) : -1, h: list.getBoundingClientRect().height });
+          if (performance.now() - t0 < 1600) requestAnimationFrame(step); else res();
+        };
+        requestAnimationFrame(step);
+      });
+      return out;
+    });
+    const seen = frames.filter((f) => f.b >= 0);
+    const between = seen.filter((f) => f.b > 0.02 && f.b < 0.98).length;
+    check(seen.length > 0 && between >= 3 && seen[seen.length - 1].b === 1, where + ": the new person fades in over several frames (" + between + " frames part-way)");
+    check(frames.every((f) => f.n === -1 || f.n === 1), where + ": someone already listed does not fade");
+    const hs = frames.map((f) => f.h);
+    const grew = hs[hs.length - 1] - hs[0];
+    let big = 0;
+    for (let i = 1; i < hs.length; i++) big = Math.max(big, Math.abs(hs[i] - hs[i - 1]));
+    check(grew > 20 && big <= grew * 0.4, where + ": the list grows over several frames, with no jump (" + Math.round(big) + " of " + Math.round(grew) + " pixels in one frame)");
+    check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
 if (section("voiced in this chat")) {
   console.log("Who is voiced lists only the people heard in the chat on screen");
   for (const size of SIZES) {
@@ -7559,7 +7653,7 @@ if (section("chat words")) {
   await page.waitForTimeout(200);
   await page.evaluate(() => document.querySelector('[data-af-row="chatHighlight"] .af-box').click());
   await page.waitForTimeout(150);
-  check(await page.evaluate(() => !CSS.highlights.get("auto-foley-word")), "turning Light up words in the chat off clears it");
+  check(await page.evaluate(() => !CSS.highlights.get("auto-foley-word")), "turning Light up spoken words off clears it");
   check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
   await context.close();
 }
@@ -9191,7 +9285,7 @@ if (section("follow word")) {
     check(!errors.length, "off: no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
-  // The switch sits under Light up words in the chat.
+  // The switch sits under Light up spoken words.
   for (const size of SIZES) {
     const { context, page, errors } = await open(THEMES[0], size);
     await toTab(page, "settings");
@@ -9200,7 +9294,7 @@ if (section("follow word")) {
       const row = document.querySelector('[data-af-row="followWord"]');
       return !!row && !!row.closest('[data-af-row="chatHighlight"]');
     });
-    check(under, size.name + ": Follow the spoken word is under Light up words in the chat");
+    check(under, size.name + ": Follow the spoken word is under Light up spoken words");
     await page.evaluate(() => document.querySelector('[data-af-row="followWord"] .af-box').click());
     await page.waitForTimeout(300);
     check((await page.evaluate(() => window.__settings.followWord)) === true, size.name + ": turning it on is saved");

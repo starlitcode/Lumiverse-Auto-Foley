@@ -253,7 +253,7 @@ The Log on the Stage tab says why. The usual reasons: you moved to another chat,
 
 **Why do the lit words not match the voice?**
 
-Lumiverse sends back only the sound of each line with no word times. So Auto Foley works out when each word is said from the sound itself, by its syllables and its pauses. Held notes, long laughs and very fast lines can put a word a little early or late. When every word lights a little early on one phone or computer, raise **Light words later on this device (ms)** on the Settings tab, such as to 250. To turn the lit words off, switch off **Light up words in the chat** on the Settings tab. See [Lit words in the chat](stage.md#lit-words-in-the-chat).
+Lumiverse sends back only the sound of each line with no word times. So Auto Foley works out when each word is said from the sound itself, by its syllables and its pauses. Held notes, long laughs and very fast lines can put a word a little early or late. When every word lights a little early on one phone or computer, raise **Light words later on this device (milliseconds)** on the Settings tab, such as to 250. To turn the lit words off, switch off **Light up spoken words** on the Settings tab. See [Lit words](stage.md#lit-words).
 
 **Why does it say it could not read my settings from my account?**
 

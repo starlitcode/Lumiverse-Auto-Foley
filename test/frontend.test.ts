@@ -1275,3 +1275,24 @@ describe("a number with its unit", () => {
     expect(inUnits(-1, "decibel")).toBe("-1 decibel");
   });
 });
+
+describe("the floating player's words, one span each", () => {
+  const { saidWords, stripTags } = __testing as any;
+  const shown = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const parts = (html: string) => [...html.matchAll(/data-af-part="(\d+)">([^<]*)</g)].map((m) => m[1] + ":" + m[2]);
+  test("shows the same text as before, with tags left out", () => {
+    for (const line of [
+      "The kettle [sighs], then hissed again.",
+      "[laughs] Fine. Have it your way.",
+      "Rook counted the coins.\n\nThen he counted them again [pause] … slower.",
+      "Wait, what?  Two   spaces & a <tag>.",
+      "[whistles]",
+    ]) expect(shown(saidWords(line))).toBe(stripTags(line));
+  });
+  test("each word has the number lineParts gives its part, a tag counting as one", () => {
+    expect(parts(saidWords("Go [sighs] home now"))).toEqual(["0:Go", "2:home", "3:now"]);
+  });
+  test("the words one of your own faces stands for share one part", () => {
+    expect(parts(saidWords("Oh no that hurts", [{ face: ":(", at: 1, n: 2 }]))).toEqual(["0:Oh", "1:no", "1:that", "2:hurts"]);
+  });
+});
