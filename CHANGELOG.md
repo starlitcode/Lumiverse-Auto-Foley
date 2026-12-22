@@ -22,6 +22,8 @@ _2026-12-22_
 - **Named scripts left less room for new ones.** Saved audio keeps the 300 newest scripts, and the ones you named or put in a folder counted toward that. They no longer count.
 - **Large saves and imports did not arrive.** Lumiverse takes at most 4 MB in one message. A cast with many pictures, a font or a sound close to 3 MB, or a full backup with many pictures could be larger, and never reached your account. They are now sent in parts.
 - **Chats switched off could come back on.** With more than 500 switched off, the oldest was forgotten. Every one is now remembered.
+- **Who is voiced could say "No chat is open" in an open chat.** With the list open, it was not filled again when you went from the home screen back into the same chat, so you had to press **Who is voiced** to see anyone. It also kept showing a chat's people after you left for the home screen. It now follows the chat on screen.
+- **Fixed again: the floating player moved up as Who is voiced opened.** 1.34.0 said it moves up only when the list will not fit below it. With Lumiverse's **UI Scale** below 100%, it still moved up when there was plenty of room, since Foley took the screen for smaller than it is. Above 100%, the player could run past the bottom of the screen. At any scale, it could also jump a few pixels near an edge. Now it stays where it is when the list fits.
 
 ---
 

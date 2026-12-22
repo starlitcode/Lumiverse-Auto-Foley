@@ -17313,31 +17313,37 @@ export function setup(ctx: Ctx, overrides?: any) {
     widget.setSize(w, h);
     widgetWH = { w, h };
   }
+  // Lumiverse draws a widget at least this many CSS pixels from every edge of
+  // the screen. A widget asked to go closer is drawn further in than asked, and
+  // the open player would jump by the difference.
+  const WIDGET_EDGE = 12;
   // The top an open player keeps, or -1 while it is still opening, while it
   // grows up from a button low on the screen, or when less than a third of
   // the screen is left below it, as after the phone is turned.
   function keptTop(vh: number, d: number): number {
     if (!playerOpen || !floatHome || !placedAt || opening || playerMoving) return -1;
     if (floatHome.y + d / 2 > vh / 2) return -1;
-    return vh - placedAt.y - 8 >= vh / 3 ? placedAt.y : -1;
+    return vh - placedAt.y - WIDGET_EDGE >= vh / 3 ? placedAt.y : -1;
+  }
+  // Lumiverse's UI Scale zooms the page's body, and it gives the scale in a
+  // variable of its own. A widget is sized and placed in CSS pixels, so the
+  // screen is its size in screen pixels divided by this.
+  function uiScale(): number {
+    const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lumiverse-ui-scale'));
+    return z > 0 ? z : 1;
   }
   function fitWidget() {
     if (!widget || !floatBox || holdSize) return;
     let topKept = -1;
     const d = widgetSize;
-    // Lumiverse's UI Scale zooms the page, so the screen is this many CSS
-    // pixels wide and tall.
-    let zoom = 1;
-    try {
-      zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-    } catch (_) {}
+    const zoom = uiScale();
     const vw = (window.innerWidth || 360) / zoom;
     const vh = (window.innerHeight || 640) / zoom;
     let w = d;
     let h = d;
     if (playerOpen) {
       const card = floatBox.querySelector('.af-pl') as HTMLElement | null;
-      w = Math.min(PLAYER_W, vw - 16);
+      w = Math.min(PLAYER_W, vw - WIDGET_EDGE * 2);
       // A card taller than the screen scrolls inside itself. It is given
       // its width before it is measured, as a least width too, since the box
       // it sits in shrinks it: just after it opens, the widget is still the
@@ -17347,8 +17353,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       // is, and a part that opens past the bottom of the screen, such as Who
       // is voiced, scrolls inside the card. Moved to fit, the whole player
       // jumped up when a part opened and down when it closed.
-      const room = vh - (topKept = keptTop(vh, d)) - 8;
-      const most = topKept >= 0 ? Math.floor(room) : Math.floor(vh - 16);
+      const room = vh - (topKept = keptTop(vh, d)) - WIDGET_EDGE;
+      const most = topKept >= 0 ? Math.floor(room) : Math.floor(vh - WIDGET_EDGE * 2);
       if (card) {
         card.style.maxHeight = most + 'px';
         card.style.width = card.style.minWidth = w + 'px';
@@ -17371,8 +17377,8 @@ export function setup(ctx: Ctx, overrides?: any) {
           wantX = floatHome.x + d / 2 > vw / 2 ? floatHome.x + d - w : floatHome.x;
           wantY = floatHome.y + d / 2 > vh / 2 ? floatHome.y + d - h : floatHome.y;
         }
-        const x = Math.round(Math.max(8, Math.min(wantX, vw - w - 8)));
-        const y = topKept >= 0 ? topKept : Math.round(Math.max(8, Math.min(wantY, vh - h - 8)));
+        const x = Math.round(Math.max(WIDGET_EDGE, Math.min(wantX, vw - w - WIDGET_EDGE)));
+        const y = topKept >= 0 ? topKept : Math.round(Math.max(WIDGET_EDGE, Math.min(wantY, vh - h - WIDGET_EDGE)));
         // Lumiverse keeps a widget inside the screen. A size that does not
         // fit where the widget is moves it there and then, and a move is
         // drawn on its next render, so the widget showed for a frame in the
@@ -17447,13 +17453,6 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     opening = null;
     stopOpeningSeen();
-    const zoomNow = () => {
-      try {
-        return parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-      } catch (_) {
-        return 1;
-      }
-    };
     const still = calm() || !floatBox || typeof (document.body as any).animate !== 'function';
     if (open) {
       const from = !still && floatBtn ? floatBtn.getBoundingClientRect() : null;
@@ -17469,7 +17468,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       drawFloat();
       const card = floatBox ? (floatBox.querySelector('.af-pl') as HTMLElement | null) : null;
       if (!card || !from) return;
-      const z = zoomNow();
+      const z = uiScale();
       const r0 = from.width / 2 / z;
       try {
         playerMoving = card.animate([{ clipPath: 'circle(' + r0 + 'px at ' + r0 + 'px ' + r0 + 'px)' }, { clipPath: 'circle(' + r0 + 'px at ' + r0 + 'px ' + r0 + 'px)' }], {
@@ -18020,12 +18019,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const at = placedAt;
     if (!widget || !at || typeof widget.moveTo !== 'function') return then();
     const goal = (): number => {
-      let zoom = 1;
-      try {
-        zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-      } catch (_) {}
       const n = need();
-      return n > 0 ? Math.max(8, Math.round((window.innerHeight || 640) / zoom - 8 - n)) : Infinity;
+      // One pixel more than the card, which is how tall fitWidget makes it.
+      return n > 0 ? Math.max(WIDGET_EDGE, Math.floor((window.innerHeight || 640) / uiScale() - WIDGET_EDGE - n - 1)) : Infinity;
     };
     let want = goal();
     let from = at.y;
@@ -18040,13 +18036,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         widget.moveTo(x, y);
       } catch (_) {}
       const card = floatBox ? (floatBox.querySelector('.af-pl') as HTMLElement | null) : null;
-      if (card) {
-        let zoom = 1;
-        try {
-          zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-        } catch (_) {}
-        card.style.maxHeight = Math.floor((window.innerHeight || 640) / zoom - y - 8) + 'px';
-      }
+      if (card) card.style.maxHeight = Math.floor((window.innerHeight || 640) / uiScale() - y - WIDGET_EDGE) + 'px';
     };
     if (calm()) {
       put(want);
@@ -18080,17 +18070,12 @@ export function setup(ctx: Ctx, overrides?: any) {
   // that shrank first. It is fitted to the card once the move has ended.
   function holdPlayerTall() {
     if (!widget) return;
-    let zoom = 1;
-    try {
-      zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-    } catch (_) {}
+    const zoom = uiScale();
     const vh = (window.innerHeight || 640) / zoom;
     try {
-      let top = 8;
-      if (typeof widget.getPosition === 'function') top = Number(widget.getPosition().y) || 8;
-      const card = floatBox ? (floatBox.querySelector('.af-pl') as HTMLElement | null) : null;
-      const now = card ? Math.ceil(card.offsetHeight) + 1 : 0;
-      sizeWidget(Math.min(PLAYER_W, (window.innerWidth || 360) / zoom - 16), Math.max(now, Math.floor(vh - top - 8)));
+      let top = WIDGET_EDGE;
+      if (typeof widget.getPosition === 'function') top = Number(widget.getPosition().y) || WIDGET_EDGE;
+      sizeWidget(Math.min(PLAYER_W, (window.innerWidth || 360) / zoom - WIDGET_EDGE * 2), Math.floor(vh - top - WIDGET_EDGE));
     } catch (_) {}
     holdSize = true;
     if (holdTimer) {
@@ -18136,6 +18121,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   let everyoneOpen = false;
   const REST_FOLD_OVER = 3;
   let castFor: Script | null | undefined;
+  let castChat = '';
   function inScript(sc: Script | null): string[] {
     const ids: string[] = [];
     for (const l of (sc && Array.isArray(sc.lines) ? sc.lines : []) as Line[]) {
@@ -18290,6 +18276,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     box.innerHTML = '';
     const sc = currentScript();
     castFor = sc;
+    castChat = activeChatId();
     const all = castInOrder();
     const ids = inScript(sc);
     const asked = heardHere();
@@ -18571,8 +18558,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       const isOn = k === 'narrate' ? S.narration === 'read' : !!S[k];
       if ((b as HTMLInputElement).checked !== isOn) (b as HTMLInputElement).checked = isOn;
     });
-    // A new message brings its own people to the top of Who is voiced.
-    if (levelsOpen && currentScript() !== castFor) {
+    // A new message brings its own people to the top of Who is voiced, and
+    // another chat brings its own list.
+    if (levelsOpen && (currentScript() !== castFor || activeChatId() !== castChat)) {
       const cast = q('cast');
       if (cast) {
         fillCast(cast);
@@ -18606,14 +18594,14 @@ export function setup(ctx: Ctx, overrides?: any) {
   function raiseWidget() {
     if (widget) return;
     const d = Math.min(96, Math.max(28, Math.round(Number(S.widgetSize) || 44)));
-    const vw = window.innerWidth || 360;
-    const vh = window.innerHeight || 640;
+    const vw = (window.innerWidth || 360) / uiScale();
+    const vh = (window.innerHeight || 640) / uiScale();
     const at = floatAt();
     playerOpen = !!(at && at.open);
     levelsOpen = !!(at && at.levels);
     // Never moved, it starts lower on the left than Auto Refine's button,
     // which starts at 160, so the two do not land on top of each other.
-    const start = at ? { x: Math.max(8, Math.min(at.x, vw - d - 8)), y: Math.max(8, Math.min(at.y, vh - d - 8)) } : { x: 16, y: Math.max(16, Math.min(240, vh - d - 8)) };
+    const start = at ? { x: Math.max(WIDGET_EDGE, Math.min(at.x, vw - d - WIDGET_EDGE)), y: Math.max(WIDGET_EDGE, Math.min(at.y, vh - d - WIDGET_EDGE)) } : { x: 16, y: Math.max(16, Math.min(240, vh - d - WIDGET_EDGE)) };
     // Saved open, the place kept is the button's, and the player opens from it.
     floatHome = playerOpen ? { x: start.x, y: start.y } : null;
     try {
