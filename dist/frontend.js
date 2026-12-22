@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.34.0';
+const VERSION = '1.34.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -938,9 +938,6 @@ function hiddenWords(words, list) {
         }
     return out;
 }
-const SAY_MAX = 200;
-// How many characters each list holds: the one for everyone, and each
-// person's own.
 function sayList(text) {
     const out = [];
     for (const raw of String(text || '').split('\n')) {
@@ -952,7 +949,7 @@ function sayList(text) {
         if (from && to && /[\p{L}\p{N}]/u.test(from))
             out.push({ from, to });
     }
-    return out.slice(0, SAY_MAX);
+    return out;
 }
 // The text the voice is sent, with each word on a list said its own way.
 // Words are matched whole, and capitals do not matter. Lists come first to
@@ -3026,8 +3023,6 @@ const MOODS_BEFORE = [
     { id: 'romantic', name: 'Romantic', words: ['romantic', 'tender', 'tenderly', 'loving', 'lovingly', 'affectionate', 'affectionately', 'sultry', 'seductive', 'seductively', 'breathy', 'longing', 'adoring', 'flirtatious', 'flirty', 'intimate'] },
     { id: 'tense', name: 'Tense', words: ['tense', 'tensely', 'action', 'mysterious', 'urgent', 'urgently', 'strained', 'cold', 'coldly', 'flat', 'flatly', 'wary', 'warily', 'guarded', 'clipped', 'curt', 'curtly', 'grim', 'grimly'] },
 ];
-const MOODS_MAX = 40;
-const MOOD_WORDS_MAX = 30;
 const BUILT_IN_SCENE_MOODS = [
     { id: 'calm', name: 'Calm', about: 'Quiet and settled. Nothing is at stake.', search: 'calm ambient music' },
     { id: 'cozy', name: 'Cozy', about: 'Warm and safe, like a home or a friend nearby.', search: 'cozy acoustic music' },
@@ -3040,7 +3035,6 @@ const BUILT_IN_SCENE_MOODS = [
     { id: 'action', name: 'Action', about: 'Fights, chases and races against time.', search: 'action battle music' },
     { id: 'mysterious', name: 'Mysterious', about: 'Something hidden, strange or not yet known.', search: 'mysterious ambient music' },
 ];
-const SCENE_MOODS_MAX = 30;
 const EASES = [
     { id: 'gentle', label: 'Gentle', curve: [0.4, 0, 0.2, 1] },
     { id: 'ease', label: 'Ease', curve: [0.25, 0.1, 0.25, 1] },
@@ -3748,11 +3742,28 @@ export function setup(ctx, overrides) {
         const src = realS || S;
         return trying ? Object.assign({}, src, trying.before) : src;
     }
+    // A browser keeps about 5 MB for a whole site, less than a large cast with
+    // pictures can need. When it has no room, the copy here is kept without the
+    // cast's pictures. That copy is only for the moment before the account
+    // answers, and is never sent up in place of the account's.
+    let localWhole = true;
     function keepLocal() {
-        try {
-            localStorage.setItem(STORE_KEY, JSON.stringify(keptS()));
-        }
-        catch (_) { }
+        const all = keptS();
+        const put = (v) => {
+            try {
+                localStorage.setItem(STORE_KEY, JSON.stringify(v));
+                return true;
+            }
+            catch (_) {
+                return false;
+            }
+        };
+        const was = localWhole;
+        localWhole = put(all);
+        if (!localWhole)
+            put(Object.assign({}, all, { cast: (all.cast || []).map((m) => Object.assign({}, m, { picture: '' })) }));
+        if (was !== localWhole)
+            keepUnsent();
     }
     // ---- saves the account has not confirmed ----
     // Lumiverse drops a message to the backend, and says nothing, while the
@@ -3784,7 +3795,7 @@ export function setup(ctx, overrides) {
     catch (_) { }
     function keepUnsent() {
         try {
-            localStorage.setItem(UNSENT_KEY, JSON.stringify(unsentBase === null ? { seen: seenOnAccount } : { seen: seenOnAccount, base: unsentBase }));
+            localStorage.setItem(UNSENT_KEY, JSON.stringify(unsentBase === null || !localWhole ? { seen: seenOnAccount } : { seen: seenOnAccount, base: unsentBase }));
         }
         catch (_) { }
     }
@@ -3815,6 +3826,7 @@ export function setup(ctx, overrides) {
     let saveCount = 0;
     let unsentTries = 0;
     let saveWarned = false;
+    let bigWarned = false;
     // The pictures Undo or Redo in the Studio can still bring back. They are
     // sent with each save, so the backend keeps their files. Set once the
     // Studio's Undo is defined.
@@ -3854,7 +3866,16 @@ export function setup(ctx, overrides) {
             }, UNSENT_AGAIN_MS);
             timers.add(t);
         };
-        rpc({ type: 'save', settings: keptS(), hold: heldPics() }, 15000).then((r) => {
+        // Lumiverse closes the connection of a page it has more than 8 MB
+        // waiting for, and the account's answer holds all of the settings.
+        const kept = keptS();
+        if (!bigWarned && JSON.stringify(kept).length > 7000000) {
+            bigWarned = true;
+            const why = 'Your settings are close to 8 MB, the most Lumiverse can send to a page at once. Past that, Auto Foley may not load. The pictures on the Cast tab take the most room, so take some out.';
+            log(why, 'bad', 'setting');
+            notify('warning', why);
+        }
+        rpc({ type: 'save', settings: kept, hold: heldPics() }, 15000).then((r) => {
             if (r && r.type === 'failed') {
                 lost(String(r.error || 'Your settings could not be saved to your account.'));
                 again();
@@ -3878,7 +3899,7 @@ export function setup(ctx, overrides) {
                 renderTab();
             }
         }, () => {
-            lost('Auto Foley could not save your settings to your account: the backend did not answer. They are kept in this browser, sent again, and sent up the next time Lumiverse loads.');
+            lost('Auto Foley could not save your settings to your account: the backend did not answer. ' + (localWhole ? 'They are kept in this browser, sent again, and sent up the next time Lumiverse loads.' : 'They are sent again. They are too large for this browser to keep, so do not close this page yet.'));
             again();
         });
     }
@@ -4069,6 +4090,20 @@ export function setup(ctx, overrides) {
         }));
     }
     catch (_) { }
+    // Lumiverse takes a message to the backend of up to 4 MB. A longer one,
+    // such as the settings with many pictures in the cast or a file being
+    // imported, never arrives. So a long one is sent as parts of its text,
+    // which the backend puts together.
+    const PART_CHARS = 1000000;
+    function post(msg) {
+        const text = JSON.stringify(msg);
+        if (text.length <= PART_CHARS)
+            return ctx.sendToBackend(msg);
+        const id = rid('p');
+        const n = Math.ceil(text.length / PART_CHARS);
+        for (let i = 0; i < n; i++)
+            ctx.sendToBackend({ type: 'part', id, requestId: msg.requestId, i, n, text: text.slice(i * PART_CHARS, (i + 1) * PART_CHARS) });
+    }
     // A request to the backend. It gives up after timeoutMs with no answer.
     // A backend that says it is still working starts that wait again, so a
     // long job, such as a slow Director asked twice, is not given up on while
@@ -4104,7 +4139,7 @@ export function setup(ctx, overrides) {
             if (askAgain)
                 entry.again = () => {
                     try {
-                        ctx.sendToBackend(Object.assign({ requestId }, msg));
+                        post(Object.assign({ requestId }, msg));
                     }
                     catch (_) { }
                 };
@@ -4112,7 +4147,7 @@ export function setup(ctx, overrides) {
             // request it had. Each one still waiting is sent to it again.
             entry.resend = () => {
                 try {
-                    ctx.sendToBackend(Object.assign({ requestId }, msg));
+                    post(Object.assign({ requestId }, msg));
                 }
                 catch (_) { }
                 if (entry.arm)
@@ -4120,7 +4155,7 @@ export function setup(ctx, overrides) {
             };
             pending.set(requestId, entry);
             try {
-                ctx.sendToBackend(Object.assign({ requestId }, msg));
+                post(Object.assign({ requestId }, msg));
             }
             catch (e) {
                 pending.delete(requestId);
@@ -4543,7 +4578,6 @@ export function setup(ctx, overrides) {
     // temporary chat is held only while the page is open, since its id is
     // never seen again once it closes.
     const tempOff = new Set();
-    const CHATS_OFF_CAP = 500;
     function chatIsOff(id) {
         if (!id)
             return false;
@@ -6098,7 +6132,7 @@ export function setup(ctx, overrides) {
     }
     function setCutOut(sh, ks) {
         const hand = sh.sceneHand || (sh.sceneHand = { cuts: {}, backs: {} });
-        hand.out = Array.from(new Set(ks)).sort((a, b) => a - b).slice(0, 400);
+        hand.out = Array.from(new Set(ks)).sort((a, b) => a - b);
         if (!hand.out.length)
             delete hand.out;
     }
@@ -9607,7 +9641,6 @@ export function setup(ctx, overrides) {
         }
         drawNotes(g, st, t, intro, total, fadeOut);
     }
-    const MARKS_MAX = 5;
     const MARK_PLACES = [
         { id: 'tl', label: 'Top left' },
         { id: 'tr', label: 'Top right' },
@@ -9654,7 +9687,6 @@ export function setup(ctx, overrides) {
         const edge = Math.min(1, (t - a) / 0.4, (b - t) / 0.4);
         return edge <= 0 ? 0 : strength * Math.min(1, edge);
     }
-    const STICKERS_MAX = 20;
     const BLENDS = [
         { id: 'normal', label: 'Normal', help: 'Drawn as it is.' },
         { id: 'multiply', label: 'Multiply', help: 'Darkens: white parts vanish, dark parts stay.' },
@@ -11396,7 +11428,7 @@ export function setup(ctx, overrides) {
                 const group = meta.group === true || meta.group === 1;
                 const ids = group && Array.isArray(meta.character_ids) ? meta.character_ids.filter((x) => typeof x === 'string' && x) : c && c.character_id ? [String(c.character_id)] : [];
                 const list = [];
-                for (const cid of ids.slice(0, 30)) {
+                for (const cid of ids) {
                     const cr = await api('/characters/' + encodeURIComponent(cid));
                     if (!cr.ok)
                         return { list, why: await hostTrouble(cr, 'Reading a character’s expressions') };
@@ -19081,7 +19113,7 @@ export function setup(ctx, overrides) {
                 read = true;
                 temporary = !!(c && c.metadata && c.metadata.temporary === true);
                 if (!temporary) {
-                    for (const n of await characterNames(chatCharacterIds(c).slice(0, 16))) {
+                    for (const n of await characterNames(chatCharacterIds(c))) {
                         const who = memberFor(n);
                         if (who)
                             add(who);
@@ -22099,8 +22131,7 @@ export function setup(ctx, overrides) {
                         const v = words.value
                             .split('\n')
                             .map((x) => x.trim().toLowerCase().slice(0, 40))
-                            .filter((x, i, all) => x && all.indexOf(x) === i)
-                            .slice(0, MOOD_WORDS_MAX);
+                            .filter((x, i, all) => x && all.indexOf(x) === i);
                         words.value = v.join('\n');
                         const mine = own().find((x) => x.id === mood.id);
                         if (mine)
@@ -22154,8 +22185,6 @@ export function setup(ctx, overrides) {
                 const tools = el('<div class="af-row"></div>');
                 const add = button('Add a mood', () => {
                     const all = own();
-                    if (all.length >= MOODS_MAX)
-                        return;
                     let id = '';
                     do
                         id = 'm' + Math.random().toString(36).slice(2, 9);
@@ -22168,7 +22197,6 @@ export function setup(ctx, overrides) {
                     focusField(fresh);
                 });
                 add.setAttribute('data-af-mood-add', '');
-                add.disabled = list.length >= MOODS_MAX;
                 const back = button('Back to built-in', async () => {
                     if (!Array.isArray(S.moodList) || !S.moodList.length) {
                         sayLine(said, 'The moods are already the built-in ones. Nothing changed.', true);
@@ -22327,8 +22355,6 @@ export function setup(ctx, overrides) {
                 const tools = el('<div class="af-row af-wrap"></div>');
                 const add = button('Add a mood', () => {
                     const all = own();
-                    if (all.length >= SCENE_MOODS_MAX)
-                        return;
                     let id = '';
                     do
                         id = 'm' + Math.random().toString(36).slice(2, 9);
@@ -22343,7 +22369,6 @@ export function setup(ctx, overrides) {
                     focusField(body.querySelector('[data-af-scenemood="' + id + '"] [data-af-scenemoodname]'));
                 });
                 add.setAttribute('data-af-scenemood-add', '');
-                add.disabled = list.length >= SCENE_MOODS_MAX;
                 const back = button('Back to built-in', async () => {
                     if (!Array.isArray(S.sceneMoodList) || !S.sceneMoodList.length) {
                         say('The scene moods are already the built-in ones. Nothing changed.', false, true);
@@ -22682,7 +22707,7 @@ export function setup(ctx, overrides) {
                 });
             g1.appendChild(nameRow);
             g1.appendChild(text('Also called', (m.aliases || []).join(', '), (v) => {
-                m.aliases = v.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 12);
+                m.aliases = v.split(',').map((x) => x.trim()).filter(Boolean);
                 save();
             }, 'Tam, Captain Reyke', 'Other names the story uses for them, such as a first name, nickname or title. Separate them with commas.'));
             g1.appendChild(select('Who they are', [
@@ -24251,7 +24276,7 @@ export function setup(ctx, overrides) {
                 listBox.appendChild(el('<div class="af-empty">' + (sounds.length ? 'No sound matches.' : 'No sounds yet. Sounds found or made as effects are saved here, and you can upload your own.') + '</div>'));
                 return;
             }
-            for (const s of shown.slice(0, 200))
+            for (const s of shown)
                 listBox.appendChild(soundRow(s));
         };
         search.addEventListener('input', () => {
@@ -24741,8 +24766,6 @@ export function setup(ctx, overrides) {
             return id;
         };
         const add = button('Add a background', () => {
-            if (list.length >= 12)
-                return;
             const nb = { id: fresh(), name: 'Background ' + (list.length + 1), kind: 'dark', color: '', fill: 'solid', stops: ['#2a1f3d'], dir: 'down', dim: 40, blur: 0, shapes: [], use: 'match', moods: [], places: [] };
             list.push(nb);
             backEditId = nb.id;
@@ -24750,10 +24773,7 @@ export function setup(ctx, overrides) {
             after(true);
         });
         add.setAttribute('data-af-back-act', 'add');
-        add.disabled = list.length >= 12;
         const dup = button('Duplicate', async () => {
-            if (list.length >= 12)
-                return;
             const nb = JSON.parse(JSON.stringify(bk));
             nb.id = fresh();
             nb.name = (bk.name + ' copy').slice(0, 40);
@@ -24783,7 +24803,6 @@ export function setup(ctx, overrides) {
             after(true);
         });
         dup.setAttribute('data-af-back-act', 'dup');
-        dup.disabled = list.length >= 12;
         const del = button('Delete', async () => {
             if (list.length < 2)
                 return;
@@ -24890,8 +24909,7 @@ export function setup(ctx, overrides) {
                 bk.places = places.value
                     .split('\n')
                     .map((x) => x.trim().toLowerCase().slice(0, 40))
-                    .filter((x, i, all) => x && all.indexOf(x) === i)
-                    .slice(0, 20);
+                    .filter((x, i, all) => x && all.indexOf(x) === i);
                 places.value = bk.places.join('\n');
                 set({ videoBacks: list.slice() });
                 studioBuild(false);
@@ -25298,7 +25316,6 @@ export function setup(ctx, overrides) {
         { id: 'torii', label: 'Torii gate' },
         { id: 'wolf', label: 'Howling wolf' },
     ];
-    const SHAPES_MAX = 40;
     // Whether the Background is set to a design while the Studio is drawn, so
     // presses on the preview change shapes.
     let designing = false;
@@ -25447,8 +25464,6 @@ export function setup(ctx, overrides) {
         box.appendChild(pickRow);
         const add = button('Add the shape', () => {
             const list = shapesNow();
-            if (list.length >= SHAPES_MAX)
-                return;
             const sh = newShape(addKind);
             list.push(sh);
             designSel = sh.id;
@@ -25516,13 +25531,10 @@ export function setup(ctx, overrides) {
         const list = shapesNow();
         if (designSel && !list.some((x) => x.id === designSel))
             designSel = '';
-        r.add.disabled = list.length >= SHAPES_MAX;
         paintPaste();
         r.said.textContent = !list.length
             ? 'No shapes yet. The background is the color above.'
-            : list.length >= SHAPES_MAX
-                ? 'This design has ' + SHAPES_MAX + ' shapes, which is the most there can be.'
-                : 'From the back to the front. Pick one to change it.';
+            : 'From the back to the front. Pick one to change it.';
         r.list.replaceChildren();
         list.forEach((sh, n) => {
             const b = button(shapeName(sh, n), () => {
@@ -25694,7 +25706,7 @@ export function setup(ctx, overrides) {
         else if (sh.lock)
             lockRow.appendChild(plainNote('Locked: it cannot be moved, sized, turned, flipped or deleted.'));
         r.editor.appendChild(lockRow);
-        itemActs(r.editor, 'data-af-shape-act', shapesNow(), sh, SHAPES_MAX);
+        itemActs(r.editor, 'data-af-shape-act', shapesNow(), sh);
         const centers = el('<div class="af-row af-wrap"></div>');
         const cx = button('Center across', () => {
             sh.x = 0.5;
@@ -25739,7 +25751,7 @@ export function setup(ctx, overrides) {
     }
     // The buttons under a picked shape or sticker: copies, then its place
     // among the others, front to back.
-    function itemActs(box, attr, list, it, max) {
+    function itemActs(box, attr, list, it) {
         const at = list.indexOf(it);
         const row = (acts) => {
             const r = el('<div class="af-row af-wrap"></div>');
@@ -25753,7 +25765,7 @@ export function setup(ctx, overrides) {
             box.appendChild(r);
         };
         row([
-            ['Duplicate', 'dup', MOD + '+D', list.length >= max],
+            ['Duplicate', 'dup', MOD + '+D', false],
             ['Copy', 'copy', MOD + '+C', false],
             ['Cut', 'cut', MOD + '+X', false],
             ['Delete', 'delete', 'Delete', false],
@@ -25782,9 +25794,9 @@ export function setup(ctx, overrides) {
         const dr = designRefs;
         const kind = itemClip ? itemClip.kind : '';
         if (sr)
-            sr.paste.disabled = kind !== 'sticker' || stickersNow().length >= STICKERS_MAX;
+            sr.paste.disabled = kind !== 'sticker';
         if (dr)
-            dr.paste.disabled = kind !== 'shape' || (backNow().shapes || []).length >= SHAPES_MAX;
+            dr.paste.disabled = kind !== 'shape';
     }
     // A shape or a sticker just added or copied comes into the list, and the
     // boxes for it open under the list when none were open, the way a delete
@@ -25861,8 +25873,6 @@ export function setup(ctx, overrides) {
             return true;
         }
         if (what === 'dup') {
-            if (all.length >= SHAPES_MAX)
-                return false;
             const copy = { ...sh, stops: (sh.stops || []).slice(), id: rid('sh').replace(/[^a-z0-9]/gi, '').slice(0, 24), x: Math.min(1.5, sh.x + 0.03), y: Math.min(1.5, sh.y + 0.03) };
             all.splice(at + 1, 0, copy);
             designSel = copy.id;
@@ -25944,8 +25954,6 @@ export function setup(ctx, overrides) {
         if (!c || !designing || !clipFits())
             return false;
         const list = shapesNow();
-        if (list.length >= (c.kind === 'sticker' ? STICKERS_MAX : SHAPES_MAX))
-            return false;
         c.n++;
         const off = Math.min(10, c.n) * 0.03;
         const copy = JSON.parse(JSON.stringify(c.item));
@@ -25981,7 +25989,7 @@ export function setup(ctx, overrides) {
             }
             stickerPics.set(copy.id, await loadImage(c.picture));
             stickerAsked.set(copy.id, Promise.resolve());
-            if (editKind !== 'stickers' || stickersNow().length >= STICKERS_MAX)
+            if (editKind !== 'stickers')
                 return;
             stickersNow().push(copy);
             designSel = copy.id;
@@ -26033,7 +26041,7 @@ export function setup(ctx, overrides) {
     }
     async function addSticker() {
         const r = stickerRefs;
-        if (!r || stickersNow().length >= STICKERS_MAX)
+        if (!r)
             return;
         const say = (t, bad) => {
             if (bad)
@@ -26145,8 +26153,6 @@ export function setup(ctx, overrides) {
             redrawDesign();
             return;
         }
-        if (stickersNow().length >= STICKERS_MAX)
-            return;
         await loadStickerPic(k.id);
         let picture = '';
         try {
@@ -26216,13 +26222,10 @@ export function setup(ctx, overrides) {
         const list = stickersNow();
         if (designSel && !list.some((x) => x.id === designSel))
             designSel = '';
-        r.add.disabled = list.length >= STICKERS_MAX;
         paintPaste();
         r.said.textContent = !list.length
             ? 'No stickers yet.'
-            : list.length >= STICKERS_MAX
-                ? 'This look has ' + STICKERS_MAX + ' stickers, which is the most there can be.'
-                : 'From the back to the front. Pick one to change it.';
+            : 'From the back to the front. Pick one to change it.';
         r.list.replaceChildren();
         list.forEach((k, n) => {
             const b = button(stickerName(k, n), () => {
@@ -26400,7 +26403,7 @@ export function setup(ctx, overrides) {
         else if (k.lock)
             lockRow.appendChild(plainNote('Locked: it cannot be moved, sized, turned, flipped or deleted.'));
         r.editor.appendChild(lockRow);
-        itemActs(r.editor, 'data-af-sticker-act', list, k, STICKERS_MAX);
+        itemActs(r.editor, 'data-af-sticker-act', list, k);
         r.editor.appendChild(toggle('Snap while moving', 'On by default. A sticker snaps to the middle, the edges, the thirds and the other stickers, with a thin line. Hold Alt, or Option on a Mac, to move it freely.', 'studioSnap'));
         if (!k.cover)
             r.editor.appendChild(keepShapeRow());
@@ -27259,7 +27262,6 @@ export function setup(ctx, overrides) {
         'videoNameShadow', 'videoNameShadowInk', 'videoNameShadowDark', 'videoNameShadowSoft', 'videoNameShadowFar', 'videoEdges', 'videoEdgeColor', 'videoMove', 'videoMoveSecs',
         'videoAnims', 'videoTitleOn', 'videoFadeIn', 'videoFadeOut', 'videoOpenFrom', 'videoEndTo', 'videoCaptions',
     ];
-    const LOOKS_MAX = 20;
     // A look holds one background: the one in use, with its design and
     // settings. The rest of the list is not part of a look.
     function lookNow() {
@@ -27291,10 +27293,8 @@ export function setup(ctx, overrides) {
         const at = list.findIndex((b) => b.id === copy.id);
         if (at >= 0)
             list[at] = copy;
-        else if (list.length < 12)
-            list.push(copy);
         else
-            list[list.findIndex((b) => b.id === backDefault().id)] = copy;
+            list.push(copy);
         return { videoBacks: list, videoBackPick: copy.id };
     }
     const sameBack = (a) => !a || JSON.stringify(backDefault()) === JSON.stringify(a);
@@ -27370,8 +27370,6 @@ export function setup(ctx, overrides) {
                 if (!m)
                     return;
                 const next = Object.assign({}, S.videoPersonColors || {});
-                if (Object.keys(next).length >= 60)
-                    return;
                 next[pick] = videoHex(m.kind);
                 set({ videoPersonColors: next });
                 drawPeople();
@@ -27631,8 +27629,6 @@ export function setup(ctx, overrides) {
             // Duplicate puts a copy right after this one. A picture is saved
             // again under the copy's own id, so each can change on its own.
             const dup = button('Duplicate', async () => {
-                if (list.length >= MARKS_MAX)
-                    return;
                 let id = '';
                 do
                     id = 'w' + Math.random().toString(36).slice(2, 9);
@@ -27658,7 +27654,6 @@ export function setup(ctx, overrides) {
                 arrive(box.querySelector('[data-af-mark="' + id + '"]'));
             });
             dup.setAttribute('data-af-markdup', m.id);
-            dup.disabled = list.length >= MARKS_MAX;
             const row = el('<div class="af-row af-wrap"></div>');
             row.appendChild(dup);
             row.appendChild(del);
@@ -27666,8 +27661,6 @@ export function setup(ctx, overrides) {
             box.appendChild(card);
         });
         const add = button('Add a watermark', () => {
-            if (list.length >= MARKS_MAX)
-                return;
             let id = '';
             do
                 id = 'w' + Math.random().toString(36).slice(2, 9);
@@ -27678,7 +27671,6 @@ export function setup(ctx, overrides) {
             arrive(box.querySelector('[data-af-mark="' + id + '"]'));
         });
         add.setAttribute('data-af-markadd', '');
-        add.disabled = list.length >= MARKS_MAX;
         const r = el('<div class="af-row"></div>');
         r.appendChild(add);
         box.appendChild(r);
@@ -31781,7 +31773,7 @@ export function setup(ctx, overrides) {
             for (const k of LOOK_KEYS)
                 look[k] = JSON.parse(JSON.stringify(S[k] === undefined ? DEFAULTS[k] : S[k]));
             look.videoBack1 = JSON.parse(JSON.stringify(backDefault()));
-            const looks = (Array.isArray(S.videoLooks) ? S.videoLooks : []).slice(0, LOOKS_MAX - 1);
+            const looks = (Array.isArray(S.videoLooks) ? S.videoLooks : []);
             quietSet({ videoLooks: looks.concat([{ id: rid('lk'), name: ('My look before ' + t.name).slice(0, 60), look }]) });
         }
         set(Object.assign(templateLook(t), { templatesSeen: TEMPLATES_MARK }));
@@ -32486,10 +32478,6 @@ export function setup(ctx, overrides) {
                 sayLine(said, 'Type a name for the look first.');
                 return;
             }
-            if (looks.length >= LOOKS_MAX) {
-                sayLine(said, 'Twenty looks is the most that can be saved. Delete one first.');
-                return;
-            }
             const lookId = rid('lk');
             set({ videoLooks: looks.concat([{ id: lookId, name: n, look: lookNow() }]) });
             drawLooks(box);
@@ -32932,8 +32920,6 @@ export function setup(ctx, overrides) {
         });
         make.setAttribute('data-af-projectnew', '');
         const folder = button('New folder', () => {
-            if (projectFolders().length >= 30)
-                return sayLine(said, 'There are 30 folders, which is the most there can be.');
             const id = rid('fd');
             set({ projectFolders: projectFolders().concat([{ id, name: 'Folder ' + (projectFolders().length + 1), open: true }]) });
             drawList();
@@ -33187,7 +33173,7 @@ export function setup(ctx, overrides) {
         return why ? why + ' Its look is open. Undo puts your look back.' : '';
     }
     function videosCard() {
-        const c = card('Videos you made', 'The last 30 videos made in the Studio, with the look each used. The video files are not kept.');
+        const c = card('Videos you made', 'The videos made in the Studio, with the look each used. The video files are not kept.');
         c.setAttribute('data-af-videosmade', '');
         const said = el('<div class="af-status" data-af="videosaid" aria-live="polite"></div>');
         // How many videos there are, which the line says when nothing else.
@@ -34858,7 +34844,7 @@ export function setup(ctx, overrides) {
                 },
                 { kind: 'say', title: 'Compare side by side', sec: 'templates', at: ['[data-af-section] .af-btn'], text: 'Compare side by side shows two to four choices at once on the same frame. Press a picture to use it. It is also under Saved looks, Background, and the font in Shape and words.' },
                 { kind: 'say', title: 'Shape and words', sec: 'shape', at: PART, text: 'Shape picks Wide for a screen, Tall for a phone held upright, or Square. Under it are the font, the size and the fill of the words, and where they show.' },
-                { kind: 'say', title: 'Your own fonts', sec: 'shape', at: PART, text: 'Add a font adds a font file from your device. Check that its license allows videos you post. You can keep up to 8 fonts.' },
+                { kind: 'say', title: 'Your own fonts', sec: 'shape', at: PART, text: 'Add a font adds a font file from your device. Check that its license allows videos you post. You can keep as many as you like.' },
                 { kind: 'say', title: 'Speakers', sec: 'speakers', at: PART, text: 'Here you choose how each speaker shows: a name, a picture and its shape, a border or none, and the colors. The two Move boxes put the pictures anywhere. Show names off keeps names out of the video and the file names.' },
                 { kind: 'say', title: 'Background', sec: 'background', at: PART, text: 'Pick a color, gradient or picture to go behind the words. You can keep several backgrounds, and give each scene its own.' },
                 { kind: 'say', title: 'Title and ending', sec: 'title', at: PART, text: 'Type a title to show at the start. Pick its color, its style, such as a line under it or a box behind it, and where it sits. How long the ending lasts, and what shows behind the opening and the ending, is here too.' },
@@ -34949,7 +34935,7 @@ export function setup(ctx, overrides) {
                 { kind: 'say', title: 'Where did my old message go?', text: 'Saved audio keeps messages played while Keep saved audio is on, up to the size set there. The oldest are deleted first. Give one a name or a folder to keep it.' },
                 { kind: 'say', title: 'Can I get an MP3?', text: 'Download audio saves a WAV file, which keeps the sound exactly. Any audio converter turns it into an MP3.' },
                 { kind: 'say', title: 'Can I keep a name out?', text: 'Yes. Hide and bleep words covers it on screen and bleeps it in the sound. Show names, under Speakers, takes the names off the screen.' },
-                { kind: 'say', title: 'I lost my look.', text: 'Undo takes back changes one step at a time. A template you only tried was never saved. Videos you made can bring back the look of any of your last 30 videos.' },
+                { kind: 'say', title: 'I lost my look.', text: 'Undo takes back changes one step at a time. A template you only tried was never saved. Videos you made can bring back the look of any video you made.' },
                 { kind: 'say', title: 'How do I make the fades slower?', text: 'Under Title and ending, raise The opening, in seconds, or The ending, in seconds. A higher number fades more slowly. The opening fades over the start, so it adds no time. The ending comes after the last line, so it makes the video that much longer. 0 starts or ends at once.' },
                 { kind: 'say', title: 'Is my work saved?', text: 'Yes. Every setting is saved to your account as you change it, and it is the same on every device.' },
                 { kind: 'say', title: 'Still stuck?', text: 'Then read the Studio guide on GitHub, linked from the drawer’s Studio tab. It has every part in detail. Ask for help only after that.' },
@@ -36905,7 +36891,7 @@ export function setup(ctx, overrides) {
             const list = (Array.isArray(S.chatsOff) ? S.chatsOff : []).filter((x) => x !== id);
             if (off)
                 list.push(id);
-            set({ chatsOff: list.slice(-CHATS_OFF_CAP) });
+            set({ chatsOff: list });
         }
         if (off && id === activeChatId()) {
             if (busyMessage)
@@ -37762,7 +37748,7 @@ export function setup(ctx, overrides) {
                 if (id && list.indexOf(id) < 0)
                     list.push(id);
             }
-            S.chatsOff = list.slice(-CHATS_OFF_CAP);
+            S.chatsOff = list;
             took.push('the chats switched off');
         }
         // Pictures, fonts and projects are put back by the backend, which never
@@ -37812,7 +37798,7 @@ export function setup(ctx, overrides) {
             for (const f of files.folders) {
                 const id = String((f && f.id) || '').slice(0, 40).replace(/[^a-z0-9_-]/gi, '');
                 const name = String((f && f.name) || '').slice(0, 60).trim();
-                if (!id || !name || here.some((x) => x.id === id) || here.length >= 30)
+                if (!id || !name || here.some((x) => x.id === id))
                     continue;
                 here.push({ id, name, open: !(f && f.open === false) });
                 folders++;

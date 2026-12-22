@@ -573,7 +573,21 @@ window.__ctx = {
   },
   permissions: { getGranted: async () => (window.__granted || ['generation', 'decisions', 'cors_proxy', 'ui_panels', 'app_manipulation', 'chats', 'characters', 'personas']).slice() },
   events: { on(name, fn) { (listeners[name] = listeners[name] || []).push(fn); return () => { listeners[name] = listeners[name].filter((f) => f !== fn); }; } },
-  sendToBackend(msg) { window.__sent.push(msg); answer(msg); },
+  // Lumiverse takes at most 4 MB in one message, and a longer one never
+  // arrives. A long one sent in parts is put together, as the backend does.
+  sendToBackend(msg) {
+    if (new Blob([JSON.stringify(msg)]).size > 4 * 1024 * 1024) { window.__tooLong = (window.__tooLong || 0) + 1; return; }
+    if (msg && msg.type === 'part') {
+      const all = (window.__parts = window.__parts || {});
+      const one = (all[msg.id] = all[msg.id] || []);
+      one[msg.i] = msg.text;
+      if (one.filter((x) => x !== undefined).length < msg.n) return;
+      delete all[msg.id];
+      msg = JSON.parse(one.join(''));
+    }
+    window.__sent.push(msg);
+    answer(msg);
+  },
   onBackendMessage(fn) { backendFns.add(fn); return () => backendFns.delete(fn); },
   getActiveChat() { return { chatId: 'chat1', characterId: 'c' }; },
 };
@@ -14558,6 +14572,98 @@ if (section("save the account never got")) {
   check(notArrived.saves > 0 && notArrived.autoplay === true && notArrived.here === true, "a change that never reached the account is sent up at the next load, not replaced: " + JSON.stringify(notArrived));
   const elsewhere = await reload({ voiceVolume: 0.5 });
   check(elsewhere.autoplay === false && elsewhere.here === false, "a copy saved by another device since then is used instead: " + JSON.stringify(elsewhere));
+}
+
+if (section("no limit on what is saved")) {
+  console.log("A cast too large for one message is saved whole, and nothing in the Studio or the library stops at a count");
+  // 110 people with pictures: past what one message and what a browser's own
+  // storage can hold. The store here holds 5,000,000 characters, as Chrome's
+  // does.
+  const big = `(() => {
+    const m = (window.__store = {});
+    Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => {
+      v = String(v);
+      const used = Object.keys(m).reduce((n, x) => n + (x === k ? 0 : m[x].length), 0);
+      if (used + v.length > 5000000) throw new DOMException("full", "QuotaExceededError");
+      m[k] = v;
+    }, removeItem: (k) => { delete m[k]; } } });
+    const pic = "data:image/webp;base64," + "A".repeat(57000);
+    window.__settings.cast = (window.__settings.cast || []).concat(Array.from({ length: 110 }, (_, i) => ({ id: "big" + i, name: "Rower " + i, kind: "character", addedBy: "you", aliases: [], voice: "", picture: pic })));
+  })()`;
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, big);
+    await toTab(page, "settings");
+    await page.waitForTimeout(400);
+    await page.evaluate(() => document.querySelector('[data-af-row="autoplay"] .af-box').click());
+    await page.waitForTimeout(1500);
+    const got = await page.evaluate(() => {
+      const kept = JSON.parse(window.__store["lv-auto-foley:settings:v1"] || "{}");
+      const last = window.__settings.cast[window.__settings.cast.length - 1];
+      return { saves: window.__saves || 0, tooLong: window.__tooLong || 0, on: window.__settings.autoplay, name: last.name, pic: last.picture.length, here: kept.autoplay, people: (kept.cast || []).length, all: window.__settings.cast.length };
+    });
+    check(got.saves > 0 && !got.tooLong && got.on === true && got.name === "Rower 109" && got.pic > 57000, "a cast of over 4 MB is saved to the account whole: " + JSON.stringify(got));
+    check(got.here === true && got.people === got.all, "this browser keeps the settings without the pictures, since it has no room for them: " + JSON.stringify(got));
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // Close to the most Lumiverse can send back, the panel says so, once.
+  {
+    const { context, page } = await open(THEMES[0], SIZES[1], 1, big.replace("length: 110", "length: 125"));
+    await page.evaluate(() => { const send = window.__ctx.sendToBackend.bind(window.__ctx); window.__warned = []; window.__ctx.sendToBackend = (m) => { if (m && m.type === "notify") window.__warned.push(m.text); return send(m); }; });
+    await toTab(page, "settings");
+    await page.waitForTimeout(400);
+    for (let k = 0; k < 2; k++) {
+      await page.evaluate(() => document.querySelector('[data-af-row="autoplay"] .af-box').click());
+      await page.waitForTimeout(1200);
+    }
+    const told = await page.evaluate(() => window.__warned.filter((t) => /close to 8 MB/.test(t)).length);
+    check(told === 1, "settings close to 8 MB are warned about once (" + told + ")");
+    await context.close();
+  }
+  // A change that never reached the account, with no room for the whole
+  // settings here, is never sent up without the pictures.
+  {
+    const { context, page } = await open(THEMES[0], SIZES[1], 1, big + `; (() => { const send = window.__ctx.sendToBackend.bind(window.__ctx); window.__ctx.sendToBackend = (msg) => { if (msg && (msg.type === "save" || msg.type === "part")) return; return send(msg); }; })()`);
+    await toTab(page, "settings");
+    await page.waitForTimeout(400);
+    await page.evaluate(() => document.querySelector('[data-af-row="autoplay"] .af-box').click());
+    await page.waitForTimeout(900);
+    const base = await page.evaluate(() => JSON.parse(window.__store["lv-auto-foley:unsent:v1"] || "{}").base);
+    check(base === undefined, "a copy kept without the pictures is not marked to be sent up (" + base + ")");
+    await context.close();
+  }
+  for (const size of SIZES) {
+    const one = (extra) => Object.assign({ id: "main", name: "Main", kind: "design", color: "#000000", fill: "solid", stops: [], dir: "down", dim: 40, blur: 0, shapes: [], use: "match", moods: [], places: [] }, extra);
+    const shapes = Array.from({ length: 40 }, (_, i) => ({ id: "s" + i, kind: "rect", x: 0.5, y: 0.5, w: 40, h: 40, rot: 0, fill: "#ff0000", grad: "none", stops: [], dir: "down", clear: 0, text: "" }));
+    const backs = [one({ shapes })].concat(Array.from({ length: 11 }, (_, i) => one({ id: "b" + i, name: "Back " + i })));
+    const marks = Array.from({ length: 5 }, (_, i) => ({ id: "w" + i, text: "Pier " + i, pic: false, place: "br", size: 64, strength: 50, when: "all", from: 0, secs: 4, backs: [], font: "", ink: "", fill: "solid", stops: ["#f2b880"], dir: "right", shadow: true, shadowInk: "", shadowDark: 60, shadowSoft: 8, shadowFar: 2 }));
+    const { context, page, errors } = await open(THEMES[0], size, 1, `Object.assign(window.__settings, ${JSON.stringify({ videoBacks: backs, videoBackPick: "main", videoMarks: marks })}); window.__sounds = Array.from({ length: 450 }, (_, i) => ({ id: "s" + i, name: "oar " + i, triggers: [], source: "upload", mime: "audio/mpeg", bytes: 4, added: i, uses: 0 }));`);
+    await toTab(page, "sounds");
+    await page.waitForTimeout(500);
+    const rows = await page.evaluate(() => document.querySelectorAll("[data-af-sound]").length);
+    check(rows === 450, size.name + ": the library lists all 450 sounds (" + rows + ")");
+    await openWs(page);
+    await wsSec(page, "Background");
+    await page.waitForTimeout(400);
+    await page.click("[data-af-shape-add]");
+    await page.waitForTimeout(600);
+    const s41 = await page.evaluate(() => window.__settings.videoBacks[0].shapes.length);
+    check(s41 === 41, size.name + ": a forty-first shape is added (" + s41 + ")");
+    await page.click('[data-af-back-act="add"]');
+    await page.waitForTimeout(600);
+    const b13 = await page.evaluate(() => window.__settings.videoBacks.length);
+    check(b13 === 13, size.name + ": a thirteenth background is added (" + b13 + ")");
+    await wsSec(page, "Watermarks");
+    await page.waitForTimeout(400);
+    await page.click("[data-af-markadd]");
+    await page.waitForTimeout(600);
+    const w6 = await page.evaluate(() => window.__settings.videoMarks.length);
+    check(w6 === 6, size.name + ": a sixth watermark is added (" + w6 + ")");
+    const m = await page.evaluate(MEASURE, size.touch);
+    check(!m.overflow.length && !m.small.length, size.name + ": the Studio still fits. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
 }
 
 if (section("cast member added while a change waits")) {

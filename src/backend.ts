@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.34.0';
+const VERSION = '1.34.1';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -943,13 +943,13 @@ function bool(v: any, dflt: boolean): boolean {
 // A color code as #rrggbb, or empty for anything else, which uses the theme.
 // A map of colors by key: each key cleaned, each color a six-digit hex
 // code, at most max of them.
-function cleanColorMap(v: any, key: (k: string) => string, max: number): Record<string, string> {
+function cleanColorMap(v: any, key: (k: string) => string): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of Object.keys(v).slice(0, max * 2)) {
+  for (const k of Object.keys(v)) {
     const id = key(k);
     const hex = hexColor(v[k]);
-    if (id && hex && Object.keys(out).length < max) out[id] = hex;
+    if (id && hex) out[id] = hex;
   }
   return out;
 }
@@ -969,7 +969,6 @@ function fontChoice(v: any, dflt: string): string {
   return FONT_IDS.indexOf(t) >= 0 || /^own:[a-z0-9]{1,40}$/.test(t) ? t : dflt;
 }
 
-const MARKS_MAX = 5;
 // A sticker: a picture of the reader's own, placed on the video. Its
 // picture is in a file of its own, by its id.
 interface VideoSticker {
@@ -992,10 +991,9 @@ interface VideoSticker {
   lock: boolean;
 }
 const BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'lighten', 'darken', 'color-dodge', 'color-burn', 'difference'] as const;
-const STICKERS_MAX = 20;
 function cleanStickers(v: any): VideoSticker[] {
   const out: VideoSticker[] = [];
-  for (const k of Array.isArray(v) ? v.slice(0, STICKERS_MAX) : []) {
+  for (const k of Array.isArray(v) ? v : []) {
     if (!k || typeof k !== 'object') continue;
     const id = backId(k.id);
     if (!id || out.some((x) => x.id === id)) continue;
@@ -1015,7 +1013,7 @@ function cleanStickers(v: any): VideoSticker[] {
       when: pick(k.when, ['all', 'start', 'end', 'from', 'backs'] as const, 'all'),
       from: Math.round(num(k.from, 0, 36000, 0) * 10) / 10,
       secs: Math.round(num(k.secs, 0.5, 600, 4) * 10) / 10,
-      backs: Array.isArray(k.backs) ? k.backs.map((x: any) => backId(x)).filter(Boolean).slice(0, 12) : [],
+      backs: Array.isArray(k.backs) ? k.backs.map((x: any) => backId(x)).filter(Boolean) : [],
       lock: k.lock === true,
     });
   }
@@ -1024,7 +1022,7 @@ function cleanStickers(v: any): VideoSticker[] {
 function cleanMarks(v: any): VideoMark[] {
   if (!Array.isArray(v)) return [];
   const out: VideoMark[] = [];
-  for (const m of v.slice(0, MARKS_MAX)) {
+  for (const m of v) {
     const id = str(m && m.id, 24).replace(/[^a-z0-9]/gi, '');
     if (!id || out.some((x) => x.id === id)) continue;
     out.push({
@@ -1037,7 +1035,7 @@ function cleanMarks(v: any): VideoMark[] {
       when: pick(m.when, ['all', 'start', 'end', 'from', 'backs'] as const, 'all'),
       from: Math.round(num(m.from, 0, 3600, 0) * 10) / 10,
       secs: Math.round(num(m.secs, 0.5, 3600, 4) * 10) / 10,
-      backs: (Array.isArray(m.backs) ? m.backs : []).map((x: any) => str(x, 24).replace(/[^a-z0-9]/gi, '')).filter(Boolean).slice(0, 12),
+      backs: (Array.isArray(m.backs) ? m.backs : []).map((x: any) => str(x, 24).replace(/[^a-z0-9]/gi, '')).filter(Boolean),
       font: m.font === '' || m.font == null ? '' : fontChoice(m.font, ''),
       ink: hexColor(m.ink),
       fill: pick(m.fill, ['solid', 'linear', 'radial'] as const, 'solid'),
@@ -1061,8 +1059,6 @@ function cleanStops(v: any, dflt: string, max = 5): string[] {
 }
 
 // At most 12 backgrounds, and 40 shapes in each.
-const BACKS_MAX = 12;
-const SHAPES_MAX = 40;
 const SHAPE_KINDS = ['rect', 'round', 'ellipse', 'tri', 'line', 'text', 'heart', 'star', 'poly', 'diamond', 'arrow', 'bubble', 'ring', 'moon', 'cloud', 'sparkle', 'cat', 'dog', 'bunny', 'paw', 'bone', 'fish', 'carrot', 'bat', 'rose', 'checker', 'broken', 'stripes', 'snowflake', 'ornament', 'holly', 'pumpkin', 'ghost', 'leaf', 'firework', 'lantern', 'diya', 'menorah', 'shamrock', 'egg', 'flower', 'balloon', 'cake', 'gift', 'confetti', 'note', 'disco', 'mic', 'mask', 'mushroom', 'butterfly', 'bow', 'book', 'candle', 'palm', 'umbrella', 'shell', 'waves', 'column', 'laurel', 'castle', 'fan', 'planet', 'skyline', 'gear', 'flame', 'horns', 'eyes', 'claws', 'katana', 'torii', 'wolf'] as const;
 function cleanShape(v: any): VideoShapeDef | null {
   if (!v || typeof v !== 'object') return null;
@@ -1111,12 +1107,12 @@ function cleanBacks(r: any): { videoBacks: VideoBack[]; videoBackPick: string } 
   if (!raw.length)
     raw = [{ id: 'main', name: 'Main', kind: r.videoBack, color: r.videoBackColor, dim: r.videoDim, blur: r.videoBlur, shapes: [], use: 'match', moods: [], places: [] }];
   const list: VideoBack[] = [];
-  for (const b of raw.slice(0, BACKS_MAX)) {
+  for (const b of raw) {
     if (!b || typeof b !== 'object') continue;
     const id = str(b.id, 24).replace(/[^a-z0-9]/gi, '');
     if (!id || list.some((x) => x.id === id)) continue;
     const shapes: VideoShapeDef[] = [];
-    for (const sh of Array.isArray(b.shapes) ? b.shapes.slice(0, SHAPES_MAX) : []) {
+    for (const sh of Array.isArray(b.shapes) ? b.shapes : []) {
       const c = cleanShape(sh);
       if (c && !shapes.some((x) => x.id === c.id)) shapes.push(c);
     }
@@ -1134,11 +1130,10 @@ function cleanBacks(r: any): { videoBacks: VideoBack[]; videoBackPick: string } 
       use: b.use === 'hand' ? 'hand' : 'match',
       // A mood's id, from the reader's list of scene moods. One no longer in
       // the list matches nothing, so it is harmless.
-      moods: Array.isArray(b.moods) ? b.moods.map((m: any) => moodId(m)).filter((m: string, i: number, all: string[]) => m && all.indexOf(m) === i).slice(0, SCENE_MOODS_MAX) : [],
+      moods: Array.isArray(b.moods) ? b.moods.map((m: any) => moodId(m)).filter((m: string, i: number, all: string[]) => m && all.indexOf(m) === i) : [],
       places: (Array.isArray(b.places) ? b.places : [])
         .map((w: any) => str(w, 40).replace(/[\u0000-\u001f]/g, ' ').trim().toLowerCase())
-        .filter((w: string, i: number, all: string[]) => w && all.indexOf(w) === i)
-        .slice(0, 20),
+        .filter((w: string, i: number, all: string[]) => w && all.indexOf(w) === i),
     });
     const cues = STORY_CUE_IDS.filter((c) => Array.isArray(b.cues) && b.cues.indexOf(c) >= 0);
     if (cues.length) list[list.length - 1].cues = cues;
@@ -1152,15 +1147,13 @@ function cleanBacks(r: any): { videoBacks: VideoBack[]; videoBackPick: string } 
 // names they started with, such as happy. The reader's own list of moods,
 // moodList, is empty while it is the built-in one, which the panel holds.
 const moodId = (v: any) => str(v, 24).toLowerCase().replace(/[^a-z0-9-]/g, '');
-const MOODS_MAX = 40;
-const MOOD_WORDS_MAX = 30;
-// The reader's own scene moods: at most 30, each with a name no other has,
+// The reader's own scene moods, each with a name no other has,
 // so the Director can name it.
 function cleanSceneMoods(v: any): SceneMood[] {
   if (!Array.isArray(v)) return [];
   const out: SceneMood[] = [];
   const line = (x: any, n: number) => str(x, n).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
-  for (const m of v.slice(0, SCENE_MOODS_MAX)) {
+  for (const m of v) {
     const id = moodId(m && m.id);
     if (!id || out.some((x) => x.id === id)) continue;
     let name = line(m.name, 30) || 'Mood';
@@ -1194,7 +1187,7 @@ function cleanAnimPlaces(v: any): Settings['videoAnims'] {
 function cleanMoods(v: any): { id: string; name: string; words: string[] }[] {
   if (!Array.isArray(v)) return [];
   const out: { id: string; name: string; words: string[] }[] = [];
-  for (const m of v.slice(0, MOODS_MAX)) {
+  for (const m of v) {
     const id = moodId(m && m.id);
     if (!id || out.some((x) => x.id === id)) continue;
     out.push({
@@ -1202,8 +1195,7 @@ function cleanMoods(v: any): { id: string; name: string; words: string[] }[] {
       name: str(m.name, 30).replace(/[\u0000-\u001f]/g, ' ').trim() || 'Mood',
       words: (Array.isArray(m.words) ? m.words : [])
         .map((w: any) => str(w, 40).replace(/[\u0000-\u001f]/g, ' ').trim().toLowerCase())
-        .filter((w: string, i: number, all: string[]) => w && all.indexOf(w) === i)
-        .slice(0, MOOD_WORDS_MAX),
+        .filter((w: string, i: number, all: string[]) => w && all.indexOf(w) === i),
     });
   }
   return out;
@@ -1211,8 +1203,6 @@ function cleanMoods(v: any): { id: string; name: string; words: string[] }[] {
 const moodPicFile = (member: string, feeling: string) => 'cast-moods/' + member + '-' + feeling + '.json';
 const memberId = (v: any) => str(v, 64).replace(/[^a-z0-9_-]/gi, '');
 
-const MAX_CAST = 80;
-const MAX_GROUPS = 30;
 
 // A picture is kept only as a small image in a data address, at most 60 KB.
 function cleanPicture(v: any): string {
@@ -1233,7 +1223,7 @@ interface Tune {
 function cleanTunes(v: any): Record<string, Tune> {
   const out: Record<string, Tune> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of Object.keys(v).slice(0, 20)) {
+  for (const k of Object.keys(v)) {
     const id = str(k, 80);
     const e = v[k];
     if (!id || !e || typeof e !== 'object' || Array.isArray(e)) continue;
@@ -1251,7 +1241,7 @@ function cleanTunes(v: any): Record<string, Tune> {
 function cleanVoices(v: any): Record<string, { voice: string; voiceName: string; model: string }> {
   const out: Record<string, { voice: string; voiceName: string; model: string }> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of Object.keys(v).slice(0, 20)) {
+  for (const k of Object.keys(v)) {
     const id = str(k, 80);
     const e = v[k];
     if (!id || !e || typeof e !== 'object') continue;
@@ -1265,12 +1255,12 @@ function cleanVoices(v: any): Record<string, { voice: string; voiceName: string;
 function cleanMoodVoices(v: any): Record<string, Record<string, { voice: string; voiceName: string }>> {
   const out: Record<string, Record<string, { voice: string; voiceName: string }>> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of Object.keys(v).slice(0, 20)) {
+  for (const k of Object.keys(v)) {
     const id = str(k, 80);
     const byMood = v[k];
     if (!id || !byMood || typeof byMood !== 'object' || Array.isArray(byMood)) continue;
     const one: Record<string, { voice: string; voiceName: string }> = {};
-    for (const mk of Object.keys(byMood).slice(0, MOODS_MAX)) {
+    for (const mk of Object.keys(byMood)) {
       const mood = moodId(mk);
       const e = byMood[mk];
       if (!mood || !e || typeof e !== 'object') continue;
@@ -1356,7 +1346,7 @@ function cleanMember(m: any): CastMember | null {
     kind: pick(m.kind, ['narrator', 'character', 'persona', 'npc'] as const, 'character'),
     addedBy: pick(m.addedBy, ['you', 'chat', 'ai', 'found'] as const, 'you'),
     aliases: Array.isArray(m.aliases)
-      ? m.aliases.map((a: any) => str(a, 80).trim()).filter(Boolean).slice(0, 12)
+      ? m.aliases.map((a: any) => str(a, 80).trim()).filter(Boolean)
       : [],
     voice: str(m.voice, 80),
     voiceName: str(m.voiceName, 120),
@@ -1367,7 +1357,7 @@ function cleanMember(m: any): CastMember | null {
     group: str(m.group, 64),
     picture: cleanPicture(m.picture),
     moodPics: Array.isArray(m.moodPics)
-      ? m.moodPics.map((x: any) => moodId(x)).filter((x: string, i: number, all: string[]) => x && all.indexOf(x) === i).slice(0, MOODS_MAX)
+      ? m.moodPics.map((x: any) => moodId(x)).filter((x: string, i: number, all: string[]) => x && all.indexOf(x) === i)
       : [],
     videoPic: bool(m.videoPic, true),
     stability: num(m.stability, 0, 1, base.stability),
@@ -1379,7 +1369,7 @@ function cleanMember(m: any): CastMember | null {
     params: cleanParams(m.params),
     tunes: cleanTunes(m.tunes),
     note: str(m.note, NOTE_MAX),
-    sayAs: str(m.sayAs, PROMPT_MAX),
+    sayAs: str(m.sayAs, Infinity),
     sample: str(m.sample, SAMPLE_MAX),
     gender: pick(m.gender, ['female', 'male', 'nonbinary', 'unknown'] as const, 'unknown'),
     muted: bool(m.muted, false),
@@ -1453,7 +1443,7 @@ interface DirectorPreset {
 function cleanDirectorBody(b: any): DirectorBody {
   const r = b && typeof b === 'object' ? b : {};
   return {
-    prompt: str(r.prompt, PROMPT_MAX),
+    prompt: str(r.prompt, Infinity),
     promptRole: pick(r.promptRole, ['system', 'user', 'assistant'] as const, 'system'),
     promptPlace: pick(r.promptPlace, ['first', 'after_message'] as const, 'first'),
   };
@@ -1472,7 +1462,7 @@ function cleanDirectorPresets(v: any): DirectorPreset[] {
 function cleanNotes(v: any): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object') return out;
-  for (const k of ['refused', 'empty', 'shape', 'changed']) if (typeof v[k] === 'string') out[k] = v[k].slice(0, DIRECTOR_NOTE_MAX);
+  for (const k of ['refused', 'empty', 'shape', 'changed']) if (typeof v[k] === 'string') out[k] = v[k];
   return out;
 }
 
@@ -1486,7 +1476,7 @@ const DECISION_QUESTIONS: Record<string, string> = {
 function cleanQuestions(v: any): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of Object.keys(DECISION_QUESTIONS)) if (typeof v[k] === 'string' && v[k].trim()) out[k] = v[k].slice(0, QUESTION_MAX);
+  for (const k of Object.keys(DECISION_QUESTIONS)) if (typeof v[k] === 'string' && v[k].trim()) out[k] = v[k];
   return out;
 }
 
@@ -1507,7 +1497,7 @@ function cleanLogShow(v: any): Record<string, boolean> {
 function cleanEngineChoices(v: any): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of Object.keys(v).slice(0, 40)) {
+  for (const k of Object.keys(v)) {
     const id = str(k, 80);
     if (id && ENGINE_IDS.indexOf(v[k]) >= 0) out[id] = v[k];
   }
@@ -1523,7 +1513,7 @@ const ELEVEN_FORMAT_IDS = [
 function cleanElevenFormats(v: any): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of Object.keys(v).slice(0, 40)) {
+  for (const k of Object.keys(v)) {
     const id = str(k, 80);
     if (id && ELEVEN_FORMAT_IDS.indexOf(v[k]) >= 0) out[id] = v[k];
   }
@@ -1535,7 +1525,7 @@ function cleanElevenFormats(v: any): Record<string, string> {
 function cleanConnModels(v: any): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of Object.keys(v).slice(0, 40)) {
+  for (const k of Object.keys(v)) {
     const id = str(k, 80);
     const model = typeof v[k] === 'string' ? v[k].trim().slice(0, 120) : '';
     if (id && model) out[id] = model;
@@ -1546,13 +1536,11 @@ function cleanConnModels(v: any): Record<string, string> {
 function cleanEngineNotes(v: any): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of ENGINE_IDS) if (typeof v[k] === 'string') out[k] = v[k].slice(0, DIRECTOR_NOTE_MAX);
+  for (const k of ENGINE_IDS) if (typeof v[k] === 'string') out[k] = v[k];
   return out;
 }
 
-// At most 500 chats switched off, the newest kept, the same cap as Auto Retry
-// and Auto Refine.
-const CHATS_OFF_CAP = 500;
+// The chats switched off, by id.
 function cleanChatsOff(v: any): string[] {
   if (!Array.isArray(v)) return [];
   const out: string[] = [];
@@ -1560,7 +1548,7 @@ function cleanChatsOff(v: any): string[] {
     const id = str(x, 200).trim();
     if (id && out.indexOf(id) < 0) out.push(id);
   }
-  return out.slice(-CHATS_OFF_CAP);
+  return out;
 }
 
 // Each note at most 300 characters, the most a video's frame shows. A note
@@ -1577,10 +1565,10 @@ function cleanNotesList(v: any): Settings['videoNotes'] {
 }
 
 // At most 50 folders, each with a name of at most 60 characters.
-function cleanSavedFolders(v: any, max = 50): Settings['savedFolders'] {
+function cleanSavedFolders(v: any): Settings['savedFolders'] {
   if (!Array.isArray(v)) return [];
   const out: Settings['savedFolders'] = [];
-  for (const f of v.slice(0, max)) {
+  for (const f of v) {
     const id = str(f && f.id, 40).replace(/[^a-z0-9_-]/gi, '');
     const name = str(f && f.name, 60).trim();
     if (id && name && !out.some((x) => x.id === id)) out.push({ id, name, open: !(f && f.open === false) });
@@ -1603,11 +1591,11 @@ const LOOK_KEYS = [
   'videoNameShadow', 'videoNameShadowInk', 'videoNameShadowDark', 'videoNameShadowSoft', 'videoNameShadowFar', 'videoEdges', 'videoEdgeColor', 'videoMove', 'videoMoveSecs',
   'videoTitleOn', 'videoFadeIn', 'videoFadeOut', 'videoOpenFrom', 'videoEndTo', 'videoCaptions', 'videoAnims',
 ];
-// At most 20 looks, each cleaned the same way the settings are.
+// The saved looks, each cleaned the same way the settings are.
 function cleanLooks(v: any): Settings['videoLooks'] {
   if (!Array.isArray(v)) return [];
   const out: Settings['videoLooks'] = [];
-  for (const l of v.slice(0, 20)) {
+  for (const l of v) {
     const id = str(l && l.id, 40).replace(/[^a-z0-9_-]/gi, '');
     const name = str(l && l.name, 60).trim();
     if (!id || !name || out.some((x) => x.id === id) || !l.look || typeof l.look !== 'object') continue;
@@ -1635,7 +1623,7 @@ function partList(v: any, allowed: string[], dflt: string[]): string[] {
 function cleanLessonMarks(v: any): Record<string, { right: number; of: number }> {
   const out: Record<string, { right: number; of: number }> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const k of Object.keys(v).slice(0, 40)) {
+  for (const k of Object.keys(v)) {
     const m = v[k];
     if (!/^[a-z]{1,24}$/.test(k) || !m || typeof m !== 'object') continue;
     const of = Math.floor(Number(m.of));
@@ -1656,7 +1644,6 @@ function cleanSettings(raw: any): Settings {
       if (!c || seen[c.id]) continue;
       seen[c.id] = true;
       cast.push(c);
-      if (cast.length >= MAX_CAST) break;
     }
   }
   if (!cast.some((c) => c.kind === 'narrator')) cast.unshift(narrator());
@@ -1667,7 +1654,6 @@ function cleanSettings(raw: any): Settings {
       const name = str(f && f.name, 60).trim();
       if (!id || !name || groups.some((x) => x.id === id)) continue;
       groups.push({ id, name, open: bool(f.open, true) });
-      if (groups.length >= MAX_GROUPS) break;
     }
   }
   // A person in a group that is gone is in no group.
@@ -1702,7 +1688,7 @@ function cleanSettings(raw: any): Settings {
     intimateOn: bool(r.intimateOn, d.intimateOn),
     findSpeakers: bool(r.findSpeakers, d.findSpeakers),
     bigMoments: bool(r.bigMoments, d.bigMoments),
-    prompt: str(r.prompt, PROMPT_MAX),
+    prompt: str(r.prompt, Infinity),
     decisionsOn: bool(r.decisionsOn, d.decisionsOn),
     decisionConnection: str(r.decisionConnection, 80),
     decisionSure: Math.round(num(r.decisionSure, 10, 95, d.decisionSure)),
@@ -1719,7 +1705,7 @@ function cleanSettings(raw: any): Settings {
     ambienceVolume: num(r.ambienceVolume, 0, 1, d.ambienceVolume),
     ambienceDip: bool(r.ambienceDip, d.ambienceDip),
     ambienceFrom: pick(r.ambienceFrom, ['library', 'both'] as const, d.ambienceFrom),
-    sayAs: str(r.sayAs, PROMPT_MAX),
+    sayAs: str(r.sayAs, Infinity),
     soundSeconds: num(r.soundSeconds, 0, 30, d.soundSeconds),
     autoplayDelay: num(r.autoplayDelay, 0, 30, d.autoplayDelay),
     // Kept as typed, line for line. thinkTagList reads the names out of it and
@@ -1748,8 +1734,8 @@ function cleanSettings(raw: any): Settings {
     skipOn: bool(r.skipOn, d.skipOn),
     emojisOn: bool(r.emojisOn, d.emojisOn),
     quotedWords: bool(r.quotedWords, d.quotedWords),
-    ownFaces: str(r.ownFaces, PROMPT_MAX),
-    skipPatterns: str(r.skipPatterns, SKIPS_MAX),
+    ownFaces: str(r.ownFaces, Infinity),
+    skipPatterns: str(r.skipPatterns, Infinity),
     speechMarks: pick(r.speechMarks, ['auto', 'single'] as const, 'auto'),
     asterisks: pick(r.asterisks, ['narration', 'thought', 'skip'] as const, 'narration'),
     parens: pick(r.parens, ['narration', 'thought', 'skip'] as const, 'narration'),
@@ -1867,8 +1853,8 @@ function cleanSettings(raw: any): Settings {
     videoWeather: bool(r.videoWeather, d.videoWeather),
     videoQuiet: pick(r.videoQuiet, ['fade', 'darken', 'smaller', 'none'] as const, d.videoQuiet),
     videoQuietStrength: Math.round(num(r.videoQuietStrength, 0, 90, d.videoQuietStrength)),
-    videoKindColors: cleanColorMap(r.videoKindColors, (k) => (['narrator', 'character', 'persona', 'npc'].indexOf(k) >= 0 ? k : ''), 4),
-    videoPersonColors: cleanColorMap(r.videoPersonColors, (k) => str(k, 40).replace(/[^a-z0-9_-]/gi, ''), 60),
+    videoKindColors: cleanColorMap(r.videoKindColors, (k) => (['narrator', 'character', 'persona', 'npc'].indexOf(k) >= 0 ? k : '')),
+    videoPersonColors: cleanColorMap(r.videoPersonColors, (k) => str(k, 40).replace(/[^a-z0-9_-]/gi, '')),
     videoBoxColor: hexColor(r.videoBoxColor) || d.videoBoxColor,
     videoBoxClear: Math.round(num(r.videoBoxClear, 0, 90, d.videoBoxClear)),
     videoBoxRound: Math.round(num(r.videoBoxRound, 0, 60, d.videoBoxRound)),
@@ -1896,7 +1882,7 @@ function cleanSettings(raw: any): Settings {
     videoCaptions: bool(r.videoCaptions, d.videoCaptions),
     videoNotes: cleanNotesList(r.videoNotes),
     savedFolders: cleanSavedFolders(r.savedFolders),
-    projectFolders: cleanSavedFolders(r.projectFolders, 30),
+    projectFolders: cleanSavedFolders(r.projectFolders),
     savedSort: pick(r.savedSort, ['new', 'old', 'az'] as const, 'new'),
     videoLooks: cleanLooks(r.videoLooks),
     censorOn: bool(r.censorOn, d.censorOn),
@@ -2455,15 +2441,6 @@ function dropFaces(text: string): string {
 // built-in face does, longest first.
 type FaceWords = { face: string; at: number; n: number };
 type OwnFace = { face: string; words: string };
-const OWN_FACES_MAX = 200;
-// The Director's prompt, notes, questions and patterns have no limit in the
-// panel. These caps only keep a saved setting from growing without end, and
-// sit far above any real text: the built-in prompt is about 17,000
-// characters.
-const PROMPT_MAX = 200000;
-const DIRECTOR_NOTE_MAX = 20000;
-const QUESTION_MAX = 10000;
-const SKIPS_MAX = 50000;
 function ownFaceList(text: string): OwnFace[] {
   const out: OwnFace[] = [];
   for (const raw of String(text || '').split('\n')) {
@@ -2485,7 +2462,7 @@ function ownFaceList(text: string): OwnFace[] {
       .slice(0, 200);
     out.push({ face, words: /[\p{L}\p{N}]/u.test(words) ? words : '' });
   }
-  return out.slice(0, OWN_FACES_MAX);
+  return out;
 }
 
 // Marks that hold the words put in for one of your own faces while a
@@ -2663,7 +2640,6 @@ function repeatsARepeat(src: string): boolean {
   return false;
 }
 
-const SKIP_MAX = 40;
 // The patterns in a box, and the lines that could not be used, with why.
 function makePatterns(raw: string): { list: RegExp[]; bad: string[] } {
   const list: RegExp[] = [];
@@ -2671,7 +2647,6 @@ function makePatterns(raw: string): { list: RegExp[]; bad: string[] } {
   for (const line of String(raw == null ? '' : raw).split(/\n/)) {
     const src = line.trim();
     if (!src) continue;
-    if (list.length >= SKIP_MAX) break;
     if (src.length > 400) {
       bad.push(src + ' (too long)');
       continue;
@@ -5095,26 +5070,24 @@ function cleanSceneHand(v: any): SceneHand | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const cuts: Record<string, 'start' | 'join'> = {};
   const backs: Record<string, string> = {};
-  for (const k of Object.keys(v.cuts || {}).slice(0, 400))
+  for (const k of Object.keys(v.cuts || {}))
     if (/^\d{1,4}$/.test(k) && (v.cuts[k] === 'start' || v.cuts[k] === 'join')) cuts[k] = v.cuts[k];
-  for (const k of Object.keys(v.backs || {}).slice(0, 400)) {
+  for (const k of Object.keys(v.backs || {})) {
     const id = str(v.backs[k], 24).replace(/[^a-z0-9]/gi, '');
     if (/^\d{1,4}$/.test(k) && id) backs[k] = id;
   }
   // Parts cut out on the timeline, by their place in the script.
-  const out = Array.isArray(v.out) ? Array.from(new Set(v.out.filter((x: any) => Number.isInteger(x) && x >= 0 && x < 10000))).slice(0, 400) as number[] : [];
+  const out = Array.isArray(v.out) ? Array.from(new Set(v.out.filter((x: any) => Number.isInteger(x) && x >= 0 && x < 10000))) as number[] : [];
   if (!Object.keys(cuts).length && !Object.keys(backs).length && !out.length) return undefined;
   return out.length ? { cuts, backs, out } : { cuts, backs };
 }
 const scripts: Record<string, KeptEntry[]> = {};
 
-// Past the limit, the oldest script with no name and no folder goes first,
-// so one the reader named or filed stays.
+// Past the limit, the oldest script with no name and no folder goes. One the
+// reader named or filed stays, and does not count toward the limit.
 function trimKept(list: KeptEntry[]) {
-  while (list.length > SCRIPTS_KEPT) {
-    const plain = list.findIndex((x) => !x.name && !x.folder);
-    list.splice(plain >= 0 ? plain : 0, 1);
-  }
+  const plain = (x: KeptEntry) => !x.name && !x.folder;
+  for (let over = list.filter(plain).length - SCRIPTS_KEPT; over > 0; over--) list.splice(list.findIndex(plain), 1);
 }
 
 function keepScript(userId: string, script: Script) {
@@ -5351,7 +5324,7 @@ async function addSpeakers(userId: string | undefined, found: { name: string; ge
   const s = await loadSettings(userId);
   const added: string[] = [];
   for (const f of found) {
-    if (findMember(s.cast, f.name) || s.cast.length >= MAX_CAST) continue;
+    if (findMember(s.cast, f.name)) continue;
     const m = narrator();
     m.id = newId();
     m.name = f.name;
@@ -5793,7 +5766,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   // no character or persona, and their authors are stand-in names such as
   // Assistant. Their lines are read in the connection's own voice.
   const temporary = p.temporary === true;
-  const authorAdded = !outside && !temporary && !findMember(s.cast, author) && s.cast.length < MAX_CAST && author !== 'Someone';
+  const authorAdded = !outside && !temporary && !findMember(s.cast, author) && author !== 'Someone';
   if (authorAdded) {
     const m = narrator();
     m.id = newId();
@@ -6301,9 +6274,8 @@ async function dropMarkPics(s: Settings, userId: string | undefined): Promise<bo
 // The pictures the Studio's Undo or Redo can still bring back, sent with a
 // save while the Studio is open. Their files stay until a save without them.
 interface HeldPics { backs: string[]; marks: string[]; stickers: string[] }
-const HELD_MAX = 400;
 function cleanHeld(v: any): HeldPics {
-  const ids = (x: any): string[] => (Array.isArray(x) ? x : []).slice(0, HELD_MAX).map((y: any) => backId(y)).filter((y: string, i: number, all: string[]) => !!y && all.indexOf(y) === i);
+  const ids = (x: any): string[] => (Array.isArray(x) ? x : []).map((y: any) => backId(y)).filter((y: string, i: number, all: string[]) => !!y && all.indexOf(y) === i);
   return { backs: ids(v && v.backs), marks: ids(v && v.marks), stickers: ids(v && v.stickers) };
 }
 
@@ -6340,8 +6312,6 @@ async function dropLeftBgs(s: Settings, userId: string | undefined, held: HeldPi
 // a file of its own, with an index of their names, folders and times, and
 // the backgrounds and watermarks each uses, so their pictures stay.
 const PROJECT_INDEX = 'projects/index.json';
-const PROJECTS_MAX = 100;
-const PROJECT_MAX_CHARS = 400000;
 interface ProjectEntry { id: string; name: string; folder: string; at: number; keptKey: string; backs: string[]; marks: string[]; stickers: string[] }
 const projectFile = (id: string) => 'projects/' + id + '.json';
 const projectId = (v: any) => str(v, 24).replace(/[^a-z0-9]/gi, '');
@@ -6356,7 +6326,7 @@ async function projectIndex(userId: string | undefined): Promise<ProjectEntry[]>
   const v = await readJsonStrict(PROJECT_INDEX, userId, 'Your projects could not be read from your account. Nothing was changed.');
   if (!Array.isArray(v)) return [];
   const out: ProjectEntry[] = [];
-  for (const e of v.slice(0, PROJECTS_MAX)) {
+  for (const e of v) {
     const id = projectId(e && e.id);
     if (!id || out.some((x) => x.id === id)) continue;
     out.push({
@@ -6365,9 +6335,9 @@ async function projectIndex(userId: string | undefined): Promise<ProjectEntry[]>
       folder: str(e.folder, 40).replace(/[^a-z0-9_-]/gi, ''),
       at: num(e.at, 0, 1e15, 0),
       keptKey: str(e.keptKey, 80),
-      backs: Array.isArray(e.backs) ? e.backs.map((x: any) => backId(x)).slice(0, 12) : [],
-      marks: Array.isArray(e.marks) ? e.marks.map((x: any) => backId(x)).slice(0, 5) : [],
-      stickers: Array.isArray(e.stickers) ? e.stickers.map((x: any) => backId(x)).slice(0, STICKERS_MAX) : [],
+      backs: Array.isArray(e.backs) ? e.backs.map((x: any) => backId(x)) : [],
+      marks: Array.isArray(e.marks) ? e.marks.map((x: any) => backId(x)) : [],
+      stickers: Array.isArray(e.stickers) ? e.stickers.map((x: any) => backId(x)) : [],
     });
   }
   return out;
@@ -6398,11 +6368,10 @@ function cleanProject(v: any): any {
 
 // Videos made in the Studio: a record of each, never the video itself. A
 // record holds when it was made, the file name, and the same recipe a
-// project holds, so its look can be opened again. The newest 30 are kept,
-// each in a file of its own, with an index that names the pictures each
-// look uses, so those pictures stay.
+// project holds, so its look can be opened again. Each is in
+// a file of its own, with an index that names the pictures each look uses,
+// so those pictures stay.
 const VIDEO_INDEX = 'videos/index.json';
-const VIDEOS_MAX = 30;
 interface VideoEntry { id: string; at: number; file: string; keptKey: string; backs: string[]; marks: string[]; stickers: string[] }
 const videoFile = (id: string) => 'videos/' + id + '.json';
 function newVideoId(list: VideoEntry[]): string {
@@ -6424,20 +6393,19 @@ async function videoIndex(userId: string | undefined): Promise<VideoEntry[]> {
       at: num(e.at, 0, 1e15, 0),
       file: str(e.file, 160).trim(),
       keptKey: str(e.keptKey, 80),
-      backs: Array.isArray(e.backs) ? e.backs.map((x: any) => backId(x)).slice(0, 12) : [],
-      marks: Array.isArray(e.marks) ? e.marks.map((x: any) => backId(x)).slice(0, 5) : [],
-      stickers: Array.isArray(e.stickers) ? e.stickers.map((x: any) => backId(x)).slice(0, STICKERS_MAX) : [],
+      backs: Array.isArray(e.backs) ? e.backs.map((x: any) => backId(x)) : [],
+      marks: Array.isArray(e.marks) ? e.marks.map((x: any) => backId(x)) : [],
+      stickers: Array.isArray(e.stickers) ? e.stickers.map((x: any) => backId(x)) : [],
     });
   }
-  // The newest first, and no more than the limit.
-  return out.sort((a, b) => b.at - a.at).slice(0, VIDEOS_MAX);
+  // The newest first.
+  return out.sort((a, b) => b.at - a.at);
 }
 
 // Fonts of the reader's own, for videos. The list is a file of its own, and
 // each font is a file named by its id. A font travels through the extension
 // as text, so it is held to 3 MB, the same as an uploaded sound.
 const FONTS_FILE = 'video-fonts.json';
-const FONTS_MAX = 8;
 const MAX_FONT_BYTES = 3 * 1024 * 1024;
 interface FontEntry {
   id: string;
@@ -6448,7 +6416,7 @@ async function loadFonts(userId: string | undefined): Promise<FontEntry[]> {
   const v = await readJsonStrict(FONTS_FILE, userId, 'The list of your fonts could not be read from your account. Nothing was changed.');
   if (!Array.isArray(v)) return [];
   const out: FontEntry[] = [];
-  for (const f of v.slice(0, FONTS_MAX)) {
+  for (const f of v) {
     const id = str(f && f.id, 40).replace(/[^a-z0-9]/gi, '');
     if (!id || out.some((x) => x.id === id)) continue;
     out.push({ id, name: str(f.name, 60).trim() || 'My font', bytes: Math.max(0, Math.round(Number(f.bytes) || 0)) });
@@ -6546,7 +6514,6 @@ const BUILT_IN_SCENE_MOODS: SceneMood[] = [
   { id: 'action', name: 'Action', about: 'Fights, chases and races against time.', search: 'action battle music' },
   { id: 'mysterious', name: 'Mysterious', about: 'Something hidden, strange or not yet known.', search: 'mysterious ambient music' },
 ];
-const SCENE_MOODS_MAX = 30;
 function sceneMoodsOf(s: { sceneMoodList?: SceneMood[] }): SceneMood[] {
   return Array.isArray(s.sceneMoodList) && s.sceneMoodList.length ? s.sceneMoodList : BUILT_IN_SCENE_MOODS;
 }
@@ -6614,7 +6581,6 @@ function cleanLink(v: any): string {
   return t.length <= 2000 && /^https?:\/\/[^\s"'<>]+$/i.test(t) ? t : '';
 }
 
-const MAX_SOUNDS = 400;
 // Uploads are kept small: they travel through the extension's message bridge.
 const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
 
@@ -6629,7 +6595,7 @@ function cleanSoundEntry(e: any): SoundEntry | null {
   const entry: SoundEntry = {
     id,
     name: str(e.name, 160).trim() || 'Sound',
-    triggers: Array.isArray(e.triggers) ? e.triggers.map((t: any) => str(t, 40).trim().toLowerCase()).filter(Boolean).slice(0, 12) : [],
+    triggers: Array.isArray(e.triggers) ? e.triggers.map((t: any) => str(t, 40).trim().toLowerCase()).filter(Boolean) : [],
     source: e.source === 'upload' ? 'upload' : e.source === 'link' ? 'link' : e.source === 'found' ? 'found' : 'made',
     mime: /^audio\/[a-z0-9.+-]+$/i.test(String(e.mime)) ? String(e.mime) : 'audio/mpeg',
     bytes: num(e.bytes, 0, 1e9, 0),
@@ -6650,7 +6616,7 @@ async function loadSounds(userId: string | undefined): Promise<SoundEntry[]> {
 }
 
 async function saveSounds(userId: string | undefined, list: SoundEntry[]): Promise<boolean> {
-  return writeJson(SOUND_INDEX, { version: 1, sounds: list.slice(-MAX_SOUNDS) }, userId);
+  return writeJson(SOUND_INDEX, { version: 1, sounds: list }, userId);
 }
 
 // One change to the library at a time, per account, each on a fresh read of
@@ -6673,29 +6639,14 @@ async function soundTurn<T>(userId: string | undefined, work: () => Promise<T>):
     if (soundTurns.get(k) === tail) soundTurns.delete(k);
   }
 }
-// change returns false when there is nothing to write. A full library makes
-// room by taking out its oldest sounds found or made, with their files.
-// Your uploads and links stay.
+// change returns false when there is nothing to write.
 async function changeSounds(userId: string | undefined, change: (list: SoundEntry[]) => boolean | void): Promise<{ ok: boolean; list: SoundEntry[] }> {
   return soundTurn(userId, async () => {
     const list = await loadSounds(userId);
     // A copy as it is on the account, given back when the write fails.
     const before: SoundEntry[] = JSON.parse(JSON.stringify(list));
     if (change(list) === false) return { ok: true, list };
-    const dropped: SoundEntry[] = [];
-    while (list.length > MAX_SOUNDS) {
-      let at = list.findIndex((e) => e.source === 'found' || e.source === 'made');
-      if (at < 0) at = 0;
-      dropped.push(...list.splice(at, 1));
-    }
     const ok = await saveSounds(userId, list);
-    if (ok)
-      for (const e of dropped) {
-        if (e.source === 'link') continue;
-        try {
-          await spindle.userStorage.delete('sounds/' + e.id, userId);
-        } catch (_) {}
-      }
     return { ok, list: ok ? list : before };
   });
 }
@@ -7334,7 +7285,7 @@ async function keepSound(
   if (credit) entry.credit = credit;
   if (mood) entry.mood = mood;
   if (extra && extra.loop) entry.loop = true;
-  if (extra && extra.triggers) entry.triggers = extra.triggers.slice(0, 12);
+  if (extra && extra.triggers) entry.triggers = extra.triggers.slice();
   try {
     await spindle.userStorage.writeBinary('sounds/' + entry.id, bytes, userId);
     list.push(entry);
@@ -7514,7 +7465,40 @@ async function listDecisionConnections(userId: string | undefined): Promise<{ li
 // change, such as a rename.
 const PROJECT_WRITES = new Set(['project_put', 'project_edit', 'project_dup', 'project_drop', 'video_put', 'video_drop', 'restore_files', 'reset']);
 const projectTurns = new Map<string, Promise<void>>();
+// Lumiverse takes a message from the panel of up to 4 MB, and drops a longer
+// one with no error. The panel sends a longer one as parts of its text, each
+// answered with "working" so the panel keeps waiting. The last part to come
+// in puts the message together. One that never came in whole is let go after
+// five minutes.
+const partsBy = new Map<string, { text: string[]; left: number; at: number }>();
+const PARTS_MS = 5 * 60000;
+function takePart(p: any, userId: string | undefined): any {
+  const now = Date.now();
+  for (const [k, v] of partsBy) if (now - v.at > PARTS_MS) partsBy.delete(k);
+  const n = Math.floor(Number(p.n));
+  const i = Math.floor(Number(p.i));
+  if (!(n >= 1) || !(i >= 0 && i < n) || typeof p.text !== 'string') return null;
+  const key = String(userId || '') + '\u0001' + str(p.id, 80);
+  let one = partsBy.get(key);
+  if (!one) partsBy.set(key, (one = { text: [], left: n, at: now }));
+  if (one.text[i] === undefined) one.left--;
+  one.text[i] = p.text;
+  one.at = now;
+  if (p.requestId) send(userId, { requestId: str(p.requestId, 80), type: 'working' });
+  if (one.left > 0) return null;
+  partsBy.delete(key);
+  try {
+    return JSON.parse(one.text.join(''));
+  } catch (e: any) {
+    logWarn('a long message from the panel did not arrive whole: ' + String((e && e.message) || e));
+    return null;
+  }
+}
 function onPanel(p: any, userId: string | undefined): Promise<void> {
+  if (p && p.type === 'part') {
+    const whole = takePart(p, userId);
+    return whole && whole.type !== 'part' ? onPanel(whole, userId) : Promise.resolve();
+  }
   const type = String((p && p.type) || '');
   if (!PROJECT_WRITES.has(type)) return panelRequest(p, userId);
   const key = String(userId || '');
@@ -8001,7 +7985,6 @@ async function panelRequest(p: any, userId: string | undefined) {
         let ok = true;
         if (picture) {
           const index = await stickerIndex(userId);
-          if (index.indexOf(id) < 0 && index.length >= STICKERS_MAX * 4) return answer({ type: 'sticker', id, ok: false, error: 'There are too many sticker pictures kept. Delete some stickers first.' });
           ok = await writeJson(stickerFile(id), { picture }, userId);
           if (ok && index.indexOf(id) < 0) ok = await writeJson(STICKER_INDEX_FILE, index.concat([id]), userId);
         } else ok = await dropSticker(id, userId);
@@ -8024,12 +8007,9 @@ async function panelRequest(p: any, userId: string | undefined) {
         let id = projectId(p.id);
         const name = str(p.name, 80).trim() || 'A project';
         if (!id || !list.some((x) => x.id === id)) {
-          if (list.length >= PROJECTS_MAX) return answer({ type: 'project_saved', ok: false, error: 'You have ' + PROJECTS_MAX + ' projects, which is the most there can be. Delete one to make another.' });
           id = newProjectId(list);
         }
         const body = cleanProject(p.project);
-        const text = JSON.stringify(Object.assign({ id, name }, body));
-        if (text.length > PROJECT_MAX_CHARS) return answer({ type: 'project_saved', ok: false, error: 'This project is too large to save. Take out some shapes or notes.' });
         if (!(await writeJson(projectFile(id), Object.assign({ id, name }, body), userId))) return answer({ type: 'project_saved', ok: false, error: 'The project could not be saved to your account.' + writeSaid(userId) });
         const was = list.find((x) => x.id === id);
         const entry: ProjectEntry = {
@@ -8055,7 +8035,6 @@ async function panelRequest(p: any, userId: string | undefined) {
         const list = await projectIndex(userId);
         const e = list.find((x) => x.id === projectId(p.id));
         if (!e) return answer({ type: 'project_duped', ok: false, error: 'This project is no longer saved.' });
-        if (list.length >= PROJECTS_MAX) return answer({ type: 'project_duped', ok: false, error: 'You have ' + PROJECTS_MAX + ' projects, which is the most there can be. Delete one to make another.' });
         const v = await readJsonStrict(projectFile(e.id), userId, 'This project could not be read from your account. Nothing was changed.');
         if (!v) return answer({ type: 'project_duped', ok: false, error: 'This project is no longer saved.' });
         const id = newProjectId(list);
@@ -8091,25 +8070,18 @@ async function panelRequest(p: any, userId: string | undefined) {
         const file = str(p.file, 160).trim() || 'A video';
         const body = cleanProject(p.video);
         const rec = Object.assign({ id, file }, body);
-        if (JSON.stringify(rec).length > PROJECT_MAX_CHARS) return answer({ type: 'video_saved', ok: false, error: 'The look of this video is too large to keep. Take out some shapes or notes.' });
         if (!(await writeJson(videoFile(id), rec, userId))) return answer({ type: 'video_saved', ok: false, error: 'The record of this video could not be saved to your account.' + writeSaid(userId) });
         const entry: VideoEntry = {
           id, at: Date.now(), file, keptKey: body.keptKey,
           backs: (body.look.videoBacks || []).map((b: any) => b.id), marks: (body.look.videoMarks || []).map((m: any) => m.id),
           stickers: (body.look.videoStickers || []).map((k: any) => k.id),
         };
-        // The newest 30 stay. The files of the ones after them are taken out.
-        const next = [entry].concat(list).slice(0, VIDEOS_MAX);
+        const next = [entry].concat(list);
         if (!(await writeJson(VIDEO_INDEX, next, userId))) {
           try {
             await spindle.userStorage.delete(videoFile(id), userId);
           } catch (_) {}
           return answer({ type: 'video_saved', ok: false, error: 'The list of videos you made could not be saved to your account.' + writeSaid(userId) });
-        }
-        for (const old of list.slice(VIDEOS_MAX - 1)) {
-          try {
-            await spindle.userStorage.delete(videoFile(old.id), userId);
-          } catch (_) {}
         }
         return answer({ type: 'video_saved', ok: true, id, list: next });
       }
@@ -8132,7 +8104,6 @@ async function panelRequest(p: any, userId: string | undefined) {
         if (!bytes.length) return no('That file is empty.');
         if (bytes.length > MAX_FONT_BYTES) return no('That font is larger than 3 MB, which is too large to keep. Use a smaller file, such as a WOFF2.');
         if (!fontKind(bytes)) return no('That file is not a font Auto Foley can use. Use a TTF, OTF, WOFF or WOFF2 file.');
-        if (list.length >= FONTS_MAX) return no('You have ' + FONTS_MAX + ' fonts, which is the most there can be. Take one out first.');
         const entry: FontEntry = {
           id: 'f' + newId().replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 30),
           name: str(p.name, 120).replace(/\.(ttf|otf|woff2?)$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 60) || 'My font',
@@ -8272,7 +8243,7 @@ async function panelRequest(p: any, userId: string | undefined) {
           for (const ft of Array.isArray(f.fonts) ? f.fonts : []) {
             const id = str(ft && ft.id, 40).replace(/[^a-z0-9]/gi, '');
             const bytes = fromBase64(String((ft && ft.base64) || ''));
-            if (!id || fonts.some((x) => x.id === id) || fonts.length >= FONTS_MAX || !fontKind(bytes) || bytes.length > MAX_FONT_BYTES) {
+            if (!id || fonts.some((x) => x.id === id) || !fontKind(bytes) || bytes.length > MAX_FONT_BYTES) {
               add(skip, 'fonts');
               continue;
             }
@@ -8290,7 +8261,7 @@ async function panelRequest(p: any, userId: string | undefined) {
           let list = await projectIndex(userId);
           for (const pj of Array.isArray(f.projects) ? f.projects : []) {
             const id = projectId(pj && pj.entry && pj.entry.id);
-            if (!id || list.some((x) => x.id === id) || list.length >= PROJECTS_MAX || !pj.body) {
+            if (!id || list.some((x) => x.id === id) || !pj.body) {
               add(skip, 'projects');
               continue;
             }
@@ -8353,12 +8324,10 @@ async function panelRequest(p: any, userId: string | undefined) {
         if (!mime) return answer({ type: 'uploaded', ok: false, error: 'That file is not a sound Auto Foley can play. Use MP3, WAV, OGG or M4A.' });
         if (!bytes.length) return answer({ type: 'uploaded', ok: false, error: 'That file is empty.' });
         if (bytes.length > MAX_UPLOAD_BYTES) return answer({ type: 'uploaded', ok: false, error: 'That file is larger than 3 MB. Use a shorter or smaller clip.' });
-        const list = await loadSounds(userId);
-        if (list.length >= MAX_SOUNDS) return answer({ type: 'uploaded', ok: false, error: 'The library is full (' + MAX_SOUNDS + ' sounds). Delete some first.' });
         const entry: SoundEntry = {
           id: 'u' + newId(),
           name: str(p.name, 160).replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_-]+/g, ' ').trim() || 'My sound',
-          triggers: Array.isArray(p.triggers) ? p.triggers.map((t: any) => str(t, 40).trim().toLowerCase()).filter(Boolean).slice(0, 12) : [],
+          triggers: Array.isArray(p.triggers) ? p.triggers.map((t: any) => str(t, 40).trim().toLowerCase()).filter(Boolean) : [],
           source: 'upload',
           mime,
           bytes: bytes.length,
@@ -8394,7 +8363,7 @@ async function panelRequest(p: any, userId: string | undefined) {
           const e = l.find((x) => x.id === str(p.id, 64));
           if (!e) return false;
           if (typeof p.name === 'string') e.name = str(p.name, 160).trim() || e.name;
-          if (Array.isArray(p.triggers)) e.triggers = p.triggers.map((t: any) => str(t, 40).trim().toLowerCase()).filter(Boolean).slice(0, 12);
+          if (Array.isArray(p.triggers)) e.triggers = p.triggers.map((t: any) => str(t, 40).trim().toLowerCase()).filter(Boolean);
           // '' makes a music track or a background sound a sound effect
           // again. LOOP_PICK makes it a background sound.
           if (typeof p.mood === 'string') {
@@ -8412,8 +8381,6 @@ async function panelRequest(p: any, userId: string | undefined) {
         // nothing is downloaded or stored but the link.
         const url = cleanLink(p.url);
         if (!url) return answer({ type: 'uploaded', ok: false, error: 'That does not look like a link. It has to start with http:// or https://.' });
-        const list = await loadSounds(userId);
-        if (list.length >= MAX_SOUNDS) return answer({ type: 'uploaded', ok: false, error: 'The library is full (' + MAX_SOUNDS + ' sounds). Delete some first.' });
         // The file name in the link, as a name to show. A link with a broken
         // escape, such as a lone %C3, keeps its file name as written.
         const tail = url.split(/[?#]/)[0].split('/').pop() || '';
@@ -8423,7 +8390,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         const entry: SoundEntry = {
           id: 'l' + newId(),
           name: str(p.name, 160).trim() || fromUrl.slice(0, 160) || 'A linked sound',
-          triggers: Array.isArray(p.triggers) ? p.triggers.map((t: any) => str(t, 40).trim().toLowerCase()).filter(Boolean).slice(0, 12) : [],
+          triggers: Array.isArray(p.triggers) ? p.triggers.map((t: any) => str(t, 40).trim().toLowerCase()).filter(Boolean) : [],
           source: 'link',
           mime: 'audio/mpeg',
           bytes: 0,

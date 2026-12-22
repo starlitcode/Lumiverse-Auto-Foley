@@ -115,7 +115,7 @@ Give the video a look with a template, then change its parts.
 - Task: try any template.
 - **Compare side by side**: two to four choices on the same frame.
 - **Shape and words**: Wide, Tall or Square, and the font, size and fill of the words.
-- **Add a font**: up to 8 fonts of your own. Check that the license allows videos you post.
+- **Add a font**: as many fonts of your own as you like. Check that the license allows videos you post.
 - **Speakers**: names, pictures, their shape and border, and colors. The two **Move** boxes put the pictures anywhere. **Show names** off keeps names out.
 - **Background**: a color, gradient or picture.
 - **Title and ending**: the title's color, its style, such as a line under it or a box behind it, and where it sits.
@@ -136,7 +136,7 @@ Stickers, shapes, notes and watermarks.
 - **Shapes**, under **Background**: drag to move, use the corners to size.
 - **Lock** keeps one shape in place. **Lock all** locks every shape and sticker.
 - **Notes**: a few words in a dark box at the top or the bottom. **Add a note here** starts where the preview is.
-- **Watermarks**: your name, a logo, or both. Up to five.
+- **Watermarks**: your name, a logo, or both. As many as you like.
 
 <details><summary>The quiz, with answers</summary>
 
@@ -229,13 +229,13 @@ A recent Chrome or Safari saves an MP4. Other browsers can only save a WebM.
 **Download audio** saves a WAV file, which keeps the sound exactly. Any audio converter turns it into an MP3.
 
 **Where did my old message go?**
-**Saved audio** keeps messages played while **Keep saved audio** is on, up to the size set there, and the 300 newest scripts. The oldest are deleted first. Give a script a name, or put it in a folder, to keep it.
+**Saved audio** keeps messages played while **Keep saved audio** is on, up to the size set there. The 300 newest scripts are kept, and the oldest are deleted first. Give a script a name, or put it in a folder, to keep it.
 
 **Can I keep a name out of the video?**
 Yes. **Hide and bleep words** covers it on screen and bleeps it in the sound. **Show names**, under **Speakers**, takes names off the screen.
 
 **I lost my look.**
-**Undo** takes back changes one step at a time. A template you only tried was never saved. **Videos you made** can bring back the look of any of your last 30 videos.
+**Undo** takes back changes one step at a time. A template you only tried was never saved. **Videos you made** can bring back the look of any video you made.
 
 **How do I make the fades slower?**
 Under **Title and ending**, raise **The opening, in seconds** or **The ending, in seconds**. A higher number fades more slowly. The opening fades over the start, so it adds no time. The ending comes after the last line, so it makes the video that much longer. 0 starts or ends at once.
@@ -247,7 +247,7 @@ Yes. Every setting is saved to your account as you change it. It is the same on 
 Press the shape, then **Lock** in its settings. **Lock all**, at the top, locks every shape and sticker.
 
 **My own font does not show.**
-It has to be a TTF, OTF, WOFF or WOFF2 file, no larger than 3 MB. You can keep up to 8 fonts. A WOFF2 file is the smallest.
+It has to be a TTF, OTF, WOFF or WOFF2 file, no larger than 3 MB. You can keep as many as you like. A WOFF2 file is the smallest.
 
 **The lessons do not open any more.**
 They open by themselves only once. Open them from **Lessons** at the top, **More** on a phone, or the drawer's **Studio** tab.

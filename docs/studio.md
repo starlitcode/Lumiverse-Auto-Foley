@@ -204,7 +204,7 @@ Nothing leaves your device but the project itself, which is saved to your accoun
 - A project whose saved audio is gone opens with that notice. Its look still opens.
 - A save that fails warns once, in plain words, and the top says **Project, not saved**. The change stays on the page until it is saved.
 - A background or watermark picture that a project uses stays on your account, even after it leaves the backgrounds in use.
-- Up to 100 projects and 30 folders. A project is at most about 400 KB, which shapes and notes make up most of.
+- You can have as many projects and folders as you like.
 - A setup file carries projects only as part of a full backup. See [A full backup](#a-full-backup). Project folders are settings, and the saved audio a project uses is never in a file.
 - **Start again** with **Settings** ticked deletes every project.
 
@@ -217,7 +217,7 @@ Nothing leaves your device but the project itself, which is saved to your accoun
 - **Open in the Studio** on a row puts back the look that video used, and its saved performance.
 - **Undo** puts back the look from before in one step.
 - The video file is never kept. Only a record of how it was made.
-- The newest 30 are kept on your account.
+- The records are kept on your account.
 
 ### Steps
 
@@ -260,7 +260,6 @@ It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are
 - The list follows your account, so it is the same on every device.
 - A background, watermark or sticker picture a listed video uses stays on your account, the same as for a project.
 - If your look now has a picture background, sticker or watermark picture that the video's look does not use, the picture is kept until you close the Studio, so **Undo** brings your look back whole. To keep it after that, press **New project** under **Projects** first. A project keeps its pictures.
-- When a 31st video is made, the oldest record is deleted.
 - A new row fades and slides in. Reduce motion turns that off.
 - **Start again** with **Settings** ticked deletes the list. A full backup does not hold it.
 
@@ -282,7 +281,7 @@ It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are
 - **Sort**: **Newest first** by default, **Oldest first**, or **By name, A to Z**.
 - **New folder** makes a folder. Each folder opens and closes, and shows how many it holds. Type over its name to rename it. **Delete the folder** asks first, and the scripts in it stay, out of any folder.
 - Play and Open in the Studio use only audio that is saved, so they spend nothing. A line with no saved audio, such as one spoken with a voice you changed since, is left out, and it says so.
-- At most 300 scripts are kept. Past that, the oldest one with no name of yours and no folder goes first, so a script you named or filed stays.
+- The newest 300 scripts are kept. Past that, the oldest is deleted. A script you named or put in a folder always stays, and does not count toward the 300.
 - Its lines are kept by **Keep saved audio**, which also has a size, from 50 MB to 500 MB. Past that, the oldest lines are deleted first, even of a named script. Pick a larger size to keep more.
 - To delete everything at once, use **Clear saved audio** in the Settings tab. Its entries leave **Saved audio** at once.
 - An entry whose lines all went, such as after the oldest lines went to make room, says "The audio for this is gone." **Make it again** directs and speaks the message again, which costs a Director call and voice credits, and works while its chat is open. **Remove it** takes the entry out. Play and Open in the Studio say the same.
@@ -752,7 +751,7 @@ Shapes and stickers are placed by dragging them on the preview. See [A design of
 - Type over a look's name to rename it. **Delete** asks first.
 - Notes, the title you typed, **Show names** and **Show pictures** are not part of a look, so using one never changes them.
 - A look with **A picture of your own** uses the picture that background has now. A look keeps the background's settings, not its picture.
-- Up to 20 looks, saved to your account.
+- You can save as many looks as you like, to your account.
 - With two or more looks, **Compare side by side** shows them at once. See [Compare side by side](#compare-side-by-side).
 
 ### Back to the built-in look
@@ -838,7 +837,7 @@ Tamsin's video uses **Book**, the built-in font.
 - It is kept on your account, so it is there on every device you sign in on.
 - It is named from its file. `Harbor_Script.woff2` is listed as **Harbor Script**, under **Your fonts**.
 - A font can be up to 3 MB, since it travels through the extension. A WOFF2 file is the smallest kind.
-- You can keep up to 8 fonts.
+- You can keep as many fonts as you like.
 - **Take this font out** shows while one of your fonts is picked. It asks first. A video that used it is drawn in **Book**.
 - If a font cannot be read, the video is drawn in **Book**, and the Log says why.
 
@@ -899,7 +898,7 @@ The moon is a circle in every shape of video, since sizes are in pixels of a 108
 ### Details
 
 - The shapes are drawn back to front, in the order of the list. The first is at the back.
-- A design can have up to 40 shapes.
+- A design can have as many shapes as you like. Many shapes can make the preview slower.
 - **Across** and **Down** say where the middle of the shape is, from 0 to 100, with 50 in the middle. From -50 to 150 lets a shape hang past the edge.
 - **Width** and **Height** are from 4 and 2 to 4000 pixels of a 1080-pixel frame. A line uses **Height** as its thickness.
 - **Turn, in degrees** is from -180 to 180. 0 is level.
@@ -1016,7 +1015,7 @@ The Director's place for a scene is read for these words. Each matches a whole w
 - The video is drawn the same each time, so the preview and the saved video match frame for frame.
 - A message directed with one background, or read as written, is one scene. Start a scene by hand, or press **Direct again** on the Stage tab once you have two backgrounds.
 - A performance not kept in **Saved audio** keeps your scene changes for this visit only. The line under the scenes says so.
-- You can have up to 12 backgrounds. Deleting one asks first, and its scenes get the default background.
+- You can have as many backgrounds as you like. Deleting one asks first, and its scenes get the default background.
 
 ### How backgrounds are kept
 
@@ -1069,7 +1068,7 @@ Brisa and Tollan are made-up characters in one scene. Both have a picture, and T
 ### In short
 
 - **A line under the title** puts a short line, such as "by" and your name, under the title at the start of the video.
-- **Watermarks**, up to five, put your name, a logo, or both on the video.
+- **Watermarks** put your name, a logo, or both on the video.
 - A watermark sits in a corner, at the top or bottom in the middle, or in the middle under the words. It never covers the words.
 - Each one can show for the whole video, at the start, at the end, from a time for some seconds, or only during scenes on some backgrounds.
 - They are drawn in the preview, the example clip, full screen and every saved video. The downloaded audio has none.
@@ -1122,7 +1121,7 @@ In the video, her logo and name sit in the bottom right corner the whole time, h
 ### In short
 
 - A sticker is a picture of your own on the video, such as a drawing, frame or texture.
-- Up to 20 stickers, each placed, sized and turned on the preview with the same dots as a shape.
+- As many stickers as you like, each placed, sized and turned on the preview with the same dots as a shape.
 - Each has an **Overlay type**, which changes how it mixes with what is under it, such as **Screen**, which makes black vanish.
 - **Fill the frame** stretches one over the whole frame. **Layer** puts it over everything or behind the words.
 - **When** shows it for the whole video, at the start, at the end, from a time, or during scenes on some backgrounds, with a short fade in and out.
