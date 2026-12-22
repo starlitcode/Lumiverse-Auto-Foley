@@ -197,8 +197,16 @@ Two skills are available. Load them before starting work.
   is held to 300 characters, the most the frame shows.
 - A list a person fills, such as tag names, words, swaps or saved prompts,
   is never cut off at a count. A cap drops entries with no warning.
+  This holds for the Studio's lists and the sound library too: nothing a
+  person made is deleted to make room. Saved audio is the exception, held to
+  the size they pick, with the 300 newest scripts and every named one.
   `test/no-caps.test.ts` fails on a list that stops at a fixed count. A cap
   found anywhere else is reported to the owner, not left in place.
+- Lumiverse takes a message from the panel of up to 4 MB, and a longer one
+  never arrives. Every request goes through `post`, which sends a long one
+  in parts that the backend puts together (`takePart`). A browser's own
+  storage can be too small for a large cast, so `keepLocal` then keeps the
+  settings without the cast's pictures, and that copy is never sent up.
 - `test/host-calls.test.ts` needs a `try {` within 60 lines above every
   `spindle.x.y(` call. Keep comments above the `try`, not between it and the call.
 - The built-in prompt, notes, Decision questions and patterns carry a mark

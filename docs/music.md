@@ -43,7 +43,7 @@ Open **Scene moods** under **Scene music**. Each mood has:
 - **What it is for**: a short description the Director reads.
 - **Freesound search words**: what scene music for it is searched for. Empty uses the name and "music".
 
-**Add a mood** adds one at the end, up to 30. **Move up** and **Move down** change the order. **Delete** asks first, and says which backgrounds and tracks use the mood:
+**Add a mood** adds one at the end, as many as you like. **Move up** and **Move down** change the order. **Delete** asks first, and says which backgrounds and tracks use the mood:
 
 - A background used for it stops being used for it.
 - A track marked with it stays in your library and plays for no mood. Its **Music for** reads **A deleted mood** until you pick another.

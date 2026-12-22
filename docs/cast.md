@@ -101,7 +101,7 @@ And:
 - **Delete** asks first. Any pictures people have for that mood are taken out with it, from your account too. One mood is always left.
 - **Back to built-in** puts the built-in moods and their words back. It asks first. Pictures for moods that are not built in are taken out.
 - A renamed mood keeps its pictures, since each mood is kept by an id of its own.
-- A list can have up to 40 moods with up to 30 words each.
+- A list can have as many moods, with as many words, as you like.
 
 ### A person's pictures
 

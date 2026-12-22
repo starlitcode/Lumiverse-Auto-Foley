@@ -1634,7 +1634,7 @@ describe("Freesound", () => {
     expect(list.map((e: any) => e.name).sort()).toEqual(["a kettle starting to whistle", "an old door creaking open"]);
   });
 
-  test("a full library makes room with its oldest made sound, and keeps your upload", async () => {
+  test("a sound added to a library of 400 takes nothing out", async () => {
     const sounds = [{ id: "u0", name: "my own bell", triggers: [], source: "upload", mime: "audio/mpeg", bytes: 4, added: 1, uses: 0 }];
     for (let i = 1; i < 400; i++) sounds.push({ id: "f" + i, name: "made sound " + i, triggers: [], source: "made", mime: "audio/mpeg", bytes: 4, added: 1 + i, uses: 0 });
     const files = new Map<string, any>([["u1/sounds/index.json", JSON.stringify({ sounds })]].concat(sounds.map((x) => ["u1/sounds/" + x.id, new Uint8Array([1, 2, 3, 4])])) as any);
@@ -1643,10 +1643,12 @@ describe("Freesound", () => {
     await h.ask({ type: "key_save", which: "freesound", key: "fs_key_123" });
     await h.ask({ type: "sound", description: "a kettle starting to whistle" });
     const list = (await h.ask({ type: "load" })).find((m) => m.type === "state").sounds;
-    expect(list.length).toBe(400);
+    expect(list.length).toBe(401);
     expect(list.some((e: any) => e.id === "u0")).toBe(true);
-    expect(list.some((e: any) => e.id === "f1")).toBe(false);
-    expect(h.files.has("u1/sounds/f1")).toBe(false);
+    expect(list.some((e: any) => e.id === "f1")).toBe(true);
+    expect(h.files.has("u1/sounds/f1")).toBe(true);
+    const up = (await h.ask({ type: "sound_upload", name: "door.mp3", mime: "audio/mpeg", base64: "AAAA" })).find((m) => m.type === "uploaded");
+    expect(up.ok).toBe(true);
   });
 
   test("a sound is found, kept with its credit, and the key goes only to freesound.org", async () => {
@@ -3230,11 +3232,11 @@ describe("scene music", () => {
     expect(lines.map((l: any) => l.mood || "")).toEqual(["tense", "mq1", "sad"]);
   });
 
-  test("scene moods are cleaned: at most 30, each with a name of its own", () => {
+  test("scene moods are cleaned, each with a name of its own", () => {
     const h = host();
     const many = Array.from({ length: 35 }, (_, i) => ({ id: "m" + i, name: i < 3 ? "Gloom" : "Mood " + i, about: "x".repeat(300) }));
     const s = h.box.cleanSettings({ sceneMoodList: many });
-    expect(s.sceneMoodList.length).toBe(30);
+    expect(s.sceneMoodList.length).toBe(35);
     expect(s.sceneMoodList.slice(0, 3).map((m: any) => m.name)).toEqual(["Gloom", "Gloom 2", "Gloom 3"]);
     expect(s.sceneMoodList[0].about.length).toBe(300);
   });
@@ -3362,12 +3364,12 @@ describe("video backgrounds, fonts and names", () => {
     expect([s.videoNameFont, s.videoNameSize, s.videoPicRing]).toEqual(["", 100, true]);
   });
 
-  test("a design keeps at most 40 shapes, each held to its limits", () => {
+  test("a design keeps every shape, each held to its limits", () => {
     const h = host();
     const shapes = Array.from({ length: 50 }, (_, i) => ({ id: "s" + i, kind: i === 0 ? "nonsense" : "ellipse", x: 9, y: -9, w: 99999, h: 0, rot: 400, fill: "red", fill2: "#00ff00", clear: 200, text: "kept only on a text box" }));
     const s = h.box.cleanSettings({ videoBacks: [{ id: "d1", name: "Night", kind: "design", color: "#000000", shapes }], videoBackPick: "d1" });
     const out = s.videoBacks[0].shapes;
-    expect(out.length).toBe(40);
+    expect(out.length).toBe(50);
     // A shape with the one second color it had before stops keeps it, as a
     // linear gradient.
     expect(out[0]).toEqual({ id: "s0", kind: "rect", x: 1.5, y: -0.5, w: 4000, h: 2, rot: 180, fill: "", grad: "linear", stops: ["#00ff00"], dir: "down", clear: 95, text: "", points: 5, depth: 50, sides: 6, tail: "down", thick: 18, line: "", lineW: 0, flipX: false, flipY: false, ink: "", blush: true, lock: false });
@@ -3540,14 +3542,14 @@ describe("scenes", () => {
 });
 
 describe("moods for pictures", () => {
-  test("the list is held to 40 moods and 30 words each, with ids kept", () => {
+  test("every mood and every word is kept, with ids kept", () => {
     const h = host();
     const many = Array.from({ length: 50 }, (_, i) => ({ id: "M" + i + "!", name: "  Mood " + i + "  ", words: Array.from({ length: 40 }, (_, j) => "Word" + j).concat(["word0"]) }));
     const s = h.box.cleanSettings({ moodList: many });
-    expect(s.moodList.length).toBe(40);
+    expect(s.moodList.length).toBe(50);
     expect(s.moodList[0].id).toBe("m0");
     expect(s.moodList[0].name).toBe("Mood 0");
-    expect(s.moodList[0].words.length).toBe(30);
+    expect(s.moodList[0].words.length).toBe(40);
     expect(s.moodList[0].words[0]).toBe("word0");
     expect(h.box.cleanSettings({}).moodList).toEqual([]);
   });
@@ -3633,11 +3635,11 @@ describe("looks keep one background", () => {
 });
 
 describe("watermarks and the line under the title", () => {
-  test("at most 5 watermarks, each held to its limits", () => {
+  test("every watermark is kept, each held to its limits", () => {
     const h = host();
     const many = Array.from({ length: 8 }, (_, i) => ({ id: "w" + i, text: "x".repeat(90), pic: "yes", place: "left", size: 9999, strength: -4, when: "later", from: -3, secs: 0, backs: ["main", "b!2"] }));
     const s = h.box.cleanSettings({ videoMarks: many, videoByline: "  by Wren Calloway  ", videoBylineInk: "gold" });
-    expect(s.videoMarks.length).toBe(5);
+    expect(s.videoMarks.length).toBe(8);
     expect(s.videoMarks[0]).toEqual({ id: "w0", text: "x".repeat(60), pic: false, place: "br", size: 400, strength: 0, when: "all", from: 0, secs: 0.5, backs: ["main", "b2"], font: "", ink: "", fill: "solid", stops: ["#f2b880"], dir: "right", shadow: true, shadowInk: "", shadowDark: 60, shadowSoft: 10, shadowFar: 0 });
     expect([s.videoByline, s.videoBylineInk]).toEqual(["by Wren Calloway", ""]);
   });
@@ -3825,12 +3827,12 @@ describe("stickers", () => {
     expect(h.files.has("u1/video-backgrounds/b7.json")).toBe(false);
     expect(h.files.has("u1/video-marks/w3.json")).toBe(false);
   });
-  test("stickers are cleaned: at most 20, a known overlay type, and sizes held to their range", async () => {
+  test("stickers are cleaned: a known overlay type, and sizes held to their range", async () => {
     const h = host();
     const many = Array.from({ length: 25 }, (_, i) => ({ id: "s" + i, blend: i ? "multiply" : "plasma", w: 99999, clear: 300, layer: "middle" }));
     await h.ask({ type: "save", settings: { videoStickers: many } }, "u1");
     const s = (await h.ask({ type: "load" }, "u1")).find((m: any) => m.type === "state").settings;
-    expect(s.videoStickers.length).toBe(20);
+    expect(s.videoStickers.length).toBe(25);
     expect(s.videoStickers[0]).toMatchObject({ blend: "normal", w: 4000, clear: 95, layer: "top" });
     expect(s.videoStickers[1].blend).toBe("multiply");
   });
@@ -3882,7 +3884,7 @@ describe("projects", () => {
     expect([...h.files.keys()].some((k) => /projects\/pj/.test(k))).toBe(false);
   });
 
-  test("an index that cannot be read is not written over, and the limits hold", async () => {
+  test("an index that cannot be read is not written over, and a hundred and first project is kept", async () => {
     const first = host();
     await first.ask({ type: "project_put", name: "One", project: { look, keptKey: "" } });
     const saved = new Map(first.files);
@@ -3897,8 +3899,9 @@ describe("projects", () => {
     const many = host();
     for (let k = 0; k < 100; k++) await many.ask({ type: "project_put", name: "P" + k, project: { look, keptKey: "" } });
     const over = (await many.ask({ type: "project_put", name: "One more", project: { look, keptKey: "" } })).find((m: any) => m.type === "project_saved");
-    expect(over.ok).toBe(false);
-    expect(over.error).toBe("You have 100 projects, which is the most there can be. Delete one to make another.");
+    expect(over.ok).toBe(true);
+    const all = (await many.ask({ type: "project_list" })).find((m: any) => m.type === "projects").list;
+    expect(all.length).toBe(101);
   });
 });
 
@@ -3930,7 +3933,7 @@ describe("videos made", () => {
     expect((await list(h)).find((e: any) => e.id === long.id).file.length).toBe(160);
   });
 
-  test("the newest 30 are kept, newest first, and the files of older ones are taken out", async () => {
+  test("every one is kept, newest first, with its file", async () => {
     const h = host();
     const ids: string[] = [];
     for (let n = 0; n < 32; n++) {
@@ -3939,11 +3942,10 @@ describe("videos made", () => {
       await new Promise((r) => setTimeout(r, 2));
     }
     const l = await list(h);
-    expect(l.length).toBe(30);
+    expect(l.length).toBe(32);
     expect(l[0].file).toBe("video 31.webm");
-    expect(l[29].file).toBe("video 2.webm");
-    for (const id of ids.slice(0, 2)) expect(h.files.has("u1/videos/" + id + ".json")).toBe(false);
-    for (const id of ids.slice(2)) expect(h.files.has("u1/videos/" + id + ".json")).toBe(true);
+    expect(l[31].file).toBe("video 0.webm");
+    for (const id of ids) expect(h.files.has("u1/videos/" + id + ".json")).toBe(true);
   });
 
   test("each account has its own list", async () => {
@@ -4448,5 +4450,72 @@ describe("lists and texts with no limit", () => {
     expect(saved.videoNotes.length).toBe(12);
     expect(saved.videoNotes[11].text).toBe("Note 12");
     expect(saved.sceneMoodList[0].about).toBe(about);
+  });
+
+  test("no list a person fills is cut at a count", async () => {
+    const h = host();
+    const many = (n: number, f: (i: number) => any) => Array.from({ length: n }, (_, i) => f(i));
+    const words = many(45, (i) => "word" + i);
+    const conns = Object.fromEntries(many(60, (i) => ["conn" + i, { voice: "v" + i, name: "Voice " + i }]));
+    await h.ask({
+      type: "save",
+      settings: {
+        cast: many(120, (i) => ({ id: "p" + i, name: "Person " + i, kind: "character", aliases: many(20, (k) => "Alias " + i + " " + k), voices: conns })),
+        groups: many(45, (i) => ({ id: "g" + i, name: "Group " + i })),
+        moodList: many(55, (i) => ({ id: "m" + i, name: "Mood " + i, words: i ? ["one" + i] : words })),
+        videoBacks: many(20, (i) => ({ id: "b" + i, name: "Back " + i, kind: "dark", places: many(30, (k) => "place" + k) })),
+        videoLooks: many(28, (i) => ({ id: "l" + i, name: "Look " + i, look: { videoSize: 40 } })),
+        projectFolders: many(40, (i) => ({ id: "f" + i, name: "Folder " + i })),
+        savedFolders: many(70, (i) => ({ id: "s" + i, name: "Folder " + i })),
+        videoPersonColors: Object.fromEntries(many(90, (i) => ["p" + i, "#aabbcc"])),
+        chatsOff: many(650, (i) => "chat" + i),
+      },
+    });
+    const s = JSON.parse(h.files.get("u1/settings.json"));
+    // The narrator is always in the cast.
+    expect(s.cast.filter((m: any) => m.kind === "character").length).toBe(120);
+    const last = s.cast.find((m: any) => m.name === "Person 119");
+    expect(last.aliases.length).toBe(20);
+    expect(Object.keys(last.voices).length).toBe(60);
+    expect([s.groups.length, s.moodList.length, s.moodList[0].words.length]).toEqual([45, 55, 45]);
+    expect([s.videoBacks.length, s.videoBacks[19].places.length, s.videoLooks.length]).toEqual([20, 30, 28]);
+    expect([s.projectFolders.length, s.savedFolders.length, Object.keys(s.videoPersonColors).length, s.chatsOff.length]).toEqual([40, 70, 90, 650]);
+  });
+
+  test("a script you named is kept, and does not count toward the 300", () => {
+    const h = host();
+    const list = Array.from({ length: 310 }, (_, i) => ({ key: "k" + i, script: { lines: [] }, ...(i < 305 ? { name: "Night " + i } : {}) }));
+    h.box.trimKept(list);
+    expect(list.length).toBe(310);
+    const plain = Array.from({ length: 302 }, (_, i) => ({ key: "p" + i, script: { lines: [] } }));
+    const all: any[] = [{ key: "filed", folder: "f1", script: { lines: [] } }, ...plain];
+    h.box.trimKept(all);
+    expect(all.length).toBe(301);
+    expect(all.slice(0, 2).map((x) => x.key)).toEqual(["filed", "p2"]);
+  });
+
+  test("a long prompt, note, question and pattern list are kept whole", () => {
+    const h = host();
+    const long = "Say the harbor names slowly. ".repeat(9000).trim();
+    const s = h.box.cleanSettings({ prompt: long, askNotes: { refused: long }, engineNotes: { fish: long }, skipPatterns: long });
+    expect([s.prompt.length, s.askNotes.refused.length, s.skipPatterns.length]).toEqual([long.length, long.length, long.length]);
+  });
+
+  test("a message too long for Lumiverse is put together from its parts, in any order", async () => {
+    const h = host();
+    const text = JSON.stringify({ requestId: "r-long", type: "save", settings: { cast: [{ id: "p1", name: "Ottoline", kind: "character" }] } });
+    const cut = Math.ceil(text.length / 3);
+    const part = (i: number, id = "p-1") => ({ type: "part", id, requestId: "r-long", i, n: 3, text: text.slice(i * cut, (i + 1) * cut) });
+    expect((await h.ask(part(2))).some((m: any) => m.type === "working")).toBe(true);
+    // The same part twice, as after a second ask, does not finish it early.
+    await h.ask(part(2));
+    await h.ask(part(0));
+    expect(h.files.has("u1/settings.json")).toBe(false);
+    // Another account's part under the same id is kept apart.
+    await h.ask(part(1), "u2");
+    expect(h.files.has("u1/settings.json")).toBe(false);
+    await h.ask(part(1));
+    expect(JSON.parse(h.files.get("u1/settings.json")).cast.some((m: any) => m.name === "Ottoline")).toBe(true);
+    expect(h.files.has("u2/settings.json")).toBe(false);
   });
 });

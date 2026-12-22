@@ -6,6 +6,25 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.34.1
+
+_2026-12-22_
+
+### Fixed
+
+- **Lists you fill no longer stop at a count.** You can now keep as many of these as you like:
+  - people, groups, moods, words for a mood, and other names for a person;
+  - sounds, words for a sound, pronunciations and leave-out patterns;
+  - backgrounds, shapes, stickers, watermarks, fonts, saved looks and videos you made;
+  - projects and folders. A project has no size limit either.
+- **Things past a count were lost with no warning.** With 400 sounds in the library, a new one deleted the oldest found or made sound. A 31st video deleted the record of the first. Someone new past 80 people was not added to the cast. All of them are kept now.
+- **Only the newest 200 sounds were listed.** Older ones showed only in a search. The library on the Sounds tab now lists every sound.
+- **Named scripts left less room for new ones.** Saved audio keeps the 300 newest scripts, and the ones you named or put in a folder counted toward that. They no longer count.
+- **Large saves and imports did not arrive.** Lumiverse takes at most 4 MB in one message. A cast with many pictures, a font or a sound close to 3 MB, or a full backup with many pictures could be larger, and never reached your account. They are now sent in parts.
+- **Chats switched off could come back on.** With more than 500 switched off, the oldest was forgotten. Every one is now remembered.
+
+---
+
 ## 1.34.0
 
 _2026-12-21_
