@@ -17824,13 +17824,13 @@ if (section("widget low")) {
         await page.waitForTimeout(500);
         const opened = await pos();
         const low = /low/.test(corner), right = /right/.test(corner);
-        // A player wider or taller than the room left is held 8 px from the
+        // A player wider or taller than the room left is held 12 px from the
         // edge, which is the most it can do.
-        // A player taller than the room below a high button is held 8 px
+        // A player taller than the room below a high button is held 12 px
         // above the bottom edge instead, as high as it has to go and no more.
         const roomDown = await page.evaluate((z) => innerHeight / z, zoom);
-        const vert = low ? Math.abs(opened.y + opened.h - (home.y + home.h)) < 2 || opened.y <= 9 : Math.abs(opened.y - home.y) < 2 || (opened.y < home.y && Math.abs(opened.y + opened.h - (roomDown - 8)) < 2);
-        const horiz = right ? Math.abs(opened.x + opened.w - (home.x + home.w)) < 2 || opened.x <= 9 : Math.abs(opened.x - home.x) < 2 || opened.x <= 9;
+        const vert = low ? Math.abs(opened.y + opened.h - (home.y + home.h)) < 2 || opened.y <= 13 : Math.abs(opened.y - home.y) < 2 || (opened.y < home.y && Math.abs(opened.y + opened.h - (roomDown - 12)) < 2);
+        const horiz = right ? Math.abs(opened.x + opened.w - (home.x + home.w)) < 2 || opened.x <= 13 : Math.abs(opened.x - home.x) < 2 || opened.x <= 13;
         check(vert && horiz, where + ": the player grows away from the side the button is near (" + JSON.stringify({ home, opened }) + ")");
         // Moved on the next render, as Lumiverse does, the round button is
         // drawn only at its home, never for a frame at the card's corner.

@@ -14,6 +14,7 @@ _2026-12-22_
 
 - **Who is voiced could say "No chat is open" in an open chat.** With the list open, it was not filled again when you went from the home screen back into the same chat, so you had to press **Who is voiced** to see anyone. It also kept showing a chat's people after you left for the home screen. It now follows the chat on screen.
 - **Fixed again: the floating player moved up as Who is voiced opened.** 1.34.0 said it moves up only when the list will not fit below it. With Lumiverse's **UI Scale** below 100%, it still moved up when there was plenty of room, since Foley took the screen for smaller than it is. Above 100%, the player could run past the bottom of the screen. At any scale, it could also jump a few pixels near an edge. Now it stays where it is when the list fits.
+- **The floating player could pause as it closed.** With the button low on the screen, or the player moved up to make room, the closed player waited for about a third of a second before it turned back into the round button. Now it turns back at once.
 
 ---
 
