@@ -18364,7 +18364,11 @@ export function setup(ctx, overrides) {
                 return swap();
             const box = floatBox;
             const was = box.getBoundingClientRect();
+            // Sized as the button first. Lumiverse keeps a widget as tall as the
+            // card inside the screen, so it would not go down to a button lower on
+            // the screen. The card shows past the smaller widget.
             try {
+                sizeWidget(widgetSize, widgetSize);
                 widget.moveTo(home.x, home.y);
             }
             catch (_) {
@@ -19590,7 +19594,7 @@ export function setup(ctx, overrides) {
             wroot.style.width = '100%';
             wroot.style.height = '100%';
             const box = document.createElement('div');
-            box.style.cssText = 'width:100%;display:flex;align-items:flex-start;justify-content:center';
+            box.style.cssText = 'width:100%;display:flex;align-items:flex-start';
             wroot.appendChild(box);
             floatBox = box;
             drawFloat();
