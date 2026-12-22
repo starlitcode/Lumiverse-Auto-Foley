@@ -3186,14 +3186,21 @@ if (section("player")) {
         return [was, b.checked, window.__settings.soundsOn];
       });
       check(chip[0] === true && chip[1] === false, where + ": a quick switch is the panel's own switch, and turns its setting off");
-      const fmid = await page.evaluate(async () => {
+      // Its height on every frame. The player may first move up to make room,
+      // so the list is read until it has finished opening.
+      const fhs = await page.evaluate(async () => {
         window.__widget.querySelector('[data-p="fold"]').click();
-        await new Promise((r) => setTimeout(r, 120));
-        return window.__widget.querySelector('[data-p="cast"]').getBoundingClientRect().height;
+        const out = [];
+        const t0 = performance.now();
+        while (performance.now() - t0 < 900) {
+          await new Promise((r) => requestAnimationFrame(r));
+          out.push(window.__widget.querySelector('[data-p="cast"]').getBoundingClientRect().height);
+        }
+        return out;
       });
-      await page.waitForTimeout(500);
-      const fend = await page.evaluate(() => window.__widget.querySelector('[data-p="cast"]').getBoundingClientRect().height);
-      check(fmid > 0 && fmid < fend, where + ": Who is voiced opens over several frames (" + fmid.toFixed(1) + " of " + fend.toFixed(1) + " px)");
+      const fend = fhs[fhs.length - 1];
+      const fpart = fhs.filter((h) => h > 0.5 && h < fend - 0.5).length;
+      check(fend > 0 && fpart >= 3, where + ": Who is voiced opens over several frames (" + fpart + " frames part-way to " + fend.toFixed(1) + " px)");
       const lv = await page.evaluate(() => {
         const w = window.__widget.getBoundingClientRect();
         const c = window.__widget.querySelector(".af-pl").getBoundingClientRect();
