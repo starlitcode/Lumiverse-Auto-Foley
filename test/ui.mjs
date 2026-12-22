@@ -500,6 +500,18 @@ window.__ctx = {
         window.__dragStarts = (window.__dragStarts || 0) + 1;
       });
       let at = { x: o.initialPosition.x, y: o.initialPosition.y };
+      // Drawn at least 12 pixels from every edge (FLOAT_WIDGET_VIEWPORT_PADDING
+      // in spindle-float-widget-layout.ts), whatever place was asked for.
+      let wh = { w: o.width, h: o.height };
+      const draw = () => {
+        const z = parseFloat(getComputedStyle(document.body).zoom) || 1;
+        surface.style.width = wh.w + 'px'; surface.style.height = wh.h + 'px';
+        surface.style.left = Math.max(12, Math.min(at.x, window.innerWidth / z - wh.w - 12)) + 'px';
+        surface.style.top = Math.max(12, Math.min(at.y, window.innerHeight / z - wh.h - 12)) + 'px';
+      };
+      // A size and a move go through the same render in Lumiverse. A check
+      // can ask for that.
+      const put = () => { if (window.__lateMove) requestAnimationFrame(() => requestAnimationFrame(draw)); else draw(); };
       return (window.__floatApi = {
         root: r,
         destroy() { surface.remove(); window.__widgetGone = true; },
@@ -507,18 +519,16 @@ window.__ctx = {
         // past the bottom moves it up (clampLayoutRect in placement-helper.ts).
         setSize(w, h) {
           // In CSS pixels: UI Scale zooms the page.
-          const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+          const z = parseFloat(getComputedStyle(document.body).zoom) || 1;
           const vh = window.innerHeight / z, vw = window.innerWidth / z;
           h = Math.min(h, vh); w = Math.min(w, vw);
           const y = Math.max(0, Math.min(at.y, vh - h)), x = Math.max(0, Math.min(at.x, vw - w));
           at = { x, y };
-          // A size and a move go through the same render in Lumiverse.
-          const put = () => { surface.style.width = w + 'px'; surface.style.height = h + 'px'; surface.style.left = at.x + 'px'; surface.style.top = at.y + 'px'; };
-          if (window.__lateMove) requestAnimationFrame(() => requestAnimationFrame(put)); else put();
+          wh = { w, h };
+          put();
         },
         getPosition() { return at; },
-        // Lumiverse draws a move on its next render. A check can ask for that.
-        moveTo(x, y) { at = { x, y }; const put = () => { surface.style.left = at.x + 'px'; surface.style.top = at.y + 'px'; }; if (window.__lateMove) requestAnimationFrame(() => requestAnimationFrame(put)); else put(); },
+        moveTo(x, y) { at = { x, y }; put(); },
       });
     },
   },
@@ -696,7 +706,9 @@ async function open(theme, size, zoom = 1, pre = null) {
   });
   page.on("pageerror", (e) => errors.push(String(e.message)));
   await page.setContent(pageHtml(theme));
-  if (zoom !== 1) await page.evaluate((z) => (document.documentElement.style.zoom = String(z)), zoom);
+  // As Lumiverse's reset.css does it: the scale is a variable on <html>, and
+  // the body is what it zooms.
+  if (zoom !== 1) await page.evaluate((z) => { document.documentElement.style.setProperty("--lumiverse-ui-scale", String(z)); document.body.style.zoom = String(z); }, zoom);
   await page.addScriptTag({ content: STUB });
   if (pre) await page.evaluate(pre);
   await page.addScriptTag({ content: SOURCE });
@@ -3172,7 +3184,7 @@ if (section("player")) {
       });
       check(fit.h + 0.5 >= fit.ch && fit.right <= fit.vw + 0.5, where + ": the widget holds the whole card and stays on screen (" + JSON.stringify(fit) + ")");
       if (size.touch) {
-        const small = await page.evaluate(() => Array.from(window.__widget.querySelectorAll("button")).filter((b) => b.getBoundingClientRect().height && b.getBoundingClientRect().height / (parseFloat(getComputedStyle(document.documentElement).zoom) || 1) < 32).map((b) => (b.getAttribute("aria-label") || b.textContent) + " " + Math.round(b.getBoundingClientRect().height)));
+        const small = await page.evaluate(() => Array.from(window.__widget.querySelectorAll("button")).filter((b) => b.getBoundingClientRect().height && b.getBoundingClientRect().height / (parseFloat(getComputedStyle(document.body).zoom) || 1) < 32).map((b) => (b.getAttribute("aria-label") || b.textContent) + " " + Math.round(b.getBoundingClientRect().height)));
         check(!small.length, where + ": the player's tap targets are at least 32px. " + small.slice(0, 3).join("; "));
       }
       const before = await page.evaluate(() => (window.__sent || []).filter((m) => m.type === "direct").length);
@@ -5641,7 +5653,7 @@ if (section("line box fits")) {
     await toTab(page, "stage");
     await page.waitForTimeout(400);
     await page.evaluate(() => {
-      const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      const z = parseFloat(getComputedStyle(document.body).zoom) || 1;
       // The box starts at the top of the drawer, with room under it to grow.
       document.querySelector('[data-af="theater"]').scrollIntoView({ block: "start" });
       window.__frames = [];
@@ -5722,7 +5734,7 @@ if (section("smooth now playing")) {
     await toTab(page, "stage");
     await page.waitForTimeout(400);
     await page.evaluate(() => {
-      const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      const z = parseFloat(getComputedStyle(document.body).zoom) || 1;
       window.__frames = [];
       window.__recording = true;
       const tick = () => {
@@ -5816,6 +5828,84 @@ if (section("smooth now playing")) {
   }
 }
 
+if (section("player with room")) {
+  console.log("With room below it, the open player does not move at all as Who is voiced opens and closes");
+  // A screen and a scale with room for the whole player from 20 down, and
+  // little to spare, so a scale read wrong would move it.
+  for (const zoom of [0.8, 0.9, 1, 1.25]) {
+    const { context, page, errors } = await open(THEMES[0], { ...SIZES[0], height: Math.round(900 * zoom) }, zoom);
+    const where = "zoom " + zoom;
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    await page.evaluate(() => { window.__lateMove = true; window.__floatApi.moveTo(16, 20); });
+    await page.waitForTimeout(150);
+    await page.evaluate(() => window.__widget.querySelector(".af-float").click());
+    await page.waitForTimeout(900);
+    // The whole height with the list open, then the lowest place it fits.
+    await page.evaluate(() => window.__widget.querySelector('[data-p="fold"]').click());
+    await page.waitForTimeout(1200);
+    const tall = await page.evaluate(() => window.__widget.querySelector(".af-pl").offsetHeight);
+    await page.evaluate(() => window.__widget.querySelector('[data-p="fold"]').click());
+    await page.waitForTimeout(800);
+    await page.evaluate(() => window.__widget.querySelector('[data-p="close"]').click());
+    await page.waitForTimeout(900);
+    const top = Math.floor(900 - tall - 12 - 6);
+    await page.evaluate((y) => window.__floatApi.moveTo(16, y), top);
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.__widget.querySelector(".af-float").click());
+    await page.waitForTimeout(900);
+    for (const way of ["opens", "closes"]) {
+      const tops = await page.evaluate(async () => {
+        const w = window.__widget;
+        const seen = new Set();
+        w.querySelector('[data-p="fold"]').click();
+        const t0 = performance.now();
+        await new Promise((res) => { const step = () => { seen.add(Math.round(w.querySelector(".af-pl-top").getBoundingClientRect().top)); if (performance.now() - t0 < 900) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+        return [...seen];
+      });
+      check(top > 12 && tops.length === 1, where + ": the player, " + tall + " tall from " + top + ", stays where it is as Who is voiced " + way + " (" + tops.join(", ") + ")");
+    }
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("voiced after coming back")) {
+  console.log("Who is voiced follows the chat on screen while it is open");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__chatPeople = { chat1: { names: ["Wyn"], narration: true } }; });
+    const where = size.name;
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    await page.evaluate(() => window.__widget.querySelector(".af-float").click());
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.__widget.querySelector('[data-p="fold"]').click());
+    await page.waitForTimeout(900);
+    const shown = () => page.evaluate(() => ({ who: window.__widget.querySelectorAll(".af-pl-ch").length, line: (window.__widget.querySelector(".af-pl-wait") || {}).textContent || "" }));
+    const before = await shown();
+    await page.evaluate(() => { window.__chatWas = window.__ctx.getActiveChat; window.__ctx.getActiveChat = () => null; });
+    await page.waitForTimeout(1800);
+    const home = await shown();
+    // Closed and opened there, so the list is filled with no chat open.
+    for (let i = 0; i < 2; i++) {
+      await page.evaluate(() => window.__widget.querySelector('[data-p="fold"]').click());
+      await page.waitForTimeout(600);
+    }
+    await page.evaluate(() => { window.__ctx.getActiveChat = window.__chatWas; });
+    await page.waitForTimeout(1800);
+    const back = await shown();
+    check(before.who > 0, where + ": the chat's people are listed (" + JSON.stringify(before) + ")");
+    check(home.who === 0 && /^No chat is open/.test(home.line), where + ": on the home screen it says no chat is open (" + JSON.stringify(home) + ")");
+    check(back.who === before.who && !back.line, where + ": back in the chat, its people are listed again with no press (" + JSON.stringify(back) + ")");
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("player stays put")) {
   console.log("The open player stays where it is while it opens and while Who is voiced opens and closes");
   for (const size of SIZES) for (const zoom of [1, 1.25, 0.85]) {
@@ -5862,9 +5952,9 @@ if (section("player stays put")) {
         const list = w.querySelector('[data-p="cast"]').getBoundingClientRect();
         // Or the player is as tall as the screen lets it be, and the list
         // scrolls inside it.
-        const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-        const tallest = card.top <= 8 * z + 2 && card.bottom >= innerHeight - 8 * z - 2;
-        return { tops: out.map((x) => x[1]), inside: card.bottom <= innerHeight + 1, listSeen: list.height < 1 || list.bottom <= card.bottom + 1 || tallest };
+        const z = parseFloat(getComputedStyle(document.body).zoom) || 1;
+        const tallest = card.top <= 12 * z + 2 && card.bottom >= innerHeight - 12 * z - 2;
+        return { tops: out.map((x) => x[1]), under: Math.round((innerHeight - card.bottom) / z), inside: card.bottom <= innerHeight + 1, listSeen: list.height < 1 || list.bottom <= card.bottom + 1 || tallest };
       });
       const all = [...new Set(tops.tops)];
       if (way === "opens") {
@@ -5879,6 +5969,9 @@ if (section("player stays put")) {
         }
         const moved = tops.tops[0] - tops.tops[tops.tops.length - 1];
         check(!down && (moved === 0 || big <= Math.max(6, moved * 0.4)), where + ": the player moves up only a little each frame, if at all, as Who is voiced opens (" + Math.round(big) + " of " + moved + " pixels in one frame)");
+        // It moves only when the list needs the room: it never ends with room
+        // to spare under it.
+        check(moved === 0 || tops.under <= 14, where + ": the player moves up only when there is no room for the list below it (moved " + moved + ", " + tops.under + " pixels left under it)");
         check(tops.listSeen, where + ": the open list is in sight, not hidden below the player's edge");
       } else check(all.length === 1, where + ": the player stays where it is as Who is voiced closes, and after (" + all.join(", ") + ")");
       check(tops.inside, where + ": it stays inside the screen after Who is voiced " + way);
@@ -16006,7 +16099,7 @@ if (section("hint places")) {
     let box = t.parentElement;
     while (box && !(box.scrollHeight > box.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
     box = box || document.scrollingElement;
-    const zoom = Number(document.documentElement.style.zoom) || 1;
+    const zoom = Number(document.body.style.zoom) || 1;
     box.scrollTop += (t.getBoundingClientRect().top - innerHeight * at) / zoom;
   };
 
