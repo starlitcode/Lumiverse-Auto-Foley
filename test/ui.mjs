@@ -6298,6 +6298,55 @@ if (section("dropdown press")) {
   }
 }
 
+if (section("problem boxes")) {
+  // A problem is said in a colored box with a mark, never in plain gray
+  // words. Good news stays a plain line.
+  console.log("problems are said in a colored box");
+  const readBox = (n) => {
+        const cs = getComputedStyle(n), b = getComputedStyle(n, "::before");
+        const probe = document.createElement("i");
+        probe.style.color = "var(--lumiverse-danger,#ef4444)";
+        n.parentElement.appendChild(probe);
+        const danger = getComputedStyle(probe).color;
+        probe.remove();
+        return { text: n.textContent.trim(), edge: cs.borderTopWidth === "1px" && cs.borderTopColor === danger, filled: !/, 0\)$|transparent/.test(cs.backgroundColor), mark: b.content === '"!"' && b.color === danger, wide: n.scrollWidth > n.clientWidth + 1 };
+      };
+  const growth = async ([sel, press]) => {
+        const find = new Function("return (" + sel + ")");
+        const n = find();
+        const out = [];
+        new Function(press)();
+        const t0 = performance.now();
+        while (performance.now() - t0 < 600) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const m = find();
+          out.push(m && m.isConnected && !m.hidden ? m.getBoundingClientRect().height : 0);
+        }
+        return { steps: new Set(out.map((h) => Math.round(h))).size, end: out[out.length - 1] };
+      };
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await toTab(page, "settings");
+    await page.waitForTimeout(250);
+    const line = `document.querySelector('textarea[aria-label="Debug info"]').closest(".af-card").querySelector(".af-status")`;
+    const press = (name) => `Array.from(document.querySelector('textarea[aria-label="Debug info"]').closest(".af-card").querySelectorAll(".af-btn")).find((b) => b.textContent.trim() === "${name}").click()`;
+    const at = page.locator('.af-card:has(textarea[aria-label="Debug info"]) .af-status');
+    await at.scrollIntoViewIfNeeded();
+    const opened = await page.evaluate(growth, [line, press("Copy")]);
+    const said = await at.evaluate(readBox);
+    check(/^Nothing to copy yet/.test(said.text) && said.edge && said.filled && said.mark && !said.wide, size.name + ": a press that did not work is said in the red box, with its mark (" + JSON.stringify(said) + ")");
+    check(opened.steps >= 6 && opened.end > 30, size.name + ": the box opens over several frames (" + JSON.stringify(opened) + ")");
+    if (process.env.SHOTS) await page.locator('.af-card:has(textarea[aria-label="Debug info"])').screenshot({ path: process.env.SHOTS + "/foley-wrong-" + size.name + ".png" });
+    const swapped = await page.evaluate(growth, [line, press("Build preview")]);
+    await page.waitForTimeout(300);
+    const good = await at.evaluate(readBox);
+    check(/^Built\./.test(good.text) && !good.edge && !good.filled && !good.mark, size.name + ": good news after it is a plain line again (" + JSON.stringify(good) + ")");
+    check(swapped.steps >= 4 && swapped.end < opened.end, size.name + ": and the box closes to it over several frames (" + JSON.stringify([opened, swapped]) + ")");
+    check(errors.length === 0, size.name + ": no page errors (" + errors.join(" | ") + ")");
+    await context.close();
+  }
+}
+
 if (section("debug layout")) {
   console.log("Debug info is laid out the same as in the other two extensions");
   for (const size of SIZES) {
