@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.34.2';
+const VERSION = '1.34.3';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -2212,8 +2212,10 @@ const PANEL_CSS = `
 .af-note a { color: var(--af-accent-text); }
 .af-note b { color: var(--af-text); font-weight: 600; }
 .af-status { margin: 0; min-height: 18px; font-size: 12px; color: var(--af-muted); overflow-wrap: anywhere; }
-.af-status[data-kind="bad"] { color: var(--af-text); }
-.af-status[data-kind="bad"]::before { content: "! "; color: var(--af-bad); font-weight: 700; }
+/* A line that says something went wrong is the red box every other problem
+   is drawn in, with its mark before the words. */
+.af-status[data-kind="bad"]:not(:empty), .af-note[data-kind="bad"]:not(:empty), .af-colorbad[data-kind="bad"]:not(:empty) { display: flex; gap: 8px; align-items: flex-start; box-sizing: border-box; font-size: 12px; line-height: 1.45; padding: 8px 10px; border-radius: var(--af-r-sm); border: 1px solid var(--af-bad); background: rgba(239,68,68,.12); background: color-mix(in srgb, var(--af-bad) 12%, transparent); color: var(--af-text); overflow-wrap: anywhere; }
+.af-status[data-kind="bad"]:not(:empty)::before, .af-note[data-kind="bad"]:not(:empty)::before, .af-colorbad[data-kind="bad"]:not(:empty)::before { content: "!"; flex: none; color: var(--af-bad); font-weight: 700; }
 .af-status[data-kind="good"]::before { content: "✓ "; color: var(--af-good); font-weight: 700; }
 .af-rule { height: 1px; background: var(--af-line); margin: 2px 0; }
 
@@ -2232,7 +2234,7 @@ const PANEL_CSS = `
 .af-colorline { display: grid; grid-template-columns: 76px minmax(0, 1fr) 40px; align-items: center; gap: 8px; }
 .af-colorname, .af-colorvalue { font-size: 12px; color: var(--af-muted); }
 .af-colorvalue { text-align: right; font-variant-numeric: tabular-nums; }
-.af-colorbad { font-size: 12px; color: var(--af-warn, var(--lumiverse-warning, #f59e0b)); }
+.af-colorbad { font-size: 12px; }
 .af.af input.af-colorrange[type="range"] { height: 28px; }
 .af.af input.af-colorrange[type="range"]::-webkit-slider-runnable-track { height: 12px; border-radius: 999px; background: var(--af-track, var(--af-fill)); box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
 .af.af input.af-colorrange[type="range"]::-moz-range-track { height: 12px; border-radius: 999px; background: var(--af-track, var(--af-fill)); box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
@@ -5669,8 +5671,9 @@ export function setup(ctx: Ctx, overrides?: any) {
   // staleSaid, unless a video is being made or got ready, whose line counts
   // the seconds. It is kept here, since the Studio is drawn again, and the
   // drawer's Quick shortcuts show it too.
-  function keepSaid(text: string, brief = false) {
+  function keepSaid(text: string, brief = false, wrong = false) {
     keepLine = text;
+    keepIsWrong = wrong && !!text;
     keepAt = Date.now();
     if (keepTimer) {
       clearTimeout(keepTimer);
@@ -5686,10 +5689,18 @@ export function setup(ctx: Ctx, overrides?: any) {
       keepTimer = t;
       timers.add(t);
     }
-    if (studioRefs && ws) paintSaid(studioRefs.said, text);
+    if (studioRefs && ws) paintKeep(studioRefs.said);
     paintQuick();
   }
+  // The same line when something did not work, in the red box.
+  const keepWrong = (text: string) => keepSaid(text, false, true);
+  function paintKeep(line: HTMLElement | null | undefined) {
+    if (!line) return;
+    paintSaid(line, keepLine);
+    if (keepLine) line.dataset.kind = keepIsWrong ? 'bad' : '';
+  }
   let keepLine = '';
+  let keepIsWrong = false;
   let keepAt = 0;
   let keepTimer: any = null;
   // How long a short line that something was done, such as Saved., stays
@@ -5731,6 +5742,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     saidStop(l);
     if (how) l._afSaidHow = how;
     l._afSaidAt = (how && how.since) || Date.now();
+    // Good news after a line that said something went wrong.
+    if (l._afWrong) {
+      l._afWrong = false;
+      if (text) {
+        // The red box's height, which the plain line moves from.
+        l._afSaidTall = line.offsetHeight;
+        delete line.dataset.kind;
+      }
+    }
     if (!text) {
       saidLines.delete(line);
       saidClear(line);
@@ -5749,8 +5769,32 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     paintSaid(line, text);
   }
+  // A line that says a press did not work, in the red box. With no words it
+  // clears the line, so an answer that is empty when all went well can be
+  // passed straight on.
+  function sayWrong(line: HTMLElement | null | undefined, text: string, how?: SaidHow) {
+    if (!line) return;
+    if (!text) return sayLine(line, '', false, how);
+    sayLine(line, text, false, how);
+    line.dataset.kind = 'bad';
+    (line as any)._afWrong = true;
+  }
+  // A line that says how things are, such as how many projects there are, or
+  // why they could not be read.
+  function sayState(line: HTMLElement, text: string, wrong = false) {
+    if (wrong) line.dataset.kind = 'bad';
+    else delete line.dataset.kind;
+    setText(line, text);
+  }
   function busyLine(line: HTMLElement | null | undefined, text: string, how?: SaidHow) {
     if (!line) return;
+    if ((line as any)._afWrong) {
+      (line as any)._afWrong = false;
+      if (text) {
+        (line as any)._afSaidTall = line.offsetHeight;
+        delete line.dataset.kind;
+      }
+    }
     saidStop(line);
     saidLines.delete(line);
     if (how) (line as any)._afSaidHow = how;
@@ -5765,6 +5809,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (how.forget) how.forget();
     if (how.rest) {
       const from = line.offsetHeight;
+      if ((line as any)._afWrong) delete line.dataset.kind;
+      (line as any)._afWrong = false;
       how.rest();
       saidSwap(line, from, false);
       return;
@@ -5811,11 +5857,20 @@ export function setup(ctx: Ctx, overrides?: any) {
         line.removeAttribute('data-af-leaving');
       }
       const opens = line.hidden && !!(l._afSaidHow && l._afSaidHow.hides);
+      const gen = l._afSaidGen;
+      const from = line.isConnected ? l._afSaidTall || line.offsetHeight : -1;
+      l._afSaidTall = 0;
+      const changed = line.textContent !== text;
       setText(line, text);
-      if (opens) {
-        line.hidden = false;
-        arrive(line);
-      }
+      if (opens) line.hidden = false;
+      // Moved once the press's own code is done, since that code can still
+      // turn the line into the red box, which is taller.
+      if (opens || (changed && from >= 0))
+        void Promise.resolve().then(() => {
+          if (!line.isConnected || line.hidden || l._afSaidGen !== gen || !line.textContent) return;
+          if (opens) arrive(line);
+          else if (Math.abs(line.offsetHeight - from) > 1) saidSwap(line, from, false);
+        });
       return;
     }
     if (!line.textContent) {
@@ -6446,11 +6501,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   // keep the cuts and the trim made on the timeline, which are the edit.
   async function downloadPerformance(whole = false) {
     const sh = keptShow();
-    if (!sh) return keepSaid('Play a message first. What you hear can then be downloaded.');
+    if (!sh) return keepWrong('Play a message first. What you hear can then be downloaded.');
     timedKeep('Joining the audio');
     try {
       const m = await mixOf(sh);
-      if (!m) return keepSaid(partsLeftOut(sh).size ? 'Every part is left out, so there is nothing to save.' : 'This browser cannot join the audio into one file.');
+      if (!m) return keepWrong(partsLeftOut(sh).size ? 'Every part is left out, so there is nothing to save.' : 'This browser cannot join the audio into one file.');
       let blob: Blob;
       let name: string;
       if (S.audioSplit === 'parts' && !whole) {
@@ -6467,10 +6522,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       const ok = await saveFile(blob, name);
       const skipped = sh.played.length - (await decodeShow(sh)).length;
-      keepSaid(!ok ? 'The browser would not save the file. Some private windows block downloads.' : skipped ? skipped + (skipped === 1 ? ' part' : ' parts') + ' could not be read by the browser, so the file does not have them.' : '');
+      keepSaid(!ok ? 'The browser would not save the file. Some private windows block downloads.' : skipped ? skipped + (skipped === 1 ? ' part' : ' parts') + ' could not be read by the browser, so the file does not have them.' : '', false, true);
       if (!ok) notify('warning', 'The audio could not be saved. Some private windows block downloads.');
     } catch (e: any) {
-      keepSaid('The audio could not be joined: ' + String((e && e.message) || e));
+      keepWrong('The audio could not be joined: ' + String((e && e.message) || e));
     }
   }
 
@@ -6478,22 +6533,22 @@ export function setup(ctx: Ctx, overrides?: any) {
   // hide is saved bleeped instead, as a WAV file.
   async function downloadPart() {
     const sh = show;
-    if (!sh) return keepSaid('Play a message first. The part playing can then be downloaded.');
+    if (!sh) return keepWrong('Play a message first. The part playing can then be downloaded.');
     const k = Math.min(sh.index, sh.items.length - 1);
     const got = await clipFor(sh, k);
-    if (!got.blob || typeof got.blob === 'string') return keepSaid('This part has no audio file to save. A sound linked from the web is played from its page.');
+    if (!got.blob || typeof got.blob === 'string') return keepWrong('This part has no audio file to save. A sound linked from the web is played from its page.');
     const it = sh.items[k];
     const hides = S.censorOn && S.censorBleep && it && it.kind === 'voice' && hiddenWords(wordsOf(sh, k, 1).words, hiddenList()).some(Boolean);
     if (hides) {
       const decoded = (await decodeShow(sh)).find((c) => c.k === k);
-      if (!decoded) return keepSaid('This part could not be read by the browser, so it could not be bleeped. Nothing was saved.');
+      if (!decoded) return keepWrong('This part could not be read by the browser, so it could not be bleeped. Nothing was saved.');
       const ok = await saveFile(wavBlob(partSound(sh, decoded, decoded.data.length), MIX_RATE), showName(sh) + ' part ' + (k + 1) + '.wav');
-      return keepSaid(ok ? '' : 'The browser would not save the file. Some private windows block downloads.');
+      return keepWrong(ok ? '' : 'The browser would not save the file. Some private windows block downloads.');
     }
     const type = String(got.blob.type || '');
     const ext = /wav/.test(type) ? 'wav' : /ogg|opus/.test(type) ? 'ogg' : /webm/.test(type) ? 'webm' : 'mp3';
     const ok = await saveFile(got.blob, showName(sh) + ' part ' + (k + 1) + '.' + ext);
-    keepSaid(ok ? '' : 'The browser would not save the file. Some private windows block downloads.');
+    keepWrong(ok ? '' : 'The browser would not save the file. Some private windows block downloads.');
   }
 
   // ---- the Studio: the picture ----
@@ -8429,7 +8484,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
     if (wallMiss) {
       log('The background picture of ' + wallMiss + ' could not be read, so the video uses its plain color.', 'bad');
-      if (!keepLine) keepSaid('The background picture for this scene could not be read, so the video uses the plain color.');
+      if (!keepLine) keepWrong('The background picture for this scene could not be read, so the video uses the plain color.');
     }
     // A picture for the feeling of each line, for a person who has one.
     if (S.videoPics !== false && S.videoMoodPics !== false)
@@ -10808,7 +10863,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   async function recordVideo() {
     const sh = keptShow();
-    if (!sh) return keepSaid('Play a message first. A video can then be made of it.');
+    if (!sh) return keepWrong('Play a message first. A video can then be made of it.');
     // The look the video is made with, as the preview shows it, kept with
     // the record of the video once it is saved.
     const recipe = recipeOf(S, sh, String((sh.script as any).key || ''));
@@ -10827,13 +10882,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     ];
     const Rec = w.MediaRecorder;
     const type = Rec && typeof Rec.isTypeSupported === 'function' ? types.find((t) => Rec.isTypeSupported(t)) : '';
-    if (!ACtx || !Rec || !type || typeof canvas.captureStream !== 'function') return keepSaid('This browser cannot make a video.');
+    if (!ACtx || !Rec || !type || typeof canvas.captureStream !== 'function') return keepWrong('This browser cannot make a video.');
     timedKeep('Getting the audio ready');
     let m: Mix | null = null;
     try {
       m = await mixOf(sh);
     } catch (_) {}
-    if (!m) return keepSaid(partsLeftOut(sh).size ? 'Every part is left out, so there is nothing to make a video of.' : 'This browser cannot read the audio for a video.');
+    if (!m) return keepWrong(partsLeftOut(sh).size ? 'Every part is left out, so there is nothing to make a video of.' : 'This browser cannot read the audio for a video.');
     const mix = m;
     const parts = videoParts(sh, mix);
     const title = videoTitle(sh);
@@ -10872,7 +10927,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         if (actx) actx.close();
       } catch (_) {}
-      return keepSaid('The video could not be made: ' + String((e && e.message) || e));
+      return keepWrong('The video could not be made: ' + String((e && e.message) || e));
     }
     rec.ondataavailable = (e: any) => e.data && e.data.size && chunks.push(e.data);
     const total = buf.duration;
@@ -10928,7 +10983,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       await Promise.race([Promise.resolve(tried).catch(() => {}), new Promise((r) => setTimeout(r, 600))]);
       if (ended || !paused || n !== pauseN || document.visibilityState === 'hidden') return;
       if (actx.state !== 'running') {
-        keepSaid(pressed ? 'The browser would not start the sound again. Press Go on with the video once more, or stop it.' : 'The video is paused. Press Go on with the video to carry on.');
+        keepSaid(pressed ? 'The browser would not start the sound again. Press Go on with the video once more, or stop it.' : 'The video is paused. Press Go on with the video to carry on.', false, pressed);
         paintStudio();
         return;
       }
@@ -10968,7 +11023,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         const blob = new Blob(chunks, { type: type.split(';')[0] });
         // An empty recording is not saved as a file that does not play.
         if (!blob.size) {
-          keepSaid('The browser made an empty video, so nothing was saved.');
+          keepWrong('The browser made an empty video, so nothing was saved.');
           paintStage();
           paintStudio();
           return;
@@ -10979,12 +11034,12 @@ export function setup(ctx: Ctx, overrides?: any) {
         void decodeShow(sh).then(
           (got) => {
             const skipped = sh.played.length - got.length;
-            keepSaid(!ok ? 'The browser would not save the video. Some private windows block downloads.' : skipped ? 'The video is saved. ' + skipped + (skipped === 1 ? ' part' : ' parts') + ' could not be read by the browser, so the video does not have them.' : 'The video is saved.');
+            keepSaid(!ok ? 'The browser would not save the video. Some private windows block downloads.' : skipped ? 'The video is saved. ' + skipped + (skipped === 1 ? ' part' : ' parts') + ' could not be read by the browser, so the video does not have them.' : 'The video is saved.', false, !ok || !!skipped);
             paintStudio();
           },
           () => {},
         );
-        keepSaid(ok ? 'The video is saved.' : 'The browser would not save the video. Some private windows block downloads.', ok);
+        keepSaid(ok ? 'The video is saved.' : 'The browser would not save the video. Some private windows block downloads.', ok, !ok);
         paintStage();
         paintStudio();
       };
@@ -11004,7 +11059,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     rec.onerror = (e: any) => {
       const why = String((e && e.error && (e.error.message || e.error.name)) || 'no reason was given');
       finish(false);
-      keepSaid('The browser stopped making the video: ' + why + '. Nothing was saved.');
+      keepWrong('The browser stopped making the video: ' + why + '. Nothing was saved.');
     };
     const tick = () => {
       raf = 0;
@@ -11024,7 +11079,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       src.start(t0 + intro);
     } catch (e: any) {
       finish(false);
-      return keepSaid('The video could not start: ' + String((e && e.message) || e));
+      return keepWrong('The video could not start: ' + String((e && e.message) || e));
     }
     // The tab may have been left while the video got ready. A phone may
     // also hold the sound until a press, after the waits above: then the
@@ -13129,7 +13184,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       projectGone = '';
       projectTouch();
     }
-    keepSaid(
+    keepWrong(
       [
         lines ? lines + (lines === 1 ? ' line has' : ' lines have') + ' no saved audio, so ' + (lines === 1 ? 'it is' : 'they are') + ' left out.' : '',
         sounds ? sounds + (sounds === 1 ? ' sound is' : ' sounds are') + ' not in your library, so ' + (sounds === 1 ? 'it is' : 'they are') + ' left out.' : '',
@@ -13315,7 +13370,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           }
         },
         () => {
-          if (!savedList) setText(said, 'Your saved audio could not be read: the backend did not answer.');
+          if (!savedList) sayState(said, 'Your saved audio could not be read: the backend did not answer.', true);
         },
       );
     savedRefresh = () => {
@@ -13557,7 +13612,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     note.hidden = !note.textContent;
     // A line kept from before the row was drawn again still goes at the
     // next press in the row.
-    if (note.textContent && !/^Reading /.test(note.textContent)) sayLine(note, note.textContent, false, { hides: true, forget: () => delete savedNotes[e.key] });
+    if (note.textContent && !/^Reading /.test(note.textContent)) sayWrong(note, note.textContent, { hides: true, forget: () => delete savedNotes[e.key] });
     // The row on screen now. Stopping a message draws the tab again, so the
     // row a press started in can be replaced by a new one for the same
     // script while its audio gets ready.
@@ -13574,10 +13629,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     const say = (t: string) => {
       if (t) savedNotes[e.key] = t;
       else delete savedNotes[e.key];
+      const busy = /^Reading /.test(t);
       const n = (live().querySelector(':scope > .af-status') as HTMLElement) || note;
       const how: SaidHow = { hides: true, forget: () => delete savedNotes[e.key] };
-      if (/^Reading /.test(t)) busyLine(n, t, how);
-      else sayLine(n, t, false, how);
+      if (busy) busyLine(n, t, how);
+      else sayWrong(n, t, how);
     };
     const btns = el('<div class="af-row"></div>');
     // Play, Getting ready while the saved lines are read, then Pause, and
@@ -16355,7 +16411,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       const hex = colorCode(code.value);
       if (hex) take(hex, true);
       else {
-        sayLine(bad, 'Type a color code such as #ff0040.');
+        sayWrong(bad, 'Type a color code such as #ff0040.');
         code.value = now();
       }
     });
@@ -21042,7 +21098,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             set({ moodList: all.slice(), cast: S.cast });
             for (const f of moodFolds) f();
             draw();
-            if (!done) sayLine(body.querySelector('[data-af-moodsaid]') as HTMLElement, 'The mood was deleted. ' + MOOD_DROP_FAILED);
+            if (!done) sayWrong(body.querySelector('[data-af-moodsaid]') as HTMLElement, 'The mood was deleted. ' + MOOD_DROP_FAILED);
           });
           del.setAttribute('data-af-mood-act', 'delete');
           // One mood is always left, since an empty list is the built-in one.
@@ -21081,7 +21137,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           set({ moodList: [], cast: S.cast });
           for (const f of moodFolds) f();
           draw();
-          if (!done) sayLine(body.querySelector('[data-af-moodsaid]') as HTMLElement, 'The built-in moods are back. ' + MOOD_DROP_FAILED);
+          if (!done) sayWrong(body.querySelector('[data-af-moodsaid]') as HTMLElement, 'The built-in moods are back. ' + MOOD_DROP_FAILED);
         });
         back.setAttribute('data-af-mood-back', '');
         tools.appendChild(add);
@@ -22710,6 +22766,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // What was in use before a preset was loaded over it, for Put it back.
   let presetBefore: { body: DirectorBody; connection: string; picked: string } | null = null;
   let presetSaid = '';
+  let presetWrong = false;
   let presetAt = 0;
   // The name typed in the box, and the connection picked to load with a
   // preset, kept while the tab is drawn again. The connection is saved in a
@@ -22717,8 +22774,9 @@ export function setup(ctx: Ctx, overrides?: any) {
   // is.
   let presetTyped = '';
   let presetConn: string | null = null;
-  function presetSay(words: string) {
+  function presetSay(words: string, wrong = false) {
     presetSaid = words;
+    presetWrong = wrong;
     presetAt = Date.now();
   }
   function directorPresetsCard(): HTMLElement {
@@ -22745,7 +22803,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       set(next);
       presetTyped = p ? p.name : '';
       presetConn = p ? p.connection : '';
-      presetSay(words);
+      presetSay(words, !!words);
       log(p ? 'Loaded the Director preset ' + p.name + '.' : 'Loaded ' + BUILT_IN_NAME + ', the built-in Director prompt.', '', 'setting');
       redraw();
     };
@@ -22766,7 +22824,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const copts: { id: string; label: string; group?: string }[] = [{ id: '', label: 'None' }].concat(list.map((x) => ({ id: x.id, label: x.name + (x.model ? ' (' + x.model + ')' : ''), group: x.provider ? providerName(x.provider) : undefined })));
     if (presetConn && !list.some((x) => x.id === presetConn)) copts.push({ id: presetConn, label: ((own && own.connectionName) || 'A connection') + ' (gone)' });
     c.appendChild(select('Connection to load with it', copts, presetConn || '', (v) => { presetConn = v; redraw(); }, 'Optional. Loading this preset also picks this connection. None leaves Which connection as it is.'));
-    if (presetConn && picked === BUILT_IN_PRESET) c.appendChild(plainNote(esc('The built-in prompt cannot hold this. Press Save as new and the copy keeps it.')));
+    if (presetConn && picked === BUILT_IN_PRESET) c.appendChild(notice('warn', 'The built-in prompt cannot hold this. Press Save as new and the copy keeps it.'));
     const connNameOf = (id: string) => {
       const x = list.find((y) => y.id === id);
       return x ? x.name || x.model || '' : (own && own.connection === id && own.connectionName) || '';
@@ -22846,9 +22904,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     named.appendChild(
       mark(button('Save as new', () => {
         const n = typed();
-        if (!n) presetSay('Give it a name first.');
-        else if (builtInName(n)) presetSay('That name belongs to a built-in prompt. Pick another.');
-        else if (mine.some((x) => x.name === n)) presetSay('There is already a preset called that. Use Update selected, or pick another name.');
+        if (!n) presetSay('Give it a name first.', true);
+        else if (builtInName(n)) presetSay('That name belongs to a built-in prompt. Pick another.', true);
+        else if (mine.some((x) => x.name === n)) presetSay('There is already a preset called that. Use Update selected, or pick another name.', true);
         else {
           set({ directorPresets: mine.concat([{ name: n, connection: presetConn || '', connectionName: connNameOf(presetConn || ''), body: directorBodyNow() }]), directorPreset: n });
           presetBefore = null;
@@ -22861,9 +22919,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       mark(button('Rename selected', () => {
         if (!own) return;
         const n = typed();
-        if (!n) presetSay('Put the new name in the box first.');
-        else if (n === own.name) presetSay('That is already its name. Type a different one.');
-        else if (builtInName(n) || mine.some((x) => x.name === n)) presetSay('There is already a preset called that. Pick another name.');
+        if (!n) presetSay('Put the new name in the box first.', true);
+        else if (n === own.name) presetSay('That is already its name. Type a different one.', true);
+        else if (builtInName(n) || mine.some((x) => x.name === n)) presetSay('There is already a preset called that. Pick another name.', true);
         else {
           const drifted = !sameBody(own.body, directorBodyNow());
           set({ directorPresets: mine.map((x) => (x.name === own.name ? Object.assign({}, x, { name: n }) : x)), directorPreset: n });
@@ -22876,7 +22934,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (picked === BUILT_IN_PRESET) c.appendChild(plainNote(esc(BUILT_IN_NAME + ' is built in. It cannot be changed. To change it, put a name in the box above and press Save as new. The copy is yours and opens for editing.')));
     const st = el('<p class="af-note" role="status" data-af-presetsaid></p>');
     c.appendChild(st);
-    if (presetSaid) sayLine(st, presetSaid, false, { area: c, since: presetAt, forget: () => (presetSaid = '') });
+    if (presetSaid) {
+      const how: SaidHow = { area: c, since: presetAt, forget: () => (presetSaid = '') };
+      if (presetWrong) sayWrong(st, presetSaid, how);
+      else sayLine(st, presetSaid, false, how);
+    }
     return c;
   }
 
@@ -23361,7 +23423,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (ask !== studioAsk) return;
     // A performance the browser could not read is said, rather than the
     // example shown with nothing said.
-    if (sh && !mix && !studioExample) keepSaid(partsLeftOut(sh).size ? 'Every part is left out, so the example is shown.' : 'Your performance could not be read by this browser, so the example is shown.');
+    if (sh && !mix && !studioExample) keepWrong(partsLeftOut(sh).size ? 'Every part is left out, so the example is shown.' : 'Your performance could not be read by this browser, so the example is shown.');
     // The example clip, with no performance, or when it is picked.
     if (!sh || !mix || studioExample) {
       const ex = exampleClip();
@@ -23603,7 +23665,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           if (r && r.ok) {
             videoBgs.set(nb.id, pic);
             videoBgAsked.set(nb.id, Promise.resolve());
-          } else sayLine(said, 'The copy was made, but its picture could not be saved. Choose it again.');
+          } else sayWrong(said, 'The copy was made, but its picture could not be saved. Choose it again.');
         }
       }
       backEditId = nb.id;
@@ -24479,7 +24541,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Said on the line under the preview when a locked shape or sticker is
   // moved, sized, turned or put back, once for each try.
   function lockedSay(what: string) {
-    keepSaid(S.studioLockAll ? 'Lock all is on. Turn it off to move shapes and stickers.' : 'This ' + (editKind === 'stickers' ? 'sticker' : 'shape') + ' is locked. Unlock it to ' + what + '.');
+    keepWrong(S.studioLockAll ? 'Lock all is on. Turn it off to move shapes and stickers.' : 'This ' + (editKind === 'stickers' ? 'sticker' : 'shape') + ' is locked. Unlock it to ' + what + '.');
   }
   // A key's name in a button's hover text, with a mouse, while the keys
   // are on.
@@ -24564,7 +24626,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (!sh) return false;
     const sticker = editKind === 'stickers';
     if ((what === 'delete' || what === 'cut') && shapeLocked(sh)) {
-      keepSaid('This ' + (sticker ? 'sticker' : 'shape') + ' is locked. Unlock it to ' + (what === 'cut' ? 'cut' : 'delete') + ' it.');
+      keepWrong('This ' + (sticker ? 'sticker' : 'shape') + ' is locked. Unlock it to ' + (what === 'cut' ? 'cut' : 'delete') + ' it.');
       return true;
     }
     if (what === 'reset') {
@@ -24835,7 +24897,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     };
     if (what === 'delete') {
       if (shapeLocked(k as any)) {
-        keepSaid('This sticker is locked. Unlock it to delete it.');
+        keepWrong('This sticker is locked. Unlock it to delete it.');
         return;
       }
       if (!(await askSure('Delete this sticker', 'Delete ' + stickerName(k, stickersNow().indexOf(k)) + '? Its picture is taken out of your account, unless a saved look or a project still uses it.', 'Delete', true))) return;
@@ -25720,7 +25782,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (shown) paintLine();
       else r.line.hidden = true;
     }
-    paintSaid(r.said, keepLine);
+    paintKeep(r.said);
     if (theater) {
       const t = theater;
       const goOnNow2 = !!(videoRun && videoRun.paused);
@@ -25787,7 +25849,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     hush('studio');
     const w: any = window as any;
     const ACtx = w.AudioContext || w.webkitAudioContext;
-    if (!ACtx) return keepSaid('This browser cannot play the preview.');
+    if (!ACtx) return keepWrong('This browser cannot play the preview.');
     let actx: any = null;
     let src: any;
     const intro = titleSecs(v.title);
@@ -25807,7 +25869,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         if (actx) actx.close();
       } catch (_) {}
-      return keepSaid('The preview could not play: ' + String((e && e.message) || e));
+      return keepWrong('The preview could not play: ' + String((e && e.message) || e));
     }
     let raf = 0;
     let done = false;
@@ -25849,7 +25911,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     void Promise.race([Promise.resolve(resumed).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]).then(() => {
       if (done || actx.state === 'running') return;
       end();
-      keepSaid('The preview could not start its sound. Press Play the preview again. On an iPhone, check that the silent switch is off.');
+      keepWrong('The preview could not start its sound. Press Play the preview again. On an iPhone, check that the silent switch is off.');
       paintStudio();
     });
   }
@@ -30763,7 +30825,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       void choiceFrame(() => k.patch(id), k.only).then((url) => {
         if (ask !== s.ask || !s.root.isConnected) return;
         if (!url) {
-          sayLine(said, 'A picture could not be drawn. Try again in a moment.');
+          sayWrong(said, 'A picture could not be drawn. Try again in a moment.');
           return;
         }
         cmpPics.set(key, url);
@@ -31006,7 +31068,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const save = button('Save this look', () => {
       const n = newName.value.trim();
       if (!n) {
-        sayLine(said, 'Type a name for the look first.');
+        sayWrong(said, 'Type a name for the look first.');
         return;
       }
       const lookId = rid('lk');
@@ -31352,7 +31414,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       pickBox.replaceChildren();
       const list = await savedEntries();
       if (!list || !list.length) {
-        pickBox.appendChild(plainNote(list ? 'Nothing is saved in Saved audio yet. A message is saved after it plays, unless Keep saved audio is set to Do not keep it.' : 'Your saved audio could not be read: the backend did not answer.'));
+        pickBox.appendChild(list ? plainNote('Nothing is saved in Saved audio yet. A message is saved after it plays, unless Keep saved audio is set to Do not keep it.') : notice('bad', 'Your saved audio could not be read: the backend did not answer.'));
       } else {
         let pick = String(list[0].key);
         // Sorted under their folders, as in Saved audio.
@@ -31364,7 +31426,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           if (!e) return;
           busyLine(said, 'Reading the saved audio');
           const why = await linkProject(e);
-          sayLine(said, why);
+          sayWrong(said, why);
           if (!why) renderWorkspace();
         });
         go.setAttribute('data-af-projectuse', '');
@@ -31403,9 +31465,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const said = el('<div class="af-status" data-af="projectsaid" aria-live="polite"></div>');
     // How many projects there are, which the line says when nothing else.
     const counted = () => {
-      if (!projectList) return setText(said, projectListWhy || 'Reading your projects');
+      if (!projectList) return sayState(said, projectListWhy || 'Reading your projects', !!projectListWhy);
       const all = projectList.length;
-      setText(said, !all ? 'No projects yet. New project saves what the Studio shows now.' : all + (all === 1 ? ' project.' : ' projects.'));
+      sayState(said, !all ? 'No projects yet. New project saves what the Studio shows now.' : all + (all === 1 ? ' project.' : ' projects.'));
     };
     (said as any)._afSaidHow = { area: c, rest: counted };
     const tools = el('<div class="af-row af-wrap"></div>');
@@ -31413,7 +31475,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       busyLine(said, 'Making the project');
       const came = arriveNew('[data-af-project-row]', 'data-af-id');
       const why = await newProject();
-      if (why) sayLine(said, why);
+      if (why) sayWrong(said, why);
       else saidGone(said);
       if (!why) {
         renderWorkspace();
@@ -31505,7 +31567,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     row.appendChild(head);
     // Opening counts as work under way. A line with nothing to say gives
     // the line back to the count.
-    const say = (t: string) => (/^Opening /.test(t) ? busyLine(said, t) : t ? sayLine(said, t) : saidGone(said));
+    const say = (t: string) => (/^Opening /.test(t) ? busyLine(said, t) : t ? sayWrong(said, t) : saidGone(said));
     const btns = el('<div class="af-row"></div>');
     const isOpen = !!openProject && openProject.id === e.id;
     const open = button(isOpen ? 'Open now' : 'Open', async () => {
@@ -31668,9 +31730,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const said = el('<div class="af-status" data-af="videosaid" aria-live="polite"></div>');
     // How many videos there are, which the line says when nothing else.
     const counted = () => {
-      if (videoListWhy) return setText(said, videoListWhy + ' It is read again in 10 seconds.');
-      if (!videoList) return setText(said, 'Reading the videos you made');
-      setText(said, !videoList.length ? 'No videos yet. Each video made in the Studio is listed here.' : videoList.length + (videoList.length === 1 ? ' video.' : ' videos.'));
+      if (videoListWhy) return sayState(said, videoListWhy + ' It is read again in 10 seconds.', true);
+      if (!videoList) return sayState(said, 'Reading the videos you made');
+      sayState(said, !videoList.length ? 'No videos yet. Each video made in the Studio is listed here.' : videoList.length + (videoList.length === 1 ? ' video.' : ' videos.'));
     };
     (said as any)._afSaidHow = { area: c, rest: counted };
     c.appendChild(said);
@@ -31681,13 +31743,13 @@ export function setup(ctx: Ctx, overrides?: any) {
       list.replaceChildren();
       if (videoList) {
         if (!saidLines.has(said) && (!said.textContent || /^(Reading|No videos|\d+ videos?\.|The list of videos)/.test(said.textContent)))
-          setText(said, !videoList.length ? 'No videos yet. Each video made in the Studio is listed here.' : videoList.length + (videoList.length === 1 ? ' video.' : ' videos.'));
+          sayState(said, !videoList.length ? 'No videos yet. Each video made in the Studio is listed here.' : videoList.length + (videoList.length === 1 ? ' video.' : ' videos.'));
         for (const e of videoList.slice().sort((a, b) => b.at - a.at)) list.appendChild(videoRow(e, said, drawList));
       }
       // A read that failed is said in place of the count, over the list
       // as it was last read.
-      if (videoListWhy) setText(said, videoListWhy + ' It is read again in 10 seconds.');
-      else if (!videoList) setText(said, 'Reading the videos you made');
+      if (videoListWhy) sayState(said, videoListWhy + ' It is read again in 10 seconds.', true);
+      else if (!videoList) sayState(said, 'Reading the videos you made');
     };
     // A read that failed is tried again while the list is on screen.
     const read = () =>
@@ -31720,14 +31782,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     row.appendChild(head);
     // Opening counts as work under way. A line with nothing to say gives
     // the line back to the count.
-    const say = (t: string) => (/^Opening /.test(t) ? busyLine(said, t) : t ? sayLine(said, t) : saidGone(said));
+    const say = (t: string) => (/^Opening /.test(t) ? busyLine(said, t) : t ? sayWrong(said, t) : saidGone(said));
     const btns = el('<div class="af-row af-wrap"></div>');
     const open = button('Open in the Studio', async () => {
       say('Opening the look of ' + e.file);
       const why = await openVideoId(e.id);
       renderWorkspace();
       const now = ws && ws.box.querySelector('[data-af="videosaid"]');
-      sayLine((now as HTMLElement) || said, why || 'The look of ' + e.file + ' is open. Undo puts your look back.', !why);
+      if (why) sayWrong((now as HTMLElement) || said, why);
+      else sayLine((now as HTMLElement) || said, 'The look of ' + e.file + ' is open. Undo puts your look back.', true);
     });
     open.setAttribute('data-af-videoopen', '');
     const del = button('Delete', async () => {
@@ -32533,7 +32596,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const sh = v.sh;
     if (!sh || !picksFit()) return false;
     if (S.studioLockLine) {
-      keepSaid('The timeline is locked. Unlock it to cut or trim.');
+      keepWrong('The timeline is locked. Unlock it to cut or trim.');
       return true;
     }
     if (lineSel.size > 1 && !(await askSure('Cut it out', lineSel.size + ' parts are cut out of the video and the audio. Press the marks on the timeline to put them back.', 'Cut them out'))) return true;
@@ -32545,7 +32608,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   function putBackCut(ks: number[]) {
     const sh = studioView.sh;
     if (!sh) return;
-    if (S.studioLockLine) return keepSaid('The timeline is locked. Unlock it to put a part back.');
+    if (S.studioLockLine) return keepWrong('The timeline is locked. Unlock it to put a part back.');
     setCutOut(sh, Array.from(cutOut(sh)).filter((k) => ks.indexOf(k) < 0));
     afterCut(sh, 'Put back.');
   }
@@ -32555,7 +32618,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     keepSaid(said);
     studioBuild(true);
     void keepSceneHand(sh).then((why) => {
-      if (why) keepSaid(said + ' ' + why);
+      if (why) keepWrong(said + ' ' + why);
     });
   }
   function wsSeek(t: number) {
@@ -34109,7 +34172,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const vWords = videoRun ? 'Stop the video' : 'Make a video';
     const vText = q.video.querySelector('span:last-child') || q.video;
     if (vText.textContent !== vWords) vText.textContent = vWords;
-    paintSaid(q.said, keepLine);
+    paintKeep(q.said);
   }
   // Loads the newest saved performance when nothing is loaded, then runs.
   async function quickRun(run: () => Promise<void> | void) {
@@ -34121,7 +34184,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         keepSaid('Reading the saved audio');
         const why = await openSaved(quickSaved, false);
         if (why || !keptShow()) {
-          keepSaid(why || 'The saved performance could not be loaded.');
+          keepWrong(why || 'The saved performance could not be loaded.');
           return;
         }
       }
@@ -34208,7 +34271,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           pickNewest(savedList || []);
         },
         () => {
-          if (!quickSaved) setText(forLine, 'Your saved audio could not be read: the backend did not answer.');
+          if (!quickSaved) sayState(forLine, 'Your saved audio could not be read: the backend did not answer.', true);
         },
       );
     }
@@ -34289,7 +34352,7 @@ export function setup(ctx: Ctx, overrides?: any) {
                 studioBuild(false);
                 fill();
                 const why = await keepSceneHand(sh);
-                sayLine(body.querySelector('[data-af-scenesaid]') as HTMLElement | null, why);
+                sayWrong(body.querySelector('[data-af-scenesaid]') as HTMLElement | null, why);
               };
               const name = (id: string) => (backList().find((b) => b.id === id) || backDefault()).name;
               body.appendChild(plainNote(scenes.length > 1 ? 'Each scene has the background it is for. Pick another for one scene below.' : 'One scene. The Director starts a new one where the place or the time changes, or start one yourself below.'));
@@ -35309,7 +35372,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         engArea.show(engineWarnings(eng, conn, conn.model).map((text): Say => ({ kind: eng.supported ? 'warn' : 'bad', text })));
         const proxied = proxyNote(conn);
         if (proxied) {
-          const p = plainNote(esc(proxied));
+          const p = notice('warn', proxied);
           p.setAttribute('data-af-proxy', '');
           connBox.appendChild(p);
         }
@@ -36373,7 +36436,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       line = el('<p class="af-note" role="status" data-af-already hidden></p>');
       field.appendChild(line);
     }
-    sayLine(line, words, brief, { area: field, hides: true });
+    if (brief) sayLine(line, words, true, { area: field, hides: true });
+    else sayWrong(line, words, { area: field, hides: true });
   }
   const sameText = (a: string, b: string) => String(a || '').trim() === String(b || '').trim();
 
@@ -37167,7 +37231,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     row.appendChild(
       button('Copy', async () => {
         if (!area.value.trim()) {
-          sayLine(status, 'Nothing to copy yet. Press Build preview first.', false);
+          sayWrong(status, 'Nothing to copy yet. Press Build preview first.');
           return;
         }
         let ok = false;
@@ -37188,7 +37252,8 @@ export function setup(ctx: Ctx, overrides?: any) {
             ta.remove();
           } catch (_) {}
         }
-        sayLine(status, ok ? 'Copied. You can paste it into a bug report.' : 'Could not copy here. Select the text and copy it by hand.', ok);
+        if (ok) sayLine(status, 'Copied. You can paste it into a bug report.', true);
+        else sayWrong(status, 'Could not copy here. Select the text and copy it by hand.');
       }, 'af-primary'),
     );
     c.appendChild(row);

@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.34.3
+
+_2026-12-23_
+
+### Fixed
+
+- **Warnings and errors were easy to miss.** Some were plain gray words, such as a saved project that could not be opened, and others had only a small **!** in front. Each one is now in a colored box: orange for a warning, red for something that did not work. This covers the line under the Studio's preview too. Words that say all is well stay plain.
+
+---
+
 ## 1.34.2
 
 _2026-12-22_
