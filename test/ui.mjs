@@ -6702,11 +6702,17 @@ if (section("director presets")) {
     await page.waitForTimeout(400);
     const roFocused = await page.evaluate(() => document.activeElement && document.activeElement.getAttribute("aria-label"));
     const roAfter = await page.screenshot({ clip: roClip });
-    // Text is smoothed again once the box has focus, which moves a few
-    // pixels by one or two steps of color. A ring or an accent edge moves
-    // whole rows by far more.
+    // Only the strip along the edge is compared, from 5 pixels outside the
+    // box to 4 inside it, where a ring or an accent edge is drawn. The words
+    // start further in. The browser smooths them again once the box has
+    // focus, by more on one machine than on another.
     const roA = decodePixels(roBefore), roB = decodePixels(roAfter);
-    const roMoved = roA && roB ? roA.filter((p, i) => Math.max(Math.abs(p.r - roB[i].r), Math.abs(p.g - roB[i].g), Math.abs(p.b - roB[i].b)) > 12).length : -1;
+    const roWide = Math.round(roClip.width), roTall = roA ? roA.length / roWide : 0;
+    const roEdge = (i) => {
+      const x = i % roWide, y = Math.floor(i / roWide);
+      return x < 9 || y < 9 || x >= roWide - 9 || y >= roTall - 9;
+    };
+    const roMoved = roA && roB && Number.isInteger(roTall) ? roA.filter((p, i) => roEdge(i) && Math.max(Math.abs(p.r - roB[i].r), Math.abs(p.g - roB[i].g), Math.abs(p.b - roB[i].b)) > 4).length : -1;
     check(roFocused === "The Director’s prompt" && roMoved === 0, where + ": a tap on the read-only prompt draws no ring or edge around it (focused: " + roFocused + ", pixels that changed color: " + roMoved + ")");
     await page.mouse.move(1, 1);
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
