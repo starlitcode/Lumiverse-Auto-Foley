@@ -2281,8 +2281,8 @@ const PANEL_CSS = `
 .af-status { margin: 0; min-height: 18px; font-size: 12px; color: var(--af-muted); overflow-wrap: anywhere; }
 /* A line that says something went wrong is the red box every other problem
    is drawn in, with its mark before the words. */
-.af-status[data-kind="bad"]:not(:empty), .af-note[data-kind="bad"]:not(:empty), .af-colorbad[data-kind="bad"]:not(:empty) { display: flex; gap: 8px; align-items: flex-start; box-sizing: border-box; font-size: 12px; line-height: 1.45; padding: 8px 10px; border-radius: var(--af-r-sm); border: 1px solid var(--af-bad); background: rgba(239,68,68,.12); background: color-mix(in srgb, var(--af-bad) 12%, transparent); color: var(--af-text); overflow-wrap: anywhere; }
-.af-status[data-kind="bad"]:not(:empty)::before, .af-note[data-kind="bad"]:not(:empty)::before, .af-colorbad[data-kind="bad"]:not(:empty)::before { content: "!"; flex: none; color: var(--af-bad); font-weight: 700; }
+.af-status[data-kind="bad"]:not(:empty), .af-note[data-kind="bad"]:not(:empty), .af-colorbad[data-kind="bad"]:not(:empty), .af-now-sub[data-kind="bad"] { display: flex; gap: 8px; align-items: flex-start; box-sizing: border-box; font-size: 12px; line-height: 1.45; padding: 8px 10px; border-radius: var(--af-r-sm); border: 1px solid var(--af-bad); background: rgba(239,68,68,.12); background: color-mix(in srgb, var(--af-bad) 12%, transparent); color: var(--af-text); overflow-wrap: anywhere; }
+.af-status[data-kind="bad"]:not(:empty)::before, .af-note[data-kind="bad"]:not(:empty)::before, .af-colorbad[data-kind="bad"]:not(:empty)::before, .af-now-sub[data-kind="bad"]::before { content: "!"; flex: none; color: var(--af-bad); font-weight: 700; }
 .af-status[data-kind="good"]::before { content: "✓ "; color: var(--af-good); font-weight: 700; }
 .af-rule { height: 1px; background: var(--af-line); margin: 2px 0; }
 
@@ -4696,6 +4696,9 @@ export function setup(ctx, overrides) {
     let audio = null;
     let paused = false;
     let phase = '';
+    // The words of phase that say something went wrong, for the red box.
+    let phaseWrong = '';
+    const phaseFailed = () => !!phase && phase === phaseWrong;
     let warnedHidden = false;
     let tick = null;
     function memberFor(name) {
@@ -11388,7 +11391,7 @@ export function setup(ctx, overrides) {
     // writes one reply after another, each ending while the one before it
     // plays.
     const waiting = [];
-    function stop(why) {
+    function stop(why, wrong = false) {
         const had = show;
         show = null;
         // Stop pressed, or the chat changed: the replies waiting to play are
@@ -11416,6 +11419,8 @@ export function setup(ctx, overrides) {
         ambEnd();
         paused = false;
         phase = why || '';
+        if (wrong)
+            phaseWrong = phase;
         if (tick) {
             clearInterval(tick);
             tick = null;
@@ -12013,7 +12018,7 @@ export function setup(ctx, overrides) {
                 }
                 const rest = sh.items.slice(at + 1).filter((x) => x.kind !== 'applause');
                 lastFailed = { script: sh.script, meta: { chatId: sh.chatId, messageId: sh.messageId, swipeId: sh.swipeId }, items: sh.failed.map((n) => sh.items[n]).concat(rest) };
-                stop('Stopped at line ' + (at + 1) + ': ' + got.halt + '. See the Log.');
+                stop('Stopped at line ' + (at + 1) + ': ' + got.halt + '. See the Log.', true);
                 return;
             }
             if (!got.blob) {
@@ -12070,7 +12075,7 @@ export function setup(ctx, overrides) {
                 log(keptUsed + (keptUsed === 1 ? ' line was' : ' lines were') + ' played from audio kept from before, so nothing was spent on ' + (keptUsed === 1 ? 'it.' : 'them.'));
             keptUsed = 0;
             lastFailed = sh.failed.length ? { script: sh.script, meta: { chatId: sh.chatId, messageId: sh.messageId, swipeId: sh.swipeId }, items: sh.failed.map((k) => sh.items[k]) } : null;
-            stop(sh.failed.length ? 'Finished. ' + sh.failed.length + (sh.failed.length === 1 ? ' part' : ' parts') + ' did not play. See the Log.' : 'Finished');
+            stop(sh.failed.length ? 'Finished. ' + sh.failed.length + (sh.failed.length === 1 ? ' part' : ' parts') + ' did not play. See the Log.' : 'Finished', sh.failed.length > 0);
             if (S.saveAudio && sh.complete && !sh.outside)
                 saveToMessage(sh);
             playWaiting();
@@ -12084,7 +12089,7 @@ export function setup(ctx, overrides) {
         if (!h)
             return false;
         log('A new reply was not played: ' + h.short + '. Press Play on the message to try anyway.', 'bad');
-        phase = 'Not played: ' + h.short + '.';
+        phase = phaseWrong = 'Not played: ' + h.short + '.';
         paintButtons();
         if (tab === 'stage')
             renderTab();
@@ -12766,7 +12771,7 @@ export function setup(ctx, overrides) {
         if (!got.script)
             fillPlayers();
         if (!got.script) {
-            phase = got.why || 'The message could not be read.';
+            phase = phaseWrong = got.why || 'The message could not be read.';
             log(phase, 'bad');
             if (!drawerOpen())
                 notify('warning', 'Auto Foley could not perform the message: ' + phase);
@@ -12915,7 +12920,7 @@ export function setup(ctx, overrides) {
             return stoppedEarly();
         const end = (why) => {
             busyMessage = '';
-            phase = why;
+            phase = phaseWrong = why;
             log(from + ': ' + why, 'bad');
             paintButtons();
             if (tab === 'stage')
@@ -13207,6 +13212,8 @@ export function setup(ctx, overrides) {
             perform(id);
         else {
             phase = latestWhy || 'There is no reply in this chat to perform.';
+            if (latestWhy)
+                phaseWrong = phase;
             log(phase, latestWhy ? 'bad' : undefined);
             if (!drawerOpen())
                 notify(latestWhy ? 'warning' : 'info', latestWhy || 'Auto Foley found no reply in this chat to perform.');
@@ -17844,6 +17851,8 @@ export function setup(ctx, overrides) {
         // lines tall, so nothing is cut off at the bottom.
         'max-height:calc(1.45em * 8 + 18px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere;white-space:pre-line}' +
         '.af-pl-said[data-quiet]{color:var(--af-muted)}' +
+        '.af-pl-said[data-wrong]{color:var(--af-text);border-color:var(--af-bad);background:color-mix(in srgb,var(--af-bad) 12%,transparent)}' +
+        '.af-pl-said[data-wrong] .af-pl-saidtext::before{content:"! ";color:var(--af-bad);font-weight:700}' +
         '.af-pl-saidtext{display:block}' +
         '.af-pl-w[data-lit]{background-color:var(--af-word,var(--lumiverse-primary-020,rgba(147,112,219,.3)));border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}' +
         '.af-pl-tr{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;min-height:52px;padding:0 40px}' +
@@ -18527,6 +18536,8 @@ export function setup(ctx, overrides) {
             perform(id);
         else {
             phase = latestWhy || (playerWhose === 'mine' ? 'You have no message in this chat to perform.' : 'There is no reply in this chat to perform.');
+            if (latestWhy)
+                phaseWrong = phase;
             log(phase);
             paintFloat();
         }
@@ -18535,7 +18546,7 @@ export function setup(ctx, overrides) {
         const id = await latestId(playerWhose === 'mine');
         if (!id) {
             if (latestWhy) {
-                phase = latestWhy;
+                phase = phaseWrong = latestWhy;
                 log(latestWhy, 'bad');
                 paintFloat();
             }
@@ -18554,6 +18565,8 @@ export function setup(ctx, overrides) {
         if (run !== aheadRun || !S.prepareAhead)
             return;
         phase = got.script ? 'Ready. Press Play.' : got.why || '';
+        if (!got.script)
+            phaseWrong = phase;
         if (got.why)
             log(got.why, 'bad');
         paintFloat();
@@ -18664,6 +18677,8 @@ export function setup(ctx, overrides) {
                 perform(id);
             else {
                 phase = latestWhy || (key === 'mine' ? 'You have no message in this chat to perform.' : 'There is no reply in this chat to perform.');
+                if (latestWhy)
+                    phaseWrong = phase;
                 log(phase, latestWhy ? 'bad' : undefined);
                 notify(latestWhy ? 'warning' : 'info', latestWhy || (key === 'mine' ? 'Auto Foley found no message of yours in this chat to perform.' : 'Auto Foley found no reply in this chat to perform.'));
             }
@@ -19522,6 +19537,7 @@ export function setup(ctx, overrides) {
                 delete saidText.dataset.line;
                 setText(saidText, text);
             }
+            said.toggleAttribute('data-wrong', quiet && !busyMessage && phaseFailed());
             if (quiet)
                 said.setAttribute('data-quiet', '');
             else
@@ -19786,6 +19802,8 @@ export function setup(ctx, overrides) {
                 perform(id);
             else {
                 phase = latestWhy || 'You have no message in this chat to perform.';
+                if (latestWhy)
+                    phaseWrong = phase;
                 log(phase, latestWhy ? 'bad' : undefined);
                 if (!drawerOpen())
                     notify(latestWhy ? 'warning' : 'info', latestWhy || 'Auto Foley found no message of yours in this chat to perform.');
@@ -20390,6 +20408,8 @@ export function setup(ctx, overrides) {
             scene.dataset.key = sceneKey;
             scene.innerHTML = inScene.length ? '<span class="af-note" style="padding:0;background:none">In this scene:</span>' + inScene.map((n) => '<span>' + esc(n) + '</span>').join('') : '';
         }
+        if (busyMessage || show)
+            delete sub.dataset.kind;
         if (busyMessage) {
             setText(title, 'Getting ready');
             setText(sub, phase);
@@ -20407,7 +20427,17 @@ export function setup(ctx, overrides) {
         }
         else {
             setText(title, script ? (script.author ? script.author + '’s script' : 'This script') : 'Nothing playing');
+            const was = sub.offsetHeight;
+            const wrong = phaseFailed();
+            if (wrong !== (sub.dataset.kind === 'bad')) {
+                if (wrong)
+                    sub.dataset.kind = 'bad';
+                else
+                    delete sub.dataset.kind;
+            }
             setText(sub, phase || (script ? 'Ready. Press Play.' : chatInfo.kind === 'none' ? 'Open a chat, then press Play.' : 'Press Play to start.'));
+            if (sub.isConnected && was && Math.abs(sub.offsetHeight - was) > 1)
+                saidSwap(sub, was, false);
         }
     }
     // A cost with no currency symbol, since nothing here knows the currency.
@@ -24114,13 +24144,18 @@ export function setup(ctx, overrides) {
     let soundFilter = '';
     let keyText = '';
     let fsKeyText = '';
+    const keyWrong = { eleven: false, freesound: false };
     // A saved key that could not be read is said on its card, in place of
     // "No key is saved".
     function keyNotes(r) {
-        if (r && typeof r.keyNote === 'string' && r.keyNote)
+        if (r && typeof r.keyNote === 'string' && r.keyNote) {
             keyText = r.keyNote;
-        if (r && typeof r.fsKeyNote === 'string' && r.fsKeyNote)
+            keyWrong.eleven = true;
+        }
+        if (r && typeof r.fsKeyNote === 'string' && r.fsKeyNote) {
             fsKeyText = r.fsKeyNote;
+            keyWrong.freesound = true;
+        }
     }
     // A key card for one of the two places a new sound comes from. The key is
     // saved and tested in the backend, and never comes back to the panel.
@@ -24158,7 +24193,9 @@ export function setup(ctx, overrides) {
             },
         };
         kst.textContent = said || (has() ? 'A key is saved.' : 'No key is saved.');
-        if (said)
+        if (said && keyWrong[which])
+            sayWrong(kst, said, keyHow);
+        else if (said)
             sayLine(kst, said, false, keyHow);
         const krow = el('<div class="af-row"></div>');
         const doKey = async (msg, busyWords) => {
@@ -24174,7 +24211,8 @@ export function setup(ctx, overrides) {
                     hasKey = !!(r && r.hasKey);
                     keyText = (r && r.text) || '';
                 }
-                kst.dataset.kind = r && r.ok === false ? 'bad' : r && r.ok ? 'good' : '';
+                keyWrong[which] = !!r && r.ok === false;
+                kst.dataset.kind = keyWrong[which] ? 'bad' : r && r.ok ? 'good' : '';
                 sayLine(kst, (r && r.text) || '', false, keyHow);
                 kin.placeholder = has() ? 'A key is saved' : 'Paste your ' + service + ' key';
                 forget.disabled = !has();

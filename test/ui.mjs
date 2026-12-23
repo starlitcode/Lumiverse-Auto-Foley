@@ -11708,11 +11708,27 @@ if (section("error handling")) {
   console.log("A failure is said plainly, nothing is left over the page, and every wait shows a number that moves");
   // Audio the browser cannot read counts as a part that did not play.
   {
-    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => { window.__badAudio = true; });
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => { window.__badAudio = true; window.__settings = { ...(window.__settings || {}), widgetOn: true }; });
     await pressMessage(page);
     await page.waitForFunction(() => /Finished/.test(document.querySelector(".af").textContent || ""), null, { timeout: 15000 }).catch(() => {});
     const log = await page.evaluate(() => document.querySelector(".af").textContent || "");
     check(/did not play/.test(log), "audio that cannot be read counts as a part that did not play");
+    // It is said on the Stage and in the floating player as a problem, with
+    // its mark, and not as one more gray line.
+    await page.locator(".af-float").first().click();
+    await page.waitForTimeout(700);
+    const box = await page.evaluate(() => {
+      const read = (n, m) => {
+        if (!n) return null;
+        const cs = getComputedStyle(n), b = getComputedStyle(m || n, "::before");
+        return { text: n.textContent.trim(), edge: cs.borderTopWidth === "1px", filled: !/, 0\)$/.test(cs.backgroundColor), mark: /^"! ?"$/.test(b.content), wide: n.scrollWidth > n.clientWidth + 1 };
+      };
+      const w = window.__widget && window.__widget.querySelector('[data-p="said"]');
+      return { sub: read(document.querySelector('[data-af="sub"]')), said: w ? { wrong: w.hasAttribute("data-wrong"), ...read(w, w.querySelector('[data-p="saidtext"]')) } : null };
+    });
+    check(!!box.sub && /did not play/.test(box.sub.text) && box.sub.edge && box.sub.filled && box.sub.mark && !box.sub.wide, "the Stage says it in the red box (" + JSON.stringify(box.sub) + ")");
+    check(!!box.said && box.said.wrong && /did not play/.test(box.said.text) && box.said.mark, "and so does the floating player (" + JSON.stringify(box.said) + ")");
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/foley-notplayed.png" });
     const said = await page.evaluate(() => (window.__sent || []).some((m) => m.type === "notify" && /the browser could not read the audio Lumiverse sent/.test(m.text)) || /the browser could not read the audio Lumiverse sent/.test(document.body.textContent || ""));
     check(said, "and it says why, with the way to fix it");
     check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
