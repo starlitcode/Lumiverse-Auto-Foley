@@ -17973,21 +17973,24 @@ if (section("tab flicker")) {
       }, id);
       check(changes.length === 1, size.name + ", " + id + ": the tab is drawn once, with no change after (" + changes.join(", ") + ")");
     }
-    // The highlight moves at once: on every frame after a switch, one tab
-    // carries it, never two.
+    // One highlight on every frame after a switch, never two and never none:
+    // the one a tab draws, or the one on its way between two tabs, drawn on
+    // the row's ::after.
     const lit = await page.evaluate(async () => {
       const counts = [];
       document.querySelector('.af-tab[data-tab="cast"]').click();
       for (let k = 0; k < 15; k++) {
         await new Promise((r) => requestAnimationFrame(r));
-        counts.push(Array.from(document.querySelectorAll(".af-tab")).filter((b) => {
-          const m = getComputedStyle(b).backgroundColor.match(/[\d.]+/g) || [];
+        const filled = (cs) => {
+          const m = cs.backgroundColor.match(/[\d.]+/g) || [];
           return m.length === 4 ? parseFloat(m[3]) > 0.02 : m.length === 3;
-        }).length);
+        };
+        const moving = getComputedStyle(document.querySelector(".af-tabs"), "::after");
+        counts.push(Array.from(document.querySelectorAll(".af-tab")).filter((b) => filled(getComputedStyle(b))).length + (moving.content !== "none" && filled(moving) ? 1 : 0));
       }
       return counts;
     });
-    check(lit.every((n) => n === 1), size.name + ": one tab is highlighted on every frame after a switch (" + lit.join(",") + ")");
+    check(lit.every((n) => n === 1), size.name + ": one highlight is drawn on every frame after a switch (" + lit.join(",") + ")");
     await context.close();
   }
 }
