@@ -202,6 +202,10 @@ Two skills are available. Load them before starting work.
   to hold a row in place, the rows above an opening part rise, and they jump
   when it lets go. The checks close a part near the end and open it again
   with the button focused, as a tap does.
+- `renderTab` keeps the control in use where it stands on screen
+  (`holdControl`), such as a dropdown just changed. Putting the same scroll
+  back is not enough: the text above it can change height, and the dropdown
+  then jumps in one step. The check "a dropdown stays in place" guards this.
 - A press never reads the page and writes to it once for each row of a list.
   Each read after a write makes the browser lay the whole page out again,
   which can hold a phone still for up to a second. Read everything first,
