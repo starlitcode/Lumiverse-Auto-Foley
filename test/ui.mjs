@@ -2165,11 +2165,15 @@ if (section("glass tabs held at the top")) {
           const bar = document.querySelector("[data-af-stick]");
           const strip = bar.querySelector(".af-tabs");
           const f = (el, pseudo) => { const cs = getComputedStyle(el, pseudo); return (cs.backdropFilter || "") + (cs.webkitBackdropFilter || ""); };
-          return { band: /blur/.test(f(bar, "::before")), under: /blur/.test(f(strip, "::before")), strip: /blur/.test(f(strip)), stick: /blur/.test(f(bar)) };
+          // The layers behind the strip start where the strip does, so the gap
+          // above it stays open.
+          const top = (p) => bar.getBoundingClientRect().top + (parseFloat(getComputedStyle(bar, p).top) || 0);
+          const s = strip.getBoundingClientRect().top;
+          return { more: /blur/.test(f(bar, "::before")) && /blur/.test(f(bar, "::after")), gap: Math.round(Math.min(top("::before"), top("::after")) - s), under: /blur/.test(f(strip, "::before")), strip: /blur/.test(f(strip)), stick: /blur/.test(f(bar)) };
         });
         const say = kind + ", " + size.name + ", " + pattern;
         check(edge === 8, say + ": the strip is held 8 pixels below the top (" + edge + ")");
-        check(!blurs.band && blurs.under && !blurs.strip && !blurs.stick, say + ": held, a layer under the tabs blurs what is under it, the strip itself does not, and nothing covers the gap above it (" + JSON.stringify(blurs) + ")");
+        check(blurs.more && blurs.gap >= 0 && blurs.under && !blurs.strip && !blurs.stick, say + ": held, a layer under the tabs blurs what is under it, the strip itself does not, and nothing covers the gap above it (" + JSON.stringify(blurs) + ")");
         // Rows pass under the strip, blurred, so the strip need not match its
         // color at rest. It only must not be the solid block used without glass.
         check(far(held.inner, SOLID), say + ": held, the strip is glass, not a solid block (" + JSON.stringify({ rest: rest.inner, held: held.inner }) + ")");
