@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.34.3';
+const VERSION = '1.35.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -2141,6 +2141,11 @@ const KEY_SPRING = KEY_SPRING_MS + "ms cubic-bezier(" + KEY_SPRING_CURVE.join(",
 const KEY_DOWN = "transform " + KEY_PRESS;
 const KEY_UP = "transform " + KEY_SPRING;
 const TAB_EDGE = "inset 0 -3px 0 var(--lumiverse-primary-text, rgba(186,135,255,.95))";
+// How long the open tab's mark takes to flow to another tab, and the curves
+// of the side that goes first and the side that follows (see flowMark).
+const TAB_FLOW_MS = 400;
+const TAB_FLOW_LEAD = [0.35, 0.1, 0.3, 1];
+const TAB_FLOW_TRAIL = [0.45, 0, 0.3, 1];
 const PANEL_CSS = `
 .af {
   /* The browser moves the scroll by itself to hold a row in place when
@@ -2220,12 +2225,19 @@ const PANEL_CSS = `
   html:not([data-af-still]) .af-tab:active { transform: translateY(2px); transition: transform ${KEY_PRESS}; }
   html:not([data-af-still]) .af-tab[data-af-down] { transform: translateY(calc(var(--af-press, 1) * 2px)); transition: none; }
 }
-/* The tab picked is marked at once. A fade from one tab to the next showed
-   two tabs marked at the same time for a moment, which reads as a flicker.
-   Only the hover color fades, on a computer. */
+/* No fade on the tab picked. A fade from one tab to the next showed two tabs
+   marked at the same time for a moment, which reads as a flicker. Its mark
+   flows across as one piece instead (see flowMark). Only the hover color
+   fades, on a computer. */
 /* It is also raised, like a key: a thin edge in the accent, and a thicker one
    along the bottom in the accent's text color. */
 .af-tab[aria-selected="true"] { color: var(--af-text); background: var(--af-accent-soft); box-shadow: inset 0 0 0 1px var(--af-accent-line), ${TAB_EDGE}; }
+/* The mark on its way from one tab to another (see flowMark). On the row's
+   ::after, since glass uses its ::before, with the names drawn over it. */
+.af-tabs[data-af-flowing] { position: relative; }
+.af-tabs[data-af-flowing]::after { content: ""; position: absolute; pointer-events: none; left: var(--af-mark-x); top: var(--af-mark-y); width: var(--af-mark-w); height: var(--af-mark-h); border-radius: calc(var(--af-r-md) - 3px + var(--af-mark-round, 0px)); background: var(--af-accent-soft); box-shadow: inset 0 0 0 1px var(--af-accent-line), ${TAB_EDGE}; }
+.af-tabs[data-af-flowing] .af-tab { position: relative; z-index: 1; background: transparent !important; }
+.af-tabs[data-af-flowing] .af-tab:not(:focus-visible) { box-shadow: none !important; }
 .af-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--af-accent); }
 .af-tab[aria-selected="true"]:focus-visible { box-shadow: inset 0 0 0 2px var(--af-accent), ${TAB_EDGE}; }
 @media (hover: hover) { .af-tab:not([aria-selected="true"]):hover { color: var(--af-text); background: var(--af-accent-faint); transition: color var(--af-fast), background var(--af-fast), transform ${KEY_SPRING}; } }
@@ -15385,10 +15397,98 @@ export function setup(ctx, overrides) {
         catch (_) { }
     }
     fitTabs(root.querySelector('.af-tabs'));
+    let markNow = null;
+    let markStretch = 0;
+    let markRun = 0;
+    const tabRow = () => root.querySelector('.af-tabs');
+    // Where the open tab is, in the row's own pixels.
+    function markAt() {
+        const strip = tabRow();
+        const b = strip ? strip.querySelector('[aria-selected="true"]') : null;
+        if (!strip || !b)
+            return null;
+        const box = strip.getBoundingClientRect();
+        const r = b.getBoundingClientRect();
+        if (!(box.width > 0) || !(r.width > 0))
+            return null;
+        const z = box.width / (strip.offsetWidth || 1) || 1;
+        // Where the tab rests, without the pixels a press holds it down by.
+        let down = 0;
+        try {
+            const how = getComputedStyle(b).transform;
+            if (how && how !== 'none')
+                down = new DOMMatrix(how).m42;
+        }
+        catch (_) { }
+        const left = box.left / z + strip.clientLeft;
+        const t = r.top / z - box.top / z - strip.clientTop - down;
+        return { l: r.left / z - left, r: r.right / z - left, t: t, b: t + r.height / z };
+    }
+    function drawMark() {
+        const strip = tabRow();
+        const m = markNow;
+        if (!strip || !m)
+            return;
+        const thin = Math.min(4, markStretch * 8);
+        const put = (k, v) => strip.style.setProperty('--af-mark-' + k, v + 'px');
+        put('x', m.l);
+        put('y', m.t + thin);
+        put('w', m.r - m.l);
+        put('h', m.b - m.t - thin * 2);
+        put('round', markStretch * 14);
+        strip.setAttribute('data-af-flowing', '1');
+    }
+    function endMark() {
+        cancelAnimationFrame(markRun);
+        markRun = 0;
+        markNow = null;
+        const strip = tabRow();
+        if (!strip)
+            return;
+        strip.removeAttribute('data-af-flowing');
+        for (const k of ['x', 'y', 'w', 'h', 'round'])
+            strip.style.removeProperty('--af-mark-' + k);
+    }
+    function flowMark(from) {
+        cancelAnimationFrame(markRun);
+        const mix = (a, z, k) => a + (z - a) * k;
+        let spent = 0;
+        let last = 0;
+        const step = (now) => {
+            const to = calm() ? null : markAt();
+            if (last)
+                spent += Math.min(FOLD_FRAME_MS, Math.max(0, now - last));
+            last = now;
+            const k = spent / TAB_FLOW_MS;
+            if (!to || k >= 1)
+                return endMark();
+            const first = curveAt(TAB_FLOW_LEAD, Math.min(1, k / 0.75));
+            const after = curveAt(TAB_FLOW_TRAIL, Math.max(0, (k - 0.12) / 0.88));
+            const right = to.l > from.l;
+            // On another row it moves over whole. Stretched across both ways it
+            // would cover the tabs between.
+            const level = Math.abs(to.t - from.t) < 2;
+            markNow = {
+                l: mix(from.l, to.l, level && !right ? first : after),
+                r: mix(from.r, to.r, level && right ? first : after),
+                t: mix(from.t, to.t, after),
+                b: mix(from.b, to.b, after),
+            };
+            markStretch = level ? Math.max(0, first - after) : 0;
+            drawMark();
+            markRun = requestAnimationFrame(step);
+        };
+        markNow = from;
+        markStretch = 0;
+        drawMark();
+        markRun = requestAnimationFrame(step);
+    }
+    disposers.push(() => cancelAnimationFrame(markRun));
     // Shows one of the drawer's tabs, the same as a tap on it.
     function goTab(id) {
         if (id === tab)
             return;
+        const from = calm() ? null : markNow || markAt();
         tab = id;
         try {
             localStorage.setItem('lv-auto-foley:tab', id);
@@ -15396,6 +15496,8 @@ export function setup(ctx, overrides) {
         catch (_) { }
         hideHint();
         switchTab();
+        if (from)
+            flowMark(from);
     }
     root.querySelectorAll('.af-tab').forEach((b) => {
         b.addEventListener('click', () => goTab(b.dataset.tab));
