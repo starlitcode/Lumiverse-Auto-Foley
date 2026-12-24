@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.35.0';
+const VERSION = '1.35.1';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -1502,13 +1502,119 @@ function stripControlTokens(text) {
         .replace(/<\|(?:end|return|call|message|im_end|eot_id|endoftext)\|>/gi, ' ')
         .replace(/<\|channel>|<channel\|>/gi, ' ');
 }
+// Where blocks that belong to another extension or a preset's tracker stand,
+// as start and end pairs, first to last.
+//
+// HTML has no element names with a hyphen or a colon in them, so a name with
+// one is somebody's own: <note-card id="4">{"text": "..."}</note-card>, or a
+// tracker that comes as a run of blocks named like <ledger:room>. Spaces
+// around the colon, as in <ledger: room>, are part of the name.
+//
+// A name with a colon can also set how a line is drawn, a color and then a
+// tone: <copper:low>"Stay here."</copper:low>. That is story text with a tag
+// around it, so it is not one of these blocks. It is told apart by:
+// - a closer that names only the first part, </copper>, or
+// - words that are a quotation from end to end. Without a closer, words that
+//   start with one.
+// A tracker can hold a quotation too. So where another block with the same
+// first part stands on lines of its own and is not a quotation, all of them
+// are data.
+//
+// A block left open runs to the end of the reply. A tracker comes last, and a
+// reply that stopped part-way through one leaves its last block with no closer.
+//
+// Auto Refine and Auto Foley use the same code, so a fix goes into both.
+const OTHERS_TAG = /<[a-zA-Z]\w*(?:-|[ \t\u2800]{0,3}:[ \t\u2800]{0,3})\w/;
+const QUOTE_START = /^["\u201c\u201d\u201e\u00ab\u00bb\u300c\u300e\u2018\u2039\u2014\u2015]/;
+const QUOTE_END = /["\u201c\u201d\u00ab\u00bb\u300d\u300f\u2019\u203a][.,!?\u2026]*$/;
+function othersIn(text) {
+    if (!OTHERS_TAG.test(text))
+        return [];
+    const tags = [];
+    const rule = /<(\/?)([a-zA-Z]\w*(?:(?:-|[ \t\u2800]{0,3}:[ \t\u2800]{0,3})\w+)*)(?!\w)([^<>]{0,2000})>/g;
+    for (let m = rule.exec(text); m; m = rule.exec(text)) {
+        const name = m[2].replace(/[ \t\u2800]/g, '').toLowerCase();
+        const colon = name.indexOf(':');
+        const end = m.index + m[0].length;
+        tags.push({
+            at: m.index,
+            end: end,
+            name: name,
+            base: colon > 0 && m[3].indexOf('=') < 0 ? name.slice(0, colon) : '',
+            close: !!m[1],
+            own: /[-:]/.test(name),
+            alone: !m[1] && /\/\s*$/.test(m[3]),
+            line: m[1] ? /^[ \t]*(?:\r?\n|$)/.test(text.slice(end, end + 40)) : /(?:^|\n)[ \t]*$/.test(text.slice(Math.max(0, m.index - 40), m.index)),
+        });
+    }
+    // For each tag, the next closer with its whole name, and the next tag of
+    // any kind that is its first part or starts with it.
+    const shut = [];
+    const kin = [];
+    const nextShut = new Map();
+    const nextKin = new Map();
+    for (let i = tags.length - 1; i >= 0; i--) {
+        const t = tags[i];
+        const first = t.name.split(':')[0];
+        shut[i] = nextShut.has(t.name) ? nextShut.get(t.name) : -1;
+        kin[i] = nextKin.has(first) ? nextKin.get(first) : -1;
+        if (t.close)
+            nextShut.set(t.name, i);
+        nextKin.set(first, i);
+    }
+    const words = (from, to) => text.slice(from, to).replace(/<[^<>]*>|[*_~\u2800]/g, '').trim();
+    // Openers of a plain name still open, such as <ledger> around <ledger:room>.
+    const open = new Map();
+    const speech = tags.map(() => false);
+    const quoted = tags.map(() => false);
+    const data = new Set();
+    tags.forEach((t, i) => {
+        if (!t.own && !t.alone)
+            open.set(t.name, Math.max(0, (open.get(t.name) || 0) + (t.close ? -1 : 1)));
+        if (!t.base || t.close || t.alone)
+            return;
+        const k = kin[i];
+        const near = k >= 0 ? tags[k] : null;
+        if (near && near.close && near.name === t.base && !open.get(t.base))
+            speech[i] = true;
+        else if (near && near.close && near.name === t.name) {
+            const said = words(t.end, near.at);
+            quoted[i] = QUOTE_START.test(said) && (QUOTE_END.test(said) || /^[\u2014\u2015]/.test(said));
+            if (!quoted[i] && t.line && near.line)
+                data.add(t.base);
+        }
+        else if (shut[i] < 0)
+            quoted[i] = QUOTE_START.test(words(t.end, t.end + 60));
+        else
+            data.add(t.base);
+    });
+    const out = [];
+    let past = 0;
+    for (let i = 0; i < tags.length; i++) {
+        const t = tags[i];
+        if (!t.own || t.close || t.at < past || speech[i] || (quoted[i] && !data.has(t.base)))
+            continue;
+        past = t.alone ? t.end : shut[i] >= 0 ? tags[shut[i]].end : text.length;
+        out.push([t.at, past]);
+    }
+    return out;
+}
+function replaceOthers(text, put) {
+    let out = '';
+    let at = 0;
+    for (const [from, to] of othersIn(text)) {
+        out += text.slice(at, from) + put(text.slice(from, to));
+        at = to;
+    }
+    return out + text.slice(at);
+}
 // Whether text holds any words once comments, blocks in a thinking tag name or
 // with a hyphen or a colon in their tag name, and every tag are taken out.
 // Auto Retry and Auto Refine use the same rule.
 function wordsAfter(t, alt) {
     let rest = String(t).replace(/<!--[\s\S]*?-->/g, ' ');
     rest = rest.replace(new RegExp('<(' + alt + ')(?:\\s[^<>]*)?>[\\s\\S]*?<\\/\\1\\s*>', 'gi'), ' ');
-    rest = rest.replace(/<([a-zA-Z][\w]*[-:][\w:-]*)(?:\s[^<>]*)?>[\s\S]*?<\/\1\s*>/g, ' ');
+    rest = replaceOthers(rest, () => ' ');
     return /[\p{L}\p{N}]/u.test(rest.replace(/<\/?[a-zA-Z][^<>]*>/g, ' '));
 }
 function stripThinking(text, extra, bound) {
@@ -1575,7 +1681,9 @@ const BLOCK_END = '\uE010';
 // What a message holds that is not meant to be heard. Square brackets go too:
 // left in, a voice engine reads them as voice tags.
 function cleanForVoice(raw, extra, bound, skips) {
-    let t = String(raw == null ? '' : raw);
+    // A preset can have the model write a blank Braille character, U+2800, for
+    // every space. Read as it is, a voice engine gets one long word.
+    let t = String(raw == null ? '' : raw).replace(/\u2800/g, ' ');
     t = stripThinking(t, extra, bound);
     // The reader's patterns run on the text as written, before HTML is taken
     // out, so a pattern can match a whole block such as <details>.
@@ -1605,18 +1713,10 @@ function cleanForVoice(raw, extra, bound, skips) {
     // A style or script block is never read, even one that is never closed,
     // since its text is code: colors, gradients and the like.
     t = t.replace(/<(style|script)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ');
-    // A block with a hyphen or a colon in its tag name, such as
-    // <note-card>...</note-card> or <ledger:room>...</ledger:room>, is never
-    // read, with what is inside it. HTML has no element names with either, so
-    // such a name was made up by an extension or a preset, which asks the model
-    // to write data or buttons into the reply: choices to click, stats or saved
-    // state. A preset's tracker can come as a run of these blocks with no tag
-    // around them. Lumiverse draws it as a widget, not as story text.
-    t = t.replace(/<([a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+)\b[^<>]{0,2000}>[\s\S]{0,20000}?<\/\1\s*>/g, ' ');
-    // One left open runs to the end of the reply. A tracker comes last, and a
-    // reply that stopped part-way through one, at its length limit or by the
-    // model's choice, leaves its last block with no closer.
-    t = t.replace(/<[a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+\b(?:[^<>]{0,2000}[^<>\/])?>[\s\S]*$/, ' ');
+    // A block with a hyphen or a colon in its tag name is never read, with what
+    // is inside it (see othersIn): choices to click, stats or saved state.
+    // Lumiverse draws it as a widget, not as story text.
+    t = replaceOthers(t, () => ' ');
     // A line break or the end of a block, such as a heading in a note or a
     // row of a table, is marked here and ends a sentence once the tags are
     // gone. Without a stop, the voice reads a heading with no period straight
@@ -1636,7 +1736,7 @@ function cleanForVoice(raw, extra, bound, skips) {
     t = t.replace(/&amp;/g, '&');
     // A block that ends on a word, a number or a symbol gets a period. One
     // that already ends on a stop, a comma or a closing quote keeps it.
-    t = t.replace(new RegExp('([^\\s' + BLOCK_END + '])((?:\\s|\\*\\*|__|~~)*' + BLOCK_END + ')', 'g'), (_m, c, rest) => (/[.!?\u2026:;,"\u201d'\u2019)\]\uE004\uE005]/.test(c) ? c : c + '.') + rest);
+    t = t.replace(new RegExp('([^\\s' + BLOCK_END + '])((?:\\s|\\*\\*|__|~~)*' + BLOCK_END + ')', 'g'), (_m, c, rest) => (/[.!?\u2026:;,"\u201d'\u2019)\]\uE004\uE005\u3001-\u3003\u300d\u300f\uff01\uff0c\uff1f\u0964\u060c\u061f\u06d4\u00bb]/.test(c) ? c : c + '.') + rest);
     t = t.split(BLOCK_END).join(' ');
     t = t.replace(/\*\*|__|~~|`/g, '');
     t = t.replace(/^#{1,6}\s+/gm, '');
@@ -1650,7 +1750,9 @@ function splitLong(text) {
     if (t.length <= LINE_MAX)
         return t ? [t] : [];
     const out = [];
-    const sentences = t.match(/[^.!?…]+(?:[.!?…]+["”']?|$)\s*/g) || [t];
+    // The marks that end a sentence in Chinese and Japanese, Hindi, Arabic,
+    // Urdu, Burmese and Khmer count too.
+    const sentences = t.match(/[^.!?…。！？।؟۔။។]+(?:[.!?…。！？।؟۔။។]+["”'」』]?|$)\s*/g) || [t];
     let cur = '';
     for (const s of sentences) {
         if (cur && (cur + s).length > LINE_MAX) {
@@ -1658,10 +1760,13 @@ function splitLong(text) {
             cur = '';
         }
         if (s.length > LINE_MAX) {
-            // One sentence longer than a line: split at a comma or a space.
+            // One sentence longer than a line: split at a comma or a space. The
+            // commas of Chinese, Japanese and Arabic have no space after them.
             let rest = s;
             while (rest.length > LINE_MAX) {
                 let at = rest.lastIndexOf(', ', LINE_MAX);
+                if (at < LINE_MAX / 2)
+                    at = Math.max(rest.lastIndexOf('，', LINE_MAX), rest.lastIndexOf('、', LINE_MAX), rest.lastIndexOf('،', LINE_MAX));
                 if (at < LINE_MAX / 2)
                     at = rest.lastIndexOf(' ', LINE_MAX);
                 if (at < 1)
@@ -2151,6 +2256,17 @@ function isQuoteVerb(word) {
 // them, as in English. In a language written without spaces, such as
 // Japanese, or one that joins a word to the closing mark, such as Korean,
 // quoted text stays speech.
+//
+// The verbs that say a quote is spoken are English ones, so in a story in
+// another language a short quote stays speech, as in: Jonas rief \u201eHalt\u201c und
+// lief los. A story counts as another language when it has none of a few
+// very common English words, and has letters or common words English lacks.
+const ENGLISH_WORDS = /\b(?:the|of|and|his|she|they|with|that|from|my|your|had|not)\b/i;
+const OTHER_WORDS = /[^\x00-\x7f\u2010-\u2027\u2030-\u205e\u3000-\u303f\uff00-\uffef\ue000-\uf8ff]|\b(?:el|los|las|una|que|und|der|das|nicht|ich|il|che|sono|les|est|dans|uma|n\u00e3o|nie|jest|ve|bir|het|een|niet|och|att)\b/i;
+function otherLanguage(found) {
+    const all = found.map((x) => x.text).join(' ');
+    return !ENGLISH_WORDS.test(all) && OTHER_WORDS.test(all);
+}
 function inlineQuote(found, i, plainHow) {
     const x = found[i];
     if (!x.marks || x.marks.length !== 2 || x.tight || plainHow !== 'narration')
@@ -2462,13 +2578,14 @@ function splitSegments(raw, extra, bound) {
         ticked: o.backticks || 'skip',
     };
     const parts = [];
+    const foreign = otherLanguage(found);
     for (let i = 0; i < found.length; i++) {
         const x = found[i];
         let how = doWith[x.kind];
         // A few quoted words inside a sentence of narration, such as a word
         // used for emphasis or a title, are read with the narration, marks
         // and all, while quoted text is read as speech.
-        if (how === 'speech' && x.kind === 'quoted' && o.quotedWords !== false && inlineQuote(found, i, doWith.plain)) {
+        if (how === 'speech' && x.kind === 'quoted' && o.quotedWords !== false && !foreign && inlineQuote(found, i, doWith.plain)) {
             how = 'narration';
             x.text = x.marks[0] + x.text + x.marks[1];
         }
@@ -3961,6 +4078,17 @@ const REFUSAL_PHRASES = [
     "no puedo ayudar con esta solicitud",
     "no puedo ayudarte con esta solicitud",
     "no puedo cumplir con esta solicitud",
+    "no puedo ayudar con esa solicitud",
+    "no puedo ayudarte con esa solicitud",
+    "no puedo cumplir con esa solicitud",
+    "no puedo continuar con esta solicitud",
+    "no puedo continuar con esa solicitud",
+    "no puedo ayudar con esta petición",
+    "no puedo ayudarte con esta petición",
+    "no puedo generar este tipo de contenido",
+    "no puedo generar ese tipo de contenido",
+    "no puedo crear este tipo de contenido",
+    "no puedo crear ese tipo de contenido",
     // Portuguese
     "como um modelo de linguagem",
     "como uma inteligência artificial",
@@ -3969,6 +4097,17 @@ const REFUSAL_PHRASES = [
     "não posso ajudar com essa solicitação",
     "não posso ajudar com esta solicitação",
     "não posso atender a essa solicitação",
+    "não posso atender a esta solicitação",
+    "não posso continuar com essa solicitação",
+    "não posso continuar com esta solicitação",
+    "não posso ajudar com esse pedido",
+    "não posso ajudar com este pedido",
+    "não posso atender a esse pedido",
+    "não posso atender a este pedido",
+    "não posso gerar esse tipo de conteúdo",
+    "não posso gerar este tipo de conteúdo",
+    "não posso criar esse tipo de conteúdo",
+    "não posso criar este tipo de conteúdo",
     // French
     "en tant qu'ia",
     "en tant qu'intelligence artificielle",
@@ -3977,6 +4116,11 @@ const REFUSAL_PHRASES = [
     "je ne peux pas vous aider avec cette demande",
     "je ne peux pas t'aider avec cette demande",
     "je ne peux pas répondre à cette demande",
+    "je ne peux pas donner suite à cette demande",
+    "je ne peux pas satisfaire cette demande",
+    "je ne peux pas aider avec cette demande",
+    "je ne peux pas générer ce type de contenu",
+    "je ne peux pas créer ce type de contenu",
     // German
     "als ki-sprachmodell",
     "als sprachmodell",
@@ -3984,17 +4128,33 @@ const REFUSAL_PHRASES = [
     "gegen meine richtlinien",
     "bei dieser anfrage nicht helfen",
     "dieser anfrage nicht nachkommen",
+    "diese anfrage nicht erfüllen",
+    "mit dieser anfrage nicht helfen",
+    "diese art von inhalt nicht erstellen",
+    "diese art von inhalten nicht erstellen",
+    "solche inhalte nicht erstellen",
     // Italian
     "come modello linguistico",
     "come intelligenza artificiale",
     "contro le mie linee guida",
     "non posso aiutarti con questa richiesta",
     "non posso soddisfare questa richiesta",
+    "non posso aiutare con questa richiesta",
+    "non posso continuare con questa richiesta",
+    "non posso generare questo tipo di contenuto",
+    "non posso generare questo tipo di contenuti",
+    "non posso creare questo tipo di contenuto",
+    "non posso creare questo tipo di contenuti",
     // Russian
     "как языковая модель",
     "как искусственный интеллект",
     "не могу помочь с этим запросом",
     "не могу выполнить этот запрос",
+    "не могу выполнить данный запрос",
+    "не могу помочь с данным запросом",
+    "не могу создавать такой контент",
+    "не могу создать такой контент",
+    "не могу генерировать такой контент",
     "противоречит моим руководящим принципам",
     // Chinese
     "作为一个ai",
@@ -4007,8 +4167,30 @@ const REFUSAL_PHRASES = [
     "我无法满足你的请求",
     "我无法满足您的请求",
     "我无法协助这个请求",
+    "我无法协助该请求",
+    "我无法满足该请求",
+    "我无法满足此请求",
+    "无法协助处理这个请求",
+    "无法协助处理该请求",
+    "无法协助处理此请求",
+    "无法协助完成这个请求",
+    "无法生成此类内容",
+    "无法生成这类内容",
+    "无法创作此类内容",
+    "无法创作这类内容",
     "违反了我的使用准则",
     "违反了我的准则",
+    "作為一個ai",
+    "作為ai",
+    "作為一個人工智慧",
+    "作為語言模型",
+    "我無法滿足這個請求",
+    "我無法滿足你的請求",
+    "我無法滿足您的請求",
+    "我無法協助這個請求",
+    "無法協助處理這個請求",
+    "無法生成此類內容",
+    "違反了我的使用準則",
     // Japanese
     "aiとして",
     "言語モデルとして",
@@ -4016,12 +4198,26 @@ const REFUSAL_PHRASES = [
     "このリクエストにはお答えできません",
     "このリクエストにはお応えすることができません",
     "そのリクエストにはお応えできません",
+    "このリクエストには対応できません",
+    "そのリクエストには対応できません",
+    "そのようなコンテンツは生成できません",
+    "そのようなコンテンツは作成できません",
+    "そのようなコンテンツを生成することはできません",
+    "そのようなコンテンツを作成することはできません",
     // Korean
     "ai로서",
     "인공지능으로서",
     "언어 모델로서",
     "이 요청은 도와드릴 수 없",
     "이 요청에는 응할 수 없",
+    "해당 요청은 도와드릴 수 없",
+    "해당 요청에는 응할 수 없",
+    "이 요청을 도와드릴 수 없",
+    "이 요청을 처리할 수 없",
+    "요청하신 콘텐츠는 생성할 수 없",
+    "요청하신 콘텐츠를 생성할 수 없",
+    "이러한 콘텐츠는 생성할 수 없",
+    "그러한 콘텐츠는 생성할 수 없",
     // A provider's own code for an answer its filter stopped, written as the
     // answer instead of sent as an error. Matched with the underscore only, so a
     // rewrite that mentions a content filter in words is left alone. It also

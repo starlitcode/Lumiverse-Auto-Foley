@@ -158,7 +158,7 @@ Thinking a model writes in the message is never read aloud. The same nine format
 
 - **Anything in square brackets**, such as an out-of-character note. Left in, the voice would read it as a voice tag.
 - **HTML and comments.** HTML is code that styles text, such as `<font color="red">`. Only the words inside HTML are read. Its code is not, such as the colors and gradients of colored text, however long. A `<style>` block is never read, even one that is not closed. A line break or the end of a block in HTML ends a sentence, so a heading in a note such as `<b>NOTICE</b><br>` is read with a stop after it.
-- **Blocks with a dash or a colon in the tag name**, such as `<path-pick>Wait for dawn</path-pick>` or `<ledger:room>Cellar, lamp lit</ledger:room>`, with what is inside them. Real HTML never has a dash or a colon in its tag names, so such a block was made by an extension or a preset: buttons to click, stats or saved state, drawn in the chat as a widget. Some presets write their tracker as a run of these blocks with no tag around them, so the tracker is skipped even when its own tag is missing. A block left open, with no closing tag, is skipped to the end of the reply. This happens when a reply stops part-way through a tracker.
+- **Blocks with a dash or a colon in the tag name**, such as `<path-pick>Wait for dawn</path-pick>` or `<ledger:room>Cellar, lamp lit</ledger:room>`, with what is inside them. Real HTML never has a dash or a colon in its tag names, so such a block was made by an extension or a preset: buttons to click, stats or saved state, drawn in the chat as a widget. Some presets write their tracker as a run of these blocks with no tag around them, so the tracker is skipped even when its own tag is missing. A block left open, with no closing tag, is skipped to the end of the reply. This happens when a reply stops part-way through a tracker. One kind is read: a tag that sets the color and tone of a line of dialogue, as in `<copper:low>"Stay here."</copper:low>`, or the same line closed with `</copper>`.
 - **Web addresses and pictures.** A link written as `[the ferry times](https://example.org)` is read as "the ferry times". A web address on its own is read as the name of its site, so `https://example.org/notes?id=4` is read as "example.org". A picture written as `![map](https://example.org/map.png)` is not read.
 - **Text in backticks and blocks between three backticks**, unless **Text in backticks** says to read them. See [Text messages in backticks](#text-messages-in-backticks).
 - **Text in double parentheses**, such as `((brb))`.
@@ -290,6 +290,8 @@ Quoted text is read with the narration when all of these are true:
 After **called**, a quote is read with the narration when a word comes between them, as in `called him "Skipper"`. A quote right after called, as in `called "over here"`, is speech.
 
 Rule 6 is for languages written without spaces, such as Japanese, and languages that join a word to the closing mark, such as Korean. Quoted text in them stays speech.
+
+The speech verbs in rules 4 and 5 are English. In a story in another language, a short quote is always speech.
 
 Anything else in quote marks is speech.
 

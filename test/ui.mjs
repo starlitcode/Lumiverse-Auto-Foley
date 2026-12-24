@@ -2180,6 +2180,50 @@ if (section("glass tabs held at the top")) {
   }
 }
 
+if (section("no sharp words under the tabs")) {
+  // Lumiverse's drawer is see-through under glass and blurs the page itself, so
+  // a blurred copy of the row under the held tabs is see-through too, and the
+  // sharp words showed through it. The strip is drawn with no tabs on it. A step in brightness from one pixel to the next that the row's words add is
+  // a letter's edge drawn sharp.
+  const css = ":root{--lcs-glass-bg:rgba(34,18,52,.6);--lcs-liquid-tint:rgba(34,18,52,.6)} body{background:radial-gradient(circle at 30% 40%,#499,#416 60%)!important} #drawer{height:560px;overflow-y:auto;background:rgba(34,18,52,.6)!important;backdrop-filter:blur(12px)}";
+  for (const attrs of [["data-glass"], ["data-glass", "data-liquid-glass"]])
+    for (const size of SIZES) {
+      const { context, page, errors } = await open(THEMES[0], size, 1, `(() => { const st = document.createElement("style"); st.textContent = ${JSON.stringify(css)}; document.head.appendChild(st); for (const a of ${JSON.stringify(attrs)}) document.documentElement.setAttribute(a, ""); })()`);
+      await toTab(page, "director");
+      await page.waitForTimeout(500);
+      const clip = await page.evaluate(async () => {
+        const d = document.getElementById("drawer");
+        const strip = d.querySelector(".af-tabs");
+        const rows = [...d.querySelectorAll(".af-card h3, .af-card .af-h, .af-card .af-title")].concat([...d.querySelectorAll(".af-card > *:first-child")]).filter((h) => h.textContent.trim() && h.offsetHeight);
+        const row = rows[1];
+        for (let i = 0; i < 3; i++) {
+          d.scrollTop += row.getBoundingClientRect().top - strip.getBoundingClientRect().top - 8;
+          await new Promise((r) => setTimeout(r, 120));
+        }
+        row.setAttribute("data-under", "");
+        const r = strip.getBoundingClientRect();
+        return { x: Math.ceil(r.left) + 4, y: Math.ceil(r.top) + 4, width: Math.floor(r.width) - 9, height: Math.min(Math.floor(r.height) - 9, 30) };
+      });
+      await page.addStyleTag({ content: "#drawer .af-tab{visibility:hidden!important}" });
+      await page.waitForTimeout(300);
+      const lum = (q) => q.r + q.g + q.b;
+      const withWords = decodePixels(await page.screenshot({ clip }));
+      await page.addStyleTag({ content: "[data-under],[data-under] *{visibility:hidden!important}" });
+      await page.waitForTimeout(120);
+      const without = decodePixels(await page.screenshot({ clip }));
+      let sharp = 0, moved = 0;
+      const wide = Math.round(clip.width);
+      for (let i = 1; i < withWords.length; i++) {
+        if (i % wide === 0) continue;
+        if (Math.abs(lum(withWords[i]) - lum(without[i])) > 3) moved++;
+        if (Math.abs(lum(withWords[i]) - lum(withWords[i - 1]) - (lum(without[i]) - lum(without[i - 1]))) > 18) sharp++;
+      }
+      check(moved > 50 && sharp < 12, size.name + ", " + attrs[attrs.length - 1].slice(5) + ": a row is under the held tabs, and none of its words are sharp (" + JSON.stringify({ moved, sharp }) + ")");
+      check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+}
+
 if (section("glass pop-ups")) {
   // The "?" description and the big editor follow how Lumiverse draws its
   // own pop-ups. With Glass effects on, a pop-up stays solid and the dim
@@ -6921,6 +6965,27 @@ if (section("director presets")) {
     const m = await page.evaluate(MEASURE, size.touch);
     check(!m.overflow.length && !m.small.length, where + ": the card fits. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // The preset picked before a reload: its name and connection are in their
+  // boxes, and Update selected keeps the connection.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0], 1, () => {
+      window.__llmList = [{ id: "l1", name: "Fast helper", model: "maker/tiny" }];
+      const body = { prompt: "Read the harbor lines low.", promptRole: "system", promptPlace: "first" };
+      window.__settings = Object.assign({}, window.__settings, body, { directorPreset: "Harbor", directorPresets: [{ name: "Harbor", connection: "l1", connectionName: "Fast helper", body }] });
+    });
+    await page.click('.af-tab[data-tab="director"]');
+    await page.waitForTimeout(600);
+    const boxes = await page.evaluate(() => ({ name: document.querySelector("[data-af-presetname]").value, conn: document.querySelectorAll("[data-af-dirpresets] select")[1].value }));
+    check(boxes.name === "Harbor" && boxes.conn === "l1", "after a reload the boxes hold the name and connection of the preset picked (" + JSON.stringify(boxes) + ")");
+    await page.evaluate(() => { const t = document.querySelector('textarea[aria-label="The Director\u2019s prompt"]'); t.value += " Slow."; t.dispatchEvent(new Event("input", { bubbles: true })); t.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => document.querySelector('[data-af-preset="update"]').click());
+    await page.waitForTimeout(450);
+    const kept = await page.evaluate(() => JSON.parse(JSON.stringify(window.__settings.directorPresets[0])));
+    check(kept.connection === "l1" && / Slow\.$/.test(kept.body.prompt), "Update selected after a reload saves the change and keeps the connection (" + kept.connection + ")");
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
   // Someone who changed the Director's prompt before presets keeps it as a
