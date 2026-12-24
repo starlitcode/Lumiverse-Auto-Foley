@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.35.2
+
+_2026-12-24_
+
+### Fixed
+
+- **The Director tab jumped when a preset was picked.** The dropdown moved up or down in one step when the text above it changed height. It now stays where it was. The same goes for any other control you press that draws its tab again.
+- **The warning under Connection to load with it appeared all at once.** It now opens and closes smoothly.
+
+---
+
 ## 1.35.1
 
 _2026-12-24_
