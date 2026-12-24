@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.35.0';
+const VERSION = '1.35.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -16934,6 +16934,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   const STRIP_UNDER = 'var(--lumiverse-bg-deep,rgb(10,8,18))';
   // How far below the drawer's top edge the strip is held, in pixels.
   const STRIP_GAP = 8;
+  const STRIP_ROUND = 'var(--lumiverse-radius-md,10px)';
   const STRIP_HELD =
     'box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4));' +
     'background-color:' + STRIP_UNDER + ';background-image:linear-gradient(var(--af-fill-subtle),var(--af-fill-subtle));';
@@ -16971,12 +16972,20 @@ export function setup(ctx: Ctx, overrides?: any) {
     // At rest the layer only blurs, with no saturation, so the strip looks
     // as it did: the drawer's glass behind it is already blurred.
     const soft = blur.split(' saturate(')[0];
+    // The drawer is see-through, so a blurred copy of a row in it is too, and
+    // the sharp row showed under the tabs through it. Two more layers under
+    // the strip, each blurring what the one before let through, leave only
+    // the soft shape of the row. Only while the strip is held.
+    const more = (held: string) =>
+      on + held + '::before,' + on + held +
+      '::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:' + STRIP_ROUND + ';pointer-events:none;backdrop-filter:' + soft + ';-webkit-backdrop-filter:' + soft + ';}';
     const rest = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;backdrop-filter:' + soft + ';-webkit-backdrop-filter:' + soft + ';}';
     return (
       on + '.af-stick.af-stuck .af-tabs{' + strip + '}' +
       on + '.af[data-af-pattern] .af-stick.af-stuck .af-tabs{' + pat + '}' +
       on + '.af-stick.af-stuck .af-tabs,' + on + '.af-stick.af-stuck .af-tab{position:relative}' +
       on + '.af-stick.af-stuck .af-tabs' + under +
+      more('.af-stick.af-stuck') +
       // The layer is there before the strip is held too, with no pattern
       // behind it. A phone can be a moment late to see the strip held
       // while it scrolls, and the rows then showed sharp through the
@@ -16987,7 +16996,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       '@container scroll-state(stuck: top){' + on + '.af-stick .af-tabs{' + strip + '}' +
       on + '.af[data-af-pattern] .af-stick .af-tabs{' + pat + '}' +
       on + '.af-stick .af-tabs,' + on + '.af-stick .af-tab{position:relative}' +
-      on + '.af-stick .af-tabs' + under + '}'
+      on + '.af-stick .af-tabs' + under +
+      more('.af-stick') + '}'
     );
   }).join('');
   // Auto Foley's pop-ups follow how Lumiverse draws its own: the "?"
@@ -22894,8 +22904,13 @@ export function setup(ctx: Ctx, overrides?: any) {
   // preset, kept while the tab is drawn again. The connection is saved in a
   // preset by Save as new and Update selected, as Auto Refine's model setup
   // is.
+  //
+  // Both are filled when the preset picked changes, or the connection saved in
+  // it does, as when the account's settings arrive after the page has loaded.
+  // Left empty then, Update selected took the connection off the preset.
   let presetTyped = '';
-  let presetConn: string | null = null;
+  let presetConn = '';
+  let presetFor: string | null = null;
   function presetSay(words: string, wrong = false) {
     presetSaid = words;
     presetWrong = wrong;
@@ -22907,7 +22922,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     const mine: DirectorPreset[] = Array.isArray(S.directorPresets) ? S.directorPresets : [];
     const picked = directorPicked();
     const own = mine.find((p) => p.name === picked) || null;
-    if (presetConn === null) presetConn = own ? own.connection : '';
+    const held = JSON.stringify([picked, own ? own.connection : '']);
+    if (presetFor !== held) {
+      presetFor = held;
+      presetTyped = own ? own.name : '';
+      presetConn = own ? own.connection : '';
+    }
     const redraw = () => renderTab();
     const load = (id: string) => {
       const p = mine.find((x) => x.name === id);
@@ -22923,8 +22943,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         else words = 'The connection list could not be read, so Which connection was left as it is.';
       }
       set(next);
-      presetTyped = p ? p.name : '';
-      presetConn = p ? p.connection : '';
+      // Loaded again, the preset's own connection comes back to its box.
+      presetFor = null;
       presetSay(words, !!words);
       log(p ? 'Loaded the Director preset ' + p.name + '.' : 'Loaded ' + BUILT_IN_NAME + ', the built-in Director prompt.', '', 'setting');
       redraw();
@@ -22987,9 +23007,6 @@ export function setup(ctx: Ctx, overrides?: any) {
             return redraw();
           }
           set(Object.assign({}, was.body, { directorConnection: was.connection, directorPreset: was.picked }));
-          const back = mine.find((x) => x.name === was.picked);
-          presetTyped = back ? back.name : '';
-          presetConn = back ? back.connection : '';
           presetSay('Put back what was here before.');
           log('Put back the Director prompt a preset replaced.', '', 'setting');
           redraw();
@@ -23015,8 +23032,6 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (!(await askSure('Delete preset', 'Delete the preset ' + own.name + '? It holds a whole prompt, and there is no undo. ' + BUILT_IN_NAME + ' is loaded in its place.', 'Delete', 'danger'))) return;
         presetBefore = null;
         set(Object.assign({}, builtInBody(), { directorPresets: mine.filter((x) => x.name !== own.name), directorPreset: BUILT_IN_PRESET }));
-        presetTyped = '';
-        presetConn = '';
         presetSay('Deleted ' + own.name + '.');
         redraw();
       }, 'af-danger'), 'delete', !own),
@@ -23047,6 +23062,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         else {
           const drifted = !sameBody(own.body, directorBodyNow());
           set({ directorPresets: mine.map((x) => (x.name === own.name ? Object.assign({}, x, { name: n }) : x)), directorPreset: n });
+          // A connection picked and not saved yet stays in its box.
+          presetFor = JSON.stringify([n, own.connection]);
           presetSay(drifted ? 'Renamed. Only the name changed, so your changes are not saved in it yet.' : 'Renamed.');
         }
         redraw();

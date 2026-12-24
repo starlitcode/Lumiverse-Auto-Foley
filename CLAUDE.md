@@ -161,6 +161,18 @@ Two skills are available. Load them before starting work.
   - A problem a user reported gets a test made from its shape, with made-up
     words. That test is never taken out or loosened to let a later change
     through.
+- `test/preset-shapes.test.ts` holds whole replies in the shapes presets and
+  other extensions have a model write, and finished and cut replies in 14
+  languages. The replies are the same in all three extensions. Every release
+  passes it. When a preset, a tracker or another extension comes up, look up
+  the exact text it asks the model for, in its own file or source, and add
+  its shape here with made-up names and words. Try it closed, left open, with
+  the closer or the opener missing, with spaces in the names, first, last and
+  in the middle, and next to toned dialogue.
+- A blank Braille character, U+2800, between words is a space: some presets
+  have the model write one for every space. German and Czech close a
+  quotation with the mark that opens one in English, and `evenMarks` turns
+  such a pair into the English one, in place, before quote marks are counted.
 - A new check has to be seen failing: break the rule it guards in `dist`, watch
   that check fail, then put `dist` back.
 - A part that opens or closes with its height is moved by `stepFold`, one
@@ -439,10 +451,14 @@ Two skills are available. Load them before starting work.
   `<path-pick>...</path-pick>` or `<ledger:room>...</ledger:room>`, is never
   read, with what is inside it. HTML has no tag names with either, so such a
   block was written for an extension or a preset: buttons, stats
-  or saved state. Auto Refine hides the same blocks from the rewrite
-  (`OTHERS_BLOCKS`). One left open, with no closer, runs to the end of the
-  reply, since a reply can stop part-way through a tracker. Auto Refine
-  does the same (`OTHERS_LEFT_OPEN`).
+  or saved state. Auto Refine hides the same blocks from the rewrite. One
+  left open, with no closer, runs to the end of the reply, since a reply can
+  stop part-way through a tracker.
+- A tag name with a colon is not always a tracker. A preset can set the color
+  and tone of a line with one, `<copper:low>"..."</copper:low>`, closed by the
+  whole name or by the color alone. `othersIn` tells the two apart, and its
+  comment says how. It is the same code in Auto Refine and Auto Foley, so a
+  fix goes into both.
 
 - A tracker a preset writes in one of the reader's **Extra thinking tag
   names** is never read. A closer in one of these names with no opener and
@@ -719,6 +735,11 @@ Every change to the panel or the page has to work on a phone and on a laptop.
     while glass is on, and never on the strip or the sticky box itself. A sticky box with a backdrop-filter of its own
     can go missing on a phone. No z-index or isolation on the strip, or the
     blur sees only the strip. Without glass the strip stays solid.
+  - Held, the strip has two more blur layers under it, on the sticky box's
+    `::before` and `::after`. Lumiverse's drawer is see-through and has a
+    blur of its own, so one blurred layer is see-through too, and the sharp
+    rows can be read through it. A test page for this gives the drawer a
+    `backdrop-filter`, or it shows no fault.
   - With no pattern, the layer is under the tabs at rest too, blurring
     only, with no saturation, so the strip at rest looks as it did. A phone
     can be a moment late to see the strip held while it scrolls, and the

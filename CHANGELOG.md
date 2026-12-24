@@ -6,6 +6,23 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.35.1
+
+_2026-12-24_
+
+### Fixed
+
+- **Toned dialogue was not read.** Some presets put a color and a tone around a line, such as `<copper:low>"Stay here."</copper:low>`. Auto Foley took it for a tracker and skipped it. When the line was closed by the color alone, as `</copper>`, the rest of the reply was skipped too. Now the line is read as speech.
+- **A tracker with spaces in its tag names was read out loud**, such as `<ledger: room>`. It is now skipped like any other.
+- **Blank Braille characters in place of spaces.** Some presets have the model write one for every space, and the voice got one long word. They are now read as spaces.
+- **Short lines of dialogue in other languages could be read by the narrator.** A quote of a few words with no punctuation, such as `Jonas rief „Halt“`, was taken for a word quoted in the narration. The rule only knew English verbs, so it is now for stories in English.
+- **Long paragraphs in Chinese, Japanese and Hindi were cut in the middle of a word** before they went to the voice. They are now split at the end of a sentence.
+- **Words showed sharp through the tabs.** With Lumiverse's **Glass effects** or **Liquid glass** on, the rows that scroll under the tabs could be read through them. They are now blurred.
+- **The name box of a saved prompt was empty after the page was loaded again**, though the prompt was still picked. It now holds its name.
+- **More refusals by the Director are caught in other languages**: Spanish, Portuguese, French, German, Italian, Russian, Chinese, Japanese and Korean.
+
+---
+
 ## 1.35.0
 
 _2026-12-24_
