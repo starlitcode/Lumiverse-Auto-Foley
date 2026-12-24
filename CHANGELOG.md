@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.35.0
+
+_2026-12-24_
+
+### Added
+
+- **The highlight flows to the tab you pick.** When you tap a tab in the panel, the highlight stretches across to it, then gathers on it. Before, it jumped there at once. **Reduce motion** turns the movement off.
+
+---
+
 ## 1.34.3
 
 _2026-12-23_
