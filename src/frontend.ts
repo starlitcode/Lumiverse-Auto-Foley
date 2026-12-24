@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.35.1';
+const VERSION = '1.35.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -16862,6 +16862,32 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
 
   // ---- rendering ----
+  // The control in use, such as a dropdown just changed, and where it stands
+  // on screen. A redraw can change the height of what is above it, and the
+  // same scroll would then show it somewhere else in one step. Found again by
+  // its words. Nothing is held when it is out of sight, or when the redraw
+  // leaves more or fewer controls with those words, since it could then be
+  // the wrong one.
+  function holdControl(box: any): () => void {
+    const none = () => {};
+    const on = document.activeElement as any;
+    if (!box || !on || !page.contains(on)) return none;
+    const words = (n: any) => n.getAttribute('aria-label') || (n.labels && n.labels[0] ? n.labels[0].textContent : n.tagName === 'BUTTON' ? n.textContent : '') || '';
+    const name = words(on);
+    if (!name) return none;
+    const like = () => (Array.from(page.querySelectorAll(on.tagName)) as any[]).filter((n) => words(n) === name);
+    const before = like();
+    const nth = before.indexOf(on);
+    const at = on.getBoundingClientRect();
+    const view = box.getBoundingClientRect();
+    if (!at.height || at.bottom <= view.top || at.top >= view.bottom) return none;
+    return () => {
+      const after = like();
+      if (after.length !== before.length) return;
+      const now = after[nth].getBoundingClientRect();
+      if (now.height && Math.abs(now.top - at.top) >= 1) box.scrollTop += (now.top - at.top) / uiScale();
+    };
+  }
   function renderTab() {
     if (!alive) return;
     paintHead();
@@ -16870,6 +16896,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // is rebuilt, and the scroll is put back after.
     const box = root.isConnected ? scrollBoxOf(root) : null;
     const was = box ? box.scrollTop : 0;
+    const holdIt = holdControl(box);
     const held = page.style.minHeight;
     if (!held) page.style.minHeight = page.offsetHeight + 'px';
     theaterCarry = undefined;
@@ -16911,6 +16938,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     if (!held) page.style.minHeight = '';
     if (box && box.scrollTop !== was) box.scrollTop = was;
+    holdIt();
   }
 
   // ---------- The look: a pattern behind the panel ----------
@@ -22965,8 +22993,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Grouped by provider, as under Which connection.
     const copts: { id: string; label: string; group?: string }[] = [{ id: '', label: 'None' }].concat(list.map((x) => ({ id: x.id, label: x.name + (x.model ? ' (' + x.model + ')' : ''), group: x.provider ? providerName(x.provider) : undefined })));
     if (presetConn && !list.some((x) => x.id === presetConn)) copts.push({ id: presetConn, label: ((own && own.connectionName) || 'A connection') + ' (gone)' });
-    c.appendChild(select('Connection to load with it', copts, presetConn || '', (v) => { presetConn = v; redraw(); }, 'Optional. Loading this preset also picks this connection. None leaves Which connection as it is.'));
-    if (presetConn && picked === BUILT_IN_PRESET) c.appendChild(notice('warn', 'The built-in prompt cannot hold this. Press Save as new and the copy keeps it.'));
+    c.appendChild(select('Connection to load with it', copts, presetConn || '', (v) => { presetConn = v; connWarn(); }, 'Optional. Loading this preset also picks this connection. None leaves Which connection as it is.'));
+    const connSaid = noticeArea();
+    const connWarn = () =>
+      connSaid.show(presetConn && picked === BUILT_IN_PRESET ? [{ kind: 'warn', text: 'The built-in prompt cannot hold this. Press Save as new and the copy keeps it.' }] : []);
+    connWarn();
+    c.appendChild(connSaid.box);
     const connNameOf = (id: string) => {
       const x = list.find((y) => y.id === id);
       return x ? x.name || x.model || '' : (own && own.connection === id && own.connectionName) || '';

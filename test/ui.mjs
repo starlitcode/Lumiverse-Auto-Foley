@@ -6946,6 +6946,63 @@ if (section("play in sight")) {
   }
 }
 
+if (section("a dropdown stays in place")) {
+  console.log("A preset picked on the Director tab: the dropdown stays where it is, and a warning under one opens smoothly");
+  for (const size of SIZES) for (const zoom of [1, 1.25, 0.85]) {
+    const where = size.name + " at " + zoom;
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => {
+      window.__llmList = [{ id: "l1", name: "Fast helper", model: "maker/tiny" }];
+      window.__settings.directorPresets = [{ name: "Lantern", connection: "", connectionName: "", body: { prompt: "Read it plain.", promptRole: "system", promptPlace: "first" } }];
+      const d = document.getElementById("drawer");
+      if (d) d.style.cssText += ";height:700px;overflow-y:auto";
+    });
+    await page.click('.af-tab[data-tab="director"]');
+    await page.waitForTimeout(500);
+    const r = await page.evaluate(async (zoom) => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+      document.documentElement.style.setProperty("--lumiverse-ui-scale", String(zoom));
+      document.body.style.zoom = String(zoom);
+      const box = document.getElementById("drawer");
+      // Room under the card, so the scroll has not run out. It is not the
+      // panel's, so the browser is told not to hold it in place by itself.
+      const room = document.createElement("div");
+      room.style.height = "900px";
+      box.style.overflowAnchor = "none";
+      box.appendChild(room);
+      const find = (label) => [...document.querySelectorAll("[data-af-dirpresets] select")].find((n) => n.labels[0].textContent === label);
+      const top = (label) => find(label).getBoundingClientRect().top;
+      const moves = [], heights = [];
+      find("Preset").scrollIntoView({ block: "center" });
+      await wait(200);
+      for (const to of ["Lantern", "__builtin", "Lantern", "__builtin"]) {
+        const n = find("Preset"), was = top("Preset"), high = box.scrollHeight;
+        n.focus({ preventScroll: true });
+        n.value = to;
+        n.dispatchEvent(new Event("change", { bubbles: true }));
+        await frame();
+        moves.push(+(top("Preset") - was).toFixed(1));
+        heights.push(box.scrollHeight - high);
+        await wait(400);
+      }
+      const label = "Connection to load with it";
+      const n = find(label), rowUnder = () => document.querySelector('[data-af-preset="load"]').getBoundingClientRect().top;
+      const path = [rowUnder()];
+      n.focus({ preventScroll: true });
+      const was = top(label);
+      n.value = "l1";
+      n.dispatchEvent(new Event("change", { bubbles: true }));
+      for (let i = 0; i < 40; i++) { await frame(); path.push(rowUnder()); }
+      let most = 0;
+      for (let i = 1; i < path.length; i++) most = Math.max(most, Math.abs(path[i] - path[i - 1]));
+      return { moves, heights, warned: /cannot hold this/.test(document.querySelector("[data-af-dirpresets]").textContent), opened: Math.round(path[path.length - 1] - path[0]), most: Math.round(most), still: Math.abs(top(label) - was) < 1.5 };
+    }, zoom);
+    check(r.heights.some((h) => Math.abs(h) > 8) && r.moves.every((m) => Math.abs(m) < 2), where + ": the dropdown stays put while the page changes height (" + JSON.stringify(r) + ")");
+    check(r.warned && r.still && r.opened > 20 && r.most < r.opened * 0.6, where + ": the warning opens over several frames (" + JSON.stringify(r) + ")");
+    check(errors.length === 0, where + ": no errors" + errors.join(" | "));
+    await context.close();
+  }
+}
 if (section("director presets")) {
   console.log("Director presets: the prompt of A director is read-only, and a copy is saved, loaded with a connection, put back, updated, renamed and deleted");
   for (const size of SIZES) {
