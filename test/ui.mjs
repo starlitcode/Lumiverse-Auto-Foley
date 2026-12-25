@@ -9224,7 +9224,7 @@ if (section("staging notice")) {
       if (!sr) return null;
       return { owner: box.getAttribute("data-lv-staging-guide"), steps: sr.querySelectorAll(".steps li").length, dev: (sr.querySelector('[data-dev][aria-pressed="true"]') || {}).textContent || "", warn: sr.querySelector(".warn").textContent };
     });
-    check(!!got && got.owner === "Auto Foley" && got.steps === 6 && /staging version/.test(got.warn), where + ": on main, the window opens, named for Auto Foley (" + JSON.stringify(got) + ")");
+    check(!!got && got.owner === "Auto Foley" && got.steps === 7 && /staging version/.test(got.warn), where + ": on main, the window opens, named for Auto Foley (" + JSON.stringify(got) + ")");
     check(!!got && got.dev === (size.touch ? "On a phone" : "On a computer"), where + ": with the steps for this device (" + JSON.stringify(got) + ")");
     const wide = await page.evaluate(() => { const sr = document.querySelector("[data-lv-staging-guide]").shadowRoot; const f = sr.querySelector(".film").getBoundingClientRect(); const host = document.querySelector("[data-lv-staging-guide]").getBoundingClientRect(); return f.right <= host.right + 1 && f.left >= host.left - 1; });
     check(wide, where + ": the drawn screen fits in the window");
