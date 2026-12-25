@@ -9217,7 +9217,26 @@ if (section("staging notice")) {
   for (const size of SIZES) {
     const where = size.name;
     const { context, page, errors } = await open(THEMES[0], size, 1, "window.__branch = 'main'");
+    // The fade, read every frame, with the page held busy as the window comes
+    // up, as a phone is while it draws the window for the first time.
+    await page.evaluate(() => {
+      window.__fade = [];
+      const host = () => document.querySelector("[data-lv-staging-guide]");
+      const look = () => {
+        window.__fade.push(Number(getComputedStyle(host().parentElement.parentElement).opacity));
+        if (window.__fade.length < 40 && host()) requestAnimationFrame(look);
+      };
+      const start = () => {
+        look();
+        setTimeout(() => { const t = performance.now(); while (performance.now() - t < 350); }, 40);
+      };
+      if (host()) return start();
+      const seen = new MutationObserver(() => { if (host()) { seen.disconnect(); start(); } });
+      seen.observe(document.body, { childList: true, subtree: true, attributes: true });
+    });
     await page.waitForTimeout(2600);
+    const into = await page.evaluate(() => window.__fade);
+    check(into[0] < 0.3 && into[into.length - 1] === 1 && Math.max(...into.slice(1).map((x, i) => x - into[i])) < 0.35, where + ": the window fades in a little every frame, even on a busy page (" + JSON.stringify(into.slice(0, 14)) + ")");
     const got = await page.evaluate(() => {
       const box = document.querySelector("[data-lv-staging-guide]");
       const sr = box && box.shadowRoot;
@@ -9228,7 +9247,19 @@ if (section("staging notice")) {
     check(!!got && got.dev === (size.touch ? "On a phone" : "On a computer"), where + ": with the steps for this device (" + JSON.stringify(got) + ")");
     const wide = await page.evaluate(() => { const sr = document.querySelector("[data-lv-staging-guide]").shadowRoot; const f = sr.querySelector(".film").getBoundingClientRect(); const host = document.querySelector("[data-lv-staging-guide]").getBoundingClientRect(); return f.right <= host.right + 1 && f.left >= host.left - 1; });
     check(wide, where + ": the drawn screen fits in the window");
-    await page.evaluate(() => document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector('[data-go="ok"]').click());
+    const away = await page.evaluate(() => new Promise((done) => {
+      const h = document.querySelector("[data-lv-staging-guide]");
+      const frame = h.parentElement.parentElement;
+      const seen = [];
+      h.shadowRoot.querySelector('[data-go="ok"]').click();
+      const look = () => {
+        if (!h.isConnected || seen.length > 200) return done(seen);
+        seen.push(Number(getComputedStyle(frame).opacity));
+        requestAnimationFrame(look);
+      };
+      look();
+    }));
+    check(new Set(away).size > 4 && Math.min(...away) < 0.4, where + ": Got it fades the window out before it goes (" + JSON.stringify(away.slice(0, 20)) + ")");
     await page.waitForTimeout(900);
     const seen = await page.evaluate(() => ({ gone: !document.querySelector("[data-lv-staging-guide]"), seen: !!(window.__settings && window.__settings.stagingSeen) }));
     check(seen.gone && seen.seen, where + ": Got it closes it and saves the mark to the account (" + JSON.stringify(seen) + ")");
