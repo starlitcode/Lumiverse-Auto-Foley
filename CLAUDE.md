@@ -206,6 +206,15 @@ Two skills are available. Load them before starting work.
   (`holdControl`), such as a dropdown just changed. Putting the same scroll
   back is not enough: the text above it can change height, and the dropdown
   then jumps in one step. The check "a dropdown stays in place" guards this.
+- Starting, stopping or failing to play calls `drawStage`, which brings the
+  Stage up to date where it is. It never calls `renderTab`: one press of
+  Play built the whole tab four times, and the fade was over before a phone
+  drew it. A row that comes or goes there uses `showUnder`, and one whose
+  words change uses `growWith`. The check "now playing in and out" guards
+  this.
+- A press on a part of the floating player that scrolls stays in the player.
+  Lumiverse moves a widget on any press that moves. The check "line box
+  scroll" guards this.
 - A press never reads the page and writes to it once for each row of a list.
   Each read after a write makes the browser lay the whole page out again,
   which can hold a phone still for up to a second. Read everything first,

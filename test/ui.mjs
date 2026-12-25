@@ -6105,6 +6105,102 @@ if (section("smooth now playing")) {
   }
 }
 
+if (section("now playing in and out")) {
+  console.log("Pressing Play on the Stage moves the Now playing card in small steps, on a slow phone too");
+  const runs = [];
+  for (const size of SIZES) for (const zoom of size.touch ? [1, 1.25, 0.85] : [1]) runs.push({ size, zoom, calm: false });
+  runs.push({ size: SIZES[0], zoom: 1, calm: true });
+  for (const run of runs) {
+    const { context, page, errors } = await open(THEMES[0], run.size, run.zoom, run.calm ? () => { window.__settings.reduceMotion = true; } : null);
+    const where = run.size.name + ", zoom " + run.zoom + (run.calm ? ", Reduce motion" : "");
+    await toTab(page, "stage");
+    await page.waitForTimeout(1700);
+    if (run.size.touch) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    // Each frame: the line's opacity, and where the row under everything
+    // that changes stands, in CSS pixels.
+    await page.evaluate(() => {
+      const z = parseFloat(getComputedStyle(document.body).zoom) || 1;
+      const at = (k) => document.querySelector('[data-af="' + k + '"]');
+      at("play").scrollIntoView({ block: "center" });
+      window.__wav = [0.1, 0.4];
+      window.__clipMs = 700;
+      window.__mixer = document.querySelector(".af-mixer");
+      window.__frames = [];
+      const tick = () => {
+        window.__frames.push({ state: at("theater").dataset.state, op: parseFloat(getComputedStyle(at("line")).opacity), y: at("whose").getBoundingClientRect().top / z - at("play").closest(".af-card").getBoundingClientRect().top / z });
+        if (window.__frames.length < 2000) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      at("play").click();
+    });
+    await page.waitForFunction(() => window.__frames.some((f) => f.state === "voice") && window.__frames[window.__frames.length - 1].state === "idle", null, { timeout: 20000 });
+    await page.waitForTimeout(900);
+    const { frames, same } = await page.evaluate(() => ({ frames: window.__frames, same: window.__mixer === document.querySelector(".af-mixer") }));
+    check(same, where + ": the Mixer under it is not built again");
+    let big = 0;
+    for (let k = 1; k < frames.length; k++) big = Math.max(big, Math.abs(frames[k].y - frames[k - 1].y));
+    const span = Math.max(...frames.map((f) => f.y)) - Math.min(...frames.map((f) => f.y));
+    const from = frames.findIndex((f) => f.state === "voice");
+    const fadeIn = frames.slice(from).findIndex((f) => f.op >= 0.995);
+    const mid = frames.slice(from, from + fadeIn).filter((f) => f.op > 0.02).length;
+    if (run.calm) check(frames.every((f) => f.op >= 0.995), where + ": it changes at once, with no fade");
+    else {
+      check(span > 40 && big <= span * 0.35, where + ": the rows under it move in small steps, not all at once (largest " + big.toFixed(1) + " of " + span.toFixed(1) + " pixels)");
+      check(mid >= 4, where + ": the first line fades in over several frames (" + mid + ")");
+    }
+    const left = await page.evaluate(() => ["theater", "line", "who", "cue", "sub", "used", "parts"].filter((k) => { const e = document.querySelector('[data-af="' + k + '"]'); return e.style.height || e.style.opacity || e.style.transform || e.style.overflow; }));
+    check(!left.length, where + ": once it settles, no motion style is left (" + left.join(", ") + ")");
+    check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
+if (section("line box scroll")) {
+  console.log("A long line in the floating player scrolls under a finger, and the player stays where it is");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    // High on the screen, with room for the whole player, so only the line's
+    // box scrolls and not the player itself.
+    await page.evaluate(() => { window.__lateMove = true; window.__floatApi.moveTo(16, 20); });
+    await page.waitForTimeout(150);
+    await page.evaluate(() => { window.__wav = [0.2, 3]; window.__clipMs = 6000; window.__widget.querySelector(".af-float").click(); });
+    await page.waitForTimeout(900);
+    const press = () => page.evaluate(() => {
+      const w = window.__widget;
+      const card = w.querySelector(".af-pl");
+      const on = (sel) => { window.__dragStarts = 0; w.querySelector(sel).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerId: 1, pointerType: "touch", clientX: 10, clientY: 10 })); return window.__dragStarts; };
+      return { card: card.scrollHeight > card.clientHeight + 1, line: on('[data-p="saidtext"]'), box: on('[data-p="said"]'), title: on('[data-p="who"]'), top: on(".af-pl-top") };
+    });
+    const short = await press();
+    check(!short.card && short.line === 1, size.name + ": with nothing to scroll, a press on the line still moves the player (" + JSON.stringify(short) + ")");
+    // The box is made two lines tall, so the line in it is too long for it.
+    await page.evaluate(() => { const w = window.__widget; w.querySelector('[data-p="said"]').style.maxHeight = "30px"; w.querySelector('[data-p="said"]').style.minHeight = "0"; w.querySelector('[data-p="play"]').click(); });
+    await page.waitForFunction(() => { const s = window.__widget.querySelector('[data-p="said"]'); return s.querySelector("[data-lit]") && s.scrollHeight > s.clientHeight + 1; }, null, { timeout: 8000 });
+    const long = await press();
+    check(!long.card && long.line === 0 && long.box === 0, size.name + ": a press on a line that scrolls does not move the player (" + JSON.stringify(long) + ")");
+    check(long.title === 1 && long.top === 1, size.name + ": the rest of the player still moves it");
+    // Scrolled by hand, it stays there as the next words light up.
+    const kept = await page.evaluate(async () => {
+      const s = window.__widget.querySelector('[data-p="said"]');
+      const lit = () => Number(s.querySelector('[data-p="saidtext"]').dataset.lit);
+      s.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 50 }));
+      const end = s.scrollHeight - s.clientHeight;
+      const to = s.scrollTop > end / 2 ? 0 : end;
+      s.scrollTop = to;
+      const was = lit();
+      for (let k = 0; k < 80 && lit() < was + 2; k++) await new Promise((r) => setTimeout(r, 50));
+      return { moved: lit() - was, off: Math.abs(s.scrollTop - to) };
+    });
+    check(kept.moved >= 2 && kept.off <= 1, size.name + ": a line scrolled by hand stays where it was put (" + JSON.stringify(kept) + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("player with room")) {
   console.log("With room below it, the open player does not move at all as Who is voiced opens and closes");
   // A screen and a scale with room for the whole player from 20 down, and

@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.35.2';
+const VERSION = '1.35.3';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -11439,7 +11439,7 @@ export function setup(ctx, overrides) {
         }
         paintButtons();
         if (tab === 'stage')
-            renderTab();
+            drawStage();
         // The Studio picks up what was just heard.
         else
             paintStudio();
@@ -12103,8 +12103,7 @@ export function setup(ctx, overrides) {
         log('A new reply was not played: ' + h.short + '. Press Play on the message to try anyway.', 'bad');
         phase = phaseWrong = 'Not played: ' + h.short + '.';
         paintButtons();
-        if (tab === 'stage')
-            renderTab();
+        drawStage();
         return true;
     }
     // A reply that ends while another plays waits its turn.
@@ -12384,8 +12383,7 @@ export function setup(ctx, overrides) {
             // in full goes to the Log.
             phase = script.lines.length ? 'Nothing to play with these settings.' : 'This message has nothing to read aloud.';
             log(script.lines.length ? 'Nothing to play with these settings. Narration may be skipped, or the speakers muted.' : phase);
-            if (tab === 'stage')
-                renderTab();
+            drawStage();
             return;
         }
         let k = items.findIndex((it) => it.at >= fromLine);
@@ -12419,8 +12417,7 @@ export function setup(ctx, overrides) {
         paused = false;
         warnedHidden = false;
         tick = setInterval(paintStage, 1000);
-        if (tab === 'stage')
-            renderTab();
+        drawStage();
         paintButtons();
         playFrom(sh, k);
     }
@@ -12731,8 +12728,7 @@ export function setup(ctx, overrides) {
                 fillPlayers();
                 paintPlayers();
                 paintButtons();
-                if (tab === 'stage')
-                    renderTab();
+                drawStage();
             }
             return;
         }
@@ -12743,8 +12739,7 @@ export function setup(ctx, overrides) {
             phase = OFF_HERE;
             if (!drawerOpen())
                 notify('info', OFF_HERE + ' Turn it on in the Settings tab, under This chat.');
-            if (tab === 'stage')
-                renderTab();
+            drawStage();
             return;
         }
         const chatId = activeChatId();
@@ -12761,8 +12756,7 @@ export function setup(ctx, overrides) {
         fillPlayers();
         paintPlayers();
         paintButtons();
-        if (tab === 'stage')
-            renderTab();
+        drawStage();
         // The seconds of the wait, until the Director starts. From then the
         // shared tick counts the Director's own seconds, and one count on the
         // line at a time keeps it from switching between two.
@@ -12788,8 +12782,7 @@ export function setup(ctx, overrides) {
             if (!drawerOpen())
                 notify('warning', 'Auto Foley could not perform the message: ' + phase);
             paintButtons();
-            if (tab === 'stage')
-                renderTab();
+            drawStage();
             playWaiting();
             return;
         }
@@ -12824,8 +12817,7 @@ export function setup(ctx, overrides) {
         fillPlayers();
         paintPlayers();
         paintButtons();
-        if (tab === 'stage')
-            renderTab();
+        drawStage();
     }
     // A reply being prepared ahead, so turning Prepare replies ahead off can
     // stop it. Each preparation has its own number.
@@ -12854,8 +12846,8 @@ export function setup(ctx, overrides) {
             log('The script for the new reply is ready to play.', '', 'director');
             lastScript = got.script;
             lastMeta = got.meta;
-            if (tab === 'stage' && !show)
-                renderTab();
+            if (!show)
+                drawStage();
         }
         else if (got.why)
             log('Preparing a reply failed: ' + got.why, 'bad');
@@ -12922,8 +12914,7 @@ export function setup(ctx, overrides) {
         directorWriting = false;
         phase = busyWords();
         paintButtons();
-        if (tab === 'stage')
-            renderTab();
+        drawStage();
         const gone = () => busyMessage !== messageId;
         const stoppedEarly = () => tellPage(READ_FINISHED_EVENT, { id, stopped: true });
         if (!activeConnection())
@@ -12935,8 +12926,7 @@ export function setup(ctx, overrides) {
             phase = phaseWrong = why;
             log(from + ': ' + why, 'bad');
             paintButtons();
-            if (tab === 'stage')
-                renderTab();
+            drawStage();
             fail(why);
             playWaiting();
         };
@@ -12983,8 +12973,7 @@ export function setup(ctx, overrides) {
                     stopDirecting();
                     phase = 'Stopped';
                     paintButtons();
-                    if (tab === 'stage')
-                        renderTab();
+                    drawStage();
                 }
                 else if (show && show.outside && (!want || show.outside.id === want))
                     stop('Stopped');
@@ -13194,8 +13183,7 @@ export function setup(ctx, overrides) {
             stopDirecting();
             phase = 'Stopped';
             paintButtons();
-            if (tab === 'stage')
-                renderTab();
+            drawStage();
             return;
         }
         if (show && show.messageId === id && paused)
@@ -13229,8 +13217,7 @@ export function setup(ctx, overrides) {
             log(phase, latestWhy ? 'bad' : undefined);
             if (!drawerOpen())
                 notify(latestWhy ? 'warning' : 'info', latestWhy || 'Auto Foley found no reply in this chat to perform.');
-            if (tab === 'stage')
-                renderTab();
+            drawStage();
         }
     }
     let filling = false;
@@ -15163,7 +15150,7 @@ export function setup(ctx, overrides) {
                 lastFailed = null;
             paintButtons();
             if (tab === 'stage')
-                renderTab();
+                drawStage();
             else
                 paintFloat();
         }));
@@ -16266,8 +16253,8 @@ export function setup(ctx, overrides) {
     // pixels up and out, the new content is put in, and it fades and slides 4
     // pixels down into place while the box's height eases to its new one. A
     // change asked for while one runs replaces what is put in. With Reduce
-    // motion, or with the box out of sight, it changes at once. The styles are
-    // CSS transitions, as reveal's are, and are taken off once it settles.
+    // motion, or with the box out of sight, it changes at once. It is moved by
+    // stepFold, so a page busy starting the voice only pauses it.
     // from is the height, in CSS pixels, of a box this one was drawn in place
     // of. It holds that height while the old content fades out.
     function swapIn(box, fades, apply, from = 0) {
@@ -16280,85 +16267,68 @@ export function setup(ctx, overrides) {
             apply();
             return;
         }
-        const ease = (el, how, opacity, y) => {
-            el.style.transition = how ? 'opacity ' + how + ', transform ' + how : 'none';
-            el.style.opacity = opacity;
-            el.style.transform = y ? 'translateY(' + y + 'px)' : 'none';
-        };
-        const edgesOf = () => {
-            const how = getComputedStyle(box);
-            return how.boxSizing === 'border-box' ? 0 : ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((n, k) => n + (parseFloat(how[k]) || 0), 0);
-        };
-        const h0 = from || box.offsetHeight;
-        let minHeld = null;
-        if (from && Math.abs(from - box.offsetHeight) > 1) {
-            minHeld = box.style.minHeight;
-            box.style.transition = 'none';
+        const minWas = box.style.minHeight;
+        const hold = (h) => {
+            box.style.boxSizing = 'border-box';
+            box.style.overflow = 'hidden';
             box.style.minHeight = '0px';
-            box.style.height = Math.max(0, from - edgesOf()) + 'px';
-        }
-        for (const f of fades)
-            ease(f, '150ms ease-in', '0', -4);
-        b._afSwapOut = true;
-        let minWas = minHeld || '';
-        const settle = () => {
-            b._afSwap = null;
-            b._afSwapOut = false;
-            box.style.transition = '';
-            box.style.height = '';
-            box.style.minHeight = minWas;
-            for (const f of fades) {
-                f.style.transition = '';
-                f.style.opacity = '';
-                f.style.transform = '';
-            }
+            box.style.height = h + 'px';
         };
-        const out = setTimeout(() => {
-            timers.delete(out);
+        const letGo = () => {
+            box.style.boxSizing = '';
+            box.style.overflow = '';
+            box.style.minHeight = minWas;
+            box.style.height = '';
+        };
+        // Every part that fades, moved together. then runs once all are done.
+        const fadeAll = (how, ms, curve, then) => {
+            let left = fades.length;
+            for (const f of fades)
+                stepFold(f, [], how, ms, curve, () => {
+                    if (!--left)
+                        then();
+                });
+        };
+        b._afSwap = true;
+        b._afSwapOut = true;
+        // offsetHeight is in CSS pixels, so UI Scale does not change it.
+        if (from && Math.abs(from - box.offsetHeight) > 1)
+            hold(from);
+        fadeAll([1, 0, 0, -4, 0], 150, [0.42, 0, 1, 1], () => {
             const now = b._afApply;
             b._afApply = null;
             b._afSwapOut = false;
-            // The held height comes off to read the new one.
-            if (minHeld !== null) {
-                box.style.height = '';
-                box.style.minHeight = minHeld;
-            }
+            // The height it has now, which a line that was still moving to its own
+            // height can have changed. It comes off to read the new one.
+            const h0 = box.offsetHeight;
+            b._afStep = null;
+            letGo();
             if (now)
                 now();
-            if (!box.isConnected)
-                return settle();
-            // offsetHeight is in CSS pixels, so UI Scale does not change it. A
-            // content-box box counts its padding and edge outside its height.
             const h1 = box.offsetHeight;
-            minWas = box.style.minHeight;
-            if (Math.abs(h1 - h0) > 1) {
-                const edges = edgesOf();
-                box.style.transition = 'none';
-                box.style.minHeight = '0px';
-                box.style.height = Math.max(0, h0 - edges) + 'px';
-                void box.offsetWidth;
-                box.style.transition = 'height 240ms ease-out';
-                box.style.height = Math.max(0, h1 - edges) + 'px';
-            }
-            for (const f of fades)
-                ease(f, 'none', '0', 4);
-            void box.offsetWidth;
-            for (const f of fades)
-                ease(f, '220ms ease-out', '1', 0);
-            const done = setTimeout(() => {
-                timers.delete(done);
-                settle();
+            let left = 1;
+            const settle = () => {
+                if (--left)
+                    return;
+                b._afSwap = false;
+                letGo();
+                for (const el2 of [box, ...fades]) {
+                    el2.style.opacity = '';
+                    el2.style.transform = '';
+                }
                 // A change asked for while it came in is put in now.
                 const late = b._afApply;
                 b._afApply = null;
                 if (late)
                     late();
-            }, 260);
-            timers.add(done);
-            b._afSwap = done;
-        }, 150);
-        timers.add(out);
-        b._afSwap = out;
+            };
+            if (box.isConnected && Math.abs(h1 - h0) > 1) {
+                left++;
+                hold(h0);
+                stepFold(box, [['height', h0, h1]], [1, 1, 0, 0, 0], 240, [0, 0, 0.58, 1], settle, true);
+            }
+            fadeAll([0, 1, 4, 0, 0], 220, [0, 0, 0.58, 1], settle);
+        });
     }
     // One part drawn in the place of another, such as a group's editor in the
     // place of the group. The old part fades and slides 4 pixels up and out,
@@ -19082,18 +19052,32 @@ export function setup(ctx, overrides) {
                 fillCast(box);
             revealInPlayer(box, levelsOpen);
         });
-        // A card taller than the screen scrolls inside itself. Lumiverse moves
-        // the widget on any press that moves, so a press below the top row stays
-        // in the card while the card can scroll: a swipe there scrolls it, and
-        // the top row still moves the player.
+        // A card taller than the screen scrolls inside itself, and so does the
+        // box with the line when the line is long. Lumiverse moves the widget on
+        // any press that moves, so a press on something that can scroll stays in
+        // the card: a swipe there scrolls it, and the top row still moves the
+        // player.
+        const said = q('said');
         c.addEventListener('pointerdown', (e) => {
-            if (c.scrollHeight <= c.clientHeight + 1)
-                return;
             const t = e.target;
             if (t && t.closest && t.closest('.af-pl-top'))
                 return;
-            e.stopPropagation();
+            const scrolls = (box) => box.scrollHeight > box.clientHeight + 1;
+            if (scrolls(c) || (scrolls(said) && said.contains(t)))
+                e.stopPropagation();
+            // A press on the box itself, past its words, is on its scroll bar.
+            if (t === said)
+                byHand();
         });
+        // A line scrolled by hand is left where the reader put it until the next
+        // line, as in the chat, rather than pulled back at the next word.
+        const byHand = () => {
+            const text = q('saidtext');
+            if (text && text.dataset.line)
+                text.dataset.hand = text.dataset.line;
+        };
+        for (const k of ['wheel', 'touchmove'])
+            said.addEventListener(k, byHand, { passive: true });
         floatBox.appendChild(c);
         paintLevels();
         paintFloat();
@@ -20086,8 +20070,8 @@ export function setup(ctx, overrides) {
             '<button type="button" class="af-round" data-af="stop" aria-label="Stop" title="Stop">' + ICON_STOP + '</button>' +
             '<div class="af-now-text"><div class="af-now-title" data-af="title"></div><div class="af-now-sub" data-af="sub"></div></div></div>' +
             '<div class="af-theater" data-af="theater"><div class="af-theater-who" data-af="who"></div><div class="af-theater-line" data-af="line"></div><div class="af-theater-cue" data-af="cue"></div></div>' +
-            '<div class="af-parts" data-af="parts" role="group" aria-label="The parts of the message"></div>' +
-            '<div class="af-scene" data-af="scene"></div>' +
+            '<div class="af-parts" data-af="parts" role="group" aria-label="The parts of the message" hidden></div>' +
+            '<div class="af-scene" data-af="scene" hidden></div>' +
             '<p class="af-note" data-af="used" hidden></p>' +
             // What Play performs when nothing is playing, the same choice as in
             // the floating player, so the drawer alone can start a message.
@@ -20462,6 +20446,27 @@ export function setup(ctx, overrides) {
             }
         });
     }
+    // The first number written with its commas makes the browser load how
+    // numbers are written, about a tenth of a second on a slow phone. It is
+    // done here, while nothing moves, rather than at the first press of Play.
+    const numbers = setTimeout(() => {
+        timers.delete(numbers);
+        (1000).toLocaleString();
+    }, 1500);
+    timers.add(numbers);
+    // The Stage after something started, stopped or failed to play. Only what is
+    // playing changes, so the parts already on the page are brought up to date
+    // where they are. Building the whole tab again, with its Mixer and Log,
+    // held a phone still for half a second at the press, and the fade of the
+    // Now playing box was over before it was seen.
+    function drawStage() {
+        if (tab !== 'stage')
+            return;
+        if (!stageRefs)
+            return renderTab();
+        paintStage();
+        paintTheater();
+    }
     function paintStage() {
         // The floating player follows the show too, with the panel closed.
         paintFloat();
@@ -20471,6 +20476,16 @@ export function setup(ctx, overrides) {
         if (!stageRefs || tab !== 'stage')
             return;
         const q = stageRefs.q;
+        // A row that comes or goes opens and closes over several frames, so the
+        // rows under it move with it. As the tab is drawn it is as it is.
+        const drawn = !!stageRefs.painted;
+        stageRefs.painted = true;
+        const there = (box, on) => {
+            if (drawn)
+                showUnder(box, on);
+            else
+                box.hidden = !on;
+        };
         const playBtn = q('play');
         const script = currentScript();
         const playing = !!show && !paused;
@@ -20501,6 +20516,7 @@ export function setup(ctx, overrides) {
         q('again').disabled = !cur || cur.kind === 'applause';
         setText(q('again').lastElementChild, cur && cur.kind === 'sound' ? 'Make this sound again' : 'Make this line again');
         paintParts(q('parts'), script);
+        there(q('parts'), q('parts').childElementCount > 0);
         const used = q('used');
         const sc0 = currentScript();
         const n = sc0 ? Number(sc0.sent) || 0 : 0;
@@ -20539,9 +20555,11 @@ export function setup(ctx, overrides) {
             tokensSaid = ' This script used ' + word(n) + ' input tokens and ' + word(back) + ' output tokens.' + (cost > 0 ? ' Cost: about ' + money(cost) + '.' : '');
         }
         const usedText = (howSaid + tokensSaid + voiceSaid + savedSaid).trim();
-        used.hidden = !usedText;
-        setText(used, usedText);
-        stageRefs.retryRow.hidden = !(lastFailed && !show && !busyMessage);
+        // Its last words stay while it closes.
+        if (usedText && used.textContent !== usedText)
+            growWith(used, () => setText(used, usedText));
+        there(used, !!usedText);
+        there(stageRefs.retryRow, !!lastFailed && !show && !busyMessage);
         const title = q('title');
         const sub = q('sub');
         const scene = q('scene');
@@ -20550,39 +20568,55 @@ export function setup(ctx, overrides) {
         const sceneKey = inScene.join('|');
         if (scene.dataset.key !== sceneKey) {
             scene.dataset.key = sceneKey;
-            scene.innerHTML = inScene.length ? '<span class="af-note" style="padding:0;background:none">In this scene:</span>' + inScene.map((n) => '<span>' + esc(n) + '</span>').join('') : '';
+            if (inScene.length)
+                growWith(scene, () => {
+                    scene.innerHTML = '<span class="af-note" style="padding:0;background:none">In this scene:</span>' + inScene.map((n) => '<span>' + esc(n) + '</span>').join('');
+                });
+            there(scene, !!inScene.length);
         }
-        if (busyMessage || show)
-            delete sub.dataset.kind;
+        let titleSaid = '';
+        let subSaid = '';
+        let wrong = false;
         if (busyMessage) {
-            setText(title, 'Getting ready');
-            setText(sub, phase);
+            titleSaid = 'Getting ready';
+            subSaid = phase;
         }
         else if (show) {
             const secs = Math.round((Date.now() - show.startedAt) / 1000);
-            setText(title, show.script.author ? show.script.author + '’s script' : 'This script');
+            titleSaid = show.script.author ? show.script.author + '’s script' : 'This script';
             const w = show.waiting.get(show.index);
             const said = w
                 ? 'The voice service is busy. Trying again in ' + Math.max(0, Math.ceil((w.until - Date.now()) / 1000)) + '\u00a0s (wait ' + w.n + ' of ' + S.rateWaits + ')'
                 : phase || 'Playing';
             // A no-break space keeps the s with its number, so it never wraps to a
             // line of its own as the number grows.
-            setText(sub, said + ' · part ' + Math.min(show.index + 1, show.items.length) + ' of ' + show.items.length + ' · ' + secs + '\u00a0s');
+            subSaid = said + ' · part ' + Math.min(show.index + 1, show.items.length) + ' of ' + show.items.length + ' · ' + secs + '\u00a0s';
         }
         else {
-            setText(title, script ? (script.author ? script.author + '’s script' : 'This script') : 'Nothing playing');
-            const was = sub.offsetHeight;
-            const wrong = phaseFailed();
-            if (wrong !== (sub.dataset.kind === 'bad')) {
-                if (wrong)
-                    sub.dataset.kind = 'bad';
-                else
-                    delete sub.dataset.kind;
-            }
-            setText(sub, phase || (script ? 'Ready. Press Play.' : chatInfo.kind === 'none' ? 'Open a chat, then press Play.' : 'Press Play to start.'));
-            if (sub.isConnected && was && Math.abs(sub.offsetHeight - was) > 1)
-                saidSwap(sub, was, false);
+            titleSaid = script ? (script.author ? script.author + '’s script' : 'This script') : 'Nothing playing';
+            subSaid = phase || (script ? 'Ready. Press Play.' : chatInfo.kind === 'none' ? 'Open a chat, then press Play.' : 'Press Play to start.');
+            wrong = phaseFailed();
         }
+        const wasWrong = sub.dataset.kind === 'bad';
+        if (title.textContent === titleSaid && sub.textContent === subSaid && wrong === wasWrong)
+            return;
+        const put = () => {
+            setText(title, titleSaid);
+            setText(sub, subSaid);
+            if (wrong)
+                sub.dataset.kind = 'bad';
+            else
+                delete sub.dataset.kind;
+        };
+        if (!drawn)
+            return put();
+        growWith(title.parentElement, put);
+        // The colored box of a problem fades in and out.
+        if (wrong !== wasWrong && !calm())
+            stepFold(sub, [], [0.35, 1, 0, 0, 0], 220, [0, 0, 0.58, 1], () => {
+                sub.style.opacity = '';
+                sub.style.transform = '';
+            });
     }
     // A cost with no currency symbol, since nothing here knows the currency.
     // Two places from one up, two significant figures below one.
@@ -20593,7 +20627,6 @@ export function setup(ctx, overrides) {
     }
     // One mark for each part of the message: lines, sounds and the cheer. The
     // part playing is wider, and the parts played are filled. A tap goes there.
-    let partsFor = null;
     // Whose line a voice part is, for its color: narrator, character, persona
     // or NPC.
     function partWho(line) {
@@ -20605,8 +20638,9 @@ export function setup(ctx, overrides) {
     function paintParts(box, script) {
         const items = show ? show.items : script ? buildItems(script) : [];
         const key = show || script;
-        if (partsFor !== key || box.childElementCount !== items.length) {
-            partsFor = key;
+        // Kept on the box: the Stage and the floating player each have one.
+        if (box._afPartsFor !== key || box.childElementCount !== items.length) {
+            box._afPartsFor = key;
             box.innerHTML = items
                 .map((x, k) => '<button type="button" data-at="' + k + '" data-k="' + x.kind + '"' + (x.kind === 'voice' ? ' data-who="' + esc(partWho(x.line)) + '"' : '') + ' aria-label="Part ' + (k + 1) +
                 (x.kind === 'voice' ? ', ' + esc(speakerName(x.line)) : x.kind === 'applause' ? ', the audience' : ', a sound') +
@@ -20743,7 +20777,17 @@ export function setup(ctx, overrides) {
             return;
         }
         if (it.kind === 'sound' || it.kind === 'applause') {
+            // The name of the sound fades in under the last line, and the box grows
+            // to hold it.
+            const box = q('theater');
+            const was = box.offsetHeight;
             cue.innerHTML = '<span class="af-cue">' + ICON_SOUND + '<span>' + esc(it.kind === 'applause' ? 'The audience cheers' : it.sound || '') + '</span></span>' + (it.credit ? creditHtml(it.credit) : '');
+            fitLine(box, was);
+            if (!calm() && !box._afSwap)
+                stepFold(cue, [], [0, 1, -4, 0, 0], 300, [0, 0, 0.58, 1], () => {
+                    cue.style.opacity = '';
+                    cue.style.transform = '';
+                });
             return;
         }
         const line = it.line;
@@ -20762,6 +20806,18 @@ export function setup(ctx, overrides) {
             .join(' ');
         fitLine(th, from);
         void weights;
+    }
+    // Changes what a part says and moves it to its new height. One still
+    // opening or moving goes on to the new height from where it is.
+    function growWith(box, change) {
+        const from = box.hidden ? 0 : box.offsetHeight;
+        change();
+        if (!from)
+            return;
+        if (box._afStep && !box._afClosing)
+            reveal(box, true);
+        else if (!box._afClosing)
+            fitLine(box, from);
     }
     // Moves a line's box, on the Stage or in the floating player, from the
     // height it had to the one its new line needs, one frame at a time, as a
@@ -20959,7 +21015,7 @@ export function setup(ctx, overrides) {
         });
         // Only the line's own box scrolls, never the page.
         const w = first;
-        if (w && said.scrollHeight > said.clientHeight + 1) {
+        if (w && text.dataset.hand !== text.dataset.line && said.scrollHeight > said.clientHeight + 1) {
             // The box is the words' offset parent, so offsetTop is from its top.
             const top = w.offsetTop;
             const pad = 8;
@@ -21317,7 +21373,10 @@ export function setup(ctx, overrides) {
         const lines = logLines.filter(shows).slice(-60);
         const first = !box.hasAttribute('data-af-drawn');
         box.setAttribute('data-af-drawn', '');
-        const still = first || calm();
+        // Out of sight, a new line is put in at once. Lines come as a message
+        // starts, when the page is busiest.
+        const at = box.getBoundingClientRect();
+        const still = first || calm() || at.bottom < 0 || at.top > window.innerHeight;
         // Kept at the newest line when it was there, or when the Log is new.
         const atEnd = first || box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
         const rows = lines.map((l) => ({
