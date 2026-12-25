@@ -17830,6 +17830,9 @@ if (section("log motion")) {
       await page.waitForTimeout(1200);
       const got = await page.evaluate(async () => {
         const box = document.querySelector(".af-log");
+        // Brought into sight, as it is for a reader who presses Clear.
+        box.scrollIntoView({ block: "center" });
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const old = box.querySelector(".af-log-line");
         const tall = (n) => (n && n.isConnected ? n.getBoundingClientRect().height : 0);
         const out = [];
@@ -17863,6 +17866,40 @@ if (section("log motion")) {
       } else {
         check(o.travel > 8 && o.biggest < o.travel * 0.6, tag + ": a line closes out over several frames", JSON.stringify(got.out.map(Math.round)));
         check(i.travel > 8 && i.biggest < i.travel * 0.6, tag + ": a new line opens in over several frames", JSON.stringify(got.inn.map(Math.round)));
+        // Below the screen, a line is put in at once. Above it, the rows
+        // under the Log are in sight, so it still moves.
+        await pressMessage(page);
+        await page.waitForTimeout(1200);
+        const off = await page.evaluate(async () => {
+          const frame = () => new Promise((r) => requestAnimationFrame(r));
+          const box = document.querySelector(".af-log");
+          let port = box.parentElement;
+          while (port && !(/auto|scroll/.test(getComputedStyle(port).overflowY) && port.scrollHeight > port.clientHeight + 4)) port = port.parentElement;
+          port = port || document.scrollingElement;
+          const clear = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Clear the log");
+          const run = async () => {
+            const before = box.offsetHeight;
+            clear.click();
+            const list = [before];
+            const t0 = performance.now();
+            while (performance.now() - t0 < 600) {
+              await frame();
+              list.push(box.offsetHeight);
+            }
+            return list;
+          };
+          // Room under the Log, so it can be scrolled off the top.
+          const room = document.createElement("div");
+          room.style.height = "2000px";
+          box.closest(".af-card").parentElement.appendChild(room);
+          port.scrollTop += box.getBoundingClientRect().bottom + 40;
+          await frame();
+          const bottom = box.getBoundingClientRect().bottom;
+          const above = await run();
+          return { bottom, above };
+        });
+        const up = steps(off.above);
+        check(off.bottom < 0 && up.travel > 8 && up.biggest < up.travel * 0.6, tag + ": with the Log scrolled off the top, what is under it moves over several frames", JSON.stringify([Math.round(off.bottom), ...off.above]).slice(0, 300));
       }
       check(!errors.length, tag + ": no errors. " + errors.slice(0, 2).join("; "));
       await context.close();
