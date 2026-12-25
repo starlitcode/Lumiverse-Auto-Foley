@@ -17868,6 +17868,7 @@ if (section("log motion")) {
         const tall = (n) => (n && n.isConnected ? n.getBoundingClientRect().height : 0);
         const out = [];
         const inn = [];
+        let bar = 0;
         let added = null;
         const mo = new MutationObserver((recs) => {
           for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1 && !added) added = n;
@@ -17879,9 +17880,11 @@ if (section("log motion")) {
           await new Promise((r) => requestAnimationFrame(r));
           out.push(tall(old));
           inn.push(tall(added));
+          // Once the Log is short enough to fit, nothing in it scrolls.
+          if (box.scrollHeight < 200 && (box.scrollTop > 0 || (box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).overflowY !== "hidden"))) bar++;
         }
         mo.disconnect();
-        return { out, inn, oldGone: !old.isConnected, said: box.innerText.trim() };
+        return { bar, out, inn, oldGone: !old.isConnected, said: box.innerText.trim() };
       });
       const steps = (list) => {
         let biggest = 0;
@@ -17891,6 +17894,7 @@ if (section("log motion")) {
       const o = steps(got.out);
       const i = steps(got.inn);
       check(got.oldGone && got.said === "Nothing has happened yet.", tag + ": Clear the log takes every line away and says the Log is empty", JSON.stringify(got.said));
+      check(got.bar === 0, tag + ": and no scroll bar shows for a moment", got.bar + " frames");
       if (still) {
         check(got.out[0] === 0, tag + ": a line goes at once", JSON.stringify(got.out.slice(0, 4)));
         check(i.travel === 0, tag + ": a new line shows at once", JSON.stringify(got.inn.slice(0, 4)));
