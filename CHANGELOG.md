@@ -6,6 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.35.3
+
+_2026-12-25_
+
+### Fixed
+
+- **The Now playing box on the Stage tab lagged as a message started and ended.** Pressing Play held a phone still for a moment, and most of the fade was skipped. The box now fades in and out over every frame. The rows under it move with it in small steps, also when a sound comes up, where they jumped before.
+- **Scrolling a long line in the floating player moved the whole player.** A finger or a mouse on a line that scrolls now only scrolls it. The rest of the player still moves it.
+- **A long line in the floating player went back to the word being spoken while you scrolled it.** It now stays where you put it until the next line.
+
+---
+
 ## 1.35.2
 
 _2026-12-24_
