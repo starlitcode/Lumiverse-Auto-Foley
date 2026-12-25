@@ -21373,10 +21373,10 @@ export function setup(ctx, overrides) {
         const lines = logLines.filter(shows).slice(-60);
         const first = !box.hasAttribute('data-af-drawn');
         box.setAttribute('data-af-drawn', '');
-        // Out of sight, a new line is put in at once. Lines come as a message
-        // starts, when the page is busiest.
-        const at = box.getBoundingClientRect();
-        const still = first || calm() || at.bottom < 0 || at.top > window.innerHeight;
+        // Below the screen, a new line is put in at once. Lines come as a message
+        // starts, when the page is busiest. Above the screen it still moves, or
+        // the switches under the Log would jump.
+        const still = first || calm() || box.getBoundingClientRect().top > window.innerHeight;
         // Kept at the newest line when it was there, or when the Log is new.
         const atEnd = first || box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
         const rows = lines.map((l) => ({
