@@ -21424,18 +21424,22 @@ export function setup(ctx, overrides) {
         if (!atEnd)
             return;
         box.scrollTop = 1e6;
-        // Held at the newest line while the new one opens.
+        // Held at the newest line while the new one opens. A new line slides in
+        // from 4 pixels below its place, which is past the end of a Log that
+        // fits, so the scroll bar is off until a Log that fits is still.
         if (still)
             return;
-        const until = Date.now() + 320;
+        const most = parseFloat(getComputedStyle(box).maxHeight) || 0;
+        const until = Date.now() + 360;
         const hold = () => {
-            if (!box.isConnected)
-                return;
-            box.scrollTop = 1e6;
-            if (Date.now() < until)
+            const on = box.isConnected && Date.now() < until;
+            const fits = on && box.scrollHeight <= most;
+            box.style.overflowY = fits ? 'hidden' : '';
+            box.scrollTop = fits ? 0 : 1e6;
+            if (on)
                 requestAnimationFrame(hold);
         };
-        requestAnimationFrame(hold);
+        hold();
     }
     // ---------- Cast ----------
     const openPeople = new Set();
