@@ -22,7 +22,7 @@ _2026-12-25_
 
 - **Settings a Fish Audio model does not use are hidden.** S3 Pro sets Temperature, Top P, Repetition penalty and how a line is split by itself. The free models take no Speed or Volume.
 - **New sound effects are made with ElevenLabs' newest sound model.** ElevenLabs removes the one used before on March 1, 2027.
-- **The warning about Gemini 2.5 and 3.1 gives the dates.** Google set December 18, 2026 as their end on Google AI Studio. On Google Cloud they end during 2027.
+- **The warning about Gemini 2.5 and 3.1 gives the dates.** Google moved the date for Google AI Studio from December 18, 2026 to January 30, 2027 at the earliest. On Google Cloud they end during 2027.
 - **How Auto Foley works with Lumiverse's own voice settings moved from the panel to the docs.** See [Lumiverse's own voice settings](docs/settings.md#lumiverses-own-voice-settings). The panel still warns when both play new replies by themselves.
 
 ### Fixed
