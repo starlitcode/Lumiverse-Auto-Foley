@@ -39,6 +39,7 @@ const REPLIES: Array<[string, string, string[], string[]]> = [
   ["a cue at the end with no closer", `${STORY}\n\n<stagecue scene="fog" light="dim">`, ["emptied out"], []],
   ["a cue that starts a paragraph", `<stagecue sound="gate"></stagecue>${A}\n\n${Z}`, ["pushed the lamp", "emptied out"], []],
   ["a cue and choices", `${STORY}\n<stagecue scene="fog"></stagecue>\n<stage-choice>Open the hatch</stage-choice>\n<stage-choice>Stay by the lamp</stage-choice>`, ["emptied out"], ["Open the hatch", "Stay by the lamp"]],
+  ["a comment left open at the end", `${STORY}\n\n<!-- lamp oil: low\nmood: "wary"`, ["emptied out"], ["lamp oil", "wary"]],
   ["words with an effect", `${A} "<span data-look="shake">Stay here,</span>" he said. ${Z}`, ["Stay here", "emptied out"], []],
 ];
 
@@ -71,6 +72,9 @@ describe("what a preset has the model write", () => {
       for (const w of story) expect(all(reply)).toContain(w);
       for (const w of data) expect(all(reply)).not.toContain(w);
     });
+  test("a comment left open in front of the story hides none of it", () => {
+    expect(all("<!-- lamp oil: low\n\n" + STORY)).toContain("emptied out");
+  });
   test("a toned line is speech, and the narration beside it is not", () => {
     expect(read(REPLIES[1][1]).map((s) => s.kind + ":" + s.text)).toEqual(["narration:" + A, "speech:Stay here.", "narration:He stood.", "narration:" + Z]);
   });
