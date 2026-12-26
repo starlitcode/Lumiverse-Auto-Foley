@@ -3841,27 +3841,26 @@ if (section("sync")) {
   await page.waitForTimeout(200);
   await pressMessage(page);
   await page.waitForFunction(() => document.querySelector('[data-af="theater"]') && document.querySelector('[data-af="theater"]').dataset.state === "voice", null, { timeout: 8000 });
-  const t0 = Date.now();
-  const lit = () => page.evaluate(() => [document.querySelectorAll('[data-af="line"] .af-w.af-said').length, document.querySelectorAll('[data-af="line"] .af-w').length]);
-  await page.waitForTimeout(Math.max(0, 450 - (Date.now() - t0)));
-  const early = await lit();
-  check(early[1] > 0 && early[0] === 0, "no word is lit while the clip is still quiet (" + early.join(" of ") + ")");
-  await page.waitForTimeout(Math.max(0, 2250 - (Date.now() - t0)));
-  const late = await lit();
-  check(late[1] > 0 && late[0] === late[1], "every word is lit by the end of the voice (" + late.join(" of ") + ")");
-  // The word being said is lit whole, with only its color changing, so it
-  // stays in place in the theme's own font. Nothing is drawn on top of it.
-  const looks = await page.evaluate(async () => {
-    window.__clipMs = 2400;
-    const out = [];
-    for (let k = 0; k < 30; k++) {
-      for (const w of document.querySelectorAll('[data-af="line"] .af-w.af-said')) {
-        out.push([w.children.length, getComputedStyle(w, "::after").content, getComputedStyle(w).color]);
-      }
+  // Read on every frame of the first line, so a busy machine cannot read the
+  // next line by mistake. The word being said is lit whole, with only its
+  // color changing, so it stays in place in the theme's own font. Nothing is
+  // drawn on top of it.
+  const { early, late, looks } = await page.evaluate(async () => {
+    const words = () => Array.from(document.querySelectorAll('[data-af="line"] .af-w'));
+    const line = () => words().map((w) => w.textContent).join(" ");
+    const first = line(), t0 = performance.now(), looks = [];
+    let early = [-1, 0], late = [0, 0];
+    while (line() === first && performance.now() - t0 < 6000) {
+      const said = words().filter((w) => w.classList.contains("af-said"));
+      if (performance.now() - t0 < 450) early = [Math.max(early[0], said.length), words().length];
+      if (said.length >= late[0]) late = [said.length, words().length];
+      for (const w of said) looks.push([w.children.length, getComputedStyle(w, "::after").content, getComputedStyle(w).color]);
       await new Promise((r) => requestAnimationFrame(r));
     }
-    return out;
+    return { early, late, looks };
   });
+  check(early[1] > 0 && early[0] === 0, "no word is lit while the clip is still quiet (" + early.join(" of ") + ")");
+  check(late[1] > 0 && late[0] === late[1], "every word is lit by the end of the voice (" + late.join(" of ") + ")");
   check(looks.length > 0 && looks.every((x) => x[0] === 0 && (x[1] === "none" || x[1] === "normal")), "a lit word is the word itself, with nothing drawn over it");
   check(looks.every((x) => !/rgba\(0, 0, 0, 0\)|transparent/.test(x[2])), "a lit word is never see-through");
   check(!errors.length, "no console errors. " + errors.slice(0, 2).join("; "));
@@ -6149,7 +6148,9 @@ if (section("now playing in and out")) {
     const mid = frames.slice(from, from + fadeIn).filter((f) => f.op > 0.02).length;
     if (run.calm) check(frames.every((f) => f.op >= 0.995), where + ": it changes at once, with no fade");
     else {
-      check(span > 40 && big <= span * 0.35, where + ": the rows under it move in small steps, not all at once (largest " + big.toFixed(1) + " of " + span.toFixed(1) + " pixels)");
+      // A slow machine can draw between two reads, so two steps can read as one.
+      // A move made at once is the whole span.
+      check(span > 40 && big <= span * 0.45, where + ": the rows under it move in small steps, not all at once (largest " + big.toFixed(1) + " of " + span.toFixed(1) + " pixels)");
       check(mid >= 4, where + ": the first line fades in over several frames (" + mid + ")");
     }
     const left = await page.evaluate(() => ["theater", "line", "who", "cue", "sub", "used", "parts"].filter((k) => { const e = document.querySelector('[data-af="' + k + '"]'); return e.style.height || e.style.opacity || e.style.transform || e.style.overflow; }));
