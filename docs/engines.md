@@ -286,7 +286,7 @@ Gemini 3.8:
 Gemini 2.5 and 3.1:
 
 - Google is retiring these TTS models, so Auto Foley does not use them. Pick Gemini 3.8 Flash TTS instead.
-- On Google AI Studio, Google set December 18, 2026 as their end.
+- On Google AI Studio, Google lists January 30, 2027 as the earliest day they can end. It was December 18, 2026 before.
 - On Google Cloud, which is Vertex, they end during 2027: Gemini 3.1 Flash TTS on February 28, and Gemini 2.5 Flash TTS and 2.5 Pro TTS on June 15.
 
 ### Through OpenRouter

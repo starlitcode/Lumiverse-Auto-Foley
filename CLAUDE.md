@@ -319,7 +319,7 @@ Two skills are available. Load them before starting work.
   and Chatterbox Turbo on the reader's own computer. Cartesia takes one
   feeling for a whole line, sent beside it as `emotion`, and only
   `[laughter]` in the text. Gemini 2.5 and 3.1 are not used, since Google
-  is retiring them: on Google AI Studio since December 18, 2026, and on
+  is retiring them: on Google AI Studio from January 30, 2027, and on
   Google Cloud during 2027. `ENGINE_LIST` in `src/frontend.ts` says
   what each can do, and `docs/engines.md` has the same table.
 - A model that cannot act is not used: nothing is spoken through it, and

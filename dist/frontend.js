@@ -514,10 +514,10 @@ function noTagsWhy(conn, model) {
     if (provider === 'fish_audio')
         return what + (!m || /^s1$/i.test(m) ? 'Fish Audio S1' : m) + ' does not. Pick S3 Pro, S2.1 Pro, S2 Pro or Drama 3.';
     // Google is retiring the Gemini 2.5 and 3.1 TTS models: on Google AI
-    // Studio since December 18, 2026, and on Google Cloud during 2027. The
+    // Studio from January 30, 2027, and on Google Cloud during 2027. The
     // reason they are not used is said plainly.
     if (/gemini-(2\.5|3\.1)-[a-z0-9.-]*tts/.test(m.toLowerCase()) && (provider === 'google_tts' || provider === 'google_vertex_tts' || provider === 'openrouter_tts'))
-        return 'Auto Foley does not use ' + m + ', since Google is retiring the Gemini 2.5 and 3.1 TTS models. ' + (provider === 'google_tts' ? 'Google set December 18, 2026 as their end on Google AI Studio.' : 'Google Cloud retires them during 2027.') + ' Pick Gemini 3.8 Flash TTS on the connection, or for this person in the Cast tab.';
+        return 'Auto Foley does not use ' + m + ', since Google is retiring the Gemini 2.5 and 3.1 TTS models. ' + (provider === 'google_tts' ? 'On Google AI Studio they can end from January 30, 2027.' : 'Google Cloud retires them during 2027.') + ' Pick Gemini 3.8 Flash TTS on the connection, or for this person in the Cast tab.';
     if (provider === 'openrouter_tts')
         return what + (m || 'This OpenRouter model') + ' does not. Through OpenRouter, pick elevenlabs/eleven-v4, fish-audio/s3-pro, google/gemini-3.8-flash-tts or resembleai/chatterbox-turbo, on the connection or for this person in the Cast tab.';
     if (provider === 'google_tts' || provider === 'google_vertex_tts')

@@ -82,7 +82,7 @@ describe("which engine a connection runs", () => {
         const why = noTagsWhy({ provider }, m);
         expect(why).toContain("Google is retiring");
         // Google AI Studio and Google Cloud have dates of their own.
-        expect(why.includes("December 18, 2026")).toBe(provider === "google_tts");
+        expect(why.includes("January 30, 2027")).toBe(provider === "google_tts");
         expect(why.includes("Google Cloud retires them during 2027")).toBe(provider !== "google_tts");
       }
     }
