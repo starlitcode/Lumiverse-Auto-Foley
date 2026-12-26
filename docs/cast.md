@@ -18,7 +18,21 @@
 
 Nobody joins the cast from one of Lumiverse's temporary chats. A temporary chat is for trying out a connection: it has no character or persona, and its replies come from a stand-in called Assistant. Their lines are read in the connection's own voice.
 
-Anyone with no voice picked, whether the AI added them or you did, gets one the first time they speak. Auto Foley gives them one of your connection's voices that nobody else in the cast uses. It picks one that matches **Voice type**, and one whose description shares words with their **Acting notes**, when it can. Some voice lists, such as Fish Audio's, give no gender. For those, the gender is read from the voice's own name and description, such as "young woman" or "deep male voice". A voice whose name and description say neither can still be picked for anyone, so pick those voices yourself. The voice is saved on their card, the Log names it, and you can change it. The narrator is the one exception: with no voice picked, the narrator uses the connection's own voice.
+Anyone with no voice picked, whether the AI added them or you did, gets one the first time they speak. Auto Foley gives them one of your connection's voices that nobody else in the cast uses. It picks one that matches **Voice type**, and one whose description shares words with their **Acting notes**, when it can. How it tells a voice's gender is under [Male and female voices](#male-and-female-voices). The voice is saved on their card, the Log names it, and you can change it. The narrator is the one exception: with no voice picked, the narrator uses the connection's own voice.
+
+### Male and female voices
+
+Auto Foley reads a voice's gender from:
+
+1. **The voice list.** ElevenLabs, Gemini and Cartesia say it for each voice.
+2. **Fish Audio's tags.** Lumiverse does not pass them on, so Auto Foley reads them from Fish Audio's public page for the voice. Most of its voices have one. It needs no key, and only the voice's ID is sent.
+3. **The voice's own name and description**, such as "young woman" or "deep male voice". Common words for a man or a woman count in English and 13 other languages.
+
+- The list of voices then shows it after the name, such as **Halden (male)**.
+- When Fish Audio's tag says one and the voice's words say the other, Auto Foley believes neither.
+- A voice with no gender found can still be picked for anyone, so pick those voices yourself.
+- A private voice of your own on Fish Audio has no public page. Put a word such as "woman" or "man" in its name.
+- Reading the tags needs the **CORS proxy** permission. It is not done for a connection that goes through a proxy.
 
 ## A card
 
@@ -44,7 +58,7 @@ Anyone with no voice picked, whether the AI added them or you did, gets one the 
 - **Or type a model ID**, under **Model**. For a model Lumiverse does not list yet. It replaces the model picked above, for this person. See [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list).
 - **Stability.** ElevenLabs only. Lower is more expressive. On Eleven v3 it has three settings: Creative, Natural and Robust.
 - **Similarity.** Eleven v4 only. ElevenLabs' guide says Eleven v3 does not use it.
-- **Speed.** Fish Audio, Chatterbox, OmniVoice and Cartesia. ElevenLabs' guide says Eleven v3 and Eleven v4 do not use speed. Gemini has none either.
+- **Speed.** Fish Audio, Chatterbox, OmniVoice and Cartesia. Fish Audio's free models have none. ElevenLabs' guide says Eleven v3 and Eleven v4 do not use speed. Gemini has none either.
 - **Voices for moods.** A fold under the voice. Optional. A voice for each mood in **Moods for pictures**, on this connection. See [Voices for moods](#voices-for-moods). The narrator has none.
 - **More settings.** A fold under the voice, with only the settings their engine takes. **Back to defaults** clears them. A setting left as it is uses the voice service's own default, not the one saved on the connection in Lumiverse. See [Settings saved on the connection](engines.md#settings-saved-on-the-connection).
 - **Language**, in **More settings**, on ElevenLabs, Gemini and Cartesia. Empty, the voice service tells the language of each line from its words. A code, such as `en-US` on Gemini or `en` on ElevenLabs, reads every line in that language.
@@ -63,21 +77,21 @@ On Fish Audio, **More settings** has every setting Lumiverse shows for Fish Audi
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Fish Audio direction | Empty | How they always sound, sent with every line of theirs. |
-| Temperature | 0.70 | How much each take varies. Lower is steadier. |
-| Top P | 0.70 | How wide the choice of sounds is. |
-| Repetition penalty | 1.20 | Above 1 stops the voice repeating the same sound. |
-| Volume (decibels) | 0 | Louder above 0, quieter below. Auto Foley holds it from -20 to 20. |
+| Temperature | 0.70 | How much each take varies. Lower is steadier. Not on S3 Pro. |
+| Top P | 0.70 | How wide the choice of sounds is. Not on S3 Pro. |
+| Repetition penalty | 1.20 | Above 1 stops the voice repeating the same sound. Not on S3 Pro. |
+| Volume (decibels) | 0 | Louder above 0, quieter below. Auto Foley holds it from -20 to 20. Not on a free model. |
 | Steady loudness | On | Keeps lines at the same loudness. S2 models only. |
 | Read numbers as words | On | Reads 42 as forty-two, and dates and units the same way. |
 | Quality guard | Off | Asks Fish Audio to catch a bad take. Some models do not have it. |
 | Keep the voice the same across parts | On | A long line is made in parts, and each part is sent with the part before it, so the voice stays the same. |
-| Part length | 300 | How many characters Fish Audio makes at a time, from 100 to 300. |
-| Shortest part | 50 | The fewest characters before a new part starts, from 0 to 100. |
+| Part length | 300 | How many characters Fish Audio makes at a time, from 100 to 300. Not on S3 Pro. |
+| Shortest part | 50 | The fewest characters before a new part starts, from 0 to 100. Not on S3 Pro. |
 | Most audio per part (tokens) | 1024 | A low number can cut a line short. Auto Foley holds it from 1 to 4096. |
 | Early stop | 1 | Fish Audio's early stop setting for work done in batches, from 0 to 1. |
 | Dictionary ID and version | Empty | A pronunciation dictionary you published on Fish Audio. Both are needed. |
 
-On Fish Audio S3 Pro, Fish Audio says Temperature, Top P and Repetition penalty are accepted but do not change the audio.
+A setting the person's model does not use is hidden. See [Fish Audio](engines.md#fish-audio) for why.
 
 On Cartesia, **More settings** has **Volume**, from 0.5 to 2 and 1 by default, and **Language**.
 

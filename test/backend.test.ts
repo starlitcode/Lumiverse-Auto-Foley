@@ -1599,6 +1599,51 @@ describe("code in a message is never read", () => {
   });
 });
 
+describe("Fish Audio's voice tags", () => {
+  const id = (n: number) => String(n).padStart(32, "a");
+  const page = (n: number, tags: string[]) => ({ _id: id(n), title: "Voice " + n, tags });
+
+  test("a few voices are read one by one with no key, and remembered", async () => {
+    const h = host({
+      cors: (url: string) => {
+        if (url.endsWith(id(1))) return { status: 200, body: JSON.stringify(page(1, ["female", "calm"])) };
+        if (url.endsWith(id(2))) return { status: 200, body: JSON.stringify(page(2, ["male"])) };
+        return { status: 404, body: '{"message":"Model not found"}' };
+      },
+    });
+    const ask = async () => (await h.ask({ type: "fish_tags", ids: [id(1), id(2), id(3), "../../user", ""] })).find((m) => m.type === "fish_tags");
+    const got = await ask();
+    expect(got.tags).toEqual({ [id(1)]: ["female", "calm"], [id(2)]: ["male"] });
+    expect(got.why).toBe("");
+    expect(h.calls.cors.map((c) => c.url).sort()).toEqual([1, 2, 3].map((n) => "https://api.fish.audio/model/" + id(n)));
+    expect(JSON.stringify(h.calls.cors.map((c) => c.init))).not.toContain("Authorization");
+    await ask();
+    expect(h.calls.cors.length).toBe(3);
+  });
+
+  test("a long list is read with one request first, and only the rest one by one", async () => {
+    const all = Array.from({ length: 30 }, (_, k) => k + 1);
+    const h = host({
+      cors: (url: string) => {
+        if (url.includes("?page_size=100")) return { status: 200, body: JSON.stringify({ items: all.slice(0, 28).map((n) => page(n, [n % 2 ? "male" : "female"])) }) };
+        return { status: 200, body: JSON.stringify(page(Number(url.replace(/\D/g, "")), ["male"])) };
+      },
+    });
+    const got = (await h.ask({ type: "fish_tags", ids: all.map(id) })).find((m) => m.type === "fish_tags");
+    expect(Object.keys(got.tags).length).toBe(30);
+    expect(h.calls.cors.length).toBe(3);
+  });
+
+  test("a failure is said in plain words, and what was read is kept", async () => {
+    const h = host({ cors: () => { throw new Error("PERMISSION_DENIED: cors_proxy"); } });
+    const got = (await h.ask({ type: "fish_tags", ids: [id(1)] })).find((m) => m.type === "fish_tags");
+    expect(got.tags).toEqual({});
+    expect(got.why).toContain("The CORS proxy permission is refused");
+    const busy = host({ cors: () => ({ status: 503, body: "" }) });
+    expect((await busy.ask({ type: "fish_tags", ids: [id(1)] })).find((m) => m.type === "fish_tags").why).toBe("Fish Audio answered with error 503.");
+  });
+});
+
 describe("Freesound", () => {
   const clip = new Uint8Array(400).fill(7);
   const results = [
@@ -2995,6 +3040,8 @@ describe("sounds", () => {
     expect(h.calls.cors.length - before).toBe(1);
     const sent = h.calls.cors.find((c) => c.url.includes("sound-generation"));
     expect(sent.init.headers["xi-api-key"]).toBe("sk_test_123");
+    // ElevenLabs removes its default sound model on March 1, 2027.
+    expect(JSON.parse(sent.init.body).model_id).toBe("eleven_text_to_sound_v3");
     expect(sent.url.startsWith("https://api.elevenlabs.io/")).toBe(true);
   });
 

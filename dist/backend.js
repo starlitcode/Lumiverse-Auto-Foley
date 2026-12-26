@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.36.0';
+const VERSION = '1.37.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -2728,6 +2728,7 @@ const TAG_WORDS = {
     cheers: 'cheer', cheering: 'cheer',
     shh: 'shush', shushes: 'shush', shushing: 'shush',
     tuts: 'tsk', tut: 'tsk',
+    grr: 'growl',
     pff: 'phew', whew: 'phew',
     sarcastic: 'sarcasm', sarcastically: 'sarcasm',
     robotically: 'robotic',
@@ -6315,6 +6316,66 @@ async function cors(url, opts) {
         throw new Error('PERMISSION_DENIED: cors_proxy is not available');
     return await spindle.cors(url, opts);
 }
+// ---- Fish Audio's voice tags ----
+// Fish Audio's page for each public voice says female or male in its tags,
+// and answers without a key. Nothing but the voice's ID is sent. What was
+// found is remembered until the backend starts again, with an empty list for
+// a voice that has no public page.
+const FISH_TAGS = new Map();
+const FISH_AT_ONCE = 8;
+async function fishTags(ids) {
+    const want = Array.from(new Set(ids.map((x) => String(x || '')))).filter((x) => /^[a-z0-9]{16,64}$/i.test(x));
+    let left = want.filter((x) => !FISH_TAGS.has(x));
+    let why = '';
+    const until = Date.now() + 6000;
+    const read = async (url) => {
+        const res = await cors(url, { method: 'GET', headers: { Accept: 'application/json' } });
+        const status = Number(res && res.status);
+        // A private or deleted voice.
+        if (status === 401 || status === 403 || status === 404)
+            return null;
+        if (status < 200 || status >= 300)
+            throw new Error('Fish Audio answered with error ' + status + '.');
+        return JSON.parse(String((res && res.body) || 'null'));
+    };
+    const keep = (m) => {
+        const id = String((m && m._id) || '');
+        if (id)
+            FISH_TAGS.set(id, Array.isArray(m.tags) ? m.tags.map((t) => String(t)) : []);
+    };
+    try {
+        // With no voice of one's own, Lumiverse lists Fish Audio's first 100
+        // public voices. One request gives the tags of all of them.
+        if (left.length > FISH_AT_ONCE) {
+            const list = await read('https://api.fish.audio/model?page_size=100');
+            for (const m of (list && Array.isArray(list.items) ? list.items : []))
+                keep(m);
+            left = left.filter((x) => !FISH_TAGS.has(x));
+        }
+        const next = async () => {
+            while (left.length && Date.now() < until) {
+                const id = left.shift();
+                const m = await read('https://api.fish.audio/model/' + encodeURIComponent(id));
+                if (m)
+                    keep(m);
+                if (!FISH_TAGS.has(id))
+                    FISH_TAGS.set(id, []);
+            }
+        };
+        await Promise.all(Array.from({ length: FISH_AT_ONCE }, next));
+    }
+    catch (e) {
+        const raw = String((e && e.message) || e || '');
+        why = /PERMISSION_DENIED|cors_proxy/i.test(raw)
+            ? 'The CORS proxy permission is refused. Grant it to Auto Foley in Lumiverse, under Extensions, or pick those voices yourself.'
+            : /^Fish Audio answered/.test(raw) ? raw : 'Fish Audio could not be reached: ' + raw;
+    }
+    const tags = {};
+    for (const id of want)
+        if ((FISH_TAGS.get(id) || []).length)
+            tags[id] = FISH_TAGS.get(id);
+    return { tags, why };
+}
 // ---- Freesound ----
 // Freesound's API is free for non-commercial use with a key of your own. A
 // search costs one request: 60 a minute and 2000 a day are allowed. The
@@ -6885,7 +6946,9 @@ async function makeEleven(userId, s, desc) {
     const key = got.key;
     if (!key)
         return { error: 'No ElevenLabs key is saved.' };
-    const body = { text: desc, prompt_influence: 0.4 };
+    // The model is named, since ElevenLabs' default, version 2, is removed on
+    // March 1, 2027.
+    const body = { text: desc, prompt_influence: 0.4, model_id: 'eleven_text_to_sound_v3' };
     if (s.soundSeconds >= 0.5)
         body.duration_seconds = s.soundSeconds;
     // A busy answer is waited out, up to Times to ask again when the provider
@@ -8247,6 +8310,10 @@ async function panelRequest(p, userId) {
                 if (p.url !== undefined && String(p.url || '').trim() && !base)
                     return answer({ type: 'cbx', ok: false, model: '', voices: [], why: 'That does not look like a server address. It looks like http://localhost:8004.' });
                 answer(Object.assign({ type: 'cbx' }, await chatterboxInfo(base)));
+                return;
+            }
+            case 'fish_tags': {
+                answer(Object.assign({ type: 'fish_tags' }, await fishTags(Array.isArray(p.ids) ? p.ids : [])));
                 return;
             }
             case 'cbx_speak': {

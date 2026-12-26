@@ -6,7 +6,7 @@
 - Two things can cost money for each message: the Director, which asks an AI model, and the voice, which your voice service bills by length.
 - Sounds from Freesound are free. Sounds made by ElevenLabs cost credits.
 - Playing something again that was already made is free.
-- A model and a voice engine that run on your own computer cost nothing per message.
+- Both can be free. Some online providers have free models or a free plan, and a model and a voice engine on your own computer cost nothing per message. See [Free models](#free-models).
 - **Autoplay** is off by default, so nothing is spent until you press Play.
 
 ## What is free
@@ -34,6 +34,16 @@
 | **Make it again** | You press it, on a sound made by ElevenLabs | ElevenLabs |
 
 **Which connection** on the Director tab starts on your default connection in Lumiverse. That is often the model you chat with. A fast, low-cost model works well for the Director.
+
+## Free models
+
+A model does not have to run on your own computer to be free.
+
+- **For the Director**, some providers have free models or a free plan. Any connection in Lumiverse works.
+- **For the voice**, Fish Audio has `s3-pro-free`, OpenRouter has `fish-audio/s3-pro:free`, and Google AI Studio has a free plan for Gemini 3.8 TTS.
+- **On your own computer**, Chatterbox and OpenVox cost nothing per line.
+
+A free model often has a limit on how much you can use it in a minute or a day. Auto Foley waits for a limit per minute. See [When a service says a limit was reached](engines.md#when-a-service-says-a-limit-was-reached). Some providers also use what you send to a free model to improve their own models. Your provider's terms say if yours does.
 
 ## How big one Director call is
 
@@ -68,7 +78,7 @@ So with the settings it starts with, the Director costs at most 2 calls for one 
 
 ## Spending less
 
-- Pick a cheaper connection for the Director under **Which connection**.
+- Pick a free or cheaper connection for the Director under **Which connection**. See [Free models](#free-models).
 - Keep **Autoplay** off, and press Play only on the messages you want to hear.
 - With Auto Refine on, set **Wait before autoplay** longer than your refines take, so each reply is directed once.
 - Keep **Use a Decision model** and **Second Director** off, as they start.
@@ -76,7 +86,6 @@ So with the settings it starts with, the Director costs at most 2 calls for one 
 - Turn off **Use the Director** to pay for the voice only.
 - Short **Acting notes** make each call smaller.
 - Pick **Freesound only** under **Where they come from** on the Sounds tab. See [Where new sounds come from](sounds.md#where-new-sounds-come-from).
-- A local voice engine, such as Chatterbox or OpenVox, costs nothing per line. See [Voice engines](engines.md).
 
 ---
 

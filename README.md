@@ -8,7 +8,7 @@ A Lumiverse extension. It gives voice acting and sound effects to your TTS (text
 
 **Have a question?** Read [Questions people ask](docs/questions.md) before you ask for help. Most answers are there.
 
-**It is free.** Installing and using it costs nothing, and it never charges you. The voice and the Director are billed by your own providers. A voice and a model on your own computer cost nothing. See [What costs money](docs/costs.md).
+**It is free.** Installing and using it costs nothing, and it never charges you. The voice and the Director run through your own providers, which may bill you. Some have free models, and a voice and a model on your own computer cost nothing. See [What costs money](docs/costs.md).
 
 ## What it does
 
@@ -18,7 +18,7 @@ A Lumiverse extension. It gives voice acting and sound effects to your TTS (text
 - An optional **Decision model**, a fast model in Lumiverse that answers with a choice, picks who says each quoted line.
 - It never changes the words of your story. Only the copy sent to the voice gets tags.
 
-It works only with voice models that act out voice tags, such as `[sighs]`: ElevenLabs v3 and v4, Fish Audio S2, S3 and Drama 3, Gemini 3.8, Chatterbox-Turbo, OmniVoice, and Cartesia Sonic 3. ElevenLabs, Fish Audio and Gemini also work through OpenRouter. See [Voice engines](docs/engines.md).
+It works only with voice models that act out voice tags, such as `[sighs]`: ElevenLabs v3 and v4, Fish Audio S2, S3 and Drama 3, Gemini 3.8, Chatterbox-Turbo, OmniVoice, and Cartesia Sonic 3. ElevenLabs, Fish Audio, Gemini and Chatterbox-Turbo also work through OpenRouter. See [Voice engines](docs/engines.md).
 
 ## It replaces Lumiverse's own TTS
 

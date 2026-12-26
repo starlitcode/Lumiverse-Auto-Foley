@@ -6,6 +6,29 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.37.0
+
+_2026-12-25_
+
+### Added
+
+- **Auto Foley knows which Fish Audio voices are female or male.** Lumiverse does not pass this on, so Auto Foley reads it from Fish Audio's public page for each voice. Someone new now gets a voice that matches their **Voice type** far more often, and the list of voices shows (female) or (male) after the name. No key is sent. See [Male and female voices](docs/cast.md#male-and-female-voices).
+- **More languages for a voice's gender.** Words such as "woman" and "man" in a voice's name or description now count in Russian, Arabic, Turkish, Polish and Dutch too, and more of them in Spanish, Portuguese, French, German, Italian, Korean and Japanese.
+- **Chatterbox-Turbo through OpenRouter.** An OpenRouter TTS connection can run `resembleai/chatterbox-turbo`. It has one voice.
+- **Chatterbox-Nano and Cartesia's `sonic-preview` can be used.**
+- **A warning for a Google Vertex connection in the wrong region.** Lumiverse starts a Vertex connection at `us-central1`, and Google does not run Gemini 3.8 TTS there. The Settings tab, the person's card and **Check my setup** now say to set **Region** to `global`.
+
+### Changed
+
+- **Settings a Fish Audio model does not use are hidden.** S3 Pro sets Temperature, Top P, Repetition penalty and how a line is split by itself. The free models take no Speed or Volume.
+- **New sound effects are made with ElevenLabs' newest sound model.** ElevenLabs removes the one used before on March 1, 2027.
+- **The warning about Gemini 2.5 and 3.1 gives the dates.** Google set December 18, 2026 as their end on Google AI Studio. On Google Cloud they end during 2027.
+- **How Auto Foley works with Lumiverse's own voice settings moved from the panel to the docs.** See [Lumiverse's own voice settings](docs/settings.md#lumiverses-own-voice-settings). The panel still warns when both play new replies by themselves.
+
+### Fixed
+
+- **Lines on a free Fish Audio model failed for a person with their own Speed or Volume.** Fish Audio refuses both on its free models, so they are not sent there.
+
 ## 1.36.0
 
 _2026-12-25_

@@ -66,7 +66,7 @@ When **Narration**, under **Reading messages** in the Settings tab, is set to **
 ### What it sends
 
 - To `freesound.org`: the key words of the description, and your Freesound key. The preview is then downloaded from Freesound with no key.
-- To `api.elevenlabs.io`: the description, the sound length, and your ElevenLabs key.
+- To `api.elevenlabs.io`: the description, the sound length, the name of ElevenLabs' newest sound model, and your ElevenLabs key.
 
 Nothing else from the message is sent.
 
