@@ -1678,6 +1678,15 @@ function stripThinking(text, extra, bound) {
 // Stands for a line break or the end of a block in cleanForVoice until the
 // tags are gone. It is a character a reply does not hold.
 const BLOCK_END = '\uE010';
+// Leaves out a comment that was never closed, at the end of a reply that
+// stopped inside it. It counts only with something before it, so one at the
+// start never hides the story after it.
+function withoutOpenComment(t) {
+    const at = t.lastIndexOf('<!--');
+    if (at < 0 || t.indexOf('-->', at) >= 0 || !t.slice(0, at).trim())
+        return t;
+    return t.slice(0, at);
+}
 // What a message holds that is not meant to be heard. Square brackets go too:
 // left in, a voice engine reads them as voice tags.
 function cleanForVoice(raw, extra, bound, skips) {
@@ -1689,7 +1698,7 @@ function cleanForVoice(raw, extra, bound, skips) {
     // out, so a pattern can match a whole block such as <details>.
     if (skips && skips.length)
         t = leaveOut(t, skips);
-    t = t.replace(/<!--[\s\S]*?-->/g, ' ');
+    t = withoutOpenComment(t.replace(/<!--[\s\S]*?-->/g, ' '));
     // A picture in Markdown is not read. A link keeps its words and loses its
     // address. An address on its own is read as its site's name, such as
     // "lanternshop.net", since a voice spells the rest out. Punctuation that

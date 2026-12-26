@@ -174,6 +174,10 @@ Two skills are available. Load them before starting work.
   its shape here with made-up names and words. Try it closed, left open, with
   the closer or the opener missing, with spaces in the names, first, last and
   in the middle, and next to toned dialogue.
+- Before a release that changes how a reply is read, run the blocks of real
+  presets, when the owner has passed any on, through all three: whole, cut at
+  several places, with either tag missing, first, last and in the middle. The
+  presets' own words never go in the repository.
 - A blank Braille character, U+2800, between words is a space: some presets
   have the model write one for every space. German and Czech close a
   quotation with the mark that opens one in English, and `evenMarks` turns

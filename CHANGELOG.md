@@ -28,6 +28,7 @@ _2026-12-25_
 ### Fixed
 
 - **Lines on a free Fish Audio model failed for a person with their own Speed or Volume.** Fish Audio refuses both on its free models, so they are not sent there.
+- **A hidden comment was read aloud when a reply stopped inside it.** Some presets end a reply with notes in a comment, `<!-- like this -->`. When the reply was cut off before the end of one, Auto Foley read it out. It is now left out.
 
 ## 1.36.0
 
