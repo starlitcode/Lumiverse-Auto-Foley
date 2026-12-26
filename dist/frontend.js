@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.36.0';
+const VERSION = '1.37.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -43,6 +43,7 @@ function isOwnPart(mark) {
 // pages. Lumiverse's OpenRouter connection lists only a few OpenAI and Gemini
 // voices, whatever the model, so a voice is picked from the model's own list.
 // Fish Audio on OpenRouter takes a Fish voice ID and has no list.
+// Chatterbox-Turbo there has one voice.
 const OR_ELEVEN_VOICES = [
     { id: 'george', name: 'George', gender: 'male', description: 'Warm, captivating storyteller' },
     { id: 'sarah', name: 'Sarah', gender: 'female', description: 'Mature, reassuring, confident' },
@@ -108,6 +109,8 @@ function openRouterVoices(model) {
         return OR_GEMINI_VOICES;
     if (/^fish-audio\//.test(m))
         return [];
+    if (/^resembleai\/chatterbox-/.test(m))
+        return [{ id: 'default', name: 'Default', gender: '', description: '' }];
     return null;
 }
 // Color codes for the color editor. A code is #rrggbb, typed with or without
@@ -274,19 +277,19 @@ const MODEL_RUNS = {
     fish_audio: ['fish'],
     google_tts: ['gemini'],
     google_vertex_tts: ['gemini'],
-    openrouter_tts: ['eleven_v3', 'fish', 'gemini'],
+    openrouter_tts: ['eleven_v3', 'fish', 'gemini', 'chatterbox_turbo'],
     cartesia: ['cartesia'],
     openvox_tts: ['omnivoice', 'chatterbox_turbo'],
 };
 // On OpenRouter, the engine a typed model can be said to run, by the maker
 // its name starts with. A model from any other maker is never offered one.
-const OPENROUTER_MAKERS = { elevenlabs: 'eleven_v3', 'fish-audio': 'fish', google: 'gemini' };
+const OPENROUTER_MAKERS = { elevenlabs: 'eleven_v3', 'fish-audio': 'fish', google: 'gemini', resembleai: 'chatterbox_turbo' };
 // Models known not to act, which What this model runs is never offered for:
 // - Fish Audio S1 and the Speech 1 models before it;
 // - ElevenLabs models older than v3, and its speech-to-speech and voice
 //   design models;
-// - Gemini models older than 3.8, which take no tags or which Google shuts
-//   down;
+// - Gemini models older than 3.8, which take no tags or which Google is
+//   retiring;
 // - Cartesia models older than Sonic 3;
 // - the OpenVox models that take no tags, and the first Chatterbox.
 const KNOWN_NO_TAGS = new RegExp([
@@ -295,9 +298,9 @@ const KNOWN_NO_TAGS = new RegExp([
     'eleven[_-](multilingual|monolingual|flash|turbo|english|v[0-2]([_.-]|$)|ttv|sts)',
     'gemini-(1|2)([.-]|$)',
     'gemini-3\\.[0-7]',
-    '(^|/)sonic(-(1|2|english|multilingual|turbo|preview)([-.]|$)|$)',
+    '(^|/)sonic(-(1|2|english|multilingual|turbo)([-.]|$)|$)',
     'kokoro|supertonic|pocket|qwen|multilingual|(^|[^a-z])mtl([^a-z]|$)',
-    '(^|/)chatterbox(?!.*turbo)',
+    '(^|/)chatterbox(?!.*(turbo|nano))',
 ].join('|'), 'i');
 // Models an OpenAI-style server can run that take no tags, such as
 // Chatterbox Multilingual and Kokoro. The first Chatterbox is not here: a
@@ -390,6 +393,27 @@ function proxyNote(conn) {
         return '';
     return 'This connection goes through ' + host + ', not straight to ' + svc.name + '. A proxy may drop some settings, so if a voice sounds off, compare it on a direct connection.';
 }
+// Google serves Gemini 3.8 TTS on Vertex in global, us and eu only. A new
+// Vertex connection in Lumiverse starts at us-central1, and of the three its
+// Region list has only global. With no region saved, Lumiverse uses global.
+function vertexRegionNote(conn) {
+    if (!conn || String(conn.provider || '').toLowerCase() !== 'google_vertex_tts')
+        return '';
+    const region = String((conn.metadata && conn.metadata.vertex_region) || '').trim();
+    if (!region || region.toLowerCase() === 'global')
+        return '';
+    return 'The Region of this Vertex connection is ' + region + '. Google runs Gemini 3.8 TTS only in the regions global, us and eu, so lines can fail. Set Region to global on the connection in Lumiverse.';
+}
+// Fish Audio's free models take only the default speed and volume, and
+// refuse a line that asks for another.
+function fishFree(model) {
+    return /-free$/i.test(String(model || '').trim());
+}
+// Fish Audio sets how S3 Pro picks its sounds and splits a line. It takes a
+// value for each and does not use it.
+function fishSetsItself(model) {
+    return /^s3-pro/i.test(String(model || '').trim());
+}
 const ENGINES = {};
 for (const e of ENGINE_LIST)
     ENGINES[e.id] = e;
@@ -404,19 +428,21 @@ function engineOf(conn, model, chosen) {
     if (provider === 'elevenlabs')
         return /^eleven_v(3|4)/.test(m) ? ENGINES.eleven_v3 : NO_TAGS;
     // Fish Audio's acting models are S2 and later, and Drama. A name Fish
-    // Audio's own list does not hold waits for What this model runs. Empty is
-    // Lumiverse's default, S2.1 Pro.
+    // Audio's own list does not hold waits for What this model runs. With no
+    // model, Lumiverse asks for S2.1 Pro.
     if (provider === 'fish_audio')
         return !m || /^(s([2-9]|\d\d)|drama-)/.test(m) ? ENGINES.fish : NO_TAGS;
-    // OpenRouter serves ElevenLabs, Fish Audio and Gemini models, named such
-    // as elevenlabs/eleven-v4, fish-audio/s2.1-pro and
+    // OpenRouter serves ElevenLabs, Fish Audio, Gemini and Chatterbox-Turbo
+    // models, named such as elevenlabs/eleven-v4, fish-audio/s3-pro and
     // google/gemini-3.8-flash-tts. Their tags are read the same as on a direct
-    // connection. Its other voice models take no tags.
+    // connection. Its other voice models are not used.
     if (provider === 'openrouter_tts') {
         if (/^elevenlabs\/eleven-v(3|4)/.test(m))
             return ENGINES.eleven_v3;
         if (/^fish-audio\/(s([2-9]|\d\d)|drama-)/.test(m))
             return ENGINES.fish;
+        if (/^resembleai\/chatterbox-(turbo|nano)/.test(m))
+            return ENGINES.chatterbox_turbo;
     }
     if (provider === 'google_tts' || provider === 'google_vertex_tts' || provider === 'openrouter_tts') {
         if (/gemini-3\.8-flash(-lite)?-tts/.test(m))
@@ -429,13 +455,14 @@ function engineOf(conn, model, chosen) {
     if (provider === 'openvox_tts') {
         if (/omni-?voice/.test(m))
             return ENGINES.omnivoice;
-        if (/chatterbox[-_ ]?turbo/.test(m))
+        if (/chatterbox[-_ ]?(turbo|nano)/.test(m))
             return ENGINES.chatterbox_turbo;
         return NO_TAGS;
     }
-    // Cartesia's [laughter] and emotions start with Sonic 3.
+    // Cartesia's [laughter] and emotions start with Sonic 3. sonic-preview is
+    // its newest model under test, and sonic-latest an older name for that.
     if (provider === 'cartesia')
-        return /^sonic-(3|latest)/.test(m) ? ENGINES.cartesia : NO_TAGS;
+        return /^sonic-(3|latest|preview)/.test(m) ? ENGINES.cartesia : NO_TAGS;
     // A Chatterbox server Auto Foley talks to itself. Its model is read from
     // the server, and only Turbo takes tags.
     if (provider === 'chatterbox_direct')
@@ -461,13 +488,13 @@ function engineOf(conn, model, chosen) {
     return NO_TAGS;
 }
 // An OpenAI-style connection found to run Chatterbox by its name, when the
-// name does not say Turbo. Only Chatterbox-Turbo reads tags. The first
-// Chatterbox reads a tag aloud.
+// name says neither Turbo nor Nano, a smaller model built the same way. Only
+// those two read tags. The first Chatterbox reads a tag aloud.
 function maybeOldChatterbox(conn, model, chosen) {
     if (String((conn && conn.provider) || '').toLowerCase() !== 'openai_tts' || chosen)
         return false;
     const hay = [model || (conn && conn.model), conn && conn.name, conn && conn.api_url].map((x) => String(x || '').toLowerCase()).join(' ');
-    return engineOf(conn, model).id === 'chatterbox_turbo' && !/turbo/.test(hay);
+    return engineOf(conn, model).id === 'chatterbox_turbo' && !/turbo|nano/.test(hay);
 }
 // Whether a model acts, for a list of models to pick from.
 function modelActs(conn, model) {
@@ -486,12 +513,13 @@ function noTagsWhy(conn, model) {
         return what + (m || 'This model') + ' does not. Pick Eleven v3 or Eleven v4 on the connection, or for this person in the Cast tab.';
     if (provider === 'fish_audio')
         return what + (!m || /^s1$/i.test(m) ? 'Fish Audio S1' : m) + ' does not. Pick S3 Pro, S2.1 Pro, S2 Pro or Drama 3.';
-    // Google shuts down the Gemini 2.5 and 3.1 TTS models on December 18,
-    // 2026, so they are not used, and the reason is said plainly.
+    // Google is retiring the Gemini 2.5 and 3.1 TTS models: on Google AI
+    // Studio since December 18, 2026, and on Google Cloud during 2027. The
+    // reason they are not used is said plainly.
     if (/gemini-(2\.5|3\.1)-[a-z0-9.-]*tts/.test(m.toLowerCase()) && (provider === 'google_tts' || provider === 'google_vertex_tts' || provider === 'openrouter_tts'))
-        return 'Auto Foley does not use ' + m + ', since Google shuts down the Gemini 2.5 and 3.1 TTS models on December 18, 2026. Pick Gemini 3.8 Flash TTS on the connection, or for this person in the Cast tab.';
+        return 'Auto Foley does not use ' + m + ', since Google is retiring the Gemini 2.5 and 3.1 TTS models. ' + (provider === 'google_tts' ? 'Google set December 18, 2026 as their end on Google AI Studio.' : 'Google Cloud retires them during 2027.') + ' Pick Gemini 3.8 Flash TTS on the connection, or for this person in the Cast tab.';
     if (provider === 'openrouter_tts')
-        return what + (m || 'This OpenRouter model') + ' does not. Through OpenRouter, pick elevenlabs/eleven-v4, elevenlabs/eleven-v3, fish-audio/s2.1-pro or google/gemini-3.8-flash-tts, on the connection or for this person in the Cast tab.';
+        return what + (m || 'This OpenRouter model') + ' does not. Through OpenRouter, pick elevenlabs/eleven-v4, fish-audio/s3-pro, google/gemini-3.8-flash-tts or resembleai/chatterbox-turbo, on the connection or for this person in the Cast tab.';
     if (provider === 'google_tts' || provider === 'google_vertex_tts')
         return what + (m || 'This Gemini model') + ' does not. Pick Gemini 3.8 Flash TTS or Gemini 3.8 Flash-Lite TTS.';
     if (provider === 'openvox_tts')
@@ -543,6 +571,7 @@ const TAG_WORDS = {
     cheers: 'cheer', cheering: 'cheer',
     shh: 'shush', shushes: 'shush', shushing: 'shush',
     tuts: 'tsk', tut: 'tsk',
+    grr: 'growl',
     pff: 'phew', whew: 'phew',
     sarcastic: 'sarcasm', sarcastically: 'sarcasm',
     robotically: 'robotic',
@@ -1870,29 +1899,51 @@ function voiceGender(g) {
     return '';
 }
 // A voice's gender from the words of its description and name, for a list
-// that gives none, such as Fish Audio's, where a voice has only the name and
-// description its maker wrote. Whole words only, so a name such as Mandy is
-// not read as man. Words for both, or neither, give nothing.
-// Fish Audio's makers write in many languages, so the common words in
-// Spanish, Portuguese, French, German, Italian, Japanese, Chinese and Korean
-// count too. Chinese and Japanese have no spaces between words, so their
-// characters are matched anywhere. Mum, the British word, is matched too,
-// since it is what a voice's maker may write. Son is left out: it is an
-// everyday word in French and Spanish descriptions.
-const VOICE_FEMALE = /\b(female|feminine|woman|women|girl|girls|lady|ladies|she|her|mother|mom|mum|grandmother|grandma|granny|aunt|sister|daughter|wife|queen|princess|actress|mujer|chica|señora|mulher|menina|femme|fille|frau|mädchen|weiblich|donna|ragazza)\b|[女妇婦]|여자|여성|소녀/;
-const VOICE_MALE = /\b(male|masculine|man|men|boy|boys|guy|guys|gentleman|he|his|father|dad|grandfather|grandpa|uncle|brother|husband|king|prince|actor|hombre|chico|señor|homem|menino|homme|garçon|männlich|junge|uomo|ragazzo)\b|[男]|남자|남성|소년/;
-// The words a voice's gender is read from: its name, its description, and
-// its tags when the list has them. Fish Audio tags many voices, such as
-// "female" or "young", but Lumiverse may not pass the tags on.
-function voiceWords(v) {
-    const tags = Array.isArray(v && v.tags) ? v.tags.map((t) => String(t)).join(' ') : '';
-    return String((v && v.description) || '') + ' ' + String((v && v.name) || '') + ' ' + tags;
-}
+// that gives none, such as Fish Audio's. Whole words only, so a name such as
+// Mandy is not read as man. Words for both, or neither, give nothing.
+// Voices are described in many languages, so the common words in other
+// languages count too. Chinese and Japanese have no spaces between words, and
+// Russian and Arabic letters are not word letters to a pattern, so those are
+// matched anywhere. Mum, the British word, is matched too, since it is what a
+// voice's maker may write. Son is left out: it is an everyday word in French
+// and Spanish descriptions.
+const VOICE_FEMALE = new RegExp([
+    '\\b(female|feminine|woman|women|girl|girls|lady|ladies|she|her|mother|mom|mum|grandmother|grandma|granny|aunt|sister|daughter|wife|queen|princess|actress)\\b',
+    '\\b(mujer|chica|señora|señorita|niña|actriz|femenina|femenino|mulher|menina|garota|moça|atriz|feminina|feminino|locutora|narradora)\\b',
+    '\\b(femme|fille|actrice|féminine|féminin|frau|mädchen|weiblich|donna|ragazza|attrice|femminile|vrouw|vrouwelijk|meisje|kobieta|kobiecy|dziewczyna|kadın|kız)\\b',
+    '[女妇婦]|여자|여성|소녀|언니|누나|엄마|아줌마|할머니|женщин|женск|девушк|девочк|امرأة|فتاة|بنت|نسائي|أنثى|شابة',
+].join('|'));
+const VOICE_MALE = new RegExp([
+    '\\b(male|masculine|man|men|boy|boys|guy|guys|gentleman|he|his|father|dad|grandfather|grandpa|uncle|brother|husband|king|prince|actor)\\b',
+    '\\b(hombre|chico|señor|niño|masculino|masculina|homem|menino|garoto|rapaz|ator)\\b',
+    '\\b(homme|garçon|masculin|mann|herr|männlich|junge|uomo|ragazzo|maschile|mannelijk|jongen|erkek|adam)\\b',
+    '男|남자|남성|소년|mężczyzna|męski|chłopak|мужчин|мужск|парень|парня|мальчик|رجل|رجالي|شاب(?!ة)',
+].join('|'));
 function voiceGenderFromWords(text) {
     const t = String(text || '').toLowerCase();
     const f = VOICE_FEMALE.test(t);
     const m = VOICE_MALE.test(t);
     return f && !m ? 'female' : m && !f ? 'male' : '';
+}
+// A voice's gender: what the voice list says, or else its tags and the words
+// of its name and description. Fish Audio tags most of its voices male or
+// female. The tags are often made by a machine, so when they say one and the
+// words say the other, neither is believed.
+function voiceGenderOf(v) {
+    const listed = voiceGender(v && v.gender);
+    if (listed)
+        return listed;
+    const words = voiceGenderFromWords(String((v && v.description) || '') + ' ' + String((v && v.name) || ''));
+    const tags = (Array.isArray(v && v.tags) ? v.tags : []).map((t) => String(t).toLowerCase());
+    const f = tags.indexOf('female') >= 0;
+    const m = tags.indexOf('male') >= 0;
+    const tag = f && !m ? 'female' : m && !f ? 'male' : '';
+    return tag && words && tag !== words ? '' : tag || words;
+}
+// A voice as a list shows it: its name, and its gender when it has one.
+function voiceLabel(v) {
+    const g = (v && v.gender) || voiceGenderOf(v);
+    return String((v && (v.name || v.id)) || '') + (g ? ' (' + g + ')' : '');
 }
 // The words of a description worth matching, such as gravelly or young.
 const DESCRIBE_SKIP = new Set(['and', 'the', 'a', 'an', 'with', 'of', 'voice', 'delivery', 'sounds', 'sound', 'very', 'bit', 'little']);
@@ -2627,7 +2678,6 @@ textarea.af-tall { min-height: 260px; }
 /* Lumiverse's page-wide CSS sets list-style: none on every list, which took
    the numbers off the steps and left an empty indent. */
 ol.af-steps { list-style: decimal; }
-ul.af-steps { list-style: disc; }
 .af-steps li { padding-left: 2px; }
 .af-steps li > .af-row { margin-top: 6px; }
 .af-steps svg { width: 14px; height: 14px; vertical-align: -2px; }
@@ -4009,6 +4059,9 @@ export function setup(ctx, overrides) {
             out.push(noTagsWhy(conn || activeConnection(), model));
             return out;
         }
+        const region = vertexRegionNote(conn);
+        if (region)
+            out.push(region);
         return out;
     }
     // What a setting cannot do on the engine in use. Not a fault, so these
@@ -4474,6 +4527,34 @@ export function setup(ctx, overrides) {
         return !!S.autoplay && onHere() && !!hostVoice && !!hostVoice.ttsEnabled && !!hostVoice.ttsAutoPlay;
     }
     const voiceCache = {};
+    // Lumiverse passes on a Fish Audio voice's name and description, and not
+    // its tags, where Fish Audio says female or male. They are read from Fish
+    // Audio's public page for the voice, which needs no key. A voice of one's
+    // own that is private has no public page, so its words are all there is. A
+    // connection that goes through a proxy is left alone.
+    async function addFishTags(conn, voices) {
+        if (!conn || String(conn.provider || '').toLowerCase() !== 'fish_audio' || proxyNote(conn))
+            return;
+        // Every voice is looked up, since a description can name somebody else,
+        // such as who the voice is talking to. Those whose words say nothing go
+        // first, in case the time runs out.
+        const bare = voices.filter((v) => v && v.id && !Array.isArray(v.tags) && !voiceGender(v.gender));
+        const ask = bare.filter((v) => !voiceGenderOf(v)).concat(bare.filter((v) => voiceGenderOf(v)));
+        if (!ask.length)
+            return;
+        try {
+            const got = await rpc({ type: 'fish_tags', ids: ask.map((v) => String(v.id)) }, 8000);
+            const tags = (got && got.tags) || {};
+            for (const v of ask)
+                if (Array.isArray(tags[v.id]))
+                    v.tags = tags[v.id];
+            if (got && got.why)
+                log('Whether some Fish Audio voices are male or female could not be read. ' + got.why, '', 'cast');
+        }
+        catch (_) {
+            log('Whether some Fish Audio voices are male or female could not be read, since the backend did not answer.', '', 'cast');
+        }
+    }
     // The voices for a connection, and for the model a person uses on it.
     // OpenRouter's voices depend on the model, so its list is the model's own.
     function voiceKey(connId, model) {
@@ -4511,7 +4592,7 @@ export function setup(ctx, overrides) {
                 return { voices: [], why: await hostTrouble(res, 'Reading the voices on this connection') };
             const j = await res.json();
             const voices = Array.isArray(j && j.voices) ? j.voices : [];
-            const out = { voices, why: j && j.error ? 'Reading the voices on this connection failed. Lumiverse said: ' + String(j.error) : '' };
+            const out = { voices, why: j && j.error ? 'Reading the voices on this connection failed. Lumiverse said: ' + String(j.error) : '', more: addFishTags(conn, voices) };
             if (voices.length)
                 voiceCache[key] = out;
             return out;
@@ -4771,6 +4852,7 @@ export function setup(ctx, overrides) {
         if (!conn || pickOf(m, conn).voice)
             return;
         const got = await loadVoices(conn.id, pickOf(m, conn).model || conn.model);
+        await got.more;
         if (!got.voices.length)
             return;
         const used = new Set((S.cast || []).map((c) => pickOf(c, conn).voice).filter(Boolean));
@@ -4785,13 +4867,13 @@ export function setup(ctx, overrides) {
         let best = [];
         let top = -Infinity;
         for (const v of got.voices) {
-            const has = voiceGender(v.gender) || voiceGenderFromWords(voiceWords(v));
+            const has = voiceGenderOf(v);
             let score = used.has(v.id) ? 0 : 4;
             if (want && has)
                 score += want === has ? 6 : -8;
             else if (want === 'neutral' && !has)
                 score += 1;
-            const theirs = describeWords(String(v.description || '') + ' ' + String(v.name || ''));
+            const theirs = describeWords(String(v.description || '') + ' ' + String(v.name || '') + ' ' + (Array.isArray(v.tags) ? v.tags.join(' ') : ''));
             for (const w of about)
                 if (theirs.has(w))
                     score += 2;
@@ -4887,7 +4969,8 @@ export function setup(ctx, overrides) {
         const provider = String(conn.provider || '').toLowerCase();
         const params = {};
         const tune = m ? tuneOf(m, conn) : null;
-        const speed = tune ? Number(tune.speed) || 1 : 1;
+        const fishFreeModel = provider === 'fish_audio' && fishFree(model);
+        const speed = tune && !fishFreeModel ? Number(tune.speed) || 1 : 1;
         const own = (tune && tune.params) || {};
         const has = (k) => own[k] !== undefined && own[k] !== '';
         // Auto Foley replaces Lumiverse's TTS. Lumiverse adds what is saved on
@@ -4964,20 +5047,21 @@ export function setup(ctx, overrides) {
             else
                 over('language', '');
         }
-        // Fish Audio names Drama 3 drama-3, and reads a name it does not know as
-        // S2.1 without saying so. Lumiverse lists Drama 3 as drama-3-preview, so
-        // the line asks for drama-3. Lumiverse adds Fish Audio direction only for
-        // the names on its own list, so for Drama 3 the direction goes at the
-        // start of the text here, in the same form Lumiverse uses.
+        // Fish Audio names Drama 3 drama-3, and reads a name it does not know
+        // with its default model, S3 Pro, without saying so. Lumiverse lists
+        // Drama 3 as drama-3-preview, so the line asks for drama-3. Lumiverse
+        // adds Fish Audio direction only for the names on its own list, so for
+        // Drama 3 the direction goes at the start of the text here, in the same
+        // form Lumiverse uses.
         const fishDrama = provider === 'fish_audio' && /^drama-3(-preview)?$/i.test(model.trim());
-        // Fish Audio uses S2.1 when no model is sent.
+        // Lumiverse asks for S2.1 Pro when no model is set.
         const fishInText = provider === 'fish_audio' && FISH_DIRECTION_MODELS.indexOf(fishDrama ? 'drama-3' : model.trim().toLowerCase() || 's2.1-pro') < 0;
         if (provider === 'fish_audio') {
             // Every Fish Audio setting is the person's own, or empty. Lumiverse
             // reads an empty one as not set and leaves it out, so Fish Audio uses
             // its own default.
             for (const [k, as] of FISH_OWN) {
-                if (has(k))
+                if (has(k) && !(fishFreeModel && k === 'volume'))
                     params[as] = own[k];
                 else
                     over(as, '');
@@ -19385,7 +19469,7 @@ export function setup(ctx, overrides) {
         const rowsIn = () => Array.from(box.querySelectorAll('.af-pl-ch, .af-pl-wait, .af-pl-more'));
         const had = new Set(smooth ? rowsIn().map(keyOf) : []);
         const from = smooth ? box.offsetHeight : 0;
-        buildCast(wrap, box);
+        buildCast(box);
         if (!smooth)
             return;
         const fresh = rowsIn().filter((r) => !had.has(keyOf(r)) && !!r.getClientRects().length);
@@ -19422,7 +19506,7 @@ export function setup(ctx, overrides) {
             fadeIn();
         });
     }
-    function buildCast(wrap, box) {
+    function buildCast(box) {
         box.innerHTML = '';
         const sc = currentScript();
         castFor = sc;
@@ -22863,7 +22947,7 @@ export function setup(ctx, overrides) {
     // The more settings for a person's engine. Each is sent only to the engine
     // that takes it, and the one left at its default is not sent at all, so the
     // connection's own setting in Lumiverse applies.
-    function moreSettings(m, cn, eng) {
+    function moreSettings(m, cn, eng, model) {
         const own = tuneOf(m, cn).params || {};
         const setP = (k, v) => {
             const next = Object.assign({}, tuneOf(m, cn).params || {});
@@ -22908,16 +22992,24 @@ export function setup(ctx, overrides) {
         }
         if (prov === 'fish_audio') {
             out.push(longWords('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Sent to Fish Audio with every line of theirs, such as: slows down on names and numbers, and speeds up when changing the subject. A custom voice may not need it.', 300));
-            out.push(num('temperature', 'Temperature', 0, 1, 0.05, 0.7, 'How much each take varies. 0.70 by default. Lower is steadier.'));
-            out.push(num('top_p', 'Top P', 0, 1, 0.05, 0.7, 'How wide the choice of sounds is. 0.70 by default.'));
-            out.push(num('repetition', 'Repetition penalty', 1, 2, 0.05, 1.2, 'Above 1 stops the voice repeating the same sound. 1.20 by default.'));
-            out.push(num('volume', 'Volume (decibels)', -20, 20, 0.5, 0, 'Louder above 0, quieter below. 0 by default, no change.'));
-            out.push(personSwitch('Steady loudness', 'On by default. Keeps lines at the same loudness.', own.normalize !== false, (v) => setP('normalize', v ? undefined : false)));
+            const itself = fishSetsItself(model);
+            if (!itself) {
+                out.push(num('temperature', 'Temperature', 0, 1, 0.05, 0.7, 'How much each take varies. 0.70 by default. Lower is steadier.'));
+                out.push(num('top_p', 'Top P', 0, 1, 0.05, 0.7, 'How wide the choice of sounds is. 0.70 by default.'));
+                out.push(num('repetition', 'Repetition penalty', 1, 2, 0.05, 1.2, 'Above 1 stops the voice repeating the same sound. 1.20 by default.'));
+            }
+            if (!fishFree(model))
+                out.push(num('volume', 'Volume (decibels)', -20, 20, 0.5, 0, 'Louder above 0, quieter below. 0 by default, no change.'));
+            // Lumiverse sends this one only for the S2 models on its list.
+            if (!model.trim() || FISH_DIRECTION_MODELS.indexOf(model.trim().toLowerCase()) >= 0)
+                out.push(personSwitch('Steady loudness', 'On by default. Keeps lines at the same loudness.', own.normalize !== false, (v) => setP('normalize', v ? undefined : false)));
             out.push(personSwitch('Read numbers as words', 'On by default. Reads 42 as forty-two, and dates and units the same way.', own.readNumbers !== false, (v) => setP('readNumbers', v ? undefined : false)));
             out.push(personSwitch('Quality guard', 'Off by default. Asks Fish Audio to catch a bad take. Some models do not have it.', own.qualityGuard === true, (v) => setP('qualityGuard', v ? true : undefined)));
             out.push(personSwitch('Keep the voice the same across parts', 'On by default. A long line is made in parts, and each part is sent with the part before it, so the voice stays the same.', own.context !== false, (v) => setP('context', v ? undefined : false)));
-            out.push(wholeBox('chunk', 'Part length', 100, 300, 300, 'How many characters Fish Audio makes at a time, from 100 to 300. 300 by default.'));
-            out.push(wholeBox('minChunk', 'Shortest part', 0, 100, 50, 'The fewest characters before a new part starts. 50 by default.'));
+            if (!itself) {
+                out.push(wholeBox('chunk', 'Part length', 100, 300, 300, 'How many characters Fish Audio makes at a time, from 100 to 300. 300 by default.'));
+                out.push(wholeBox('minChunk', 'Shortest part', 0, 100, 50, 'The fewest characters before a new part starts. 50 by default.'));
+            }
             out.push(wholeBox('maxTokens', 'Most audio per part (tokens)', 1, 4096, 1024, '1024 by default. A token here is a small piece of audio. A low number can cut a line short.'));
             out.push(num('earlyStop', 'Early stop', 0, 1, 0.05, 1, 'Fish Audio\u2019s early stop setting for work done in batches. 1 by default.'));
             out.push(words('dictId', 'Dictionary ID', '', 'Optional. A pronunciation dictionary you published on Fish Audio. Needs the version too.', 128));
@@ -23127,7 +23219,7 @@ export function setup(ctx, overrides) {
             }
             const fillVoices = (got) => {
                 const now = pickOf(m, cn);
-                const opts = [{ id: '', label: noVoiceLabel(m) }].concat(got.voices.map((v) => ({ id: String(v.id), label: String(v.id) === now.voice ? firstLabel : String(v.name || v.id) + (v.gender ? ' (' + v.gender + ')' : '') })));
+                const opts = [{ id: '', label: noVoiceLabel(m) }].concat(got.voices.map((v) => ({ id: String(v.id), label: String(v.id) === now.voice ? firstLabel : voiceLabel(v) })));
                 if (now.voice && !opts.some((o) => o.id === now.voice))
                     opts.push({ id: now.voice, label: firstLabel });
                 vs.innerHTML = opts.map((o) => '<option value="' + esc(o.id) + '"' + (o.id === now.voice ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('');
@@ -23142,6 +23234,13 @@ export function setup(ctx, overrides) {
                     loadVoices(cn.id, vModel).then((got) => {
                         if (vs.isConnected)
                             fillVoices(got);
+                        // Filled again once the genders are in, unless the list is open
+                        // in front of the reader.
+                        if (got.more)
+                            got.more.then(() => {
+                                if (vs.isConnected && document.activeElement !== vs)
+                                    fillVoices(got);
+                            });
                     });
             }
             else {
@@ -23173,7 +23272,9 @@ export function setup(ctx, overrides) {
             modelField.appendChild(mwrap);
             modelField.appendChild(plainNote(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
             modelField.appendChild(tagsArea.box);
-            tagsArea.show(eng.supported ? [] : [{ kind: 'bad', text: noTagsWhy(cn, pick.model || cn.model) }]);
+            // What the connection everyone uses gets wrong is said in Settings, so
+            // here it is said only for a connection of their own.
+            tagsArea.show(eng.supported && !m.connection ? [] : engineWarnings(eng, cn, pick.model || cn.model).map((text) => ({ kind: eng.supported ? 'warn' : 'bad', text })));
             voiceBox.appendChild(modelField);
             // A model Lumiverse does not list, for this person alone. A Chatterbox
             // server reached directly says its own model.
@@ -23244,9 +23345,9 @@ export function setup(ctx, overrides) {
                     save();
                 }, 'How closely ElevenLabs keeps to the original voice. 0.75 by default.'));
             }
-            // Speed, in the range the engine takes. Gemini, Eleven v3 and Eleven
-            // v4 have no speed.
-            if (!/^gemini/.test(eng.id) && !eng.eleven && !viaOpenRouter) {
+            // Speed, in the range the engine takes. Gemini, Eleven v3, Eleven v4
+            // and Fish Audio's free models have no speed.
+            if (!/^gemini/.test(eng.id) && !eng.eleven && !viaOpenRouter && !(eng.id === 'fish' && fishFree(pick.model || cn.model))) {
                 const lo = eng.speed ? eng.speed[0] : 0.5;
                 const hi = eng.speed ? eng.speed[1] : 2;
                 const at = Math.min(hi, Math.max(lo, Number(tuneOf(m, cn).speed) || 1));
@@ -23269,7 +23370,7 @@ export function setup(ctx, overrides) {
                     const optsFor = (id) => {
                         const listed = (voiceCache[voiceKey(cn.id, moodModel)] || { voices: [] }).voices || [];
                         const cur = byMood()[id];
-                        const opts = [{ id: '', label: 'Their usual voice' }].concat(listed.map((v) => ({ id: String(v.id), label: String(v.name || v.id) + (v.gender ? ' (' + v.gender + ')' : '') })));
+                        const opts = [{ id: '', label: 'Their usual voice' }].concat(listed.map((v) => ({ id: String(v.id), label: voiceLabel(v) })));
                         if (cur && cur.voice && !opts.some((o) => o.id === cur.voice))
                             opts.push({ id: cur.voice, label: cur.voiceName || cur.voice });
                         return opts;
@@ -23351,7 +23452,7 @@ export function setup(ctx, overrides) {
                 voiceBox.appendChild(mf);
             }
             // More settings, only those the person's engine takes.
-            const more = moreSettings(m, cn, eng);
+            const more = moreSettings(m, cn, eng, String(pick.model || cn.model || ''));
             if (more.length) {
                 const f = fold('More settings for ' + eng.label, (body) => {
                     for (const x of more)
@@ -37408,7 +37509,7 @@ export function setup(ctx, overrides) {
         drawConn();
         // Drawn from what is already known, and drawn again only if the fresh
         // list differs, so the tab does not change in front of the reader.
-        const connSig = () => JSON.stringify([ttsConnections.map((c) => [c.id, c.name, c.model, c.provider]), hostVoice && hostVoice.ttsConnectionId, ttsWhy]);
+        const connSig = () => JSON.stringify([ttsConnections.map((c) => [c.id, c.name, c.model, c.provider, c.metadata && c.metadata.vertex_region]), hostVoice && hostVoice.ttsConnectionId, ttsWhy]);
         const drawnWith = connSig();
         Promise.all([loadTtsConnections(), loadHostVoice()]).then(() => {
             if (connBox.isConnected && connSig() !== drawnWith)
@@ -37477,17 +37578,6 @@ export function setup(ctx, overrides) {
             body.appendChild(row);
             body.appendChild(st);
             say();
-        }));
-        a.appendChild(fold('How Auto Foley works with Lumiverse’s own voice settings', (body) => {
-            body.appendChild(plainNote('Auto Foley does its own reading, so most of Lumiverse’s Voice settings do not change it:'));
-            body.appendChild(el('<ul class="af-steps">' +
-                '<li><b>Enable text-to-speech</b> can stay on. Auto Foley works either way.</li>' +
-                '<li><b>Auto-play responses</b> should be off while Auto Foley’s Autoplay is on, or each reply is read twice.</li>' +
-                '<li><b>Connection</b> is the one Auto Foley uses, unless you pick another above.</li>' +
-                '<li><b>Speed</b>, <b>Volume</b> and the separate narrator voice are Lumiverse’s own. Auto Foley uses the Cast tab and the Mixer instead.</li>' +
-                '<li><b>Speech detection</b> is Lumiverse’s own too. Auto Foley has the same choices under Reading messages, in this tab, set apart from Lumiverse’s.</li>' +
-                '<li>Lumiverse’s own play button on a message still reads it the plain way. The headphones button is Auto Foley’s.</li>' +
-                '</ul>'));
         }));
         page.appendChild(a);
         const btns = card('Buttons', 'Where the Auto Foley button appears.');
@@ -37709,6 +37799,9 @@ export function setup(ctx, overrides) {
                 else {
                     const e2 = engineFor(cn, pickOf(x, cn).model || cn.model);
                     add(e2.supported, e2.supported ? x.name + ' speaks through "' + cn.name + '", ' + e2.label + '.' : x.name + ': ' + noTagsWhy(cn, pickOf(x, cn).model || cn.model));
+                    const region = e2.supported ? vertexRegionNote(cn) : '';
+                    if (region)
+                        add(false, x.name + ': ' + region);
                 }
             }
             if (bothAutoplay())
@@ -39413,7 +39506,7 @@ export function setup(ctx, overrides) {
                 const v = got ? got.voices.find((x) => String(x.id) === pickOf(m, c).voice) : null;
                 if (!v)
                     return '';
-                const g = voiceGender(v.gender) || voiceGenderFromWords(voiceWords(v));
+                const g = voiceGenderOf(v);
                 return g ? ' (reads as ' + g + ')' : ' (gives no gender)';
             };
             lines.push('tts connection: ' + (conn ? 'found, provider ' + (conn.provider || 'not set') + ', model ' + (conn.model || 'not set') + (conn.lumiModel !== undefined && conn.model !== conn.lumiModel ? ' (typed in Auto Foley, Lumiverse has ' + (conn.lumiModel || 'none') + ')' : '') + ', engine ' + engineFor(conn, conn.model).id + ', key ' + (conn.has_api_key === false ? 'MISSING' : 'saved') : ttsWhy || 'none picked'));
@@ -39779,7 +39872,7 @@ function fillShownNames(text, user, char) {
     })
         .join('');
 }
-export const __testing = { saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceWords, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
+export const __testing = { saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceGenderOf, voiceLabel, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same

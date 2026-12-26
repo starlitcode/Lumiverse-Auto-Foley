@@ -6,7 +6,7 @@ import { join } from "node:path";
 import vm from "node:vm";
 import { __testing } from "../src/frontend";
 
-const { engineOf, noTagsWhy, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample } = __testing;
+const { engineOf, noTagsWhy, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample } = __testing;
 
 describe("which engine a connection runs", () => {
   test("ElevenLabs: v3 and v4 act, and the older models are not used", () => {
@@ -28,6 +28,7 @@ describe("which engine a connection runs", () => {
       ["elevenlabs", "eleven_turbo_v2_5", false], ["elevenlabs", "eleven_flash_v2_5", false], ["elevenlabs", "eleven_v2_flash", false], ["elevenlabs", "eleven_english_sts_v2", false], ["elevenlabs", "eleven_ttv_v3", false], ["elevenlabs", "eleven_monolingual_v1", false], ["elevenlabs", "eleven_v9", true],
       ["google_tts", "gemini-2.0-flash", false], ["google_tts", "gemini-3.5-tts", false], ["google_tts", "gemini-3.1-flash-tts", false], ["google_tts", "gemini-4-flash-tts", true],
       ["cartesia", "sonic", false], ["cartesia", "sonic-2-2025-03-07", false], ["cartesia", "sonic-english", false], ["cartesia", "sonic-turbo", false], ["cartesia", "sonic-4", true],
+      ["openrouter_tts", "resembleai/chatterbox-multilingual", false],
       ["openvox_tts", "kokoro-82m", false], ["openvox_tts", "chatterbox", false], ["openvox_tts", "new-voice-x", true],
       ["openrouter_tts", "fish-audio/speech-1.6", false], ["openrouter_tts", "minimax/speech-2.8-hd", false], ["openrouter_tts", "newco/acting-1", false], ["openrouter_tts", "fish-audio/new-x", true],
     ];
@@ -38,6 +39,7 @@ describe("which engine a connection runs", () => {
     // On OpenRouter, only the engine of the model's maker.
     expect(runsFor({ provider: "openrouter_tts" }, "elevenlabs/eleven-v9")).toEqual(["eleven_v3"]);
     expect(runsFor({ provider: "openrouter_tts" }, "google/gemini-4-tts")).toEqual(["gemini"]);
+    expect(runsFor({ provider: "openrouter_tts" }, "resembleai/new-x")).toEqual(["chatterbox_turbo"]);
     expect(noTagsWhy({ provider: "fish_audio" }, "nova-9")).toContain("What this model runs");
     expect(noTagsWhy({ provider: "fish_audio" }, "speech-1.6")).toContain("speech-1.6 does not");
   });
@@ -71,25 +73,30 @@ describe("which engine a connection runs", () => {
     expect(engineOf(home, "chatterbox").id).toBe("chatterbox_turbo");
   });
 
-  test("Gemini: 3.8 takes tags and line notes, and 2.5 and 3.1 are not used, since Google shuts them down", () => {
+  test("Gemini: 3.8 takes tags and line notes, and 2.5 and 3.1 are not used, since Google is retiring them", () => {
     expect(engineOf({ provider: "google_tts" }, "gemini-3.8-flash-tts").id).toBe("gemini");
     expect(engineOf({ provider: "google_vertex_tts" }, "gemini-3.8-flash-lite-tts").id).toBe("gemini");
     for (const m of ["gemini-2.5-pro-preview-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-tts", "gemini-2.5-flash-lite-preview-tts"]) {
       for (const provider of ["google_tts", "google_vertex_tts", "openrouter_tts"]) {
         expect(engineOf({ provider }, m).supported).toBe(false);
-        expect(noTagsWhy({ provider }, m)).toContain("December 18, 2026");
+        const why = noTagsWhy({ provider }, m);
+        expect(why).toContain("Google is retiring");
+        // Google AI Studio and Google Cloud have dates of their own.
+        expect(why.includes("December 18, 2026")).toBe(provider === "google_tts");
+        expect(why.includes("Google Cloud retires them during 2027")).toBe(provider !== "google_tts");
       }
     }
     expect(Object.keys(ENGINES).sort()).toEqual(["cartesia", "chatterbox_turbo", "eleven_v3", "fish", "gemini", "omnivoice"]);
     expect(engineOf({ provider: "google_tts" }, "gemini-2.0-flash").supported).toBe(false);
   });
 
-  test("OpenRouter: ElevenLabs v3 and v4, Fish Audio S2, S3 and Drama 3, and Gemini 3.8 act, and the rest are not used", () => {
+  test("OpenRouter: ElevenLabs v3 and v4, Fish Audio S2, S3 and Drama 3, Gemini 3.8 and Chatterbox-Turbo act, and the rest are not used", () => {
     const or = { provider: "openrouter_tts" };
     for (const m of ["elevenlabs/eleven-v4", "elevenlabs/eleven-v4-turbo", "elevenlabs/eleven-v3", "elevenlabs/eleven-v3-conversational"]) expect(engineOf(or, m).id).toBe("eleven_v3");
     for (const m of ["fish-audio/s2.1-pro", "fish-audio/s2.1-pro-free", "fish-audio/s2.1-pro-free:free", "fish-audio/s2-pro", "fish-audio/drama-3", "fish-audio/s3-pro", "fish-audio/s3-pro:free"]) expect(engineOf(or, m).id).toBe("fish");
     for (const m of ["google/gemini-3.8-flash-tts", "google/gemini-3.8-flash-lite-tts"]) expect(engineOf(or, m).id).toBe("gemini");
-    for (const m of ["fish-audio/s1", "elevenlabs/eleven-multilingual-v2", "elevenlabs/eleven-flash-v2.5", "elevenlabs/eleven-turbo-v2.5", "hexgrad/kokoro-82m", "openai/gpt-4o-mini-tts-2025-12-15", "microsoft/mai-voice-2.1", "minimax/speech-2.8-hd", "qwen/qwen-audio-3.1-tts-plus", "deepgram/aura-2"]) {
+    expect(engineOf(or, "resembleai/chatterbox-turbo").id).toBe("chatterbox_turbo");
+    for (const m of ["resembleai/chatterbox-multilingual", "fish-audio/s1", "elevenlabs/eleven-multilingual-v2", "elevenlabs/eleven-flash-v2.5", "elevenlabs/eleven-turbo-v2.5", "hexgrad/kokoro-82m", "openai/gpt-4o-mini-tts-2025-12-15", "microsoft/mai-voice-2.1", "minimax/speech-2.8-hd", "qwen/qwen-audio-3.1-tts-plus", "deepgram/aura-2"]) {
       expect(engineOf(or, m).supported).toBe(false);
       expect(noTagsWhy(or, m)).toContain("elevenlabs/eleven-v4");
     }
@@ -99,6 +106,7 @@ describe("which engine a connection runs", () => {
     const ov = { provider: "openvox_tts" };
     expect(engineOf(ov, "omnivoice").id).toBe("omnivoice");
     expect(engineOf(ov, "chatterbox-turbo-small").id).toBe("chatterbox_turbo");
+    expect(engineOf(ov, "chatterbox-nano").id).toBe("chatterbox_turbo");
     for (const m of ["kokoro", "pocket-tts", "supertonic-3", "chatterbox-multilingual", "qwen3-tts"]) {
       expect(engineOf(ov, m).supported).toBe(false);
       expect(noTagsWhy(ov, m)).toContain("OmniVoice and Chatterbox Turbo");
@@ -107,7 +115,7 @@ describe("which engine a connection runs", () => {
 
   test("Cartesia: Sonic 3 and later act, older Sonic models are not used", () => {
     const ca = { provider: "cartesia" };
-    for (const m of ["sonic-3", "sonic-3.5", "sonic-3.6", "sonic-latest"]) expect(engineOf(ca, m).id).toBe("cartesia");
+    for (const m of ["sonic-3", "sonic-3.5", "sonic-3.6", "sonic-latest", "sonic-preview"]) expect(engineOf(ca, m).id).toBe("cartesia");
     for (const m of ["sonic-2", "sonic-english", "sonic-turbo"]) expect(engineOf(ca, m).supported).toBe(false);
     expect(ENGINES.cartesia.emotions.length).toBe(58);
     expect(ENGINES.cartesia.speed).toEqual([0.6, 1.5]);
@@ -122,6 +130,7 @@ describe("which engine a connection runs", () => {
     expect(gemini.length).toBe(30);
     expect(gemini.every((v: any) => /^(male|female)$/.test(v.gender))).toBe(true);
     expect(openRouterVoices("fish-audio/s2.1-pro")).toEqual([]);
+    expect(openRouterVoices("resembleai/chatterbox-turbo").map((v: any) => v.id)).toEqual(["default"]);
     expect(openRouterVoices("openai/gpt-4o-mini-tts-2025-12-15")).toBe(null);
   });
 
@@ -131,6 +140,15 @@ describe("which engine a connection runs", () => {
     expect(engineOf({ provider: "openai_tts", api_url: "http://box:8004/v1" }, "chatterbox-multilingual").supported).toBe(false);
     expect(engineOf({ provider: "openai_tts", api_url: "https://api.openai.com/v1" }, "tts-1").supported).toBe(false);
     expect(engineOf({ provider: "kokoro" }, "").supported).toBe(false);
+  });
+
+  test("a Vertex connection in a region without Gemini 3.8 says so, and global does not", () => {
+    const vx = (vertex_region?: string) => vertexRegionNote({ provider: "google_vertex_tts", metadata: vertex_region === undefined ? {} : { vertex_region } });
+    expect(vx("us-central1")).toContain("us-central1");
+    expect(vx("us-central1")).toContain("Set Region to global");
+    for (const r of ["global", "", undefined]) expect(vx(r)).toBe("");
+    expect(vertexRegionNote({ provider: "google_tts", metadata: { vertex_region: "us-central1" } })).toBe("");
+    expect(vertexRegionNote({ provider: "google_vertex_tts" })).toBe("");
   });
 
   test("a Chatterbox server reached directly acts only while it runs Turbo", () => {
@@ -513,9 +531,24 @@ describe("picking a voice for someone new", () => {
     expect(voiceGenderFromWords("Kingsley")).toBe("");
     expect(voiceGenderFromWords("Voix douce, son accent est léger")).toBe("");
     // Tags count too, when the list has them.
-    const { voiceWords } = __testing as any;
-    expect(voiceGenderFromWords(voiceWords({ name: "Lyra", description: "", tags: ["female", "soft"] }))).toBe("female");
-    expect(voiceGenderFromWords(voiceWords({ name: "Lyra" }))).toBe("");
+    const { voiceGenderOf, voiceLabel } = __testing as any;
+    expect(voiceGenderOf({ name: "Lyra", description: "", tags: ["female", "soft"] })).toBe("female");
+    expect(voiceGenderOf({ name: "Orrin", tags: ["Male", "young"] })).toBe("male");
+    expect(voiceGenderOf({ name: "Lyra" })).toBe("");
+    // The list's own answer comes first.
+    expect(voiceGenderOf({ name: "Old king", gender: "neutral", tags: ["male"] })).toBe("neutral");
+    // Tags that say one and words that say the other are not believed.
+    expect(voiceGenderOf({ name: "Halden", description: "A tired old man", tags: ["female"] })).toBe("");
+    expect(voiceGenderOf({ name: "Halden", tags: ["male", "female"] })).toBe("");
+    expect(voiceLabel({ id: "x1", name: "Halden", tags: ["male"] })).toBe("Halden (male)");
+    expect(voiceLabel({ id: "x1", name: "Halden" })).toBe("Halden");
+  });
+  test("the common words for a man or a woman count in more languages", () => {
+    const { voiceGenderFromWords } = __testing as any;
+    for (const t of ["Спокойный женский голос", "صوت امرأة هادئ", "genç kadın sesi", "ciepły kobiecy głos", "warme vrouw", "locutora de radio", "voz feminina calma", "언니 목소리"]) expect(voiceGenderFromWords(t)).toBe("female");
+    for (const t of ["Молодой мужской голос", "صوت رجل عميق", "صوت شاب", "tok erkek sesi", "niski męski głos", "mannelijk en rustig", "voz masculina grave", "voce maschile"]) expect(voiceGenderFromWords(t)).toBe("male");
+    // A young woman in Arabic, which holds the letters for a young man.
+    expect(voiceGenderFromWords("صوت شابة")).toBe("female");
   });
 });
 

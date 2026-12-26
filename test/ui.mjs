@@ -335,6 +335,8 @@ window.__fetch = async (url, init) => {
   if (u.includes('/tts-connections?') && window.__ttsList) return json({ data: window.__ttsList, total: window.__ttsList.length });
   if (u.includes('/tts-connections?')) return json({ data: [{ id: 't1', name: 'My ElevenLabs', provider: 'elevenlabs', model: 'eleven_v3', voice: 'v0', is_default: true, has_api_key: true }, { id: 't2', name: 'Fish on the side', provider: 'fish_audio', model: 's2.1-pro', has_api_key: true }, { id: 't3', name: 'Box at home', provider: 'openai_tts', api_url: 'http://192.0.2.10:8004/v1', model: 'chatterbox', has_api_key: true }, { id: 't4', name: 'Old flash', provider: 'elevenlabs', model: 'eleven_flash_v2_5', has_api_key: true }, { id: 't5', name: 'Kokoro here', provider: 'kokoro', has_api_key: true }], total: 5 });
   if (u.includes('/models')) return json({ models: [{ id: 's2.1-pro', label: 'Fish S2.1 Pro' }, { id: 'drama-3-preview', label: 'Drama 3 (Preview)' }], provider: 'fish_audio' });
+  // window.__voiceList: the voices of every connection, in place of these.
+  if (u.includes('/voices') && window.__voiceList) return json({ voices: window.__voiceList });
   if (u.includes('/voices')) return json({ voices: [{ id: 'v1', name: 'Hollow Bell', gender: 'female' }, { id: 'v2', name: 'Grit', gender: 'male' }, { id: 'v3', name: 'Lark', gender: 'female' }], provider: 'elevenlabs' });
   // window.__chatRecord: the chat as Lumiverse keeps it, in place of chat1's
   // own. window.__charNames: characters by id, before the built-in ones.
@@ -596,6 +598,8 @@ window.__ctx = {
       msg = JSON.parse(one.join(''));
     }
     window.__sent.push(msg);
+    // window.__fishTags: the tags Fish Audio gives each voice, by its ID.
+    if (msg && msg.type === 'fish_tags') return void setTimeout(() => backendFns.forEach((fn) => fn({ type: 'fish_tags', requestId: msg.requestId, tags: window.__fishTags || {}, why: '' })), 150);
     answer(msg);
   },
   onBackendMessage(fn) { backendFns.add(fn); return () => backendFns.delete(fn); },
@@ -8714,6 +8718,110 @@ if (section("long lines kept")) {
   check(got.kept > 0 && got.whole, "and each line is kept whole (" + got.kept + " kept)");
   check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
   await context.close();
+}
+
+if (section("vertex region")) {
+  console.log("A Vertex connection in a region without Gemini 3.8 says so, and one in global does not");
+  for (const size of SIZES) {
+    for (const [region, want] of [["us-central1", true], ["global", false]]) {
+      const where = size.name + ", " + region;
+      const { context, page, errors } = await open(THEMES[0], size, 1, `
+        window.__ttsList = [{ id: "t1", name: "Vertex here", provider: "google_vertex_tts", model: "gemini-3.8-flash-tts", metadata: { vertex_region: "${region}" }, is_default: true, has_api_key: true }];
+        window.__settings.ttsConnection = "t1";
+      `);
+      await toTab(page, "settings");
+      await page.waitForTimeout(900);
+      const says = () => page.evaluate(() => {
+        const n = Array.from(document.querySelectorAll('.af .af-warn')).filter((x) => /Region of this Vertex connection/.test(x.textContent) && x.offsetParent);
+        const box = document.querySelector(".af").getBoundingClientRect();
+        return { n: n.length, text: n.length ? n[0].textContent : "", inside: n.every((x) => x.getBoundingClientRect().right <= box.right + 1) };
+      });
+      const got = await says();
+      check(got.n > 0 === want && (!want || /us-central1.*Set Region to global/.test(got.text)), where + ": " + (want ? "the warning names the region and what to set (" + got.text + ")" : "no warning (" + got.n + ")"));
+      check(got.inside, where + ": nothing runs off the side");
+      await page.evaluate(() => Array.from(document.querySelectorAll(".af-btn")).find((b) => b.textContent.trim() === "Check my setup").click());
+      await page.waitForTimeout(1500);
+      const listed = await page.evaluate(() => /Region of this Vertex connection/.test((document.querySelector(".af-checks") || {}).textContent || ""));
+      check(listed === want, where + ": Check my setup " + (want ? "says it too" : "says nothing of it"));
+      check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+}
+
+if (section("fish model settings")) {
+  console.log("Only the settings a Fish Audio model takes are shown and sent");
+  const all = ["Temperature", "Top P", "Repetition penalty", "Volume (decibels)", "Steady loudness", "Part length", "Shortest part", "Quality guard"];
+  const cases = [
+    { model: "s2.1-pro", hidden: [], speed: true },
+    { model: "s2.1-pro-free", hidden: ["Volume (decibels)"], speed: false },
+    { model: "s3-pro", hidden: ["Temperature", "Top P", "Repetition penalty", "Steady loudness", "Part length", "Shortest part"], speed: true },
+    { model: "s3-pro-free", hidden: ["Temperature", "Top P", "Repetition penalty", "Volume (decibels)", "Steady loudness", "Part length", "Shortest part"], speed: false },
+  ];
+  for (const size of SIZES) {
+    for (const c of cases) {
+      const where = size.name + ", " + c.model;
+      const { context, page, errors } = await open(THEMES[0], size, 1, `
+        window.__ttsList = [{ id: "t1", name: "Fish here", provider: "fish_audio", model: "${c.model}", is_default: true, has_api_key: true }];
+        window.__settings.ttsConnection = "t1";
+        window.__settings.cast = window.__settings.cast.map((m) => (m.id === "a" ? Object.assign({}, m, { tunes: { t1: { stability: 0.5, similarity: 0.75, speed: 1.3, params: { volume: 4 } } } }) : m));
+      `);
+      await page.evaluate(() => { window.__clipMs = 100; window.__synth = []; });
+      await toTab(page, "cast");
+      await page.waitForTimeout(300);
+      await page.locator('.af-person[data-person="a"] .af-person-head').click();
+      await page.waitForTimeout(600);
+      await page.locator('.af-person[data-person="a"] [data-af-more] .af-fold').first().click();
+      await page.waitForTimeout(500);
+      const seen = await page.evaluate(() => ({
+        more: Array.from(document.querySelectorAll('.af-person[data-person="a"] [data-af-more] .af-lab')).map((x) => x.textContent.trim()),
+        card: Array.from(document.querySelectorAll('.af-person[data-person="a"] .af-lab')).map((x) => x.textContent.trim()),
+      }));
+      const shown = all.filter((l) => seen.more.some((x) => x.indexOf(l) === 0));
+      check(JSON.stringify(shown) === JSON.stringify(all.filter((l) => c.hidden.indexOf(l) < 0)), where + ": More settings has only what the model takes (" + shown.join(", ") + ")");
+      check(seen.card.some((x) => /^Speed/.test(x)) === c.speed, where + ": Speed is " + (c.speed ? "shown" : "hidden"));
+      const m = await page.evaluate(MEASURE, !!size.touch);
+      check(!m.overflow.length && !m.small.length, where + ": the rows fit, with tap targets big enough. " + m.overflow.concat(m.small).slice(0, 3).join("; "));
+      await toTab(page, "stage");
+      await page.waitForTimeout(150);
+      await pressMessage(page);
+      await page.waitForFunction(() => (window.__synth || []).some((b) => /You are late/.test(b.text || "")), null, { timeout: 10000 }).catch(() => {});
+      const p = await page.evaluate(() => ((window.__synth || []).find((b) => /You are late/.test(b.text || "")) || {}).parameters || null);
+      check(!!p && (c.speed ? p.speed === 1.3 && p.volume === 4 : p.speed === 1 && p.volume === ""), where + ": " + (c.speed ? "her speed and volume are sent" : "a free model is sent neither") + " (" + JSON.stringify(p && { speed: p.speed, volume: p.volume }) + ")");
+      check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+}
+
+if (section("fish voice gender")) {
+  console.log("Fish Audio's own tags say which voices are female or male");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, `
+      window.__ttsList = [{ id: "t1", name: "Fish here", provider: "fish_audio", model: "s2.1-pro", is_default: true, has_api_key: true }];
+      window.__settings.ttsConnection = "t1";
+      window.__voiceList = [{ id: "f1", name: "Halden" }, { id: "f2", name: "Orrin" }, { id: "f3", name: "Mirelle" }, { id: "f4", name: "Tobin" }, { id: "f5", name: "Old king" }, { id: "f6", name: "Garrow", description: "Speaks softly to his daughter, a girl of nine" }, { id: "f7", name: "Bram", description: "For the woman at the bar" }];
+      window.__fishTags = { f1: ["male", "calm"], f2: ["male"], f3: ["female", "soft"], f4: ["male"], f6: ["male"] };
+      window.__settings.cast = window.__settings.cast.map((m) => (m.id === "a" ? Object.assign({}, m, { gender: "female", voices: {} }) : m));
+    `);
+    await page.evaluate(() => { window.__clipMs = 100; window.__synth = []; });
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    await page.locator('.af-person[data-person="a"] .af-person-head').click();
+    await page.waitForTimeout(1200);
+    const names = await page.evaluate(() => Array.from(document.querySelectorAll('.af-person[data-person="a"] select option')).map((o) => o.textContent).filter((t) => /Halden|Orrin|Mirelle|Tobin|Old king|Garrow/.test(t)).slice(0, 6));
+    check(names.join("|") === "Halden (male)|Orrin (male)|Mirelle (female)|Tobin (male)|Old king (male)|Garrow (male)", size.name + ": the list of voices says which is which (" + names.join(", ") + ")");
+    const asked = await page.evaluate(() => (window.__sent.find((x) => x.type === "fish_tags") || {}).ids);
+    check(JSON.stringify(asked) === JSON.stringify(["f1", "f2", "f3", "f4", "f6", "f5", "f7"]), size.name + ": every voice is looked up, those whose own words do not say it first (" + JSON.stringify(asked) + ")");
+    await toTab(page, "stage");
+    await page.waitForTimeout(150);
+    await pressMessage(page);
+    await page.waitForFunction(() => (window.__synth || []).some((b) => /You are late/.test(b.text || "")), null, { timeout: 10000 }).catch(() => {});
+    const voice = await page.evaluate(() => ((window.__synth || []).find((b) => /You are late/.test(b.text || "")) || {}).voice);
+    check(voice === "f3" || voice === "f7", size.name + ": a woman with no voice yet gets a female voice (" + voice + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
 }
 
 if (section("proxy note")) {

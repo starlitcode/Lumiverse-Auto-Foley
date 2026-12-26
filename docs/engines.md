@@ -227,7 +227,7 @@ Corin Ashdale's connection is Fish Audio with S2.1 Pro saved in Lumiverse. Fish 
 - On OpenRouter, **What this model runs** offers only the engine of the model's maker: ElevenLabs for `elevenlabs/`, Fish Audio for `fish-audio/` and Gemini for `google/`. A model from any other maker is not used.
 - A setting is sent the way the engine you picked takes it. If the voice service does not accept one for that model, the Log says what it answered.
 - If the voice service does not know the model, such as for a mistake in the ID, the Log names the model and says to check its spelling or empty the box.
-- Fish Audio gives no error for a name it does not know. It reads the line with S2.1 Pro instead. So on Fish Audio, check the spelling against Fish Audio's own list.
+- Fish Audio gives no error for a name it does not know. It reads the line with S3 Pro instead, and charges for S3 Pro. So on Fish Audio, check the spelling against Fish Audio's own list.
 - **What this model runs** is saved for each provider and model name. It lists only the engines that provider can run.
 - **Debug info** says when a connection's model was typed in Auto Foley, and which model Lumiverse has.
 - **Chatterbox server (direct)** has no box. The server picks which model runs.
@@ -244,13 +244,16 @@ Corin Ashdale's connection is Fish Audio with S2.1 Pro saved in Lumiverse. Fish 
 
 ### Fish Audio
 
-- Pick **S2.1 Pro**, **S2 Pro** or **Drama 3** on the connection for voice tags. For **S3 Pro**, which Lumiverse does not list yet, type `s3-pro`. See [A model Lumiverse does not list](#a-model-lumiverse-does-not-list).
+- Fish Audio recommends **S3 Pro**, its newest model. Lumiverse does not list it yet, so type `s3-pro` under **Or type a model ID**. **S2.1 Pro**, **S2 Pro** and **Drama 3** can be picked on the connection. See [A model Lumiverse does not list](#a-model-lumiverse-does-not-list).
 - Fish reads free tags in square brackets, such as `[out of breath]`.
 - Fish Audio's guide says a tag for how the words are said works best at the start of the sentence it is for, with one main feeling for each sentence.
 - So on a line of several sentences, Auto Foley puts that tag again at the start of each sentence that has none of its own. `[half asleep] The lantern is out. Stay close.` is sent as `[half asleep] The lantern is out. [half asleep] Stay close.`
 - A sentence with its own tag starts a new way of speaking for the sentences after it.
 - Sounds and pauses, such as `[sighs]` or `[short pause]`, happen once and are never repeated.
-- S1 does not act, so Auto Foley does not use it. Fish Audio is retiring it.
+- `s3-pro-free` is S3 Pro at no charge, for testing, with limits on how much you use it. It takes the place of the older `s2.1-pro-free`.
+- Fish Audio's free models take no speed and no volume. A line sent with either is refused. So on those models, Auto Foley hides **Speed** and **Volume (decibels)** and does not send them.
+- On S3 Pro, Fish Audio sets how the voice varies and how a long line is split. It takes a value for **Temperature**, **Top P** and **Repetition penalty**, but the audio does not change. So those three, **Part length** and **Shortest part** are hidden on S3 Pro.
+- S1 does not act, so Auto Foley does not use it. Fish Audio retires it on December 31, 2026.
 - Fish Audio's docs say latency `normal` gives the best quality, and `balanced` is used when none is sent. Lumiverse shows `normal` as the default, but sends a latency only when one is saved on the connection. So Auto Foley always asks for `normal`.
 - Auto Foley also asks for WAV, which Fish's docs call its highest quality. WAV is not compressed, so the audio is exactly as Fish made it.
 - A **Fish Audio direction** saved on the connection in Lumiverse is not used. Each person's own direction, in the Cast tab, is used instead.
@@ -258,11 +261,17 @@ Corin Ashdale's connection is Fish Audio with S2.1 Pro saved in Lumiverse. Fish 
 
 #### Drama 3
 
-- Fish Audio's docs name the model `drama-3`. A name Fish does not know, such as `drama-3-preview`, is read with S2.1 Pro, and Fish gives no error.
+- Fish Audio's docs name the model `drama-3`. A name Fish does not know, such as `drama-3-preview`, is read with S3 Pro, and Fish gives no error.
 - Lumiverse lists Drama 3 as `drama-3-preview`. So when **Drama 3** is picked, Auto Foley asks Fish for `drama-3`.
 - Lumiverse adds **Fish Audio direction** only for the model names on its own list. For Drama 3, Auto Foley puts the direction at the start of each line instead, as a tag, the same way Lumiverse does for the others.
 
 ### Gemini
+
+On Google Vertex:
+
+- Google runs Gemini 3.8 TTS on Vertex only in the regions `global`, `us` and `eu`. A region is where Google's computers are.
+- A new Vertex TTS connection in Lumiverse starts with **Region** set to `us-central1`, so its lines can fail. Set **Region** to `global` on the connection. Of the three, it is the only one Lumiverse lists.
+- The Settings tab and **Check my setup** say so when a Vertex connection has another region.
 
 Gemini 3.8:
 
@@ -276,22 +285,25 @@ Gemini 3.8:
 
 Gemini 2.5 and 3.1:
 
-- Google shuts down the Gemini 2.5 and 3.1 TTS models on December 18, 2026, so Auto Foley does not use them. Pick Gemini 3.8 Flash TTS instead.
+- Google is retiring these TTS models, so Auto Foley does not use them. Pick Gemini 3.8 Flash TTS instead.
+- On Google AI Studio, Google set December 18, 2026 as their end.
+- On Google Cloud, which is Vertex, they end during 2027: Gemini 3.1 Flash TTS on February 28, and Gemini 2.5 Flash TTS and 2.5 Pro TTS on June 15.
 
 ### Through OpenRouter
 
-An **OpenRouter TTS** connection in Lumiverse can run ElevenLabs, Fish Audio and Gemini models. Auto Foley reads their tags the same as on a direct connection.
+An **OpenRouter TTS** connection in Lumiverse can run ElevenLabs, Fish Audio, Gemini and Chatterbox models. Auto Foley reads their tags the same as on a direct connection.
 
 | Model on OpenRouter | Engine |
 | --- | --- |
 | `elevenlabs/eleven-v4`, `elevenlabs/eleven-v4-turbo`, `elevenlabs/eleven-v3`, `elevenlabs/eleven-v3-conversational` | ElevenLabs v3 or v4 |
-| `fish-audio/s3-pro`, `fish-audio/s3-pro:free`, `fish-audio/s2.1-pro`, `fish-audio/s2.1-pro-free`, `fish-audio/s2-pro`, `fish-audio/drama-3` | Fish Audio |
+| `fish-audio/s3-pro`, `fish-audio/s3-pro:free`, `fish-audio/s2.1-pro`, `fish-audio/s2.1-pro-free:free`, `fish-audio/s2-pro`, `fish-audio/drama-3` | Fish Audio |
 | `google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts` | Gemini 3.8 |
+| `resembleai/chatterbox-turbo` | Chatterbox-Turbo |
 
-- OpenRouter's other voice models do not act, so Auto Foley does not use them.
+- Auto Foley does not use OpenRouter's other voice models.
 - Lumiverse sends OpenRouter only the text, the voice, the speed and, on Gemini 3.8, the style. So through OpenRouter, Stability, Similarity, Speed, Language and Fish Audio's own settings are not shown, since they cannot be sent. Big moments only let the audience cheer.
 - A person's **More settings** has **Gemini style**, for Gemini 3.8, and **Fish Audio direction**, for Fish Audio. OpenRouter does not pass the direction on, so Auto Foley writes it at the start of each of their lines, as a tag.
-- Each model has its own voices on OpenRouter. ElevenLabs has 21, such as `george`, `sarah` and `river`. Gemini has its 30. Auto Foley picks from the model's own list.
+- Each model has its own voices on OpenRouter. ElevenLabs has 21, such as `george`, `sarah` and `river`. Gemini has its 30. Chatterbox-Turbo has one, so everyone who speaks through it sounds the same. Auto Foley picks from the model's own list.
 - Fish Audio on OpenRouter has no list of voices. Type a Fish Audio voice ID under **Or type a voice name or ID** in the Cast tab. With none, the voice saved on the connection in Lumiverse is used.
 
 ### Chatterbox
@@ -316,6 +328,7 @@ Or use the server without a Lumiverse connection:
 - It needs the **CORS proxy** permission, which lets Auto Foley reach a server outside Lumiverse, through Lumiverse.
 
 - Chatterbox-Turbo knows nine tags: `[clear throat]`, `[sigh]`, `[shush]`, `[cough]`, `[groan]`, `[sniff]`, `[gasp]`, `[chuckle]` and `[laugh]`. It reads English only.
+- Chatterbox-Nano is a smaller model built the same way as Turbo. It takes the same kind of tags, so a connection or model with "nano" in its name is used as Turbo.
 - Chatterbox-Multilingual takes no tags, so Auto Foley does not use it. A connection with "multilingual" in its name is taken to run it.
 - A model named for one that takes no tags, such as `kokoro` or `xtts-v2`, is never read as Chatterbox-Turbo or OmniVoice, even when picked under **What this connection runs**. Neither is a connection to OpenAI's own service, `api.openai.com`.
 - A server can be set to answer to OpenAI's model names, such as `tts-1`. On a server of your own, a pick under **What this connection runs** is trusted with such a name. Auto Foley cannot see which model the server runs, so check that it runs Chatterbox-Turbo or OmniVoice.
@@ -357,7 +370,7 @@ Of the models OpenVox runs, two act:
 
 ### Cartesia
 
-Cartesia is a voice service with its own key. In Lumiverse, add a TTS connection with the **Cartesia** provider, and pick a Sonic 3 model, such as `sonic-3.6`.
+Cartesia is a voice service with its own key. In Lumiverse, add a TTS connection with the **Cartesia** provider, and pick a Sonic 3 model, such as `sonic-3.6`, Cartesia's newest. `sonic-preview` works too. It is the version Cartesia is still testing, and it can change at any time.
 
 - Cartesia reads one tag in the text, `[laughter]`.
 - It takes one feeling for a whole line, from a list of 58, such as `calm`, `anxious` or `sarcastic`. The Director writes it as a tag at the start of a line. Auto Foley takes it out of the text and sends it beside the line.
@@ -379,7 +392,7 @@ Lumiverse sends back only the audio with no price. Auto Foley counts what it sen
 - Now playing says how many characters were sent for new audio in the message, such as "Voice: 1,240 characters, about 0.037."
 - Lines played from saved audio send nothing, so they add nothing.
 - The count includes the tags in each line, since a voice service counts them too.
-- At 0, which is the default, the characters are counted with no cost.
+- At 0, which is the default, the characters are counted with no cost. Leave it at 0 for a free voice.
 - ElevenLabs and Fish Audio charge by the text, so the cost is close. Gemini charges for the audio it sends back, so for Gemini it is only a rough guide.
 
 ## Proxies
@@ -442,7 +455,7 @@ A voice service can now and then send back a line with little or no voice in it,
 ### When your connection does not show
 
 1. Open **Connections** in Lumiverse, then the **TTS** tab. A key added under the **LLM** tab is not a TTS connection.
-2. Check that the connection's provider is ElevenLabs, Fish Audio, Google Gemini, Google Vertex, OpenRouter or OpenAI TTS.
+2. Check that the connection's provider is ElevenLabs, Fish Audio, Google Gemini, Google Vertex, OpenRouter, Cartesia, OpenVox or OpenAI TTS.
 3. Open Auto Foley's **Settings** tab again. It reads the list each time the tab opens.
 4. If it still does not show, build **Debug info** with **Permissions, browser and screen** turned on. It lists the service and model of every TTS connection Lumiverse sent, and whether Auto Foley can use each one. It never lists their names. See [Reporting a problem](getting-started.md#reporting-a-problem).
 

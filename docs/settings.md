@@ -244,6 +244,18 @@ The tracker labels are: location, place, time, date, day, weather, season, mood,
 - A pattern can be written as `/pattern/flags`, a regular expression (a code for matching text). A pattern that could freeze Auto Foley, or that matches nothing, is not used, and the box says why.
 - **Use defaults** puts the built-in patterns back. It asks first.
 
+## Lumiverse's own voice settings
+
+Auto Foley does its own reading, so most of the settings on Lumiverse's Voice settings tab do not change it:
+
+- **Enable text-to-speech** can stay on. Auto Foley works either way.
+- **Auto-play responses** needs to be off while **Autoplay new replies** is on, or each reply is read twice. Auto Foley warns when both are on.
+- **Connection** is the one Auto Foley uses, until you pick another under **TTS connection**.
+- **Speed**, **Volume** and the separate narrator voice are not used. Auto Foley has the Cast tab and the Mixer for those.
+- **Speech detection** is not used. Auto Foley has the same choices under **Reading messages**.
+
+Lumiverse's own play button on a message still reads it in Lumiverse's way. The headphones button is Auto Foley's.
+
 ## Quoted, asterisked and undecorated text
 
 Auto Foley sorts the text of a message into five kinds. Each kind has a choice under **Reading messages** in the Settings tab. Three of them are the same choices as **Speech detection** in Lumiverse's own Voice settings, but Auto Foley keeps its own, so the two can differ. **Text in parentheses** and **Text in backticks** are Auto Foley's own. Lumiverse's out-of-character notes have a choice of their own too, and so do boxes drawn with HTML. See [Out-of-character notes](#out-of-character-notes) and [Text in boxes](#text-in-boxes).

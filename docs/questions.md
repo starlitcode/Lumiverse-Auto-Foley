@@ -10,7 +10,7 @@ The `staging` version. Lumiverse comes in two versions: `staging` gets fixes and
 
 **What do I need before I start?**
 
-A TTS connection in Lumiverse (TTS means text to speech: a service that turns text into a voice). Its model has to be one that acts, such as Eleven v3, Fish Audio S2.1 Pro or Gemini 3.8 Flash TTS. See [Getting started](getting-started.md#steps).
+A TTS connection in Lumiverse (TTS means text to speech: a service that turns text into a voice). Its model has to be one that acts, such as Eleven v4, Fish Audio S3 Pro or Gemini 3.8 Flash TTS. See [Getting started](getting-started.md#steps).
 
 **Where is Auto Foley in Lumiverse?**
 
@@ -35,6 +35,14 @@ No. The key stays on your TTS connection in Lumiverse. Auto Foley only asks for 
 **Does it replace Lumiverse's own TTS?**
 
 Yes. It reads messages with its own player and its own settings. See [It replaces Lumiverse's own TTS](../README.md#it-replaces-lumiverses-own-tts).
+
+**Do Lumiverse's own Voice settings change anything?**
+
+Mostly no. Auto Foley only takes the connection from them, until you pick another. Turn off Lumiverse's **Auto-play responses** while **Autoplay new replies** is on, or each reply is read twice. See [Lumiverse's own voice settings](settings.md#lumiverses-own-voice-settings).
+
+**Why do lines fail on my Google Vertex connection?**
+
+Check its **Region** in Lumiverse. It starts at `us-central1`, and Google does not run Gemini 3.8 TTS there. Set it to `global`. See [Gemini](engines.md#gemini).
 
 **Can another extension use Auto Foley's voices?**
 
@@ -94,11 +102,11 @@ Nobody had picked a voice for them, so Auto Foley gave them one from your connec
 
 **Why did a woman get a man's voice, when her Voice type is Female?**
 
-The voice list gave no gender for that voice. Fish Audio's list never says whether a voice is male or female, and nor do voices on your own computer. Auto Foley then reads it from the voice's own name and description, and a voice that says neither can be picked for anyone. Pick the voice yourself on her card. See [How people join](cast.md#how-people-join).
+Auto Foley could not tell that the voice is a man's. This can happen with a voice on your own computer, or a private voice of yours on Fish Audio. A voice it cannot tell can be picked for anyone. Pick the voice yourself on her card. See [Male and female voices](cast.md#male-and-female-voices).
 
 **How does Auto Foley know whether a voice is male or female?**
 
-From the voice list. ElevenLabs, Gemini and Cartesia say it for each voice. Fish Audio does not, so Auto Foley reads the voice's own name and description, such as "young woman, warm", "gruff old king" or "deep male voice". Words such as woman, girl, mother, man, boy and father count, and the same words in several other languages, such as 女声 or 男性. This is the voice's information on Fish Audio, not your **Acting notes**. A voice you made yourself on Fish Audio has the name and description you typed when you made it. If they say neither, you can give the voice a name that says it, such as "Mira (woman)", or pick the voice yourself. Auto Foley does not listen to the voice. See [How people join](cast.md#how-people-join).
+From the voice list on ElevenLabs, Gemini and Cartesia. On Fish Audio, from the tags on the voice's public page. When neither says it, from the voice's own name and description, such as "deep male voice". This is the voice's information, not your **Acting notes**. For a private voice of your own, give it a name that says it, such as "Mira (woman)", or pick the voice yourself. Auto Foley does not listen to the voice. See [Male and female voices](cast.md#male-and-female-voices).
 
 **Why does a voice sound different than with Lumiverse's own TTS?**
 
@@ -154,6 +162,7 @@ Auto Foley shows only the settings that a person's voice service can use:
 
 - **Each engine has its own settings.** Stability and Similarity are for ElevenLabs. **Gemini style** shows for Gemini 3.8, and **Fish Audio direction** for Fish Audio.
 - **Through OpenRouter, fewer settings show.** Lumiverse sends OpenRouter only the text, the voice, the speed and Gemini's style. So Stability, Similarity, Language, the audio format and Fish Audio's own settings are hidden there.
+- **Some Fish Audio models take fewer settings.** S3 Pro sets Temperature, Top P and a few others by itself, and the free models take no Speed or Volume.
 - **Some settings are under More settings.** Open **More settings** on a person's card in the Cast tab.
 
 See [What each engine can do](engines.md#what-each-engine-can-do) and [Through OpenRouter](engines.md#through-openrouter).
@@ -203,7 +212,7 @@ Yes. The words are sent to the voice as they are written. ElevenLabs, Fish Audio
 
 **Does Auto Foley cost money to install or use?**
 
-No. Auto Foley is free to install and use, and it never charges you. The Director (a second AI model) and the voice can cost money from your own providers. A voice and a model that run on your own computer cost nothing. See [What costs money](costs.md#in-short).
+No. Auto Foley is free to install and use, and it never charges you. The Director (a second AI model) and the voice can cost money from your own providers. Both can also be free: some online providers have free models or a free plan, and a voice and a model on your own computer cost nothing. See [What costs money](costs.md#in-short).
 
 **Does playing a message again cost money?**
 
@@ -211,7 +220,7 @@ No. It plays the saved audio. See [Playing a message again](stage.md#playing-a-m
 
 **How do I spend less?**
 
-Pick a cheaper model for the Director, keep Autoplay off, or turn the Director off. See [Spending less](costs.md#spending-less).
+Pick a free or cheaper model for the Director, keep Autoplay off, or turn the Director off. See [Spending less](costs.md#spending-less).
 
 **Why was one reply paid for twice?**
 
