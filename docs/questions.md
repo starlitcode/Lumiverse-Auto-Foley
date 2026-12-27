@@ -90,7 +90,7 @@ No. Leave **Voice** on **Picked when they first speak**. The first time that per
 
 **Why is a voice I just made not in the list?**
 
-Auto Foley keeps the list of voices until Lumiverse is opened again. Open the person's card and press **Read the list again**. See [Custom Gemini voices](cast.md#custom-gemini-voices).
+Auto Foley keeps the list of voices until Lumiverse is opened again. Open the person's card and press **Refresh voices**. See [Custom Gemini voices](cast.md#custom-gemini-voices).
 
 **Does turning someone off in the floating player turn them off in every chat?**
 

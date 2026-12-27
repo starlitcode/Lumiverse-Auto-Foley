@@ -225,6 +225,7 @@ A tracker inside a tag of its own, such as `<story_state>` … `</story_state>`,
 | --- | --- |
 | A table | `\| Mood \| tired \|` |
 | A status line: a short label and a colon, then a number | `Time: 11:20 PM` |
+| The same with a bold label, when the value starts with the number | `**Health:** 30/40` |
 | A line that starts with an emoji | `📍 The east dock` |
 | A folded block | `<details>` … `</details>` |
 | Text in lenticular brackets | `【Day 4】` |

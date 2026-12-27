@@ -1702,6 +1702,21 @@ function withoutOpenComment(t) {
         return t;
     return t.slice(0, at);
 }
+// Leaves out a tag the reply stopped in the middle of writing, such as
+// <beacon kind="lo, at the very end. With no > it is not a tag to any other
+// rule, and a voice would read its letters. A lone letter counts only at the
+// start of a line or in a closing tag, so "x <y" stays. The same rule as Auto
+// Refine's HALF_TAG.
+function withoutHalfTag(t) {
+    const s = t.replace(/\s+$/, '');
+    const at = s.lastIndexOf('<');
+    if (at < 0 || s.indexOf('>', at) >= 0)
+        return t;
+    const tail = s.slice(at);
+    const attrs = /^<[a-zA-Z][\w-]*(?:[ \t]?:[ \t]?[\w-]*)?(?:\s+(?:[\w:-]+\s*=\s*(?:"[^"<>]*"|'[^'<>]*')\s*)*(?:[\w:-]+\s*(?:=\s*(?:"[^"<>]*|'[^'<>]*)?)?|\/)?)?$/;
+    const half = /^<(?:\/(?:[a-zA-Z][\w:-]*)?|!-?)?$/.test(tail) || (attrs.test(tail) && (/^<[a-zA-Z][\w-]/.test(tail) || /\n$/.test(s.slice(0, at))));
+    return half ? s.slice(0, at) : t;
+}
 // What a message holds that is not meant to be heard. Square brackets go too:
 // left in, a voice engine reads them as voice tags.
 function cleanForVoice(raw, extra, bound, skips) {
@@ -1713,7 +1728,7 @@ function cleanForVoice(raw, extra, bound, skips) {
     // out, so a pattern can match a whole block such as <details>.
     if (skips && skips.length)
         t = leaveOut(t, skips);
-    t = withoutOpenComment(t.replace(/<!--[\s\S]*?-->/g, ' '));
+    t = withoutHalfTag(withoutOpenComment(t.replace(/<!--[\s\S]*?-->/g, ' ')));
     // A picture in Markdown is not read. A link keeps its words and loses its
     // address. An address on its own is read as its site's name, such as
     // "lanternshop.net", since a voice spells the rest out. Punctuation that
@@ -2024,6 +2039,10 @@ const BUILT_IN_SKIPS = [
     // it, such as "Time: 9:40 PM" or "Health: 3 of 5", with no quote marks. It
     // may be in backticks, such as `Fondness: 7%`.
     '^[ \\t]*[-*•`]?[ \\t]*[\\p{L}][\\p{L} ]{0,24}:[ \\t]*[^"“”«»\\n]*\\d[^"“”«»\\n]*$',
+    // The same with its label in bold, such as "**HP:** 40/60". The value starts
+    // with the number and is no sentence, so a line of a play such as
+    // "**Mara:** There are 3 of them." is still read.
+    '^[ \\t]*(?:[-*•][ \\t]*)?[*_]{2,3}[\\p{L}][\\p{L} ]{0,24}(?::[*_]{2,3}|[*_]{2,3}:)[ \\t]*[+-]?\\d(?:[^"“”«»\\n.!?]|\\.\\d)*$',
     // A line that starts with an emoji, such as a location or mood marker.
     '^[ \\t]*\\p{Extended_Pictographic}.*$',
     // Text in lenticular brackets, such as 【Day 2】

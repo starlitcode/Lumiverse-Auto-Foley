@@ -22109,7 +22109,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (cn && !(String(cn.provider || '').toLowerCase() === 'openrouter_tts' && openRouterVoices(String(first.model || cn.model || '')))) {
         const said = el('<p class="af-note" role="status" hidden></p>');
         const row = el('<div class="af-row"></div>');
-        const again = button('Read the list again', async () => {
+        const again = button('Refresh voices', async () => {
           again.disabled = true;
           busyLine(said, 'Reading the voices…');
           const model = pickOf(m, cn).model || cn.model;

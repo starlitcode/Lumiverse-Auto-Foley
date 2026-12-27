@@ -8866,7 +8866,7 @@ if (section("own gemini voices")) {
     await again.click();
     await page.waitForTimeout(900);
     const after = await list();
-    check(after.groups[0] === "Yours: " + who + " v2 (female), Somebody Else (female)" && after.value === "Kore", size.name + ": Read the list again brings in the new voice and keeps the one picked (" + after.groups[0] + ", " + after.value + ")");
+    check(after.groups[0] === "Yours: " + who + " v2 (female), Somebody Else (female)" && after.value === "Kore", size.name + ": Refresh voices brings in the new voice and keeps the one picked (" + after.groups[0] + ", " + after.value + ")");
     const said = await page.evaluate(() => document.querySelector('.af-person[data-person="a"] [data-af-row="castVoice"] [role=status]').textContent);
     check(said === "The list has 4 voices now.", size.name + ": and says how many there are (" + said + ")");
     const fit = await page.evaluate(() => {

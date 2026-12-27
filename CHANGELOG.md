@@ -14,7 +14,7 @@ _2026-12-27_
 
 - **Custom Gemini voices go to the person they are named after.** Lumiverse now lists the voices you designed or cloned with Google. The first time someone speaks, Auto Foley gives them one of yours only when its name matches theirs. Everyone else gets one of Gemini's own voices, so a voice made for one person does not go to somebody else. See [Custom Gemini voices](docs/cast.md#custom-gemini-voices).
 - **Your own Gemini voices are under a heading of their own.** On a person's card and under **Voices for moods**, they are under **Yours**, and Gemini's are under **Comes with it**.
-- **Read the list again**, under **Voice** on a person's card. It brings in a voice you made after you opened Lumiverse.
+- **Refresh voices**, under **Voice** on a person's card. It brings in a voice you made after you opened Lumiverse.
 
 ### Changed
 
@@ -26,6 +26,8 @@ _2026-12-27_
 
 - **A Gemini voice picked from the list was saved with its gender in its name**, such as "Orus (masculine)". The list now shows (male) or (female), as it does for every other service.
 - **A tracker in a code block that the reply stopped inside was read out loud.** A tracker written as JSON between ` ``` ` marks, with the closing marks missing, was read as story. Now it follows **Text in backticks** in the Settings tab, the same as a finished one.
+- **A status line with a bold label was read out loud**, such as `**HP:** 40/60`. The built-in patterns under **Leave out trackers and status blocks** now cover it. If you changed those patterns, yours stay as they are.
+- **Half a tag at the end of a cut reply was read out loud**, such as `<beacon kind="lo`. Now it is left out.
 - **A voice name typed for OpenRouter was not matched to its list.** Typing "George" now picks the voice `george`.
 
 ---

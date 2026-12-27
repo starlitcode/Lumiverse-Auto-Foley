@@ -89,6 +89,34 @@ describe("what a preset has the model write", () => {
   });
 });
 
+const AIM = "<mill:aim>\n<want>dry flour</want>\n<thoughts>The miller owes me.</thoughts>\n<step>one sack moved</step>\n</mill:aim>";
+const HALVES = ["<beacon", "<beacon ki", "<beacon kind=", '<beacon kind="lo', '<beacon kind="low" to', "<b", "</", "</bea", "<beacon-row", "<ledger:", "<!-"];
+
+describe("a tracker with a block named like thinking in it, and a tag cut in half", () => {
+  test("the story is read, and the tracker is not", () => {
+    for (const t of [STORY + "\n\n" + AIM, STORY + "\n\n" + AIM.replace("\n</mill:aim>", "")]) expect(all(t)).toBe(all(STORY));
+  });
+  for (const half of HALVES) test("half a tag is not read: " + half, () => expect(all(STORY + "\n" + half)).toBe(all(STORY)));
+  test("a long or awkward reply is read quickly", () => {
+    for (const t of ["<beacon ".repeat(6000), '<beacon ' + 'kind="low" '.repeat(6000), '<beacon ' + "a ".repeat(6000)]) {
+      const from = performance.now();
+      box.withoutHalfTag(STORY + "\n" + t);
+      expect(performance.now() - from).toBeLessThan(500);
+    }
+  });
+  test("words after a < that is not a tag are read", () => {
+    for (const t of ["The count was x <y", "if x<y then stop"]) expect(all(t).replace(/\W+$/, "")).toBe(t);
+  });
+});
+
+describe("a status line with a bold label", () => {
+  const heard = (t: string) => (box.splitSegments(t, { skips: box.skipsFor("").list }) as any[]).map((s) => s.text).join(" ");
+  for (const line of ["**HP:** 40/60", "**Oil Left**: 3.5", "- **Fondness:** +7%", "__Rope:__ 12"])
+    test("not read: " + line, () => expect(heard(A + "\n\n" + line)).toBe(A));
+  for (const line of ["**Mara:** There are 3 of them.", "**Mara:** 3 of them left.", "**Mara:** Two, maybe 3"])
+    test("still read: " + line, () => expect(heard(A + "\n\n" + line)).toContain("3"));
+});
+
 describe("dialogue in other languages is speech", () => {
   for (const [name, reply, said] of LANGUAGES)
     test(name, () => {
