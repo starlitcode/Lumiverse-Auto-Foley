@@ -18,6 +18,7 @@ _2026-12-27_
 
 ### Changed
 
+- **A voice you typed in by its ID shows its name** once it is in the list, on the person's card, in the **Voice** list and under **Voices for moods**. There is nothing to pick again.
 - **Fish Audio voices use the gender Lumiverse now gives.** It works for your private voices too, and through a proxy. Auto Foley still checks it against the voice's own name and description, and believes neither when they disagree.
 - The docs match the newest Lumiverse: S3 Pro is in its list, and a new Vertex connection starts in a region that works.
 

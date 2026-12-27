@@ -42,6 +42,7 @@ A custom Gemini voice is one you designed or cloned with Google. They are at the
 - The whole of the shorter name has to match, from the first word. A voice named "Corin" fits Corin Ashdale. A voice named "Corin Vale" does not.
 - Everyone else gets one of Gemini's own voices. You can still pick a custom voice for anyone yourself.
 - On Google Vertex, the custom voices are listed only when the connection's **Region** is `global`.
+- A custom voice you typed in by its ID shows its name once the list has it. You do not have to pick it again.
 - **Read the list again**, under **Voice**, brings in a voice you made after you opened Lumiverse. It is there for every connection whose list comes from the voice service.
 
 ## A card

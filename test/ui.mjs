@@ -8893,6 +8893,44 @@ if (section("own gemini voices")) {
   }
 }
 
+if (section("typed voice gets its name")) {
+  console.log("A voice typed by its ID shows its name once the list has it, for everybody who has it");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, `
+      window.__ttsList = [{ id: "t1", name: "Gemini here", provider: "google_tts", model: "gemini-3.8-flash-tts", is_default: true, has_api_key: true }];
+      window.__settings.ttsConnection = "t1";
+      window.__voiceList = [{ id: "voice_q1", name: "Harbor Low", gender: "MALE" }, { id: "voice_q2", name: "Tin Roof", gender: "FEMALE" }, { id: "Orus", name: "Orus", gender: "masculine" }];
+      const ids = ["a", ...window.__settings.cast.filter((m) => m.id !== "a" && m.kind !== "narrator").map((m) => m.id)].slice(0, 2);
+      window.__two = ids;
+      window.__settings.cast = window.__settings.cast.map((m) => m.id === ids[0] ? Object.assign({}, m, { muted: false, voices: { t1: { voice: "voice_q1", voiceName: "voice_q1", model: "" } }, moodVoices: { t1: { happy: { voice: "voice_q2", voiceName: "voice_q2" } } } })
+        : m.id === ids[1] ? Object.assign({}, m, { muted: false, voices: { t1: { voice: "Orus", voiceName: "Orus (masculine)", model: "" } } }) : m);
+    `);
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    const heads = () => page.evaluate(() => window.__two.map((id) => document.querySelector('.af-person[data-person="' + id + '"] .af-person-name span').textContent).join("|"));
+    const before = await heads();
+    check(before === "voice_q1|Orus (masculine)", size.name + ": before the list is read, a card says what was saved (" + before + ")");
+    await page.locator('.af-person[data-person="a"] .af-person-head').click();
+    await page.waitForTimeout(900);
+    const got = await page.evaluate(() => {
+      const s = document.querySelector('.af-person[data-person="a"] [data-af-row="castVoice"] select');
+      return { value: s.value, shown: s.selectedOptions[0].textContent, ids: [...s.options].filter((o) => /^voice_/.test(o.textContent)).length };
+    });
+    check(got.value === "voice_q1" && got.shown === "Harbor Low" && got.ids === 0, size.name + ": the list shows the voice by its name, still picked (" + JSON.stringify(got) + ")");
+    const after = await heads();
+    check(after === "Harbor Low|Orus", size.name + ": and so does every card with a voice in the list (" + after + ")");
+    await page.waitForTimeout(900);
+    const kept = await page.evaluate(() => {
+      const last = window.__sent.filter((x) => x.settings && x.settings.cast).pop();
+      const m = last && last.settings.cast.find((x) => x.id === "a");
+      return m ? [m.voices.t1.voice, m.voices.t1.voiceName, m.moodVoices.t1.happy.voice, m.moodVoices.t1.happy.voiceName].join("|") : "nothing saved";
+    });
+    check(kept === "voice_q1|Harbor Low|voice_q2|Tin Roof", size.name + ": the names are saved, moods too, and the voices stay the same (" + kept + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("proxy note")) {
   console.log("A connection through a proxy says so in the Settings tab, and a direct one does not");
   for (const size of SIZES) {

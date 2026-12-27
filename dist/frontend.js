@@ -4600,9 +4600,48 @@ export function setup(ctx, overrides) {
             return connId + '\u0001' + String(model || conn.model || '').toLowerCase();
         return connId;
     }
+    // A voice typed by its ID is saved with the ID as its name. Once a list says
+    // what the voice is called, everybody who has it gets the name, on their
+    // card and in their moods, and a voice renamed at the service follows too.
+    function nameVoices(conn, voices) {
+        if (!conn || !voices.length)
+            return;
+        const names = new Map();
+        for (const v of voices)
+            if (v && v.id && v.name)
+                names.set(String(v.id), String(v.name));
+        let changed = false;
+        for (const m of (S.cast || [])) {
+            const pick = pickOf(m, conn);
+            const name = names.get(pick.voice);
+            if (name && name !== pick.voiceName) {
+                setPick(m, conn, { voiceName: name });
+                changed = true;
+                const head = page.querySelector('.af-person[data-person="' + CSS.escape(m.id) + '"] .af-person-name span');
+                if (head && !m.muted && connOf(m) === conn)
+                    head.textContent = name;
+            }
+            const moods = m.moodVoices && m.moodVoices[conn.id];
+            for (const id of Object.keys(moods || {})) {
+                const one = moods[id];
+                const called = one && names.get(one.voice);
+                if (called && called !== one.voiceName) {
+                    moods[id] = { voice: one.voice, voiceName: called };
+                    changed = true;
+                }
+            }
+        }
+        if (changed)
+            save();
+    }
     // `again` asks the service even when a list is kept, and a list that comes
     // back empty leaves the kept one in place.
     async function loadVoices(connId, model, again = false) {
+        const got = await readVoices(connId, model, again);
+        nameVoices(connById(connId), got.voices);
+        return got;
+    }
+    async function readVoices(connId, model, again) {
         if (!connId)
             return { voices: [], why: 'Pick your TTS connection in the Settings tab first.' };
         const key = voiceKey(connId, model);
@@ -23308,7 +23347,7 @@ export function setup(ctx, overrides) {
             }
             const fillVoices = (got) => {
                 const now = pickOf(m, cn);
-                const kept = now.voice === first.voice ? firstLabel : now.voiceName || now.voice;
+                const kept = now.voiceName || now.voice;
                 const opts = [{ id: '', label: noVoiceLabel(m) }].concat(got.voices.map((v) => ({ id: String(v.id), label: String(v.id) === now.voice ? kept : voiceLabel(v), group: voiceGroup(v, got.voices) })));
                 if (now.voice && !opts.some((o) => o.id === now.voice))
                     opts.push({ id: now.voice, label: kept });
@@ -23318,8 +23357,10 @@ export function setup(ctx, overrides) {
             };
             if (cn) {
                 const vModel = pickOf(m, cn).model || cn.model;
-                if (voiceCache[voiceKey(cn.id, vModel)])
+                if (voiceCache[voiceKey(cn.id, vModel)]) {
+                    nameVoices(cn, voiceCache[voiceKey(cn.id, vModel)].voices);
                     fillVoices(voiceCache[voiceKey(cn.id, vModel)]);
+                }
                 else
                     loadVoices(cn.id, vModel).then((got) => {
                         if (vs.isConnected)
