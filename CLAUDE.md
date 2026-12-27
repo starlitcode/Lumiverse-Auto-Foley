@@ -154,8 +154,8 @@ Two skills are available. Load them before starting work.
     is gone is left out of the new text too.
 - A file for the reader to save uses the page's own download, with a type
   that matches its name, as Lumiverse saves its own exports.
-  `ctx.files.download` is not used: Lumiverse's Android app saves those files
-  as their id with `.bin`.
+  `ctx.files.download` is not used: a Lumiverse Android app from before
+  December 13, 2026 saves those files as their id with `.bin`.
 - An update never breaks something that worked in the last one. Before a
   change to shared code is committed:
   - Work out who relies on the old behavior, and which switches lead to it.
@@ -296,9 +296,10 @@ Two skills are available. Load them before starting work.
   its own value so Lumiverse's is not used.
 - A voice picked for someone new matches their **Voice type** by the
   voice's gender. Lumiverse gives one for ElevenLabs, Gemini and Cartesia
-  voices. Lumiverse does not pass on Fish Audio's tags, so the backend reads
-  them from Fish Audio's public voice pages (`fishTags`), with no key. The
-  words of a voice's name and description count too (`voiceGenderFromWords`),
+  voices, and for Fish Audio since December 26, 2026 on `staging`. An older
+  Lumiverse does not pass on Fish Audio's tags, so the backend reads them
+  from Fish Audio's public voice pages (`fishTags`), with no key. The words
+  of a voice's name and description count too (`voiceGenderFromWords`),
   in 14 languages. When the tag and the words disagree, the voice stays
   unknown (`voiceGenderOf`). A word is added only after checking it against
   the tags of many real voices.
@@ -308,9 +309,11 @@ Two skills are available. Load them before starting work.
   or Gemini's "understated" style, Auto Foley sends the provider's choice.
   Within that, it asks for the provider's best quality, such as Fish Audio's
   latency normal and its highest MP3 bitrate, unless that needs a paid plan
-  some readers do not have. No pull request goes to Lumiverse itself. What
-  only Lumiverse can change is said plainly in the docs, and Auto Foley
-  overrides what it can reach.
+  some readers do not have. What only Lumiverse can change is said plainly
+  in the docs, and Auto Foley overrides what it can reach. The owner makes
+  pull requests to Lumiverse for faults that affect everyone, never for one
+  extension or for a proxy. Auto Foley keeps working on a Lumiverse without
+  them.
 - Auto Foley is only for models that act out tags. It speaks through a TTS
   connection in Lumiverse, with Lumiverse's own `/api/v1/tts/synthesize`
   route. Lumiverse keeps every speech key.
@@ -332,10 +335,13 @@ Two skills are available. Load them before starting work.
   Lumiverse sends OpenRouter only the text, the voice, the speed and, on
   Gemini 3.8, the style, so the other engine settings are hidden there.
   Voices come from the model's own list, `openRouterVoices`, taken from
-  OpenRouter's model pages, since Lumiverse lists the same few voices for
-  every OpenRouter model.
+  OpenRouter's model pages, since a Lumiverse from before December 26, 2026
+  lists the same few voices for every OpenRouter model.
 - Gemini 3.8 TTS on Vertex runs only in `global`, `us` and `eu`. Lumiverse
-  starts a Vertex connection at `us-central1`, so `vertexRegionNote` warns.
+  started a Vertex connection at `us-central1` until December 26, 2026, and
+  connections saved before still have it, so `vertexRegionNote` warns.
+- Since that date, a Gemini connection's voices start with the reader's own
+  custom voices, with ids that begin with `voice_`.
 - Fish Audio's free models (`-free`) refuse a speed or a volume, and S3 Pro
   takes sampling and chunk values with no effect. `fishFree` and
   `fishSetsItself` hide those rows, and a free model is sent neither speed
@@ -942,6 +948,11 @@ Replies to the owner are plain, and never contradict themselves.
   - credit the pull request as the changelog rules say;
   - leave closing it, and any reply to it, to the owner unless asked.
 
+- A pull request the owner makes to someone else's project, Lumiverse
+  included, is written the way that project's creator writes. Read their
+  contribution rules, use their template as it is, and copy the form of their
+  own commit subjects, code and comments. The rules in this file about
+  comments and wording do not apply there. Leave out "generated with" lines.
 - Never reveal anything personal the owner shares: email addresses,
   locations, IP addresses, chat conversations, persona names or character
   names. Not in code, tests, docs, the changelog, commit messages, pull
