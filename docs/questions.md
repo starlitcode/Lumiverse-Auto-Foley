@@ -82,11 +82,11 @@ Open the **Cast** tab, open their card, and pick a **Voice**. Press **Hear a sam
 
 **Can I use a voice I made or cloned?**
 
-Yes. On the Cast tab, type its name or ID in the **Voice** box and leave the box. A voice the list does not show is sent as you typed it. See [A card](cast.md#a-card).
+Yes. Open the person's card on the Cast tab and look under **Voice**. Gemini voices you made are at the top of the list, under **Yours**. If yours is not in the list, type its name or ID under **Or type a voice name or ID**, and it is sent as you typed it. See [Custom Gemini voices](cast.md#custom-gemini-voices).
 
 **Do I have to pick a voice for everyone in the cast?**
 
-No. Leave **Voice** on **Picked when they first speak**. The first time that person speaks, Auto Foley picks one of your connection's voices that nobody else in the cast uses. It looks for one that matches their **Voice type**, and their **Acting notes** when the voice list has descriptions. The voice is saved on their card, and you can change it. This works for people you add and people the AI adds. The narrator is different: with no voice picked, the narrator uses the connection's own voice. See [How people join](cast.md#how-people-join).
+No. Leave **Voice** on **Picked when they first speak**. The first time that person speaks, Auto Foley picks one of your connection's voices that nobody else in the cast uses. It looks for one that matches their **Voice type**, and their **Acting notes** when the voice list has descriptions. A Gemini voice you made goes by itself only to the person it is named after. The voice is saved on their card, and you can change it. This works for people you add and people the AI adds. The narrator is different: with no voice picked, the narrator uses the connection's own voice. See [How people join](cast.md#how-people-join).
 
 **Why is a voice I just made not in the list?**
 
@@ -106,11 +106,26 @@ Nobody had picked a voice for them, so Auto Foley gave them one from your connec
 
 **Why did a woman get a man's voice, when her Voice type is Female?**
 
-Auto Foley could not tell that the voice is a man's. This can happen with a voice on your own computer, or a private voice of yours on Fish Audio. A voice it cannot tell can be picked for anyone. Pick the voice yourself on her card. See [Male and female voices](cast.md#male-and-female-voices).
+Auto Foley could not tell that the voice is a man's. This can happen with a voice on your own computer, or one with no gender in its tags, name or description. A voice it cannot tell can be picked for anyone. Pick the voice yourself on her card. See [Male and female voices](cast.md#male-and-female-voices).
 
 **How does Auto Foley know whether a voice is male or female?**
 
-From the voice list on ElevenLabs, Gemini, Cartesia and Fish Audio. When the list does not say it, from the voice's own name and description, such as "deep male voice". This is the voice's information, not your **Acting notes**. For a private voice of your own, give it a name that says it, such as "Mira (woman)", or pick the voice yourself. Auto Foley does not listen to the voice. See [Male and female voices](cast.md#male-and-female-voices).
+From the voice list on ElevenLabs, Gemini, Cartesia and Fish Audio. When the list does not say it, from the voice's own name and description, such as "deep male voice". This is the voice's information, not your **Acting notes**. For a voice you made, use a word such as "woman", "man", "her" or "his" in its name or description, or pick the voice yourself. Auto Foley does not listen to the voice. See [Male and female voices](cast.md#male-and-female-voices).
+
+**Why does Auto Foley show (male) or (female) on my Gemini voice when Lumiverse does not?**
+
+Lumiverse shows only what Google sends, and Google can leave the gender out for a voice you made. Auto Foley then works it out from the voice's name and description. Nothing is wrong with the voice. See [Male and female voices](cast.md#male-and-female-voices).
+
+**What is the difference between a voice's description and Gemini style?**
+
+- **The description** is who is talking. You write it once in Google AI Studio when you make the voice, and it sets the age, the accent and how low the voice is. To change it, you make the voice again.
+- **Gemini style** is how they talk. You write it on their card, under **More settings**. It is sent with every line, and you can change it at any time.
+
+Keep the two from disagreeing. A quiet voice with a style that asks for shouting can sound odd. See [With a custom voice](writing.md#with-a-custom-voice).
+
+**Does Auto Foley change or replace a voice's description?**
+
+No. The description is part of the voice, and Google uses it on its own side. Auto Foley only reads it, to tell male from female and to match one of the service's own voices to someone new. The Director does not see it, so write how a person acts in their **Acting notes**. See [Writing for each voice engine](writing.md).
 
 **Why does a voice sound different than with Lumiverse's own TTS?**
 
