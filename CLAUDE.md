@@ -178,6 +178,8 @@ Two skills are available. Load them before starting work.
   presets, when the owner has passed any on, through all three: whole, cut at
   several places, with either tag missing, first, last and in the middle. The
   presets' own words never go in the repository.
+- A code block left open at the end of a reply counts as a finished one
+  (`closeOpenFence`). It is the same rule as Auto Refine's `OPEN_FENCE`.
 - A blank Braille character, U+2800, between words is a space: some presets
   have the model write one for every space. German and Czech close a
   quotation with the mark that opens one in English, and `evenMarks` turns
@@ -341,7 +343,12 @@ Two skills are available. Load them before starting work.
   started a Vertex connection at `us-central1` until December 26, 2026, and
   connections saved before still have it, so `vertexRegionNote` warns.
 - Since that date, a Gemini connection's voices start with the reader's own
-  custom voices, with ids that begin with `voice_`.
+  custom voices, with ids that begin with `voice_` (`ownGeminiVoice`). One is
+  made for one person, so `pickVoiceFor` gives it by itself only to somebody
+  whose name it has (`voiceNameFit`), and never scores it against the others.
+  The check "own gemini voices" guards this.
+- The gender Lumiverse gives a Fish Audio voice is Fish Audio's tag. It is
+  kept as a tag, so `voiceGenderOf` checks it against the voice's own words.
 - Fish Audio's free models (`-free`) refuse a speed or a volume, and S3 Pro
   takes sampling and chunk values with no effect. `fishFree` and
   `fishSetsItself` hide those rows, and a free model is sent neither speed

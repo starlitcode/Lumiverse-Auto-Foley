@@ -1678,6 +1678,21 @@ function stripThinking(text, extra, bound) {
 // Stands for a line break or the end of a block in cleanForVoice until the
 // tags are gone. It is a character a reply does not hold.
 const BLOCK_END = '\uE010';
+// Closes a code block that was left open at the end of a reply that stopped
+// inside it, such as a tracker written as JSON, so it counts as one. It has to
+// open on a line of its own with something before it. With an empty line in it
+// the words after that line may be story, so it is closed then only when its
+// opening line names a kind of data. The same rule as Auto Refine's OPEN_FENCE.
+function closeOpenFence(t) {
+    const at = t.lastIndexOf('```');
+    if (at < 0 || t.split('```').length % 2)
+        return t;
+    const tail = t.slice(at + 3);
+    if (!/\S[ \t]*\r?\n\s*$/.test(t.slice(0, at)))
+        return t;
+    const data = /^(?:json[c5]?|ya?ml|xml|html?|toml|ini|csv|css|js|ts)[ \t]*\r?\n/.test(tail);
+    return data || (/^[\w+-]*[ \t]*\r?\n/.test(tail) && !/\n[ \t]*\r?\n/.test(tail)) ? t + '\n```' : t;
+}
 // Leaves out a comment that was never closed, at the end of a reply that
 // stopped inside it. It counts only with something before it, so one at the
 // start never hides the story after it.
@@ -1714,7 +1729,8 @@ function cleanForVoice(raw, extra, bound, skips) {
     // after the opening ```, such as ```text, names the kind of block and is
     // not read. Each line of a block is a span of its own, so in a block of
     // messages each one can have its own speaker.
-    t = t.replace(/```(?:[A-Za-z0-9_+-]*[ \t]*\n)?([\s\S]*?)```/g, (_m, body) => {
+    // A block left open at the end is closed first, so it counts as one.
+    t = closeOpenFence(t).replace(/```(?:[A-Za-z0-9_+-]*[ \t]*\n)?([\s\S]*?)```/g, (_m, body) => {
         const lines = body.split('\n').map((l) => l.trim()).filter((l) => l);
         return lines.length ? '\n' + lines.map((l) => TICK_OPEN + l + TICK_CLOSE).join('\n') + '\n' : ' ';
     });

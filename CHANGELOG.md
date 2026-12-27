@@ -24,6 +24,7 @@ _2026-12-27_
 ### Fixed
 
 - **A Gemini voice picked from the list was saved with its gender in its name**, such as "Orus (masculine)". The list now shows (male) or (female), as it does for every other service.
+- **A tracker in a code block that the reply stopped inside was read out loud.** A tracker written as JSON between ` ``` ` marks, with the closing marks missing, was read as story. Now it follows **Text in backticks** in the Settings tab, the same as a finished one.
 - **A voice name typed for OpenRouter was not matched to its list.** Typing "George" now picks the voice `george`.
 
 ---
