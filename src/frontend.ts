@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.37.0';
+const VERSION = '1.38.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -425,9 +425,10 @@ function proxyNote(conn: any): string {
   return 'This connection goes through ' + host + ', not straight to ' + svc.name + '. A proxy may drop some settings, so if a voice sounds off, compare it on a direct connection.';
 }
 
-// Google serves Gemini 3.8 TTS on Vertex in global, us and eu only. A new
-// Vertex connection in Lumiverse starts at us-central1, and of the three its
-// Region list has only global. With no region saved, Lumiverse uses global.
+// Google serves Gemini 3.8 TTS on Vertex in global, us and eu only, and of
+// the three Lumiverse's Region list has only global. A connection saved while
+// Lumiverse started them at us-central1 still has that region. With no
+// region saved, Lumiverse uses global.
 function vertexRegionNote(conn: any): string {
   if (!conn || String(conn.provider || '').toLowerCase() !== 'google_vertex_tts') return '';
   const region = String((conn.metadata && conn.metadata.vertex_region) || '').trim();
@@ -1873,8 +1874,32 @@ function voiceGenderOf(v: any): '' | 'female' | 'male' | 'neutral' {
 }
 // A voice as a list shows it: its name, and its gender when it has one.
 function voiceLabel(v: any): string {
-  const g = (v && v.gender) || voiceGenderOf(v);
+  const g = voiceGenderOf(v);
   return String((v && (v.name || v.id)) || '') + (g ? ' (' + g + ')' : '');
+}
+// A custom Gemini voice of the reader's own, designed or cloned with Google.
+// Lumiverse lists these before Gemini's 30 stock voices.
+function ownGeminiVoice(v: any): boolean {
+  return /^voice(?:key)?_/.test(String((v && v.id) || ''));
+}
+// The heading a voice goes under in a list that has custom Gemini voices.
+// Other lists do not say which voices are the reader's own.
+function voiceGroup(v: any, list: any[]): string {
+  return list.some(ownGeminiVoice) ? (ownGeminiVoice(v) ? 'Yours' : 'Comes with it') : '';
+}
+// How well a voice's name fits one of a person's names: how many words they
+// share from the first one on, or 0. The whole of the shorter name has to
+// match, so Tobias fits Tobias Wren, and Tobias Hale does not.
+function voiceNameFit(voiceName: string, names: string[]): number {
+  const words = (t: string) => String(t || '').normalize('NFC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+  const a = words(voiceName);
+  let best = 0;
+  for (const n of names) {
+    const b = words(n);
+    const least = Math.min(a.length, b.length);
+    if (least > best && a.slice(0, least).join(' ') === b.slice(0, least).join(' ')) best = least;
+  }
+  return best;
 }
 // The words of a description worth matching, such as gravelly or young.
 const DESCRIBE_SKIP = new Set(['and', 'the', 'a', 'an', 'with', 'of', 'voice', 'delivery', 'sounds', 'sound', 'very', 'bit', 'little']);
@@ -4597,26 +4622,36 @@ export function setup(ctx: Ctx, overrides?: any) {
   // more settles once each voice has all that is known about it.
   type VoiceList = { voices: any[]; why: string; more?: Promise<void> };
   const voiceCache: Record<string, VoiceList> = {};
-  // Lumiverse passes on a Fish Audio voice's name and description, and not
-  // its tags, where Fish Audio says female or male. They are read from Fish
-  // Audio's public page for the voice, which needs no key. A voice of one's
-  // own that is private has no public page, so its words are all there is. A
-  // connection that goes through a proxy is left alone.
+  // Lumiverse passes on only the female or male tag of a Fish Audio voice.
+  // The others, such as calm or young, help match a voice to how a person
+  // sounds. They are read from Fish Audio's public page for the voice, which
+  // needs no key. A private voice has no public page. A connection that goes
+  // through a proxy is left alone.
   async function addFishTags(conn: any, voices: any[]): Promise<void> {
-    if (!conn || String(conn.provider || '').toLowerCase() !== 'fish_audio' || proxyNote(conn)) return;
+    if (!conn || String(conn.provider || '').toLowerCase() !== 'fish_audio') return;
+    // The gender Lumiverse gives is Fish Audio's tag, which is often made by
+    // a machine. Kept as a tag, it is checked against the voice's own words.
+    for (const v of voices) {
+      const g = voiceGender(v && v.gender);
+      if (g) {
+        v.tags = [g];
+        v.gender = '';
+      }
+    }
+    if (proxyNote(conn)) return;
     // Every voice is looked up, since a description can name somebody else,
     // such as who the voice is talking to. Those whose words say nothing go
     // first, in case the time runs out.
-    const bare = voices.filter((v: any) => v && v.id && !Array.isArray(v.tags) && !voiceGender(v.gender));
+    const bare = voices.filter((v: any) => v && v.id);
     const ask = bare.filter((v: any) => !voiceGenderOf(v)).concat(bare.filter((v: any) => voiceGenderOf(v)));
     if (!ask.length) return;
     try {
       const got = await rpc({ type: 'fish_tags', ids: ask.map((v: any) => String(v.id)) }, 8000);
       const tags = (got && got.tags) || {};
       for (const v of ask) if (Array.isArray(tags[v.id])) v.tags = tags[v.id];
-      if (got && got.why) log('Whether some Fish Audio voices are male or female could not be read. ' + got.why, '', 'cast');
+      if (got && got.why) log('The tags of some Fish Audio voices, such as female or calm, could not be read. ' + got.why, '', 'cast');
     } catch (_) {
-      log('Whether some Fish Audio voices are male or female could not be read, since the backend did not answer.', '', 'cast');
+      log('The tags of some Fish Audio voices, such as female or calm, could not be read, since the backend did not answer.', '', 'cast');
     }
   }
   // The voices for a connection, and for the model a person uses on it.
@@ -4626,10 +4661,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (conn && String(conn.provider || '').toLowerCase() === 'openrouter_tts') return connId + '\u0001' + String(model || conn.model || '').toLowerCase();
     return connId;
   }
-  async function loadVoices(connId: string, model?: string): Promise<VoiceList> {
+  // `again` asks the service even when a list is kept, and a list that comes
+  // back empty leaves the kept one in place.
+  async function loadVoices(connId: string, model?: string, again = false): Promise<VoiceList> {
     if (!connId) return { voices: [], why: 'Pick your TTS connection in the Settings tab first.' };
     const key = voiceKey(connId, model);
-    if (voiceCache[key]) return voiceCache[key];
+    if (voiceCache[key] && !again) return voiceCache[key];
     const conn = connById(connId);
     if (conn && String(conn.provider || '').toLowerCase() === 'openrouter_tts') {
       const own = openRouterVoices(String(model || conn.model || ''));
@@ -4640,7 +4677,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
     }
     if (connId === CBX_ID) {
-      if (!cbxInfo) await readChatterbox();
+      if (!cbxInfo || again) await readChatterbox();
       const out = { voices: (cbxInfo && cbxInfo.voices) || [], why: cbxInfo && !cbxInfo.voices.length ? cbxInfo.why || 'The Chatterbox server has no voices.' : '' };
       if (out.voices.length) voiceCache[connId] = out;
       return out;
@@ -4958,8 +4995,27 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (!got.voices.length) return;
     const used = new Set((S.cast || []).map((c: Member) => pickOf(c, conn).voice).filter(Boolean));
     if (conn.voice) used.add(conn.voice);
-    // Each voice is scored: a gender that fits, from the list or from the
-    // voice's own description, words its description shares with how the
+    const give = (v: any) => {
+      setPick(m, conn, { voice: String(v.id), voiceName: String(v.name || v.id) });
+      save();
+      log(m.name + ' now has the voice ' + (v.name || v.id) + '. You can change it in the Cast tab.', '', 'cast');
+    };
+    // A custom Gemini voice is made for one person, so it goes by itself only
+    // to somebody whose name it has, and only while nobody else has it.
+    const others = new Set((S.cast || []).filter((c: Member) => c !== m).map((c: Member) => pickOf(c, conn).voice));
+    const names = [m.name, m.display || ''].concat(m.aliases || []);
+    let mine: any = null;
+    let fit = 0;
+    for (const v of got.voices.filter(ownGeminiVoice)) {
+      const n = others.has(v.id) ? 0 : voiceNameFit(v.name, names);
+      if (n > fit) {
+        fit = n;
+        mine = v;
+      }
+    }
+    if (mine) return give(mine);
+    // Each other voice is scored: a gender that fits, from the list or from
+    // the voice's own description, words its description shares with how the
     // person sounds, and nobody else using it. The best one is
     // taken, and a tie is broken at random.
     const want = voiceGender(m.gender);
@@ -4967,6 +5023,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     let best: any[] = [];
     let top = -Infinity;
     for (const v of got.voices) {
+      if (ownGeminiVoice(v)) continue;
       const has = voiceGenderOf(v);
       let score = used.has(v.id) ? 0 : 4;
       if (want && has) score += want === has ? 6 : -8;
@@ -4979,10 +5036,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       } else if (score === top) best.push(v);
     }
     const v = best[Math.floor(Math.random() * best.length)];
-    if (!v) return;
-    setPick(m, conn, { voice: String(v.id), voiceName: String(v.name || v.id) });
-    save();
-    log(m.name + ' now has the voice ' + (v.name || v.id) + '. You can change it in the Cast tab.', '', 'cast');
+    if (v) give(v);
   }
 
   function buildItems(script: Script): Item[] {
@@ -22013,6 +22067,33 @@ export function setup(ctx: Ctx, overrides?: any) {
       voiceField.appendChild(vwrap);
       const vh = el('<p class="af-note" hidden></p>');
       voiceField.appendChild(vh);
+      // Lists drawn from the same voices, such as the ones for moods, filled
+      // again when the list is read again.
+      const refills: (() => void)[] = [];
+      // The list is kept until the page loads again, so a voice made since
+      // then needs it read again. OpenRouter's lists are built in.
+      if (cn && !(String(cn.provider || '').toLowerCase() === 'openrouter_tts' && openRouterVoices(String(first.model || cn.model || '')))) {
+        const said = el('<p class="af-note" role="status" hidden></p>');
+        const row = el('<div class="af-row"></div>');
+        const again = button('Read the list again', async () => {
+          again.disabled = true;
+          busyLine(said, 'Reading the voices…');
+          const model = pickOf(m, cn).model || cn.model;
+          const got = await loadVoices(cn.id, model, true);
+          await got.more;
+          again.disabled = false;
+          if (!said.isConnected) return;
+          if (!got.voices.length) return sayWrong(said, got.why || 'The connection gave no voices.', { area: voiceField });
+          fillVoices(got);
+          for (const f of refills) f();
+          sayLine(said, 'The list has ' + inUnits(got.voices.length, 'voice') + ' now.', false, { area: voiceField });
+        });
+        again.setAttribute('data-af-voicesagain', '');
+        again.title = 'For a voice you made or added since this page was opened.';
+        row.appendChild(again);
+        voiceField.appendChild(row);
+        voiceField.appendChild(said);
+      }
       voiceBox.appendChild(voiceField);
       // A voice the list does not show, such as one made or cloned on the
       // provider's own site, or one an engine names by a name, such as a
@@ -22023,7 +22104,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         const useTyped = (typed: string) => {
           const t = typed.trim();
           if (!t) return;
-          const listed = (voiceCache[cn.id] && voiceCache[cn.id].voices) || [];
+          const kept = voiceCache[voiceKey(cn.id, pickOf(m, cn).model || cn.model)];
+          const listed = (kept && kept.voices) || [];
           const low = t.toLowerCase();
           const hit = listed.find((v: any) => String(v.id || '') === t) || listed.find((v: any) => String(v.name || '').toLowerCase() === low);
           setPick(m, cn, hit ? { voice: String(hit.id), voiceName: String(hit.name || hit.id) } : { voice: t, voiceName: t });
@@ -22046,11 +22128,12 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       const fillVoices = (got: { voices: any[]; why: string }) => {
         const now = pickOf(m, cn);
-        const opts = [{ id: '', label: noVoiceLabel(m) }].concat(
-          got.voices.map((v: any) => ({ id: String(v.id), label: String(v.id) === now.voice ? firstLabel : voiceLabel(v) })),
+        const kept = now.voice === first.voice ? firstLabel : now.voiceName || now.voice;
+        const opts: { id: string; label: string; group?: string }[] = [{ id: '', label: noVoiceLabel(m) }].concat(
+          got.voices.map((v: any) => ({ id: String(v.id), label: String(v.id) === now.voice ? kept : voiceLabel(v), group: voiceGroup(v, got.voices) })),
         );
-        if (now.voice && !opts.some((o) => o.id === now.voice)) opts.push({ id: now.voice, label: firstLabel });
-        vs.innerHTML = opts.map((o) => '<option value="' + esc(o.id) + '"' + (o.id === now.voice ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('');
+        if (now.voice && !opts.some((o) => o.id === now.voice)) opts.push({ id: now.voice, label: kept });
+        vs.innerHTML = optionsHtml(opts, now.voice);
         vh.textContent = got.why;
         vh.hidden = !got.why;
       };
@@ -22194,7 +22277,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           const optsFor = (id: string) => {
             const listed: any[] = (voiceCache[voiceKey(cn.id, moodModel)] || { voices: [] }).voices || [];
             const cur = byMood()[id];
-            const opts = [{ id: '', label: 'Their usual voice' }].concat(listed.map((v: any) => ({ id: String(v.id), label: voiceLabel(v) })));
+            const opts: { id: string; label: string; group?: string }[] = [{ id: '', label: 'Their usual voice' }].concat(listed.map((v: any) => ({ id: String(v.id), label: voiceLabel(v), group: voiceGroup(v, listed) })));
             if (cur && cur.voice && !opts.some((o) => o.id === cur.voice)) opts.push({ id: cur.voice, label: cur.voiceName || cur.voice });
             return opts;
           };
@@ -22258,10 +22341,11 @@ export function setup(ctx: Ctx, overrides?: any) {
           }
           // The list of voices may still be on its way. Each open mood shows
           // it when it comes, keeping what it has picked.
-          if (!voiceCache[voiceKey(cn.id, moodModel)])
-            loadVoices(cn.id, moodModel).then(() => {
-              for (const r of rows) if (r.s.isConnected) r.s.innerHTML = optionsHtml(optsFor(r.id), (byMood()[r.id] || { voice: '' }).voice);
-            });
+          const refill = () => {
+            for (const r of rows) if (r.s.isConnected) r.s.innerHTML = optionsHtml(optsFor(r.id), (byMood()[r.id] || { voice: '' }).voice);
+          };
+          refills.push(refill);
+          if (!voiceCache[voiceKey(cn.id, moodModel)]) loadVoices(cn.id, moodModel).then(refill);
         });
         mf.setAttribute('data-af-moodvoices', '');
         voiceBox.appendChild(mf);
@@ -37999,7 +38083,7 @@ function fillShownNames(text: string, user: string, char: string): string {
     .join('');
 }
 
-export const __testing = { saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceGenderOf, voiceLabel, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
+export const __testing = { saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceGenderOf, voiceLabel, voiceNameFit, voiceGroup, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),

@@ -6,6 +6,28 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.38.0
+
+_2026-12-27_
+
+### Added
+
+- **Custom Gemini voices go to the person they are named after.** Lumiverse now lists the voices you designed or cloned with Google. The first time someone speaks, Auto Foley gives them one of yours only when its name matches theirs. Everyone else gets one of Gemini's own voices, so a voice made for one person does not go to somebody else. See [Custom Gemini voices](docs/cast.md#custom-gemini-voices).
+- **Your own Gemini voices are under a heading of their own.** On a person's card and under **Voices for moods**, they are under **Yours**, and Gemini's are under **Comes with it**.
+- **Read the list again**, under **Voice** on a person's card. It brings in a voice you made after you opened Lumiverse.
+
+### Changed
+
+- **Fish Audio voices use the gender Lumiverse now gives.** It works for your private voices too, and through a proxy. Auto Foley still checks it against the voice's own name and description, and believes neither when they disagree.
+- The docs match the newest Lumiverse: S3 Pro is in its list, and a new Vertex connection starts in a region that works.
+
+### Fixed
+
+- **A Gemini voice picked from the list was saved with its gender in its name**, such as "Orus (masculine)". The list now shows (male) or (female), as it does for every other service.
+- **A voice name typed for OpenRouter was not matched to its list.** Typing "George" now picks the voice `george`.
+
+---
+
 ## 1.37.0
 
 _2026-12-26_

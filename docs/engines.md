@@ -207,13 +207,13 @@ Empty the box to go back to the model saved in Lumiverse.
 
 ### An example
 
-Corin Ashdale's connection is Fish Audio with S2.1 Pro saved in Lumiverse. Fish Audio has S3 Pro, and Lumiverse does not list it yet.
+Corin Ashdale's connection is Fish Audio with S3 Pro saved in Lumiverse. Say Fish Audio brings out a newer model, `s4-pro`, and Lumiverse does not list it yet.
 
-1. On the Settings tab, Corin types `s3-pro` under **Or type a model ID**.
+1. On the Settings tab, Corin types `s4-pro` under **Or type a model ID**.
 2. The line under it reads **Engine: Fish Audio S2, S3 or Drama 3**.
 3. A person in the cast, Wren Halloway, has the **Fish Audio direction** "even and unhurried".
 4. Wren says: "The ferry leaves at six."
-5. Auto Foley sends the model `s3-pro`, with the text `[even and unhurried] The ferry leaves at six.`
+5. Auto Foley sends the model `s4-pro`, with the text `[even and unhurried] The ferry leaves at six.`
 
 ### What to know
 
@@ -244,7 +244,7 @@ Corin Ashdale's connection is Fish Audio with S2.1 Pro saved in Lumiverse. Fish 
 
 ### Fish Audio
 
-- Fish Audio recommends **S3 Pro**, its newest model. Lumiverse does not list it yet, so type `s3-pro` under **Or type a model ID**. **S2.1 Pro**, **S2 Pro** and **Drama 3** can be picked on the connection. See [A model Lumiverse does not list](#a-model-lumiverse-does-not-list).
+- Fish Audio recommends **S3 Pro**, its newest model. It can be picked on the connection, as **S2.1 Pro**, **S2 Pro** and **Drama 3** can.
 - Fish reads free tags in square brackets, such as `[out of breath]`.
 - Fish Audio's guide says a tag for how the words are said works best at the start of the sentence it is for, with one main feeling for each sentence.
 - So on a line of several sentences, Auto Foley puts that tag again at the start of each sentence that has none of its own. `[half asleep] The lantern is out. Stay close.` is sent as `[half asleep] The lantern is out. [half asleep] Stay close.`
@@ -270,7 +270,8 @@ Corin Ashdale's connection is Fish Audio with S2.1 Pro saved in Lumiverse. Fish 
 On Google Vertex:
 
 - Google runs Gemini 3.8 TTS on Vertex only in the regions `global`, `us` and `eu`. A region is where Google's computers are.
-- A new Vertex TTS connection in Lumiverse starts with **Region** set to `us-central1`, so its lines can fail. Set **Region** to `global` on the connection. Of the three, it is the only one Lumiverse lists.
+- A Vertex TTS connection made in Lumiverse before December 26, 2026 can have **Region** set to `us-central1`, so its lines can fail. Set **Region** to `global` on the connection. Of the three, it is the only one Lumiverse lists.
+- Your own custom Gemini voices are listed only with `global`. See [Custom Gemini voices](cast.md#custom-gemini-voices).
 - The Settings tab and **Check my setup** say so when a Vertex connection has another region.
 
 Gemini 3.8:

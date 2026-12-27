@@ -542,6 +542,35 @@ describe("picking a voice for someone new", () => {
     expect(voiceGenderOf({ name: "Halden", tags: ["male", "female"] })).toBe("");
     expect(voiceLabel({ id: "x1", name: "Halden", tags: ["male"] })).toBe("Halden (male)");
     expect(voiceLabel({ id: "x1", name: "Halden" })).toBe("Halden");
+    // Every list's own word for a gender is shown the same way.
+    expect(voiceLabel({ id: "Orus", name: "Orus", gender: "masculine" })).toBe("Orus (male)");
+    expect(voiceLabel({ id: "Kore", name: "Kore", gender: "feminine" })).toBe("Kore (female)");
+    expect(voiceLabel({ id: "x2", name: "Halden", gender: "GENDER_UNSPECIFIED" })).toBe("Halden");
+  });
+  test("a custom voice's name fits a person when the whole of the shorter name matches", () => {
+    const { voiceNameFit } = __testing as any;
+    for (const [voice, names, fit] of [
+      ["Corin", ["Corin Ashdale"], 1],
+      ["Corin Ashdale", ["Corin"], 1],
+      ["corin ashdale v2", ["Corin Ashdale"], 2],
+      ["Corin (tired)", ["Corin"], 1],
+      ["Corin Vale", ["Corin Ashdale"], 0],
+      ["Corinne", ["Corin"], 0],
+      ["Ashdale", ["Corin Ashdale"], 0],
+      ["Ashdale", ["Corin Ashdale", "Ashdale"], 1],
+      ["桐島", ["桐島"], 1],
+      ["Zo\u00eb", ["Zoe\u0308"], 1],
+      ["", ["Corin"], 0],
+      ["Corin", ["", ""], 0],
+      ["voice_a1b2", ["Corin"], 0],
+    ] as [string, string[], number][]) expect([voice, voiceNameFit(voice, names)]).toEqual([voice, fit]);
+  });
+  test("only a list with custom Gemini voices has headings", () => {
+    const { voiceGroup } = __testing as any;
+    const mixed = [{ id: "voice_a1", name: "Corin" }, { id: "Kore", name: "Kore" }];
+    expect(mixed.map((v) => voiceGroup(v, mixed))).toEqual(["Yours", "Comes with it"]);
+    const plain = [{ id: "Kore" }, { id: "Puck" }];
+    expect(plain.map((v) => voiceGroup(v, plain))).toEqual(["", ""]);
   });
   test("the common words for a man or a woman count in more languages", () => {
     const { voiceGenderFromWords } = __testing as any;

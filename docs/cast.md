@@ -25,14 +25,24 @@ Anyone with no voice picked, whether the AI added them or you did, gets one the 
 Auto Foley reads a voice's gender from:
 
 1. **The voice list.** ElevenLabs, Gemini and Cartesia say it for each voice.
-2. **Fish Audio's tags.** Lumiverse does not pass them on, so Auto Foley reads them from Fish Audio's public page for the voice. Most of its voices have one. It needs no key, and only the voice's ID is sent.
+2. **Fish Audio's tags.** Most of its voices are tagged female or male, and Lumiverse passes that on.
 3. **The voice's own name and description**, such as "young woman" or "deep male voice". Common words for a man or a woman count in English and 13 other languages.
 
 - The list of voices then shows it after the name, such as **Halden (male)**.
 - When Fish Audio's tag says one and the voice's words say the other, Auto Foley believes neither.
 - A voice with no gender found can still be picked for anyone, so pick those voices yourself.
-- A private voice of your own on Fish Audio has no public page. Put a word such as "woman" or "man" in its name.
-- Reading the tags needs the **CORS proxy** permission. It is not done for a connection that goes through a proxy.
+- A voice of your own on Fish Audio with no tag can have a word such as "woman" or "man" in its name.
+- Fish Audio's other tags, such as "calm" or "young", help match a voice to a person's **Acting notes**. Auto Foley reads them from Fish Audio's public page for the voice. It needs no key, and only the voice's ID is sent. A private voice has no public page. Reading them needs the **CORS proxy** permission. It is not done for a connection that goes through a proxy.
+
+### Custom Gemini voices
+
+A custom Gemini voice is one you designed or cloned with Google. They are at the top of the list of voices, under **Yours**. Gemini's own are under **Comes with it**.
+
+- Someone new gets one of your custom voices only when its name matches theirs, and nobody else in the cast has it. The names under **Also called** count too.
+- The whole of the shorter name has to match, from the first word. A voice named "Corin" fits Corin Ashdale. A voice named "Corin Vale" does not.
+- Everyone else gets one of Gemini's own voices. You can still pick a custom voice for anyone yourself.
+- On Google Vertex, the custom voices are listed only when the connection's **Region** is `global`.
+- **Read the list again**, under **Voice**, brings in a voice you made after you opened Lumiverse. It is there for every connection whose list comes from the voice service.
 
 ## A card
 
@@ -186,7 +196,7 @@ A person can have a voice for each mood. A line in that mood is said in that voi
 
 ### What to know
 
-- **Voice** lists the voices of the connection the person speaks through. Some models list no custom voices, such as Gemini 3.8. Type those in the box.
+- **Voice** lists the voices of the connection the person speaks through. Type a voice the list does not show in the box.
 - **Or type a voice name or ID** works the same as the box under their voice. A name or ID that matches a voice in the list picks that voice. Anything else is sent as you typed it. It is saved when you leave the box.
 - Each mood keeps its own voice, so one person can have several custom voices.
 - The narrator has no voices for moods. Narration has no mood.

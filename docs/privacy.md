@@ -19,7 +19,7 @@
 | A person's **Sample line**, or the built-in one, with the tags its engine reads, and their Gemini style on Gemini | The same place as a spoken line of theirs | Each press of **Hear a sample** on the Cast tab |
 | Each line, with its tags, voice and settings | Your Chatterbox server, at the address you gave, through Lumiverse's CORS proxy | Each line spoken, with **Chatterbox server (direct)** picked |
 | A request for the server's model and voices | Your Chatterbox server | When you press **Save and test** for it |
-| The IDs of voices in your Fish Audio list, with no key | `api.fish.audio`, through Lumiverse's CORS proxy | When the list of voices is read, to see which are male and which are female |
+| The IDs of voices in your Fish Audio list, with no key | `api.fish.audio`, through Lumiverse's CORS proxy | When the list of voices is read, for the voices' tags, such as female, calm or young |
 | The key words of a sound description | `freesound.org`, with your Freesound key | Each new sound searched for |
 | A request for the sound's preview, with no key | Freesound, at the preview's address | Each new sound found |
 | The search words for a music mood, such as "sad piano music" | `freesound.org`, with your Freesound key | With **Scene music** on, each mood your library has no track for, while **Where music comes from** allows it |
@@ -83,14 +83,14 @@ With **Save the performance to the message** on, the finished audio is saved to 
 | --- | --- |
 | Generation | Asking the Director, listing your connections for **Which connection**, reading the thinking Prefix and Suffix saved on them, and reading each connection's address and thinking level for **Fit the wait to the model** |
 | Decision models | Asking the Decision model, and listing your Decision connections |
-| CORS proxy | Finding sounds and music on Freesound, making sounds with ElevenLabs, testing the keys, reading whether a Fish Audio voice is male or female, and reaching a Chatterbox server you added |
+| CORS proxy | Finding sounds and music on Freesound, making sounds with ElevenLabs, testing the keys, reading the tags of Fish Audio voices, such as female or calm, and reaching a Chatterbox server you added |
 | UI panels | The floating player, when you turn it on in the Settings tab |
 | App manipulation | Opening the Studio over the whole screen |
 | Chats | Filling in the macros of a message, such as `{{random}}`, the way Lumiverse does, before it is directed. The chat is read for this and nothing is changed: a macro that would set a value does not set it. |
 | Characters | The same, for the character's macros, such as `{{char}}` and their description |
 | Personas | The same, for your persona's macros, such as `{{user}}` |
 
-Refusing **UI panels** stops only the floating player. Refusing **App manipulation** opens the Studio in Lumiverse's extension window instead of over the whole screen. Refusing **CORS proxy** stops new sound effects, Fish Audio's male and female tags, and a Chatterbox server reached directly. Refusing **Decision models** turns the Decision model off. Refusing **Generation** turns the Director off, and messages are read as written. Refusing **Chats**, **Characters** or **Personas** leaves other macros in a message as they are written. `{{user}}` and `{{char}}` are still filled in by the panel, the way the Lumiverse page shows them.
+Refusing **UI panels** stops only the floating player. Refusing **App manipulation** opens the Studio in Lumiverse's extension window instead of over the whole screen. Refusing **CORS proxy** stops new sound effects, Fish Audio's tags, and a Chatterbox server reached directly. Refusing **Decision models** turns the Decision model off. Refusing **Generation** turns the Director off, and messages are read as written. Refusing **Chats**, **Characters** or **Personas** leaves other macros in a message as they are written. `{{user}}` and `{{char}}` are still filled in by the panel, the way the Lumiverse page shows them.
 
 A refused permission is said where it is needed: at the top of each tab while something that needs it is on, and for **App manipulation**, on the **Studio** tab and in the Studio's window. The notice goes as soon as Lumiverse grants the permission, and comes back if it is taken away, with no reload. The Log says each change.
 

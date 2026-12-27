@@ -8825,6 +8825,74 @@ if (section("fish voice gender")) {
   }
 }
 
+if (section("own gemini voices")) {
+  console.log("A custom Gemini voice goes by itself only to the person it is named after, and the list can be read again");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, `
+      window.__ttsList = [{ id: "t1", name: "Gemini here", provider: "google_tts", model: "gemini-3.8-flash-tts", is_default: true, has_api_key: true }];
+      window.__settings.ttsConnection = "t1";
+      window.__voiceList = [
+        { id: "voice_x1", name: "Somebody Else", gender: "FEMALE", description: "Slow, tired, low, dry, stops a lot, warm, rough, careful." },
+        { id: "Kore", name: "Kore", gender: "feminine", description: "Firm, assured delivery." },
+        { id: "Orus", name: "Orus", gender: "masculine", description: "Firm, assured delivery." },
+      ];
+      window.__settings.cast = window.__settings.cast.map((m) => (m.id === "a" ? Object.assign({}, m, { gender: "female", note: "slow, tired, low, dry, rough", voices: {}, moodVoices: {} }) : m));
+    `);
+    await page.evaluate(() => { window.__clipMs = 100; window.__synth = []; });
+    const who = await page.evaluate(() => window.__settings.cast.find((m) => m.id === "a").name);
+    const lineVoice = async () => {
+      await toTab(page, "stage");
+      await page.waitForTimeout(150);
+      await page.evaluate(() => { window.__synth = []; });
+      await pressMessage(page);
+      await page.waitForFunction(() => (window.__synth || []).some((b) => /You are late/.test(b.text || "")), null, { timeout: 10000 }).catch(() => {});
+      return page.evaluate(() => ((window.__synth || []).find((b) => /You are late/.test(b.text || "")) || {}).voice);
+    };
+    const first = await lineVoice();
+    check(first === "Kore", size.name + ": somebody else's custom voice is left alone, however well its words fit (" + first + ")");
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    await page.locator('.af-person[data-person="a"] .af-person-head').click();
+    await page.waitForTimeout(900);
+    const list = () => page.evaluate(() => {
+      const s = document.querySelector('.af-person[data-person="a"] [data-af-row="castVoice"] select');
+      return { groups: [...s.querySelectorAll("optgroup")].map((g) => g.label + ": " + [...g.children].map((o) => o.textContent).join(", ")), value: s.value, shown: s.selectedOptions[0].textContent };
+    });
+    const before = await list();
+    check(before.groups.join(" | ") === "Yours: Somebody Else (female) | Comes with it: Kore, Orus (male)", size.name + ": the list has the reader's own voices under a heading (" + before.groups.join(" | ") + ")");
+    // A voice made since the page was opened.
+    await page.evaluate((name) => { window.__voiceList = [{ id: "voice_x2", name: name + " v2", gender: "FEMALE" }].concat(window.__voiceList); }, who);
+    const again = page.locator('.af-person[data-person="a"] [data-af-voicesagain]');
+    await again.click();
+    await page.waitForTimeout(900);
+    const after = await list();
+    check(after.groups[0] === "Yours: " + who + " v2 (female), Somebody Else (female)" && after.value === "Kore", size.name + ": Read the list again brings in the new voice and keeps the one picked (" + after.groups[0] + ", " + after.value + ")");
+    const said = await page.evaluate(() => document.querySelector('.af-person[data-person="a"] [data-af-row="castVoice"] [role=status]').textContent);
+    check(said === "The list has 4 voices now.", size.name + ": and says how many there are (" + said + ")");
+    const fit = await page.evaluate(() => {
+      const b = document.querySelector('.af-person[data-person="a"] [data-af-voicesagain]').getBoundingClientRect();
+      const box = document.querySelector(".af").getBoundingClientRect();
+      return { tall: b.height, inside: b.right <= box.right + 1, sideways: document.documentElement.scrollWidth > innerWidth + 1 };
+    });
+    check(fit.tall >= 32 && fit.inside && !fit.sideways, size.name + ": the button is tall enough and fits (" + JSON.stringify(fit) + ")");
+    // An empty answer leaves the list as it was, in a red box.
+    await page.evaluate(() => { window.__voiceListWas = window.__voiceList; window.__voiceList = []; });
+    await again.click();
+    await page.waitForTimeout(900);
+    const kept = await list();
+    const wrong = await page.evaluate(() => { const l = document.querySelector('.af-person[data-person="a"] [data-af-row="castVoice"] [role=status]'); return l.dataset.kind + ": " + l.textContent; });
+    check(kept.groups.length === 2 && /^bad: ./.test(wrong), size.name + ": a list that comes back empty changes nothing and says so (" + wrong + ")");
+    await page.evaluate(() => { window.__voiceList = window.__voiceListWas; });
+    // With no voice, the one with their name is theirs.
+    await page.evaluate(() => { const s = document.querySelector('.af-person[data-person="a"] [data-af-row="castVoice"] select'); s.value = ""; s.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.waitForTimeout(200);
+    const named = await lineVoice();
+    check(named === "voice_x2", size.name + ": the voice with their name goes to them (" + named + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("proxy note")) {
   console.log("A connection through a proxy says so in the Settings tab, and a direct one does not");
   for (const size of SIZES) {

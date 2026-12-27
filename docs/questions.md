@@ -42,15 +42,15 @@ Mostly no. Auto Foley only takes the connection from them, until you pick anothe
 
 **Why do lines fail on my Google Vertex connection?**
 
-Check its **Region** in Lumiverse. It starts at `us-central1`, and Google does not run Gemini 3.8 TTS there. Set it to `global`. See [Gemini](engines.md#gemini).
+Check its **Region** in Lumiverse. An older connection can have `us-central1`, and Google does not run Gemini 3.8 TTS there. Set it to `global`. See [Gemini](engines.md#gemini).
 
 **Can another extension use Auto Foley's voices?**
 
 Yes, if its maker adds a few lines for it. The other extension sends Auto Foley its text, and Auto Foley reads it with your cast's voices and the Director. **Read for other extensions** on the Settings tab turns this off. See [For other extensions](for-extensions.md).
 
-**What if my model is not in Lumiverse's list, such as Fish Audio S3 Pro?**
+**What if my model is not in Lumiverse's list?**
 
-Type its name under **Or type a model ID** on the Settings tab. For S3 Pro, type `s3-pro`. See [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list).
+Type its name under **Or type a model ID** on the Settings tab, as the voice service writes it. See [A model Lumiverse does not list](engines.md#a-model-lumiverse-does-not-list).
 
 **How do I use Chatterbox or OpenVox on my own computer?**
 
@@ -88,6 +88,10 @@ Yes. On the Cast tab, type its name or ID in the **Voice** box and leave the box
 
 No. Leave **Voice** on **Picked when they first speak**. The first time that person speaks, Auto Foley picks one of your connection's voices that nobody else in the cast uses. It looks for one that matches their **Voice type**, and their **Acting notes** when the voice list has descriptions. The voice is saved on their card, and you can change it. This works for people you add and people the AI adds. The narrator is different: with no voice picked, the narrator uses the connection's own voice. See [How people join](cast.md#how-people-join).
 
+**Why is a voice I just made not in the list?**
+
+Auto Foley keeps the list of voices until Lumiverse is opened again. Open the person's card and press **Read the list again**. See [Custom Gemini voices](cast.md#custom-gemini-voices).
+
 **Does turning someone off in the floating player turn them off in every chat?**
 
 Yes. The microphone in **Who is voiced** is the same switch as **Do not voice** on their card, and it is saved on the person, not the chat. Groups only sort the Cast tab, so putting someone in a group does not keep them quiet. You do not need to turn off the characters from another story: only the people who speak in a message are voiced. **Who is voiced** lists the people in the message first. The rest of the people found in this chat are listed under them, and folded under **Everyone else in this chat** when there are more than three. See [The floating player](stage.md#the-floating-player).
@@ -106,7 +110,7 @@ Auto Foley could not tell that the voice is a man's. This can happen with a voic
 
 **How does Auto Foley know whether a voice is male or female?**
 
-From the voice list on ElevenLabs, Gemini and Cartesia. On Fish Audio, from the tags on the voice's public page. When neither says it, from the voice's own name and description, such as "deep male voice". This is the voice's information, not your **Acting notes**. For a private voice of your own, give it a name that says it, such as "Mira (woman)", or pick the voice yourself. Auto Foley does not listen to the voice. See [Male and female voices](cast.md#male-and-female-voices).
+From the voice list on ElevenLabs, Gemini, Cartesia and Fish Audio. When the list does not say it, from the voice's own name and description, such as "deep male voice". This is the voice's information, not your **Acting notes**. For a private voice of your own, give it a name that says it, such as "Mira (woman)", or pick the voice yourself. Auto Foley does not listen to the voice. See [Male and female voices](cast.md#male-and-female-voices).
 
 **Why does a voice sound different than with Lumiverse's own TTS?**
 
