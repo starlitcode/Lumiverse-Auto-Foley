@@ -298,9 +298,10 @@ Two skills are available. Load them before starting work.
   its own value so Lumiverse's is not used.
 - A voice picked for someone new matches their **Voice type** by the
   voice's gender. Lumiverse gives one for ElevenLabs, Gemini and Cartesia
-  voices, and for Fish Audio since December 26, 2026 on `staging`. An older
-  Lumiverse does not pass on Fish Audio's tags, so the backend reads them
-  from Fish Audio's public voice pages (`fishTags`), with no key. The words
+  voices, and for Fish Audio. It does not pass on Fish Audio's other tags,
+  such as "calm", which help match a voice to a person's Acting notes. The
+  backend reads those from Fish Audio's public voice pages (`fishTags`),
+  with no key. The words
   of a voice's name and description count too (`voiceGenderFromWords`),
   in 14 languages. When the tag and the words disagree, the voice stays
   unknown (`voiceGenderOf`). A word is added only after checking it against
@@ -336,9 +337,10 @@ Two skills are available. Load them before starting work.
   Gemini 3.8 and Chatterbox-Turbo, which `engineOf` reads as those engines.
   Lumiverse sends OpenRouter only the text, the voice, the speed and, on
   Gemini 3.8, the style, so the other engine settings are hidden there.
-  Voices come from the model's own list, `openRouterVoices`, taken from
-  OpenRouter's model pages, since a Lumiverse from before December 26, 2026
-  lists the same few voices for every OpenRouter model.
+  Voices come from the model's own list, `openRouterVoices`. Lumiverse lists
+  the voices of each OpenRouter model too, but by name alone, and this list
+  has the gender a voice is picked by. Compare it with OpenRouter's
+  `/api/v1/audio/speech/models/<model>` when checking the providers.
 - Gemini 3.8 TTS on Vertex runs only in `global`, `us` and `eu`. Lumiverse
   started a Vertex connection at `us-central1` until December 26, 2026, and
   connections saved before still have it, so `vertexRegionNote` warns.
