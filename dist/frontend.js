@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.38.0';
+const VERSION = '1.38.1';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -23348,7 +23348,7 @@ export function setup(ctx, overrides) {
             const fillVoices = (got) => {
                 const now = pickOf(m, cn);
                 const kept = now.voiceName || now.voice;
-                const opts = [{ id: '', label: noVoiceLabel(m) }].concat(got.voices.map((v) => ({ id: String(v.id), label: String(v.id) === now.voice ? kept : voiceLabel(v), group: voiceGroup(v, got.voices) })));
+                const opts = [{ id: '', label: noVoiceLabel(m) }].concat(got.voices.map((v) => ({ id: String(v.id), label: voiceLabel(String(v.id) === now.voice && !v.name ? Object.assign({}, v, { name: kept }) : v), group: voiceGroup(v, got.voices) })));
                 if (now.voice && !opts.some((o) => o.id === now.voice))
                     opts.push({ id: now.voice, label: kept });
                 vs.innerHTML = optionsHtml(opts, now.voice);

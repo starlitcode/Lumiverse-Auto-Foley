@@ -8859,7 +8859,7 @@ if (section("own gemini voices")) {
       return { groups: [...s.querySelectorAll("optgroup")].map((g) => g.label + ": " + [...g.children].map((o) => o.textContent).join(", ")), value: s.value, shown: s.selectedOptions[0].textContent };
     });
     const before = await list();
-    check(before.groups.join(" | ") === "Yours: Somebody Else (female) | Comes with it: Kore, Orus (male)", size.name + ": the list has the reader's own voices under a heading (" + before.groups.join(" | ") + ")");
+    check(before.groups.join(" | ") === "Yours: Somebody Else (female) | Comes with it: Kore (female), Orus (male)" && before.shown === "Kore (female)", size.name + ": the list has the reader's own voices under a heading, and the voice picked says its gender too (" + before.groups.join(" | ") + ")");
     // A voice made since the page was opened.
     await page.evaluate((name) => { window.__voiceList = [{ id: "voice_x2", name: name + " v2", gender: "FEMALE" }].concat(window.__voiceList); }, who);
     const again = page.locator('.af-person[data-person="a"] [data-af-voicesagain]');

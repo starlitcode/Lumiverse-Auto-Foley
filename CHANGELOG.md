@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.38.1
+
+_2026-12-27_
+
+### Fixed
+
+- **The voice picked for a person showed no gender in the Voice list**, on their card on the Cast tab. Every other voice in the list had (male) or (female) after its name. Now the picked one does too.
+
+---
+
 ## 1.38.0
 
 _2026-12-27_
