@@ -12,7 +12,7 @@ _2026-12-27_
 
 ### Fixed
 
-- **The voice picked for a person showed no gender in the Voice list**, on their card on the Cast tab. Every other voice in the list had (male) or (female) after its name. Now the picked one does too.
+- **The voice picked for a person showed no gender in the open Voice list**, on their card on the Cast tab. Every other voice in the list had (male) or (female) after its name. Now the picked one does too.
 
 ---
 

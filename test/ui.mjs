@@ -8859,7 +8859,15 @@ if (section("own gemini voices")) {
       return { groups: [...s.querySelectorAll("optgroup")].map((g) => g.label + ": " + [...g.children].map((o) => o.textContent).join(", ")), value: s.value, shown: s.selectedOptions[0].textContent };
     });
     const before = await list();
-    check(before.groups.join(" | ") === "Yours: Somebody Else (female) | Comes with it: Kore (female), Orus (male)" && before.shown === "Kore (female)", size.name + ": the list has the reader's own voices under a heading, and the voice picked says its gender too (" + before.groups.join(" | ") + ")");
+    check(before.groups.join(" | ") === "Yours: Somebody Else (female) | Comes with it: Kore, Orus (male)", size.name + ": the list has the reader's own voices under a heading (" + before.groups.join(" | ") + ")");
+    // What the list holds at the press, before the browser draws it.
+    const box = page.locator('.af-person[data-person="a"] [data-af-row="castVoice"] select');
+    await box.evaluate((s) => { s.addEventListener("focus", () => { window.__atOpen = s.selectedOptions[0].textContent; }, { once: true }); });
+    await (size.touch ? box.tap() : box.click());
+    await page.waitForTimeout(200);
+    await page.keyboard.press("Escape");
+    const atOpen = await page.evaluate(() => window.__atOpen);
+    check(atOpen === "Kore (female)", size.name + ": the voice picked says its gender in the open list, as the others do (" + atOpen + ")");
     // A voice made since the page was opened.
     await page.evaluate((name) => { window.__voiceList = [{ id: "voice_x2", name: name + " v2", gender: "FEMALE" }].concat(window.__voiceList); }, who);
     const again = page.locator('.af-person[data-person="a"] [data-af-voicesagain]');

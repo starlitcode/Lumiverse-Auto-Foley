@@ -23273,8 +23273,9 @@ export function setup(ctx, overrides) {
             voiceField.appendChild(labelRow('Voice', 'Their voice on this connection. Compare voices with Hear a sample before you pick.', vid));
             // The box shows the voice picked from the first frame, and the rest of
             // the list is added under it when it arrives, so what it says never
-            // changes while it loads. The picked voice keeps the same words in the
-            // list as it had before the list came.
+            // changes while it loads. The picked voice gets its gender, as every other
+            // voice in the list has, as the reader opens the list.
+            let voicesOpened = false;
             const first = cn ? pickOf(m, cn) : { voice: '', voiceName: '', model: '' };
             const firstLabel = first.voice ? first.voiceName || first.voice : noVoiceLabel(m);
             const vwrap = el('<div class="af-selwrap"><select class="af-field" id="' + vid + '"><option value="' + esc(first.voice) + '" selected>' + esc(firstLabel) + '</option></select></div>');
@@ -23348,7 +23349,7 @@ export function setup(ctx, overrides) {
             const fillVoices = (got) => {
                 const now = pickOf(m, cn);
                 const kept = now.voiceName || now.voice;
-                const opts = [{ id: '', label: noVoiceLabel(m) }].concat(got.voices.map((v) => ({ id: String(v.id), label: voiceLabel(String(v.id) === now.voice && !v.name ? Object.assign({}, v, { name: kept }) : v), group: voiceGroup(v, got.voices) })));
+                const opts = [{ id: '', label: noVoiceLabel(m) }].concat(got.voices.map((v) => ({ id: String(v.id), label: String(v.id) === now.voice && !voicesOpened ? kept : voiceLabel(v), group: voiceGroup(v, got.voices) })));
                 if (now.voice && !opts.some((o) => o.id === now.voice))
                     opts.push({ id: now.voice, label: kept });
                 vs.innerHTML = optionsHtml(opts, now.voice);
@@ -23379,6 +23380,21 @@ export function setup(ctx, overrides) {
                 vh.textContent = ttsWhy || 'Pick your TTS connection in the Settings tab.';
                 vh.hidden = false;
             }
+            // Both come before the browser draws the list: a press with a mouse or a
+            // finger, and the focus the keyboard gives.
+            const onVoicesOpen = () => {
+                if (voicesOpened || !cn)
+                    return;
+                voicesOpened = true;
+                const now = pickOf(m, cn);
+                const listed = voiceCache[voiceKey(cn.id, now.model || cn.model)];
+                const v = now.voice && listed && listed.voices.find((x) => String(x.id) === now.voice);
+                const o = vs.selectedOptions[0];
+                if (v && o && o.value === now.voice)
+                    o.textContent = voiceLabel(v);
+            };
+            vs.addEventListener('mousedown', onVoicesOpen);
+            vs.addEventListener('focus', onVoicesOpen);
             vs.addEventListener('change', () => {
                 const voice = vs.value;
                 const voiceName = voice ? String((vs.selectedOptions[0] && vs.selectedOptions[0].textContent) || '').replace(/ \((female|male|neutral)\)$/i, '') : '';
