@@ -178,6 +178,9 @@ Two skills are available. Load them before starting work.
   presets, when the owner has passed any on, through all three: whole, cut at
   several places, with either tag missing, first, last and in the middle. The
   presets' own words never go in the repository.
+  Run what other extensions ask the model for too, such as scene cues,
+  choices and styled words, and the usual status panels. Read the format in
+  the extension's own source first.
 - A code block left open at the end of a reply counts as a finished one
   (`closeOpenFence`). It is the same rule as Auto Refine's `OPEN_FENCE`.
 - A blank Braille character, U+2800, between words is a space: some presets
@@ -521,6 +524,8 @@ Two skills are available. Load them before starting work.
   model left out: only the closer goes, and the story is read. Auto Retry
   and Auto Refine use the same rule.
 
+- A tag the reply stopped inside, such as `<beacon kind="lo`, is not read
+  (`withoutHalfTag`). It is the same rule as Auto Refine's `HALF_TAG`.
 - All three extensions recognize the same thinking formats. A new one goes into all three,
   with a test for it closed and a test for it opened with no closer, and a row
   in the docs tables of Auto Retry (`docs/detection.md`) and Auto Refine
