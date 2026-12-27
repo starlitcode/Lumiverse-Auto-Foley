@@ -29,6 +29,7 @@ _2026-12-27_
 - **A status line with a bold label was read out loud**, such as `**HP:** 40/60`. The built-in patterns under **Leave out trackers and status blocks** now cover it. If you changed those patterns, yours stay as they are.
 - **Half a tag at the end of a cut reply was read out loud**, such as `<beacon kind="lo`. Now it is left out.
 - **A voice name typed for OpenRouter was not matched to its list.** Typing "George" now picks the voice `george`.
+- **Escape did not close the window that says how to switch Lumiverse to staging.** Now it does, the same as **Got it**. A reply being written is not stopped by that press.
 
 ---
 

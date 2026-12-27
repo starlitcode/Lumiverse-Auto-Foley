@@ -9482,6 +9482,31 @@ if (section("staging notice")) {
     await context.close();
   }
   {
+    // Lumiverse leaves Escape to the extension. It closes this window, and
+    // the key goes no further, so it does not also stop a reply. With another
+    // window over this one, the key is left alone.
+    const { context, page } = await open(THEMES[0], SIZES[0], 1, "window.__branch = 'main'");
+    await page.waitForTimeout(2600);
+    const got = await page.evaluate(async () => {
+      window.__heard = 0;
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") window.__heard++; });
+      const over = document.createElement("div");
+      over.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#000";
+      document.body.appendChild(over);
+      const press = () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      press();
+      await new Promise((r) => setTimeout(r, 700));
+      const under = { open: !!document.querySelector("[data-lv-staging-guide]"), heard: window.__heard };
+      over.remove();
+      press();
+      await new Promise((r) => setTimeout(r, 1200));
+      return { under, gone: !document.querySelector("[data-lv-staging-guide]"), heard: window.__heard, seen: !!(window.__settings && window.__settings.stagingSeen) };
+    });
+    check(got.under.open && got.under.heard === 1, "Escape is left to a window over it (" + JSON.stringify(got) + ")");
+    check(got.gone && got.seen && got.heard === 1, "Escape closes it, saves the mark and goes no further (" + JSON.stringify(got) + ")");
+    await context.close();
+  }
+  {
     const { context, page } = await open(THEMES[0], SIZES[0], 1, "window.__branch = 'staging'");
     await page.waitForTimeout(2600);
     check(!(await page.locator("[data-lv-staging-guide]").count()), "on staging, no window opens");
