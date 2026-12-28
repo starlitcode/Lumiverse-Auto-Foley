@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.38.1';
+const VERSION = '1.38.2';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -611,6 +611,8 @@ function cleanVoices(v) {
         if (!id || !e || typeof e !== 'object')
             continue;
         out[id] = { voice: str(e.voice, 120), voiceName: str(e.voiceName, 120), model: str(e.model, 120) };
+        if (e.voice && /^(female|male|neutral)$/.test(String(e.voiceGender)))
+            out[id].voiceGender = e.voiceGender;
     }
     return out;
 }

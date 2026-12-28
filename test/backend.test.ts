@@ -4150,6 +4150,27 @@ describe("a person's sample line", () => {
   });
 });
 
+describe("a picked voice's gender", () => {
+  test("is kept beside the voice, and only as one of the three words", () => {
+    const h = host();
+    const m = h.box.cleanMember({
+      id: "c1", name: "Ysmere",
+      voices: {
+        one: { voice: "v1", voiceName: "Grit", voiceGender: "male", model: "m" },
+        two: { voice: "v2", voiceName: "Lark", voiceGender: "loud" },
+        three: { voice: "v3", voiceName: "Tin" },
+        four: { voice: "", voiceGender: "female" },
+      },
+    });
+    expect(m.voices).toEqual({
+      one: { voice: "v1", voiceName: "Grit", voiceGender: "male", model: "m" },
+      two: { voice: "v2", voiceName: "Lark", model: "" },
+      three: { voice: "v3", voiceName: "Tin", model: "" },
+      four: { voice: "", voiceName: "", model: "" },
+    });
+  });
+});
+
 describe("a voice for each mood", () => {
   test("is kept by connection and mood, and a mood with no voice is left out", () => {
     const h = host();

@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.38.1';
+const VERSION = '1.38.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -4501,10 +4501,13 @@ export function setup(ctx, overrides) {
             return { voice: m.voice, voiceName: m.voiceName, model: m.model };
         return none;
     }
+    // The gender is kept with the voice, so the Voice box can say it before the
+    // list is read. A new voice never keeps the last one's.
     function setPick(m, conn, patch) {
         if (!conn)
             return;
-        const next = Object.assign({}, pickOf(m, conn), patch);
+        const was = pickOf(m, conn);
+        const next = Object.assign({}, was, patch.voice !== undefined && patch.voice !== was.voice ? { voiceGender: '' } : {}, patch);
         m.voices = Object.assign({}, m.voices || {});
         m.voices[conn.id] = next;
         if (String(conn.provider || '').toLowerCase() === 'elevenlabs') {
@@ -4603,13 +4606,21 @@ export function setup(ctx, overrides) {
     // A voice typed by its ID is saved with the ID as its name. Once a list says
     // what the voice is called, everybody who has it gets the name, on their
     // card and in their moods, and a voice renamed at the service follows too.
-    function nameVoices(conn, voices) {
+    // `genders` also keeps each voice's gender. A list that gives none leaves
+    // the one that was kept.
+    function nameVoices(conn, voices, genders) {
         if (!conn || !voices.length)
             return;
         const names = new Map();
-        for (const v of voices)
-            if (v && v.id && v.name)
+        const kinds = new Map();
+        for (const v of voices) {
+            if (!v || !v.id)
+                continue;
+            if (v.name)
                 names.set(String(v.id), String(v.name));
+            if (genders)
+                kinds.set(String(v.id), voiceGenderOf(v));
+        }
         let changed = false;
         for (const m of (S.cast || [])) {
             const pick = pickOf(m, conn);
@@ -4620,6 +4631,11 @@ export function setup(ctx, overrides) {
                 const head = page.querySelector('.af-person[data-person="' + CSS.escape(m.id) + '"] .af-person-name span');
                 if (head && !m.muted && connOf(m) === conn)
                     head.textContent = name;
+            }
+            const kind = kinds.get(pick.voice);
+            if (kind && kind !== pick.voiceGender) {
+                setPick(m, conn, { voiceGender: kind });
+                changed = true;
             }
             const moods = m.moodVoices && m.moodVoices[conn.id];
             for (const id of Object.keys(moods || {})) {
@@ -4634,11 +4650,18 @@ export function setup(ctx, overrides) {
         if (changed)
             save();
     }
+    // The names are kept at once. The genders wait for Fish Audio's tags, where
+    // those are still being read, since the tags can change them.
+    function learnVoices(conn, got) {
+        nameVoices(conn, got.voices, !got.more);
+        if (got.more)
+            got.more.then(() => nameVoices(conn, got.voices, true));
+    }
     // `again` asks the service even when a list is kept, and a list that comes
     // back empty leaves the kept one in place.
     async function loadVoices(connId, model, again = false) {
         const got = await readVoices(connId, model, again);
-        nameVoices(connById(connId), got.voices);
+        learnVoices(connById(connId), got);
         return got;
     }
     async function readVoices(connId, model, again) {
@@ -4937,7 +4960,7 @@ export function setup(ctx, overrides) {
         if (conn.voice)
             used.add(conn.voice);
         const give = (v) => {
-            setPick(m, conn, { voice: String(v.id), voiceName: String(v.name || v.id) });
+            setPick(m, conn, { voice: String(v.id), voiceName: String(v.name || v.id), voiceGender: voiceGenderOf(v) });
             save();
             log(m.name + ' now has the voice ' + (v.name || v.id) + '. You can change it in the Cast tab.', '', 'cast');
         };
@@ -23273,11 +23296,13 @@ export function setup(ctx, overrides) {
             voiceField.appendChild(labelRow('Voice', 'Their voice on this connection. Compare voices with Hear a sample before you pick.', vid));
             // The box shows the voice picked from the first frame, and the rest of
             // the list is added under it when it arrives, so what it says never
-            // changes while it loads. The picked voice gets its gender, as every other
-            // voice in the list has, as the reader opens the list.
+            // changes while it loads. It says the voice's gender too, once that has
+            // been kept. Until then the gender is added as the reader opens the list.
             let voicesOpened = false;
-            const first = cn ? pickOf(m, cn) : { voice: '', voiceName: '', model: '' };
-            const firstLabel = first.voice ? first.voiceName || first.voice : noVoiceLabel(m);
+            const first = cn ? pickOf(m, cn) : { voice: '', voiceName: '', voiceGender: '', model: '' };
+            let shownGender = first.voiceGender || '';
+            const pickedLabel = (p) => (p.voiceName || p.voice) + (shownGender ? ' (' + shownGender + ')' : '');
+            const firstLabel = first.voice ? pickedLabel(first) : noVoiceLabel(m);
             const vwrap = el('<div class="af-selwrap"><select class="af-field" id="' + vid + '"><option value="' + esc(first.voice) + '" selected>' + esc(firstLabel) + '</option></select></div>');
             const vs = vwrap.firstElementChild;
             voiceField.appendChild(vwrap);
@@ -23328,7 +23353,7 @@ export function setup(ctx, overrides) {
                     const listed = (kept && kept.voices) || [];
                     const low = t.toLowerCase();
                     const hit = listed.find((v) => String(v.id || '') === t) || listed.find((v) => String(v.name || '').toLowerCase() === low);
-                    setPick(m, cn, hit ? { voice: String(hit.id), voiceName: String(hit.name || hit.id) } : { voice: t, voiceName: t });
+                    setPick(m, cn, hit ? { voice: String(hit.id), voiceName: String(hit.name || hit.id), voiceGender: voiceGenderOf(hit) } : { voice: t, voiceName: t });
                     save();
                     paintName();
                 };
@@ -23348,7 +23373,7 @@ export function setup(ctx, overrides) {
             }
             const fillVoices = (got) => {
                 const now = pickOf(m, cn);
-                const kept = now.voiceName || now.voice;
+                const kept = pickedLabel(now);
                 const opts = [{ id: '', label: noVoiceLabel(m) }].concat(got.voices.map((v) => ({ id: String(v.id), label: String(v.id) === now.voice && !voicesOpened ? kept : voiceLabel(v), group: voiceGroup(v, got.voices) })));
                 if (now.voice && !opts.some((o) => o.id === now.voice))
                     opts.push({ id: now.voice, label: kept });
@@ -23359,7 +23384,8 @@ export function setup(ctx, overrides) {
             if (cn) {
                 const vModel = pickOf(m, cn).model || cn.model;
                 if (voiceCache[voiceKey(cn.id, vModel)]) {
-                    nameVoices(cn, voiceCache[voiceKey(cn.id, vModel)].voices);
+                    learnVoices(cn, voiceCache[voiceKey(cn.id, vModel)]);
+                    shownGender = pickOf(m, cn).voiceGender || '';
                     fillVoices(voiceCache[voiceKey(cn.id, vModel)]);
                 }
                 else
@@ -23397,8 +23423,10 @@ export function setup(ctx, overrides) {
             vs.addEventListener('focus', onVoicesOpen);
             vs.addEventListener('change', () => {
                 const voice = vs.value;
-                const voiceName = voice ? String((vs.selectedOptions[0] && vs.selectedOptions[0].textContent) || '').replace(/ \((female|male|neutral)\)$/i, '') : '';
-                setPick(m, cn, { voice, voiceName });
+                const shown = voice ? String((vs.selectedOptions[0] && vs.selectedOptions[0].textContent) || '') : '';
+                const tail = / \((female|male|neutral)\)$/.exec(shown);
+                shownGender = tail ? tail[1] : '';
+                setPick(m, cn, { voice, voiceName: tail ? shown.slice(0, tail.index) : shown, voiceGender: shownGender });
                 save();
                 paintName();
             });

@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.38.2
+
+_2026-12-27_
+
+### Fixed
+
+- **The Voice box left out the voice's gender until you opened the list.** Now it says (male) or (female) from the start, on a person's card on the Cast tab. For a voice you picked before this version, it shows once Auto Foley has read the voice list one time.
+
+---
+
 ## 1.38.1
 
 _2026-12-27_

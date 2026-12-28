@@ -8859,15 +8859,7 @@ if (section("own gemini voices")) {
       return { groups: [...s.querySelectorAll("optgroup")].map((g) => g.label + ": " + [...g.children].map((o) => o.textContent).join(", ")), value: s.value, shown: s.selectedOptions[0].textContent };
     });
     const before = await list();
-    check(before.groups.join(" | ") === "Yours: Somebody Else (female) | Comes with it: Kore, Orus (male)", size.name + ": the list has the reader's own voices under a heading (" + before.groups.join(" | ") + ")");
-    // What the list holds at the press, before the browser draws it.
-    const box = page.locator('.af-person[data-person="a"] [data-af-row="castVoice"] select');
-    await box.evaluate((s) => { s.addEventListener("focus", () => { window.__atOpen = s.selectedOptions[0].textContent; }, { once: true }); });
-    await (size.touch ? box.tap() : box.click());
-    await page.waitForTimeout(200);
-    await page.keyboard.press("Escape");
-    const atOpen = await page.evaluate(() => window.__atOpen);
-    check(atOpen === "Kore (female)", size.name + ": the voice picked says its gender in the open list, as the others do (" + atOpen + ")");
+    check(before.groups.join(" | ") === "Yours: Somebody Else (female) | Comes with it: Kore (female), Orus (male)", size.name + ": the list has the reader's own voices under a heading (" + before.groups.join(" | ") + ")");
     // A voice made since the page was opened.
     await page.evaluate((name) => { window.__voiceList = [{ id: "voice_x2", name: name + " v2", gender: "FEMALE" }].concat(window.__voiceList); }, who);
     const again = page.locator('.af-person[data-person="a"] [data-af-voicesagain]');
@@ -8901,6 +8893,59 @@ if (section("own gemini voices")) {
   }
 }
 
+if (section("voice box gender")) {
+  console.log("The Voice box says the picked voice's gender from the first frame, once it has been kept");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, `
+      window.__ttsList = [{ id: "t1", name: "Gemini here", provider: "google_tts", model: "gemini-3.8-flash-tts", is_default: true, has_api_key: true }];
+      window.__settings.ttsConnection = "t1";
+      window.__voiceList = [{ id: "Kore", name: "Kore", gender: "feminine" }, { id: "Orus", name: "Orus", gender: "masculine" }, { id: "voice_q9", name: "Plain Tin" }];
+      const ids = ["a", ...window.__settings.cast.filter((m) => m.id !== "a" && m.kind !== "narrator").map((m) => m.id)].slice(0, 2);
+      window.__two = ids;
+      window.__settings.cast = window.__settings.cast.map((m) => m.id === ids[0] ? Object.assign({}, m, { voices: { t1: { voice: "Kore", voiceName: "Kore", voiceGender: "female", model: "" } } })
+        : m.id === ids[1] ? Object.assign({}, m, { voices: { t1: { voice: "Orus", voiceName: "Orus", model: "" } } }) : m);
+    `);
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    // What the box says on every frame while the card opens and the list loads.
+    const watch = (n) => page.evaluate(async (n) => {
+      const card = document.querySelector('.af-person[data-person="' + window.__two[n] + '"]');
+      card.querySelector(".af-person-head").click();
+      const out = new Set();
+      const t0 = performance.now();
+      while (performance.now() - t0 < 900) {
+        const s = card.querySelector('[data-af-row="castVoice"] select');
+        if (s && s.selectedOptions[0]) out.add(s.selectedOptions[0].textContent);
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return [...out].join(" / ");
+    }, n);
+    const kept = await watch(0);
+    check(kept === "Kore (female)", size.name + ": a voice whose gender is kept says it from the first frame, and never changes (" + kept + ")");
+    // The other person's card, and then the same card opened again.
+    const known = await watch(1);
+    check(known === "Orus (male)", size.name + ": reading the list keeps the gender of everybody's voice (" + known + ")");
+    await page.waitForTimeout(900);
+    const last = () => page.evaluate(() => {
+      const x = window.__sent.filter((x) => x.settings && x.settings.cast).pop();
+      return x ? window.__two.map((id) => JSON.stringify(x.settings.cast.find((m) => m.id === id).voices.t1)).join(" ") : "nothing saved";
+    });
+    const saved = await last();
+    check(/"voice":"Orus","voiceName":"Orus"/.test(saved) && /"voiceGender":"male"/.test(saved), size.name + ": the gender is saved beside the name, and is not in it (" + saved + ")");
+    // Another voice, one with no gender, takes the last one's away.
+    const box = page.locator('.af-person[data-person="a"] [data-af-row="castVoice"] select');
+    const pick = async (id) => { await box.selectOption(id); await page.waitForTimeout(900); return (await last()).split(" {")[0]; };
+    const plain = await pick("voice_q9");
+    check(/"voiceName":"Plain Tin"/.test(plain) && !/"voiceGender":"(fe)?male"/.test(plain), size.name + ": a voice with no gender does not keep the last one's (" + plain + ")");
+    const orus = await pick("Orus");
+    check(/"voiceName":"Orus"/.test(orus) && /"voiceGender":"male"/.test(orus), size.name + ": a voice picked from the list brings its gender (" + orus + ")");
+    const m = await page.evaluate(MEASURE, !!size.touch);
+    check(!m.overflow.length, size.name + ": the longer words fit. " + m.overflow.slice(0, 2).join("; "));
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("typed voice gets its name")) {
   console.log("A voice typed by its ID shows its name once the list has it, for everybody who has it");
   for (const size of SIZES) {
@@ -8925,6 +8970,14 @@ if (section("typed voice gets its name")) {
       return { value: s.value, shown: s.selectedOptions[0].textContent, ids: [...s.options].filter((o) => /^voice_/.test(o.textContent)).length };
     });
     check(got.value === "voice_q1" && got.shown === "Harbor Low" && got.ids === 0, size.name + ": the list shows the voice by its name, still picked (" + JSON.stringify(got) + ")");
+    // What the list holds at the press, before the browser draws it.
+    const box = page.locator('.af-person[data-person="a"] [data-af-row="castVoice"] select');
+    await box.evaluate((s) => { s.addEventListener("focus", () => { window.__atOpen = s.selectedOptions[0].textContent; }, { once: true }); });
+    await (size.touch ? box.tap() : box.click());
+    await page.waitForTimeout(200);
+    await page.keyboard.press("Escape");
+    const atOpen = await page.evaluate(() => window.__atOpen);
+    check(atOpen === "Harbor Low (male)", size.name + ": the voice picked says its gender in the open list, as the others do (" + atOpen + ")");
     const after = await heads();
     check(after === "Harbor Low|Orus", size.name + ": and so does every card with a voice in the list (" + after + ")");
     await page.waitForTimeout(900);

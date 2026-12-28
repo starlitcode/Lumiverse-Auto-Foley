@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.38.1';
+const VERSION = '1.38.2';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -3380,7 +3380,7 @@ interface Member {
   // The connection this person speaks through. Empty uses Auto Foley's.
   connection: string;
   // Their voice and model on each connection, by connection id.
-  voices: Record<string, { voice: string; voiceName: string; model: string }>;
+  voices: Record<string, { voice: string; voiceName: string; voiceGender?: string; model: string }>;
   // A voice for each mood on a connection, by connection id, then by the
   // mood's id. A line in that mood is said in it.
   moodVoices?: Record<string, Record<string, { voice: string; voiceName: string }>>;
@@ -4557,7 +4557,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // A person's voice and model on one connection. Voices belong to a
   // connection, so each connection keeps its own pick. A pick from before
   // connections were told apart was always an ElevenLabs voice.
-  function pickOf(m: Member | null, conn: any): { voice: string; voiceName: string; model: string } {
+  function pickOf(m: Member | null, conn: any): { voice: string; voiceName: string; voiceGender?: string; model: string } {
     const none = { voice: '', voiceName: '', model: '' };
     if (!m || !conn) return none;
     const v = m.voices && m.voices[conn.id];
@@ -4566,9 +4566,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     return none;
   }
 
-  function setPick(m: Member, conn: any, patch: Partial<{ voice: string; voiceName: string; model: string }>) {
+  // The gender is kept with the voice, so the Voice box can say it before the
+  // list is read. A new voice never keeps the last one's.
+  function setPick(m: Member, conn: any, patch: Partial<{ voice: string; voiceName: string; voiceGender: string; model: string }>) {
     if (!conn) return;
-    const next = Object.assign({}, pickOf(m, conn), patch);
+    const was = pickOf(m, conn);
+    const next = Object.assign({}, was, patch.voice !== undefined && patch.voice !== was.voice ? { voiceGender: '' } : {}, patch);
     m.voices = Object.assign({}, m.voices || {});
     m.voices[conn.id] = next;
     if (String(conn.provider || '').toLowerCase() === 'elevenlabs') {
@@ -4664,10 +4667,17 @@ export function setup(ctx: Ctx, overrides?: any) {
   // A voice typed by its ID is saved with the ID as its name. Once a list says
   // what the voice is called, everybody who has it gets the name, on their
   // card and in their moods, and a voice renamed at the service follows too.
-  function nameVoices(conn: any, voices: any[]) {
+  // `genders` also keeps each voice's gender. A list that gives none leaves
+  // the one that was kept.
+  function nameVoices(conn: any, voices: any[], genders: boolean) {
     if (!conn || !voices.length) return;
     const names = new Map<string, string>();
-    for (const v of voices) if (v && v.id && v.name) names.set(String(v.id), String(v.name));
+    const kinds = new Map<string, string>();
+    for (const v of voices) {
+      if (!v || !v.id) continue;
+      if (v.name) names.set(String(v.id), String(v.name));
+      if (genders) kinds.set(String(v.id), voiceGenderOf(v));
+    }
     let changed = false;
     for (const m of (S.cast || []) as Member[]) {
       const pick = pickOf(m, conn);
@@ -4677,6 +4687,11 @@ export function setup(ctx: Ctx, overrides?: any) {
         changed = true;
         const head = page.querySelector('.af-person[data-person="' + CSS.escape(m.id) + '"] .af-person-name span');
         if (head && !m.muted && connOf(m) === conn) head.textContent = name;
+      }
+      const kind = kinds.get(pick.voice);
+      if (kind && kind !== pick.voiceGender) {
+        setPick(m, conn, { voiceGender: kind });
+        changed = true;
       }
       const moods = m.moodVoices && m.moodVoices[conn.id];
       for (const id of Object.keys(moods || {})) {
@@ -4690,11 +4705,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     if (changed) save();
   }
+  // The names are kept at once. The genders wait for Fish Audio's tags, where
+  // those are still being read, since the tags can change them.
+  function learnVoices(conn: any, got: VoiceList) {
+    nameVoices(conn, got.voices, !got.more);
+    if (got.more) got.more.then(() => nameVoices(conn, got.voices, true));
+  }
   // `again` asks the service even when a list is kept, and a list that comes
   // back empty leaves the kept one in place.
   async function loadVoices(connId: string, model?: string, again = false): Promise<VoiceList> {
     const got = await readVoices(connId, model, again);
-    nameVoices(connById(connId), got.voices);
+    learnVoices(connById(connId), got);
     return got;
   }
   async function readVoices(connId: string, model: string | undefined, again: boolean): Promise<VoiceList> {
@@ -5030,7 +5051,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const used = new Set((S.cast || []).map((c: Member) => pickOf(c, conn).voice).filter(Boolean));
     if (conn.voice) used.add(conn.voice);
     const give = (v: any) => {
-      setPick(m, conn, { voice: String(v.id), voiceName: String(v.name || v.id) });
+      setPick(m, conn, { voice: String(v.id), voiceName: String(v.name || v.id), voiceGender: voiceGenderOf(v) });
       save();
       log(m.name + ' now has the voice ' + (v.name || v.id) + '. You can change it in the Cast tab.', '', 'cast');
     };
@@ -22092,11 +22113,13 @@ export function setup(ctx: Ctx, overrides?: any) {
       voiceField.appendChild(labelRow('Voice', 'Their voice on this connection. Compare voices with Hear a sample before you pick.', vid));
       // The box shows the voice picked from the first frame, and the rest of
       // the list is added under it when it arrives, so what it says never
-      // changes while it loads. The picked voice gets its gender, as every other
-      // voice in the list has, as the reader opens the list.
+      // changes while it loads. It says the voice's gender too, once that has
+      // been kept. Until then the gender is added as the reader opens the list.
       let voicesOpened = false;
-      const first = cn ? pickOf(m, cn) : { voice: '', voiceName: '', model: '' };
-      const firstLabel = first.voice ? first.voiceName || first.voice : noVoiceLabel(m);
+      const first = cn ? pickOf(m, cn) : { voice: '', voiceName: '', voiceGender: '', model: '' };
+      let shownGender = first.voiceGender || '';
+      const pickedLabel = (p: { voice: string; voiceName: string }) => (p.voiceName || p.voice) + (shownGender ? ' (' + shownGender + ')' : '');
+      const firstLabel = first.voice ? pickedLabel(first) : noVoiceLabel(m);
       const vwrap = el('<div class="af-selwrap"><select class="af-field" id="' + vid + '"><option value="' + esc(first.voice) + '" selected>' + esc(firstLabel) + '</option></select></div>');
       const vs = vwrap.firstElementChild as HTMLSelectElement;
       voiceField.appendChild(vwrap);
@@ -22143,7 +22166,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           const listed = (kept && kept.voices) || [];
           const low = t.toLowerCase();
           const hit = listed.find((v: any) => String(v.id || '') === t) || listed.find((v: any) => String(v.name || '').toLowerCase() === low);
-          setPick(m, cn, hit ? { voice: String(hit.id), voiceName: String(hit.name || hit.id) } : { voice: t, voiceName: t });
+          setPick(m, cn, hit ? { voice: String(hit.id), voiceName: String(hit.name || hit.id), voiceGender: voiceGenderOf(hit) } : { voice: t, voiceName: t });
           save();
           paintName();
         };
@@ -22163,7 +22186,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       const fillVoices = (got: { voices: any[]; why: string }) => {
         const now = pickOf(m, cn);
-        const kept = now.voiceName || now.voice;
+        const kept = pickedLabel(now);
         const opts: { id: string; label: string; group?: string }[] = [{ id: '', label: noVoiceLabel(m) }].concat(
           got.voices.map((v: any) => ({ id: String(v.id), label: String(v.id) === now.voice && !voicesOpened ? kept : voiceLabel(v), group: voiceGroup(v, got.voices) })),
         );
@@ -22175,7 +22198,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (cn) {
         const vModel = pickOf(m, cn).model || cn.model;
         if (voiceCache[voiceKey(cn.id, vModel)]) {
-          nameVoices(cn, voiceCache[voiceKey(cn.id, vModel)].voices);
+          learnVoices(cn, voiceCache[voiceKey(cn.id, vModel)]);
+          shownGender = pickOf(m, cn).voiceGender || '';
           fillVoices(voiceCache[voiceKey(cn.id, vModel)]);
         } else
           loadVoices(cn.id, vModel).then((got) => {
@@ -22207,8 +22231,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       vs.addEventListener('focus', onVoicesOpen);
       vs.addEventListener('change', () => {
         const voice = vs.value;
-        const voiceName = voice ? String((vs.selectedOptions[0] && vs.selectedOptions[0].textContent) || '').replace(/ \((female|male|neutral)\)$/i, '') : '';
-        setPick(m, cn, { voice, voiceName });
+        const shown = voice ? String((vs.selectedOptions[0] && vs.selectedOptions[0].textContent) || '') : '';
+        const tail = / \((female|male|neutral)\)$/.exec(shown);
+        shownGender = tail ? tail[1] : '';
+        setPick(m, cn, { voice, voiceName: tail ? shown.slice(0, tail.index) : shown, voiceGender: shownGender });
         save();
         paintName();
       });

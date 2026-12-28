@@ -15,7 +15,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.38.1';
+const VERSION = '1.38.2';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -46,7 +46,7 @@ interface CastMember {
   // The TTS connection this person speaks through. Empty uses Auto Foley's.
   connection: string;
   // Their voice and model on each connection, by connection id.
-  voices: Record<string, { voice: string; voiceName: string; model: string }>;
+  voices: Record<string, { voice: string; voiceName: string; voiceGender?: string; model: string }>;
   // A voice for each mood on a connection, by connection id, then by the
   // mood's id. A line in that mood is said in it.
   moodVoices: Record<string, Record<string, { voice: string; voiceName: string }>>;
@@ -1238,14 +1238,15 @@ function cleanTunes(v: any): Record<string, Tune> {
   return out;
 }
 
-function cleanVoices(v: any): Record<string, { voice: string; voiceName: string; model: string }> {
-  const out: Record<string, { voice: string; voiceName: string; model: string }> = {};
+function cleanVoices(v: any): Record<string, { voice: string; voiceName: string; voiceGender?: string; model: string }> {
+  const out: Record<string, { voice: string; voiceName: string; voiceGender?: string; model: string }> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
   for (const k of Object.keys(v)) {
     const id = str(k, 80);
     const e = v[k];
     if (!id || !e || typeof e !== 'object') continue;
     out[id] = { voice: str(e.voice, 120), voiceName: str(e.voiceName, 120), model: str(e.model, 120) };
+    if (e.voice && /^(female|male|neutral)$/.test(String(e.voiceGender))) out[id].voiceGender = e.voiceGender;
   }
   return out;
 }
