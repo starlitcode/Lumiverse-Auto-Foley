@@ -4709,15 +4709,53 @@ export function setup(ctx: Ctx, overrides?: any) {
   // those are still being read, since the tags can change them.
   function learnVoices(conn: any, got: VoiceList) {
     nameVoices(conn, got.voices, !got.more);
-    if (got.more) got.more.then(() => nameVoices(conn, got.voices, true));
+    if (got.more)
+      got.more.then(() => {
+        got.more = undefined;
+        nameVoices(conn, got.voices, true);
+      });
   }
   // `again` asks the service even when a list is kept, and a list that comes
   // back empty leaves the kept one in place.
-  async function loadVoices(connId: string, model?: string, again = false): Promise<VoiceList> {
-    const got = await readVoices(connId, model, again);
-    learnVoices(connById(connId), got);
-    return got;
+  // A list already being read is waited for, not read twice.
+  const voiceReading = new Map<string, Promise<VoiceList>>();
+  function loadVoices(connId: string, model?: string, again = false): Promise<VoiceList> {
+    const key = voiceKey(connId, model);
+    const on = voiceReading.get(key);
+    if (on && !again) return on;
+    const p = readVoices(connId, model, again).then((got) => {
+      learnVoices(connById(connId), got);
+      return got;
+    });
+    voiceReading.set(key, p);
+    p.finally(() => {
+      if (voiceReading.get(key) === p) voiceReading.delete(key);
+    }).catch(() => {});
+    return p;
   }
+  // The Cast tab reads the list of each connection where somebody's voice has
+  // no gender kept yet, so it is known before their card is opened. Once for
+  // each list until the page loads again. It waits for the account's settings,
+  // so keeping a gender never counts as a change to this browser's older copy.
+  const castVoicesRead = new Set<string>();
+  function learnCastVoices() {
+    if (!accountAnswered) return;
+    for (const m of (S.cast || []) as Member[]) {
+      const conn = connOf(m);
+      const pick = pickOf(m, conn);
+      if (!conn || !pick.voice || pick.voiceGender) continue;
+      const model = pick.model || conn.model;
+      const key = voiceKey(conn.id, model);
+      // Settings that came from the account since then may not have it.
+      if (voiceCache[key]) learnVoices(conn, voiceCache[key]);
+      if (castVoicesRead.has(key) || voiceCache[key]) continue;
+      castVoicesRead.add(key);
+      loadVoices(conn.id, model).catch(() => {});
+    }
+  }
+  // What brings a person's Voice box up to date when their card is opened
+  // again, by the box.
+  const voiceBoxes = new WeakMap<Element, () => void>();
   async function readVoices(connId: string, model: string | undefined, again: boolean): Promise<VoiceList> {
     if (!connId) return { voices: [], why: 'Pick your TTS connection in the Settings tab first.' };
     const key = voiceKey(connId, model);
@@ -17100,7 +17138,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     for (const n of changeNotices()) page.appendChild(n);
     try {
       if (tab === 'stage') renderStage();
-      else if (tab === 'cast') renderCast();
+      else if (tab === 'cast') {
+        renderCast();
+        learnCastVoices();
+      }
       else if (tab === 'director') renderDirector();
       else if (tab === 'sounds') renderSounds();
       else if (tab === 'studio') renderStudioSummary();
@@ -21171,7 +21212,12 @@ export function setup(ctx: Ctx, overrides?: any) {
       else openPeople.delete(m.id);
       c.dataset.open = nowOpen ? 'true' : 'false';
       head.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
-      if (nowOpen) build();
+      if (nowOpen) {
+        const box = inner.querySelector('[data-af-row="castVoice"] select');
+        const fresh = box && voiceBoxes.get(box);
+        if (fresh) fresh();
+        build();
+      }
       reveal(body, nowOpen);
     });
     return c;
@@ -22216,6 +22262,13 @@ export function setup(ctx: Ctx, overrides?: any) {
         vh.textContent = ttsWhy || 'Pick your TTS connection in the Settings tab.';
         vh.hidden = false;
       }
+      voiceBoxes.set(vs, () => {
+        const now = pickOf(m, cn);
+        const o = vs.selectedOptions[0];
+        if (voicesOpened || !now.voice || !o || o.value !== now.voice) return;
+        shownGender = now.voiceGender || '';
+        o.textContent = pickedLabel(now);
+      });
       // Both come before the browser draws the list: a press with a mouse or a
       // finger, and the focus the keyboard gives.
       const onVoicesOpen = () => {

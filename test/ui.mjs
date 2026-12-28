@@ -335,6 +335,11 @@ window.__fetch = async (url, init) => {
   if (u.includes('/tts-connections?') && window.__ttsList) return json({ data: window.__ttsList, total: window.__ttsList.length });
   if (u.includes('/tts-connections?')) return json({ data: [{ id: 't1', name: 'My ElevenLabs', provider: 'elevenlabs', model: 'eleven_v3', voice: 'v0', is_default: true, has_api_key: true }, { id: 't2', name: 'Fish on the side', provider: 'fish_audio', model: 's2.1-pro', has_api_key: true }, { id: 't3', name: 'Box at home', provider: 'openai_tts', api_url: 'http://192.0.2.10:8004/v1', model: 'chatterbox', has_api_key: true }, { id: 't4', name: 'Old flash', provider: 'elevenlabs', model: 'eleven_flash_v2_5', has_api_key: true }, { id: 't5', name: 'Kokoro here', provider: 'kokoro', has_api_key: true }], total: 5 });
   if (u.includes('/models')) return json({ models: [{ id: 's2.1-pro', label: 'Fish S2.1 Pro' }, { id: 'drama-3-preview', label: 'Drama 3 (Preview)' }], provider: 'fish_audio' });
+  // window.__voiceWait: how long a list of voices takes, in milliseconds.
+  if (u.includes('/voices')) {
+    window.__voiceReads = (window.__voiceReads || 0) + 1;
+    if (window.__voiceWait) await new Promise((r) => setTimeout(r, window.__voiceWait));
+  }
   // window.__voiceList: the voices of every connection, in place of these.
   if (u.includes('/voices') && window.__voiceList) return json({ voices: window.__voiceList });
   if (u.includes('/voices')) return json({ voices: [{ id: 'v1', name: 'Hollow Bell', gender: 'female' }, { id: 'v2', name: 'Grit', gender: 'male' }, { id: 'v3', name: 'Lark', gender: 'female' }], provider: 'elevenlabs' });
@@ -8946,12 +8951,58 @@ if (section("voice box gender")) {
   }
 }
 
+if (section("voice box gender on reopening")) {
+  console.log("A voice picked before its gender was kept: known before the card is opened, and a card opened too early catches up");
+  for (const size of SIZES) {
+    // How long the list takes to arrive: at once, or after the card is open.
+    for (const wait of [0, 1500]) {
+      const { context, page, errors } = await open(THEMES[0], size, 1, `
+        window.__ttsList = [{ id: "t1", name: "Gemini here", provider: "google_tts", model: "gemini-3.8-flash-tts", is_default: true, has_api_key: true }];
+        window.__settings.ttsConnection = "t1";
+        window.__voiceList = [{ id: "voice_z1", name: "Harbor Low", description: "A woman in her 30s, dry and quick." }, { id: "Orus", name: "Orus", gender: "masculine" }];
+        window.__settings.cast = window.__settings.cast.map((m) => m.id === "a" ? Object.assign({}, m, { voices: { t1: { voice: "voice_z1", voiceName: "Harbor Low", model: "" } } }) : m);
+        window.__voiceWait = ${wait};
+      `);
+      const where = size.name + (wait ? ", a slow list" : "");
+      const says = () => page.evaluate(() => { const s = document.querySelector('.af-person[data-person="a"] [data-af-row="castVoice"] select'); return s ? s.selectedOptions[0].textContent : "no box"; });
+      const head = page.locator('.af-person[data-person="a"] .af-person-head');
+      await toTab(page, "cast");
+      await page.waitForTimeout(400);
+      await head.click();
+      await page.waitForTimeout(400);
+      const first = await says();
+      if (!wait) check(first === "Harbor Low (female)", where + ": the first card opened says it already (" + first + ")");
+      else {
+        await page.waitForTimeout(1800);
+        const still = await says();
+        check(first === "Harbor Low" && still === first, where + ": the box does not change by itself while it is open (" + first + ", " + still + ")");
+        await head.click();
+        await page.waitForTimeout(600);
+        await head.click();
+        await page.waitForTimeout(400);
+        const again = await says();
+        check(again === "Harbor Low (female)", where + ": closed and opened again, it says it (" + again + ")");
+      }
+      await toTab(page, "stage");
+      await page.waitForTimeout(250);
+      await toTab(page, "cast");
+      await page.waitForTimeout(500);
+      const reads = await page.evaluate(() => window.__voiceReads);
+      check(reads === 1, where + ": the list is read once (" + reads + ")");
+      check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+}
+
 if (section("typed voice gets its name")) {
   console.log("A voice typed by its ID shows its name once the list has it, for everybody who has it");
   for (const size of SIZES) {
     const { context, page, errors } = await open(THEMES[0], size, 1, `
       window.__ttsList = [{ id: "t1", name: "Gemini here", provider: "google_tts", model: "gemini-3.8-flash-tts", is_default: true, has_api_key: true }];
       window.__settings.ttsConnection = "t1";
+      // The list arrives after the card is open.
+      window.__voiceWait = 800;
       window.__voiceList = [{ id: "voice_q1", name: "Harbor Low", gender: "MALE" }, { id: "voice_q2", name: "Tin Roof", gender: "FEMALE" }, { id: "Orus", name: "Orus", gender: "masculine" }];
       const ids = ["a", ...window.__settings.cast.filter((m) => m.id !== "a" && m.kind !== "narrator").map((m) => m.id)].slice(0, 2);
       window.__two = ids;

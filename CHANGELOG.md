@@ -12,7 +12,7 @@ _2026-12-27_
 
 ### Fixed
 
-- **The Voice box left out the voice's gender until you opened the list.** Now it says (male) or (female) from the start, on a person's card on the Cast tab. For a voice you picked before this version, it shows once Auto Foley has read the voice list one time.
+- **The Voice box left out the voice's gender until you opened the list.** Now it says (male) or (female) as soon as you open a person's card on the Cast tab. If you open a card before the voice list has arrived, close it and open it again to see it.
 
 ---
 
