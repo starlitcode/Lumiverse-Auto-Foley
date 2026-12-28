@@ -3362,7 +3362,7 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
     }
     const newSpeakers = [];
     if (rules.findSpeakers && answer && Array.isArray(answer.new_speakers)) {
-        for (const s of answer.new_speakers.slice(0, 6)) {
+        for (const s of answer.new_speakers) {
             const name = str(s && s.name, 60).replace(/[^\p{L}\p{N} .'-]/gu, '').trim();
             if (!name || name.toLowerCase() === 'narrator' || findMember(cast, name))
                 continue;
@@ -3371,7 +3371,8 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
             newSpeakers.push({
                 name,
                 gender: voiceTypeOf(s.voice_type !== undefined ? s.voice_type : s.gender),
-                about: str(s.about, 120).trim(),
+                // These become the person's Acting notes, so they get as much room.
+                about: str(s && s.about, NOTE_MAX).trim(),
                 role: String(s.role || '').toLowerCase() === 'main' ? 'main' : 'minor',
             });
         }

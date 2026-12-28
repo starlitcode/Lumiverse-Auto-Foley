@@ -1092,6 +1092,16 @@ describe("the Director's answer", () => {
     expect(got.newSpeakers.map((s: any) => s.name)).toEqual(["Old Harl"]);
   });
 
+  test("what the Director writes about a new speaker is kept whole, however many are new", async () => {
+    const about = "ferry clerk near retirement, reads every ticket number aloud twice, loses the thread when somebody coughs, and starts the whole sentence over from the top";
+    const names = ["Orla", "Fenwick", "Tamsa", "Bruno", "Ilke", "Rusk", "Petra", "Wendell"];
+    const got = h.box.applyDirection(segs(), { lines: [], new_speakers: names.map((name) => ({ name, voice_type: "any", about })) }, cast, "Mara Vell", {}, rules);
+    expect(got.newSpeakers.map((s: any) => s.name)).toEqual(names);
+    expect(got.newSpeakers.every((s: any) => s.about === about)).toBe(true);
+    // And it reaches the cast whole.
+    expect(h.box.cleanMember({ id: "c9", name: "Orla", note: got.newSpeakers[0].about }).note).toBe(about);
+  });
+
   // The prompt asks for "voice_type" in the Cast tab's words. It is saved as
   // casts always were, and "gender" from a prompt of your own still works.
   test("a new speaker's voice type is read in the Cast tab's words, and the old ones", async () => {
@@ -1099,7 +1109,7 @@ describe("the Director's answer", () => {
       { name: "Quill", voice_type: "neutral" }, { name: "Dorran", voice_type: "any" }, { name: "Ysa", voice_type: "Female" },
       { name: "Pell", gender: "nonbinary" }, { name: "Mott", gender: "unknown" }, { name: "Brin", gender: "male" }, { name: "Cato" },
     ] }, cast, "Mara Vell", {}, rules);
-    expect(got.newSpeakers.map((s: any) => s.name + ":" + s.gender)).toEqual(["Quill:nonbinary", "Dorran:unknown", "Ysa:female", "Pell:nonbinary", "Mott:unknown", "Brin:male"]);
+    expect(got.newSpeakers.map((s: any) => s.name + ":" + s.gender)).toEqual(["Quill:nonbinary", "Dorran:unknown", "Ysa:female", "Pell:nonbinary", "Mott:unknown", "Brin:male", "Cato:unknown"]);
     const state = (await host({}).ask({ type: "load" })).find((m: any) => m.type === "state");
     expect(state.builtInPrompt).toContain('"voice_type" (female, male, neutral or any)');
     expect(state.builtInPrompt).not.toMatch(/nonbinary or unknown/);

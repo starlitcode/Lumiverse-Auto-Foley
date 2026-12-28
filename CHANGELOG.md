@@ -13,6 +13,8 @@ _2026-12-27_
 ### Fixed
 
 - **The Voice box left out the voice's gender until you opened the list.** Now it says (male) or (female) as soon as you open a person's card on the Cast tab. If you open a card before the voice list has arrived, close it and open it again to see it.
+- **The Acting notes of someone the AI added could stop in the middle of a word.** What the Director wrote about a new person was cut at 120 characters. Now it is kept up to 1000 characters, the same as the **Acting notes** box holds. Notes that were already cut stay as they are, so finish those yourself on the person's card.
+- **Only the first six new people in one message joined the cast.** Now everyone new who speaks joins.
 
 ---
 
