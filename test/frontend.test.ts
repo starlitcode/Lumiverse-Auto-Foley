@@ -267,6 +267,9 @@ describe("fitting a line to its engine", () => {
     expect(styleFor({ text: "Wait.", style: "pleading." }, g)).toBe("pleading.");
     // A sound effect, a listed sound, whispering and a sung tag stay out.
     expect(styleFor({ text: "[sound of a kettle] [sighs] [whispering] [sings softly] Tea." }, g)).toBe("");
+    // Whispers and "barely" on: only the whisper joins the note.
+    expect(styleFor({ text: "[sound of a kettle] [sighs] [whispering] [sings softly] Tea." }, g, true).toLowerCase()).toContain("whispering");
+    expect(styleFor({ text: "[sound of a kettle] [sings softly] Tea." }, g, true)).toBe("");
     expect(styleFor({ text: "[deadpan] Lovely.", sung: true }, g)).toBe("singing, deadpan");
     // At most three.
     expect(styleFor({ text: "[a] [b] [c] [d] Go." }, g)).toBe("a, b, c");

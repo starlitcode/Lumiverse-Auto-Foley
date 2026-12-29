@@ -17,7 +17,7 @@
 4. Auto Foley checks each line:
    - The words outside the brackets must be the same words. Capitals, ellipses and dashes may change.
    - Tags that describe something seen, such as `[smiles]`, are taken out. No voice can say them.
-   - Tags with "whisper" or "barely" in them, such as `[whispering]` or `[barely audible]`, are taken out, and so is a style note that uses those words. Voice models use them so often that they sound like a habit. The built-in prompt asks for none, and this catches any that are written anyway.
+   - Tags with "whisper" or "barely" in them, such as `[whispering]` or `[barely audible]`, are taken out, and so is a style note that uses those words. Turn on **Whispers and "barely"** on the Director tab to keep them.
    - A line keeps no more tags than **How much acting** allows: 1, 2 or 4.
    - On a voice that takes a note on how a line is said, such as Gemini, the note can be 12 words at most. A period at its end is taken off, and a dash, a semicolon or brackets become commas.
 5. A line that fails the word check is read as written. While it plays, **Now playing** on the Stage tab shows a note under it.
@@ -102,6 +102,7 @@ All on the Director tab:
 - **How much acting.** Subtle, Natural or Dramatic. At most 1, 2 or 4 tags in a line.
 - **Voice tags.** Delivery and emotion.
 - **Breaths, sighs and laughs.** Sounds a voice makes. Off takes them out of every line.
+- **Whispers and "barely".** Off by default. Voice models use tags such as `[whispers]` and `[barely audible]` so often that they sound like a habit. Off takes them out of every line. On keeps them, and tells the Director it may whisper where the story does.
 - **Add sounds**, and under it **How sounds are made** (on Eleven v3 and v4 only), **Intimate sounds** and **Only sounds the text shows**. See [Sounds](sounds.md).
 - **Find new speakers.** Someone new who speaks is added to the cast. See [The cast](cast.md).
 - **Big moments.** The Director can mark an emotional peak. On ElevenLabs, that line gets a looser voice: one step toward Creative on Eleven v3, or 0.25 lower stability on Eleven v4. The audience can cheer on it.

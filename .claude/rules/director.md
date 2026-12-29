@@ -38,9 +38,11 @@ paths:
   provider keep their own descriptions.
 - No whispering and nothing "barely": no `[whispers]`, `[whispering]` or
   `[barely ...]` in the prompt, the engine notes, hints, docs or examples,
-  except where **worn_out_tags** names them to avoid. `WORN_TAG` in the
-  backend takes such a tag, or a style note with those words, out of what the
-  Director writes before it is spoken.
+  except where **worn_out_tags** or the switch itself names them. `WORN_TAG`
+  in the backend takes such a tag, or a style note with those words, out of
+  what the Director writes before it is spoken. The switch **Whispers and
+  "barely"** (`whispersOn`, off by default) keeps them, and the Director is
+  told so with `whispers` in its rules.
 - An example is never the first phrasing that comes to mind, such as "slow and
   quiet" or "just above a whisper". It is specific to one case, and says what
   a listener would hear.

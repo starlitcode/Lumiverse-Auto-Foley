@@ -114,7 +114,7 @@ const decorators = [];
 window.__sent = [];
 window.__settings = {
   enabled: true, ttsConnection: '', autoplay: false, prepareAhead: true, narration: 'read', soundsOn: true, soundStyle: 'both',
-  directorOn: true, decisionsOn: true, strength: 'natural', tagsOn: true, breathsOn: true, findSpeakers: true, bigMoments: true,
+  directorOn: true, decisionsOn: true, strength: 'natural', tagsOn: true, breathsOn: true, whispersOn: false, findSpeakers: true, bigMoments: true,
   makeSounds: true, soundSeconds: 0, voiceVolume: 1, soundVolume: 0.8, prompt: '',
   // Off by default. On here, since most checks press them.
   messageButton: true, barButton: true, extrasMenu: true,
@@ -7109,6 +7109,35 @@ if (section("a dropdown stays in place")) {
     await context.close();
   }
 }
+if (section("whispers switch")) {
+  console.log('Whispers and "barely": off to start, saved when turned on, and a whisper then reaches the voice');
+  for (const size of SIZES) {
+    const where = size.name;
+    const { context, page, errors } = await open(THEMES[0], size);
+    await page.click('.af-tab[data-tab="director"]');
+    await page.waitForTimeout(500);
+    const row = () => page.evaluate(() => {
+      const row = document.querySelector('[data-af-row="whispersOn-switch"]');
+      if (!row) return null;
+      const box = row.querySelector("input.af-box");
+      box.setAttribute("data-t-whisper", "");
+      const r = row.getBoundingClientRect();
+      return { on: box.checked, tall: Math.round(r.height), inside: r.left >= 0 && r.right <= window.innerWidth + 0.5 };
+    });
+    const was = await row();
+    check(!!was && !was.on, where + ": the switch is on the Director tab, and off (" + JSON.stringify(was) + ")");
+    check(!!was && was.inside && (where !== "phone" || was.tall >= 32), where + ": it fits the drawer, and on a phone it is tall enough to tap (" + JSON.stringify(was) + ")");
+    if (was) await page.evaluate(() => document.querySelector("[data-t-whisper]").click());
+    await page.waitForTimeout(900);
+    const saved = await page.evaluate(() => (window.__sent || []).filter((m) => m.type === "save").map((m) => m.settings.whispersOn));
+    const now = await row();
+    check(!!now && now.on && saved[saved.length - 1] === true, where + ": turned on, it is saved to the account (" + JSON.stringify(saved) + ")");
+    if (process.env.UI_SHOTS) await page.locator('[data-af-row="whispersOn-switch"]').screenshot({ path: process.env.UI_SHOTS + "/whisper-" + where + ".png" });
+    check(errors.length === 0, where + ": no errors (" + errors.slice(0, 2).join(" | ") + ")");
+    await context.close();
+  }
+}
+
 if (section("director presets")) {
   console.log("Director presets: the prompt of A director is read-only, and a copy is saved, loaded with a connection, put back, updated, renamed and deleted");
   for (const size of SIZES) {

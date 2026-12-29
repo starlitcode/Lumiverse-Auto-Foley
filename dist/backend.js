@@ -11,7 +11,7 @@
 // One backend process can serve every account on a server, so everything that
 // belongs to a person is kept per user id, in spindle.userStorage, and every
 // reply goes back addressed to that user.
-const VERSION = '1.38.2';
+const VERSION = '1.39.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -37,6 +37,7 @@ const DEFAULT_SETTINGS = {
     strength: 'natural',
     tagsOn: true,
     breathsOn: true,
+    whispersOn: false,
     soundsOn: true,
     soundStyle: 'both',
     intimateOn: false,
@@ -1063,6 +1064,7 @@ function cleanSettings(raw) {
         strength: pick(r.strength, ['subtle', 'natural', 'dramatic'], d.strength),
         tagsOn: bool(r.tagsOn, d.tagsOn),
         breathsOn: bool(r.breathsOn, d.breathsOn),
+        whispersOn: bool(r.whispersOn, d.whispersOn),
         soundsOn: bool(r.soundsOn, d.soundsOn),
         soundStyle: pick(r.soundStyle, ['voice', 'effects', 'both'], d.soundStyle),
         intimateOn: bool(r.intimateOn, d.intimateOn),
@@ -2698,7 +2700,8 @@ function sameWords(a, b) {
 const SILENT_TAG = /\b(stand|standing|stands|grin|grins|grinning|smile|smiles|smiling|nod|nods|nodding|pace|pacing|paces|music|look|looks|looking|glance|glances|wink|winks|shrug|shrugs|frown|frowns|blush|blushes|blushing|walks?|sits?|sitting|leans?|leaning|stares?|staring|eyes)\b/i;
 // Tags and style notes that whisper or are "barely" something. Voice models
 // lean on these so often that they read as a habit, so they are taken out
-// even when the Director writes one against its prompt.
+// even when the Director writes one against its prompt. The switch Whispers
+// and "barely" keeps them.
 const WORN_TAG = /\b(whisper\w*|barely)\b/i;
 // Tags for sounds the body makes. "Breaths, sighs and laughs" turns these off.
 const BREATH_TAG = /\b(laugh\w*|chuckl\w*|giggl\w*|snicker\w*|sigh\w*|gasp\w*|exhal\w*|inhal\w*|breath\w*|pant\w*|moan\w*|groan\w*|whimper\w*|gulp\w*|swallow\w*|cough\w*|sniff\w*|sob\w*|cr(y|ies|ying)|scream\w*|yawn\w*|hum\w*|purr\w*|growl\w*|grunt\w*|snort\w*|scoff\w*|clears throat|hiccup\w*|kiss\w*|yelp\w*|squeal\w*|whine\w*)\b/i;
@@ -2887,7 +2890,7 @@ function cleanBackground(list) {
     return out;
 }
 // A note on how a line is said, for an engine that takes it beside the line.
-function cleanStyle(v) {
+function cleanStyle(v, whispers = false) {
     // Models end a note with a period, and write curly apostrophes, dashes,
     // semicolons and brackets. Those become plain apostrophes and commas, or
     // are taken off the end, so the note itself is kept.
@@ -2904,7 +2907,7 @@ function cleanStyle(v) {
         return '';
     if (!/^[\p{L}][\p{L}\p{N} ,.:'-]*$/u.test(t))
         return '';
-    if (WORN_TAG.test(t))
+    if (!whispers && WORN_TAG.test(t))
         return '';
     return t;
 }
@@ -2949,7 +2952,7 @@ function cleanTags(text, rules) {
             return ' ';
         if (SILENT_TAG.test(inner))
             return ' ';
-        if (WORN_TAG.test(inner))
+        if (!rules.whispersOn && WORN_TAG.test(inner))
             return ' ';
         if (!rules.breathsOn && BREATH_TAG.test(inner))
             return ' ';
@@ -3032,7 +3035,7 @@ Anything you can only see has no place in a tag. [smiles], [nods], [looks away] 
 Voice tags have their own clichés, and listeners hear them fast. Each of these costs you:
 - [sighs] dropped on a line because it's a bit sad, or for no reason at all.
 - [chuckles] or [laughs] after every joke. If the line's funny, the voice will carry it.
-- Whispering and "barely" anything: [whispers], [whispering], [barely audible], [barely holding it together]. AI voices use these so often that listeners stop hearing them, so leave them out of every tag and every "style". A tender or sexy line is mostly close and plain. If something keeps a line down, say what, like [so the baby doesn't wake].
+- Whispering and "barely" anything: [whispers], [whispering], [barely audible], [barely holding it together]. AI voices use these so often that listeners stop hearing them, so leave them out of every tag and every "style". A tender or sexy line is mostly close and plain. If something keeps a line down, say what, like [so the baby doesn't wake]. The one exception is "whispers" in the rules. When it's true, the user wants them, so whisper where the text does.
 - [voice breaking] or [tearfully] on anything sad. Save it for the moment someone breaks down.
 - A tag that names what the words already show. "GET OUT!" doesn't need [shouting]. "I'm so sorry, I didn't mean it" doesn't need [apologetically].
 - Bare feelings like [sad] or [angry]. They're vague. Say how it sounds instead, like [flat] or [fast and loud]. On a voice whose "tag_list" is only feelings, the "engine_note" wins.
@@ -3437,7 +3440,7 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
         if (d.sung === true)
             line.sung = true;
         if (rules.lineStyle) {
-            line.style = cleanStyle(d.style);
+            line.style = cleanStyle(d.style, rules.whispersOn);
             if (!line.style && typeof d.style === 'string' && d.style.trim())
                 styleOut++;
         }
@@ -3479,7 +3482,7 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
     if (missing)
         log.push(missing + (missing === 1 ? ' line was' : ' lines were') + ' left out by the Director and read as written.');
     if (styleOut)
-        log.push(styleOut + (styleOut === 1 ? ' note on how a line is said was' : ' notes on how a line is said were') + ' left out. A note can be 12 words at most, and a note to whisper is taken out.');
+        log.push(styleOut + (styleOut === 1 ? ' note on how a line is said was' : ' notes on how a line is said were') + ' left out. A note can be 12 words at most' + (rules.whispersOn ? '.' : ', and a note to whisper is taken out.'));
     return { lines, newSpeakers, log };
 }
 // ---- Sounds that make sense where they are ----
@@ -5386,6 +5389,7 @@ async function direct(userId, p) {
     const rules = {
         tagsOn: tagsOn,
         breathsOn: s.breathsOn,
+        whispersOn: s.whispersOn,
         max: MAX_TAGS[s.strength],
         soundTags: soundsOn && soundStyle !== 'effects',
         sounds: soundsOn,
@@ -5510,6 +5514,7 @@ async function direct(userId, p) {
             voice_tags: tagsOn,
             line_style: engine.style && s.tagsOn,
             breaths_and_laughs: s.breathsOn,
+            whispers: s.whispersOn,
             sounds: soundsOn,
             sound_style: soundStyle,
             narration_is_read: s.narration === 'read',

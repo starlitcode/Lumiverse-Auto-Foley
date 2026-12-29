@@ -160,7 +160,7 @@ Add the other names the story uses for them under **Also called** on their card.
 No. The code has no list of blocked subjects, and every word of your story is read as it is written. Two things are worth knowing:
 
 - The Director's built-in prompt holds one paragraph about age in sex scenes. The docs quote it in full.
-- Acting tags with "whisper" or "barely" in them are taken out, with any prompt, since voice models use them too often. Your words stay.
+- Acting tags with "whisper" or "barely" in them are taken out, with any prompt, since voice models use them too often. Your words stay. Turn on **Whispers and "barely"** on the Director tab to keep them.
 
 See [The one thing it does not direct](director.md#the-one-thing-it-does-not-direct).
 

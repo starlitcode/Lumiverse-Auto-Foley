@@ -791,6 +791,22 @@ describe("tags", () => {
   test("tags that can only be seen are dropped", () => {
     expect(h.box.cleanTags("[smiles] Hello [nods] there.", plainRules).text).toBe("Hello there.");
   });
+  test("with Whispers and barely on, such tags and notes stay in, and the Director is told", async () => {
+    const on = Object.assign({}, plainRules, { whispersOn: true });
+    expect(h.box.cleanTags("[whispers] Mind the step. [barely awake] What?", on).tags).toEqual(["whispers", "barely awake"]);
+    expect(h.box.cleanStyle("a low whisper", true)).toBe("a low whisper");
+    // A tag that cannot be heard is still taken out.
+    expect(h.box.cleanTags("[smiles] Mind the step.", on).tags).toEqual([]);
+    for (const whispersOn of [false, true]) {
+      const d = host({ answers: [JSON.stringify({ lines: [{ i: 0, speaker: "Petra", text: "[whispers] Mind the step." }, { i: 1, speaker: "Narrator", text: "Petra said." }] })] });
+      await d.ask({ type: "save", settings: { whispersOn, prompt: "My own prompt: whisper everything.", cast: [{ id: "x", name: "Petra", kind: "character" }] } });
+      const out = await d.ask({ type: "direct", chatId: "c1", messageId: "m1", swipeId: 0, name: "Petra", text: '"Mind the step." Petra said.' });
+      const line = out.find((m: any) => m.type === "script").script.lines[0].text;
+      expect(line).toBe(whispersOn ? "[whispers] Mind the step." : "Mind the step.");
+      expect(JSON.parse(d.calls.generate[0].messages[1].content).rules.whispers).toBe(whispersOn);
+    }
+  });
+
   test("tags that whisper or are barely something are dropped, and so is such a style note", () => {
     const got = h.box.cleanTags("[whispering] Close the gate. [barely holding it together] Now. [Whispers] Go. [out of breath] Run.", plainRules);
     expect(got.text).toBe("Close the gate. Now. Go. [out of breath] Run.");

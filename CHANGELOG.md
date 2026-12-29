@@ -6,6 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.39.0
+
+_2026-12-28_
+
+### Added
+
+- **Whispers and "barely", a switch on the Director tab.** Auto Foley takes acting tags such as `[whispers]` and `[barely audible]` out of every line, since voice models use them too often. Until now that could not be changed. Turn the switch on and they stay in, with the built-in prompt or your own. It is off by default, so nothing changes until you turn it on.
+
+### Changed
+
+- **The Director's built-in prompt says what the new switch does.** If you use a prompt of your own, the panel tells you once that the built-in one changed. Your prompt is not touched.
+
 ## 1.38.2
 
 _2026-12-27_

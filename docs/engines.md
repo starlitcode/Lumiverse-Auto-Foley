@@ -280,7 +280,7 @@ Gemini 3.8:
 - Gemini 3.8 knows only vocal sounds and pauses as tags, such as `<sigh>`, `<laugh>`, `<growl>` and `<short pause>`. Auto Foley writes them in Gemini's angle brackets. A tag in square brackets is not acted on, so it is never sent that way. In Auto Foley, you still write tags in square brackets, such as in **Sample line**. Angle brackets you type are taken out, and the word inside is read aloud.
 - Gemini 3.8 reads its text word for word. A few words in `|pipes|` are said by a second voice in the background, and a word in `/slashes/` is read as a spelling of how it sounds. Auto Foley takes pipes, angle brackets and slash pairs out of the message first, so only its own tags are read that way.
 - How a line is said goes in its note, such as `trying not to laugh`.
-- A tag Gemini 3.8 does not know, such as `[nervously]`, is taken out of the text, so it is not read aloud. It is added to the line's note instead, after the note the Director wrote. Up to three such tags are added. A sound effect, a sung tag and whispering are not.
+- A tag Gemini 3.8 does not know, such as `[nervously]`, is taken out of the text, so it is not read aloud. It is added to the line's note instead, after the note the Director wrote. Up to three such tags are added. A sound effect and a sung tag are not. Whispering is added only while **Whispers and "barely"** is on.
 - With no note and no **Gemini style**, Auto Foley sends an empty style. Otherwise Lumiverse adds the style saved on the connection, or its own, "casual, relaxed conversation, natural pacing, understated expression", which would hold back a loud or tense line. Google's guide says most lines need no style at all.
 - Now and then Gemini answers with no audio. Auto Foley asks again after a moment.
 

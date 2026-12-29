@@ -13,7 +13,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.38.2';
+const VERSION = '1.39.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -1476,15 +1476,15 @@ function textFor(line: { text: string; sung?: boolean }, eng: Engine): string {
 // The tags in a line that an engine with a closed list takes beside the
 // line, as how it is said. textFor takes them out of the text, since the
 // voice would read them aloud. A tag that fits the list, a sound effect, a
-// sung tag, and whispering, which is never asked for, are left out. At most
-// three, each up to 40 characters.
-function tagsAsStyle(text: string, eng: Engine): string[] {
+// sung tag, and whispering while Whispers and "barely" is off, are left out.
+// At most three, each up to 40 characters.
+function tagsAsStyle(text: string, eng: Engine, whispers = false): string[] {
   if (!eng.style || eng.tags === 'free' || eng.tags === 'none') return [];
   const out: string[] = [];
   for (const m of String(text || '').matchAll(/\[([^\]]*)\]/g)) {
     const tag = m[1].replace(/\s+/g, ' ').trim();
     if (!tag || tag.length > 40 || fitTag(tag, eng.list)) continue;
-    if (/^sounds? of\b|\bsing|whisper|barely/i.test(tag)) continue;
+    if (/^sounds? of\b|\bsing/i.test(tag) || (!whispers && /whisper|barely/i.test(tag))) continue;
     if (out.some((x) => x.toLowerCase() === tag.toLowerCase())) continue;
     out.push(tag);
     if (out.length >= 3) break;
@@ -1494,10 +1494,10 @@ function tagsAsStyle(text: string, eng: Engine): string[] {
 
 // How a line is said, for an engine that takes it beside the line: the
 // line's note, then any tag the engine cannot take in the text.
-function styleFor(line: { text?: string; style?: string; sung?: boolean }, eng: Engine): string {
+function styleFor(line: { text?: string; style?: string; sung?: boolean }, eng: Engine, whispers = false): string {
   if (!eng.style) return '';
   const note = String(line.style || '').trim();
-  const moved = tagsAsStyle(String(line.text || ''), eng).filter((t) => note.toLowerCase().indexOf(t.toLowerCase()) < 0);
+  const moved = tagsAsStyle(String(line.text || ''), eng, whispers).filter((t) => note.toLowerCase().indexOf(t.toLowerCase()) < 0);
   const said = moved.length ? [note.replace(/[\s,.]+$/, '')].concat(moved).filter(Boolean).join(', ') : note;
   if (line.sung && eng.singStyle) return said ? 'singing, ' + said : 'singing the words to a simple tune';
   return said;
@@ -3601,6 +3601,7 @@ const DEFAULTS: any = {
   strength: 'natural',
   tagsOn: true,
   breathsOn: true,
+  whispersOn: false,
   soundsOn: true,
   soundStyle: 'both',
   intimateOn: false,
@@ -5196,7 +5197,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Pronunciations go in last, after the Director's words were checked,
     // so the Director never sees them and the chat keeps the written word.
     const text = sayWith(textFor(line, eng), sayListsFor(m));
-    const style = styleFor(line, eng);
+    const style = styleFor(line, eng, S.whispersOn);
     const provider = String(conn.provider || '').toLowerCase();
     const params: any = {};
     const tune = m ? tuneOf(m, conn) : null;
@@ -22947,6 +22948,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         };
         rows.push(toggle('Voice tags', 'On by default. How a line is said, such as [deadpan], [shouting] or [talking over the rain]. Off: no voice tags at all.', 'tagsOn', paintWarn));
         rows.push(toggle('Breaths, sighs and laughs', 'On by default. Sounds a voice makes, such as [sighs], [laughs] or [gasps]. Off takes them out of every line.', 'breathsOn'));
+        rows.push(toggle('Whispers and "barely"', 'Off by default, since voice models overuse them. On, tags such as [whispers] and [barely audible] stay in.', 'whispersOn'));
         rows.push(
           toggle('Add sounds', 'On by default. Sounds of what happens in the scene: a door, footsteps, a glass breaking.', 'soundsOn', paintWarn, () => [
             // Only an engine that makes sounds inside a line has a choice to

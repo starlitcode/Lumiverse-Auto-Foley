@@ -10,7 +10,7 @@
 // The key for speech stays in Lumiverse. Lines are spoken through
 // Lumiverse's own TTS route, as the signed-in reader, so this file never sees
 // that key.
-const VERSION = '1.38.2';
+const VERSION = '1.39.0';
 // The marks Lumiverse puts on another extension's part of the page. Nothing
 // inside one is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
@@ -1524,9 +1524,9 @@ function textFor(line, eng) {
 // The tags in a line that an engine with a closed list takes beside the
 // line, as how it is said. textFor takes them out of the text, since the
 // voice would read them aloud. A tag that fits the list, a sound effect, a
-// sung tag, and whispering, which is never asked for, are left out. At most
-// three, each up to 40 characters.
-function tagsAsStyle(text, eng) {
+// sung tag, and whispering while Whispers and "barely" is off, are left out.
+// At most three, each up to 40 characters.
+function tagsAsStyle(text, eng, whispers = false) {
     if (!eng.style || eng.tags === 'free' || eng.tags === 'none')
         return [];
     const out = [];
@@ -1534,7 +1534,7 @@ function tagsAsStyle(text, eng) {
         const tag = m[1].replace(/\s+/g, ' ').trim();
         if (!tag || tag.length > 40 || fitTag(tag, eng.list))
             continue;
-        if (/^sounds? of\b|\bsing|whisper|barely/i.test(tag))
+        if (/^sounds? of\b|\bsing/i.test(tag) || (!whispers && /whisper|barely/i.test(tag)))
             continue;
         if (out.some((x) => x.toLowerCase() === tag.toLowerCase()))
             continue;
@@ -1546,11 +1546,11 @@ function tagsAsStyle(text, eng) {
 }
 // How a line is said, for an engine that takes it beside the line: the
 // line's note, then any tag the engine cannot take in the text.
-function styleFor(line, eng) {
+function styleFor(line, eng, whispers = false) {
     if (!eng.style)
         return '';
     const note = String(line.style || '').trim();
-    const moved = tagsAsStyle(String(line.text || ''), eng).filter((t) => note.toLowerCase().indexOf(t.toLowerCase()) < 0);
+    const moved = tagsAsStyle(String(line.text || ''), eng, whispers).filter((t) => note.toLowerCase().indexOf(t.toLowerCase()) < 0);
     const said = moved.length ? [note.replace(/[\s,.]+$/, '')].concat(moved).filter(Boolean).join(', ') : note;
     if (line.sung && eng.singStyle)
         return said ? 'singing, ' + said : 'singing the words to a simple tune';
@@ -3483,6 +3483,7 @@ const DEFAULTS = {
     strength: 'natural',
     tagsOn: true,
     breathsOn: true,
+    whispersOn: false,
     soundsOn: true,
     soundStyle: 'both',
     intimateOn: false,
@@ -5128,7 +5129,7 @@ export function setup(ctx, overrides) {
         // Pronunciations go in last, after the Director's words were checked,
         // so the Director never sees them and the chat keeps the written word.
         const text = sayWith(textFor(line, eng), sayListsFor(m));
-        const style = styleFor(line, eng);
+        const style = styleFor(line, eng, S.whispersOn);
         const provider = String(conn.provider || '').toLowerCase();
         const params = {};
         const tune = m ? tuneOf(m, conn) : null;
@@ -24175,6 +24176,7 @@ export function setup(ctx, overrides) {
             };
             rows.push(toggle('Voice tags', 'On by default. How a line is said, such as [deadpan], [shouting] or [talking over the rain]. Off: no voice tags at all.', 'tagsOn', paintWarn));
             rows.push(toggle('Breaths, sighs and laughs', 'On by default. Sounds a voice makes, such as [sighs], [laughs] or [gasps]. Off takes them out of every line.', 'breathsOn'));
+            rows.push(toggle('Whispers and "barely"', 'Off by default, since voice models overuse them. On, tags such as [whispers] and [barely audible] stay in.', 'whispersOn'));
             rows.push(toggle('Add sounds', 'On by default. Sounds of what happens in the scene: a door, footsteps, a glass breaking.', 'soundsOn', paintWarn, () => [
                 // Only an engine that makes sounds inside a line has a choice to
                 // make. Every other engine plays each sound as a sound effect.
