@@ -236,6 +236,10 @@ No, but they do no harm. `<story_state>`, `</story_state>` and `story_state` all
 
 Yes. The words are sent to the voice as they are written. ElevenLabs, Fish Audio, Gemini and Cartesia speak many languages. Chatterbox-Turbo and OpenVox speak English only. Speech is found in the quotation marks of many languages, such as « » and 「 」. On ElevenLabs, Gemini and Cartesia, **Language** under **More settings** in the Cast tab sets the language a person speaks. Left empty, the voice service finds the language of each line. See [A card](cast.md#a-card).
 
+**Is the panel in other languages?**
+
+No. The panel and these pages are in English, and Lumiverse does not translate extensions. The extension works with replies in other languages, but you may need a translator to read its settings.
+
 ## Costs
 
 **Does Auto Foley cost money to install or use?**
