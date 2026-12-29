@@ -1,27 +1,16 @@
 // Auto Foley, the panel and the player.
 //
-// The panel lives in a Lumiverse drawer tab, with five tabs: Stage, Cast,
-// Director, Sounds and Settings. Each message gets an Auto Foley button in its
-// row of buttons. Pressing it reads the message, sends it to the backend to be
-// directed, and plays the script that comes back: each line through one of
-// the reader's TTS connections in Lumiverse, with the voice of whoever says
-// it, and each sound from the library, Freesound or ElevenLabs.
-//
-// The key for speech stays in Lumiverse. Lines are spoken through
-// Lumiverse's own TTS route, as the signed-in reader, so this file never sees
-// that key.
+// A Lumiverse drawer tab (Stage, Cast, Director, Sounds, Settings) plus a
+// button on each message that directs it in the backend and plays the script
+// through the reader's TTS connections. Lines go through Lumiverse's TTS route,
+// so this file never sees the speech key.
 const VERSION = '1.39.0';
-// The marks Lumiverse puts on another extension's part of the page. Nothing
-// inside one is read, written or pressed.
+// Marks on another extension's UI. Nothing inside is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
-// This extension's identifier, from spindle.json, which Lumiverse puts on
-// those marks.
+// The identifier from spindle.json, which Lumiverse puts on those marks.
 const OWN_ID = 'auto_foley';
-// Lumiverse marks each extension's part of the page with the install's id,
-// a code, in data-spindle-extension-root or data-spindle-ext, and with the
-// extension's name in data-spindle-ext-id. A part is this extension's own
-// when its name is ours, or, where Lumiverse writes no name, when its code
-// is the one on this extension's own panel.
+// The mark attribute holds an install code and data-spindle-ext-id the name.
+// Own parts match by name, or by the panel's code where no name is written.
 function isOwnPart(mark) {
     const named = mark.getAttribute('data-spindle-ext-id');
     if (named)
@@ -39,11 +28,9 @@ function isOwnPart(mark) {
         return false;
     }
 }
-// The voices OpenRouter offers for ElevenLabs and Gemini, from its own model
-// pages. Lumiverse's OpenRouter connection lists only a few OpenAI and Gemini
-// voices, whatever the model, so a voice is picked from the model's own list.
-// Fish Audio on OpenRouter takes a Fish voice ID and has no list.
-// Chatterbox-Turbo there has one voice.
+// OpenRouter's ElevenLabs and Gemini voices, from its model pages, since
+// Lumiverse's OpenRouter connection lists only a few. Fish there takes a voice
+// ID, and Chatterbox-Turbo has one voice.
 const OR_ELEVEN_VOICES = [
     { id: 'george', name: 'George', gender: 'male', description: 'Warm, captivating storyteller' },
     { id: 'sarah', name: 'Sarah', gender: 'female', description: 'Mature, reassuring, confident' },
@@ -99,8 +86,7 @@ const OR_GEMINI_VOICES = [
     { id: 'Zephyr', name: 'Zephyr', gender: 'female', description: 'Bright, buoyant tone.' },
     { id: 'Zubenelgenubi', name: 'Zubenelgenubi', gender: 'male', description: 'Casual, conversational delivery.' },
 ];
-// The voices for a model on OpenRouter, or null when Lumiverse's own list is
-// used. An empty list means the voice has to be typed.
+// null means use Lumiverse's list, empty means the voice is typed.
 function openRouterVoices(model) {
     const m = String(model || '').toLowerCase();
     if (/^elevenlabs\//.test(m))
@@ -113,8 +99,7 @@ function openRouterVoices(model) {
         return [{ id: 'default', name: 'Default', gender: '', description: '' }];
     return null;
 }
-// Color codes for the color editor. A code is #rrggbb, typed with or without
-// the #, or the three-letter short form.
+// #rrggbb or #rgb, with or without the #.
 function rgbHex(r, g, b) {
     const two = (n) => ('0' + Math.max(0, Math.min(255, Math.round(n))).toString(16)).slice(-2);
     return '#' + two(r) + two(g) + two(b);
@@ -153,8 +138,7 @@ function hslHex(h, s, l) {
     const f = (n) => L - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
     return rgbHex(f(0) * 255, f(8) * 255, f(4) * 255);
 }
-// A color the browser computed, which is always rgb() or rgba(), as
-// #rrggbb. Anything else is null.
+// A computed rgb() or rgba() as #rrggbb, else null.
 function computedHex(c) {
     const m = String(c || '').match(/^rgba?\(([^)]+)\)$/i);
     if (!m)
@@ -164,10 +148,9 @@ function computedHex(c) {
         return null;
     return rgbHex(p[0], p[1], p[2]);
 }
-// The keys that pause and play, as one string such as "Alt+P". Keys are read
-// from their place on the keyboard, so Option+P on a Mac, which types a
-// symbol, is still read as P. Other keys go by their name, such as F8. A combination needs Ctrl, Alt or
-// Cmd, so a key on its own never stops being a key you type with.
+// The pause key, such as "Alt+P". Keys are read by physical position, so
+// Option+P on a Mac is still P. A combination needs Ctrl, Alt or Cmd, so typing
+// keys stay usable.
 const PAUSE_KEY_DEFAULT = 'Alt+P';
 function keyCombo(e) {
     if (!e)
@@ -186,17 +169,15 @@ function keyCombo(e) {
         return '';
     return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + (e.metaKey ? 'Cmd+' : '') + name;
 }
-// Keys Lumiverse and the browser already use, which the pause key never
-// takes: Ctrl or Cmd with K or L, and Ctrl+Shift+U. The Studio's shortcuts
-// leave them alone too.
+// Keys Lumiverse and the browser use (Ctrl or Cmd+K or L, Ctrl+Shift+U), which
+// the pause key and Studio shortcuts leave alone.
 function keyTaken(combo) {
     const parts = String(combo || '').split('+');
     const key = (parts[parts.length - 1] || '').toUpperCase();
     const ctrlOrCmd = parts.indexOf('Ctrl') >= 0 || parts.indexOf('Cmd') >= 0;
     return (ctrlOrCmd && (key === 'K' || key === 'L')) || (parts.indexOf('Ctrl') >= 0 && parts.indexOf('Shift') >= 0 && key === 'U');
 }
-// The ways the Cast tab can list people. Each sort keeps people who tie in
-// the cast's own order.
+// Ties keep cast order.
 const CAST_SORTS = [
     { id: 'kind', label: 'By kind' },
     { id: 'az', label: 'A to Z' },
@@ -208,7 +189,6 @@ function sortCast(cast, how) {
     const list = (Array.isArray(cast) ? cast : []).slice();
     const kinds = { narrator: 0, persona: 1, character: 2, npc: 3 };
     const voices = { female: 0, male: 1, nonbinary: 2, unknown: 3 };
-    // By the name the panel shows: the display name, when there is one.
     const shown = (m) => String(m.display || '').trim() || String(m.name || '');
     const byName = (a, b) => shown(a).localeCompare(shown(b), undefined, { sensitivity: 'base', numeric: true });
     if (how === 'az')
@@ -223,29 +203,24 @@ function sortCast(cast, how) {
 }
 const STORE_KEY = 'lv-auto-foley:settings:v1';
 const API = '/api/v1';
-// The ElevenLabs models that act out tags, used when the connection cannot
-// list its own.
+// Used when the connection cannot list its models.
 const ELEVEN_MODELS = [
     { id: 'eleven_v4', label: 'Eleven v4' },
     { id: 'eleven_v4_turbo', label: 'Eleven v4 Turbo' },
     { id: 'eleven_v3', label: 'Eleven v3' },
 ];
-// The inline tags Google's guide lists for Gemini 3.8 Flash TTS and
-// Flash-Lite TTS. They are sent in angle brackets.
+// Gemini 3.8 Flash and Flash-Lite TTS tags from Google's guide, sent in angle
+// brackets.
 const GEMINI_TAGS = [
     'breath', 'heavy breath', 'exhales', 'pant', 'sigh', 'laugh', 'chuckle', 'giggle', 'snicker', 'cackle',
     'gasp', 'cough', 'sneeze', 'throat-clearing', 'snort', 'sob', 'cry', 'whimper', 'groan', 'yawn',
     'moan', 'growl', 'grunt', 'hiss', 'scream', 'shout', 'shriek', 'cheer', 'phew',
     'short pause', 'long pause', 'tsk', 'argh',
 ];
-// The nine tags Chatterbox-Turbo knows.
 const CHATTERBOX_TAGS = ['clear throat', 'sigh', 'shush', 'cough', 'groan', 'sniff', 'gasp', 'chuckle', 'laugh'];
-// The non-verbal tags OmniVoice's own page lists, in square brackets. Its
-// four Chinese sounds, question-ei, question-yi, surprise-wa and
-// surprise-yo, are left out.
+// OmniVoice's listed non-verbal tags, without its four Chinese sounds.
 const OMNIVOICE_TAGS = ['laughter', 'sigh', 'confirmation-en', 'question-en', 'question-ah', 'question-oh', 'surprise-ah', 'surprise-oh', 'dissatisfaction-hnn'];
-// The 58 emotions Cartesia's Sonic 3 takes for a whole line, from its own
-// docs. A tag that names one, such as [angrily], is fitted to it.
+// The 58 emotions Cartesia's Sonic 3 takes for a whole line, from its docs.
 const CARTESIA_EMOTIONS = [
     'neutral', 'happy', 'excited', 'enthusiastic', 'elated', 'euphoric', 'triumphant', 'amazed', 'surprised', 'flirtatious',
     'curious', 'content', 'peaceful', 'serene', 'calm', 'grateful', 'affectionate', 'trust', 'sympathetic', 'anticipation',
@@ -260,18 +235,15 @@ const ENGINE_LIST = [
     { id: 'gemini', label: 'Gemini 3.8 TTS', tags: 'list', list: GEMINI_TAGS, wrap: '<>', style: true, inVoiceSounds: false, singTag: '', singStyle: true, eleven: false, supported: true },
     { id: 'chatterbox_turbo', label: 'Chatterbox-Turbo', tags: 'list', list: CHATTERBOX_TAGS, wrap: '[]', style: false, inVoiceSounds: false, singTag: '', singStyle: false, eleven: false, supported: true },
     { id: 'omnivoice', label: 'OmniVoice', tags: 'list', list: OMNIVOICE_TAGS, wrap: '[]', style: false, inVoiceSounds: false, singTag: '', singStyle: false, eleven: false, supported: true },
-    // Cartesia reads only [laughter] in the text. Its emotion goes beside the
-    // line, so the Director is given both and the emotion is taken out.
+    // Cartesia reads only [laughter] in text. The emotion goes beside the line,
+    // so the Director gets both and the emotion is taken out.
     { id: 'cartesia', label: 'Cartesia Sonic 3', tags: 'list', list: ['laughter'].concat(CARTESIA_EMOTIONS), emotions: CARTESIA_EMOTIONS, speed: [0.6, 1.5], wrap: '[]', style: false, inVoiceSounds: false, singTag: '', singStyle: false, eleven: false, supported: true },
 ];
-// A model that cannot act.
 const NO_TAGS = { id: 'none', label: 'A model with no tags', tags: 'none', list: [], wrap: '[]', style: false, inVoiceSounds: false, singTag: '', singStyle: false, eleven: false, supported: false };
-// The providers Auto Foley lists. Chatterbox runs behind an OpenAI-style
-// connection.
+// Chatterbox runs behind an OpenAI-style connection.
 const USABLE_PROVIDERS = ['elevenlabs', 'fish_audio', 'google_tts', 'google_vertex_tts', 'openrouter_tts', 'openvox_tts', 'cartesia', 'openai_tts'];
-// The engines a typed model can be said to run, under What this model runs,
-// by the connection's provider: the engines that provider serves. An
-// OpenAI-style connection has What this connection runs instead.
+// The engines a typed model can run, by provider. OpenAI-style has What this
+// connection runs instead.
 const MODEL_RUNS = {
     elevenlabs: ['eleven_v3'],
     fish_audio: ['fish'],
@@ -281,17 +253,12 @@ const MODEL_RUNS = {
     cartesia: ['cartesia'],
     openvox_tts: ['omnivoice', 'chatterbox_turbo'],
 };
-// On OpenRouter, the engine a typed model can be said to run, by the maker
-// its name starts with. A model from any other maker is never offered one.
+// On OpenRouter, a typed model's engine by maker prefix. Other makers get none.
 const OPENROUTER_MAKERS = { elevenlabs: 'eleven_v3', 'fish-audio': 'fish', google: 'gemini', resembleai: 'chatterbox_turbo' };
-// Models known not to act, which What this model runs is never offered for:
-// - Fish Audio S1 and the Speech 1 models before it;
-// - ElevenLabs models older than v3, and its speech-to-speech and voice
-//   design models;
-// - Gemini models older than 3.8, which take no tags or which Google is
-//   retiring;
-// - Cartesia models older than Sonic 3;
-// - the OpenVox models that take no tags, and the first Chatterbox.
+// Models known not to act, never offered in What this model runs: Fish S1 and
+// Speech 1, ElevenLabs before v3 and its speech-to-speech and design models,
+// Gemini before 3.8, Cartesia before Sonic 3, tagless OpenVox and the first
+// Chatterbox.
 const KNOWN_NO_TAGS = new RegExp([
     '(^|/)s1([-.:]|$)',
     '(^|/)speech-1',
@@ -302,14 +269,11 @@ const KNOWN_NO_TAGS = new RegExp([
     'kokoro|supertonic|pocket|qwen|multilingual|(^|[^a-z])mtl([^a-z]|$)',
     '(^|/)chatterbox(?!.*(turbo|nano))',
 ].join('|'), 'i');
-// Models an OpenAI-style server can run that take no tags, such as
-// Chatterbox Multilingual and Kokoro. The first Chatterbox is not here: a
-// model named only "chatterbox" is read as Turbo, with a warning, since
-// servers often name Turbo that way. OpenAI's own names, such as tts-1, are
-// not here either, since a Chatterbox server can be set to answer to them.
+// Tagless models an OpenAI-style server can run. "chatterbox" alone is read as
+// Turbo, with a warning, since servers often name Turbo so. OpenAI names such
+// as tts-1 are left out, since a Chatterbox server can answer to them.
 const OTHER_SERVER_MODELS = /kokoro|supertonic|pocket-?tts|qwen|multilingual|(^|[^a-z])mtl([^a-z]|$)|piper|xtts|parler|(^|[/-])bark([^a-z]|$)|f5-tts|styletts|orpheus|kitten-?tts|melo-?tts|zonos|(^|[^a-z])csm([^a-z]|$)/i;
-// The engines a typed model can be said to run. None for a model known not
-// to act, and on OpenRouter only the engine of the model's maker.
+// None for a model that cannot act, and on OpenRouter only the maker's engine.
 function runsFor(conn, model) {
     const provider = String((conn && conn.provider) || '').toLowerCase();
     const m = String(model || '').trim().toLowerCase();
@@ -321,17 +285,14 @@ function runsFor(conn, model) {
     const maker = OPENROUTER_MAKERS[m.split('/')[0]];
     return maker && m.indexOf('/') > 0 ? [maker] : [];
 }
-// The key a typed model's engine is kept under: the provider and the model.
 function runsKey(conn, model) {
     return String((conn && conn.provider) || '').toLowerCase() + ' ' + String(model || '').trim().toLowerCase();
 }
-// An example model to type, for each provider, shown in gray in the box.
-// The formats ElevenLabs can send that a browser plays, best first. ElevenLabs'
-// own guide names a plan for two of them: MP3 at 192 kbps needs Creator or
-// above, and WAV at 44.1 kHz needs Pro or above. It names none for 48 kHz,
-// so that one is in a group of its own. Every other one is on the free plan.
-// PCM is WAV without the header a player needs, Opus does not play in every
-// browser, and μ-law and A-law are telephone sound, so those are left out.
+// A gray example model per provider.
+// ElevenLabs formats a browser plays, best first. Its guide says 192 kbps MP3
+// needs Creator or above and 44.1 kHz WAV needs Pro or above. It names no plan
+// for 48 kHz, so that has its own group. PCM lacks a header, Opus does not play
+// everywhere and μ-law and A-law are telephone sound, so they are left out.
 const FREE = 'Free on every plan';
 const PAID = 'Needs a paid plan';
 const UNSAID = 'ElevenLabs does not say which plan';
@@ -360,11 +321,11 @@ const MODEL_EXAMPLES = {
     openvox_tts: 'omnivoice',
     openai_tts: 'chatterbox-turbo',
 };
-// Lumiverse sends a Fish Audio direction only with these models. With any
-// other, Auto Foley writes the direction at the start of the line.
+// Lumiverse sends a Fish direction only with these models. Otherwise it is
+// written at the start of the line.
 const FISH_DIRECTION_MODELS = ['s2-pro', 's2.1-pro', 's2.1-pro-free'];
-// Each hosted service's own domain, and its name in the panel. A connection
-// whose address is on another host goes through a proxy.
+// Each service's domain and panel name. A connection on another host goes
+// through a proxy.
 const SERVICE_HOSTS = {
     elevenlabs: { domain: 'elevenlabs.io', name: 'ElevenLabs' },
     fish_audio: { domain: 'fish.audio', name: 'Fish Audio' },
@@ -373,10 +334,7 @@ const SERVICE_HOSTS = {
     openrouter_tts: { domain: 'openrouter.ai', name: 'OpenRouter' },
     cartesia: { domain: 'cartesia.ai', name: 'Cartesia' },
 };
-// A line for a connection that goes through a proxy. A proxy can drop or
-// change settings on the way, so a voice can sound different there than on
-// a direct connection. Empty for a direct connection, and for a server of
-// the reader's own, such as OpenVox or an OpenAI-style one.
+// A proxy can drop or change settings, so a voice can sound different.
 function proxyNote(conn) {
     const svc = conn && SERVICE_HOSTS[String(conn.provider || '').toLowerCase()];
     const url = conn && typeof conn.api_url === 'string' ? conn.api_url.trim() : '';
@@ -393,10 +351,9 @@ function proxyNote(conn) {
         return '';
     return 'This connection goes through ' + host + ', not straight to ' + svc.name + '. A proxy may drop some settings, so if a voice sounds off, compare it on a direct connection.';
 }
-// Google serves Gemini 3.8 TTS on Vertex in global, us and eu only, and of
-// the three Lumiverse's Region list has only global. A connection saved while
-// Lumiverse started them at us-central1 still has that region. With no
-// region saved, Lumiverse uses global.
+// Google serves Gemini 3.8 TTS on Vertex only in global, us and eu, and
+// Lumiverse's Region list has only global of these. A connection saved when
+// Lumiverse defaulted to us-central1 keeps that region. No region means global.
 function vertexRegionNote(conn) {
     if (!conn || String(conn.provider || '').toLowerCase() !== 'google_vertex_tts')
         return '';
@@ -405,38 +362,33 @@ function vertexRegionNote(conn) {
         return '';
     return 'The Region of this Vertex connection is ' + region + '. Google runs Gemini 3.8 TTS only in the regions global, us and eu, so lines can fail. Set Region to global on the connection in Lumiverse.';
 }
-// Fish Audio's free models take only the default speed and volume, and
-// refuse a line that asks for another.
+// Fish Audio's free models refuse any speed or volume but the default.
 function fishFree(model) {
     return /-free$/i.test(String(model || '').trim());
 }
-// Fish Audio sets how S3 Pro picks its sounds and splits a line. It takes a
-// value for each and does not use it.
+// Fish Audio S3 Pro accepts these sound and split settings but ignores them.
 function fishSetsItself(model) {
     return /^s3-pro/i.test(String(model || '').trim());
 }
 const ENGINES = {};
 for (const e of ENGINE_LIST)
     ENGINES[e.id] = e;
-// Which engine a connection runs, from its provider and model. A connection
-// to a local server, such as Chatterbox, is an OpenAI-style connection in
-// Lumiverse, so it is found by name: in the model, the connection's name or
-// its address. Settings can say it outright when the name does not show it.
+// The engine from provider and model. A local server such as Chatterbox is an
+// OpenAI-style connection, so it is found by name in the model, connection name
+// or address, unless Settings says it.
 function engineOf(conn, model, chosen) {
     const provider = String((conn && conn.provider) || '').toLowerCase();
     const m = String(model || (conn && conn.model) || '').toLowerCase();
     const hay = [m, conn && conn.name, conn && conn.api_url].map((x) => String(x || '').toLowerCase()).join(' ');
     if (provider === 'elevenlabs')
         return /^eleven_v(3|4)/.test(m) ? ENGINES.eleven_v3 : NO_TAGS;
-    // Fish Audio's acting models are S2 and later, and Drama. A name Fish
-    // Audio's own list does not hold waits for What this model runs. With no
-    // model, Lumiverse asks for S2.1 Pro.
+    // Fish Audio's acting models are S2 and later, and Drama. An unknown name
+    // waits for What this model runs. No model means S2.1 Pro.
     if (provider === 'fish_audio')
         return !m || /^(s([2-9]|\d\d)|drama-)/.test(m) ? ENGINES.fish : NO_TAGS;
-    // OpenRouter serves ElevenLabs, Fish Audio, Gemini and Chatterbox-Turbo
-    // models, named such as elevenlabs/eleven-v4, fish-audio/s3-pro and
-    // google/gemini-3.8-flash-tts. Their tags are read the same as on a direct
-    // connection. Its other voice models are not used.
+    // OpenRouter's ElevenLabs, Fish Audio, Gemini and Chatterbox-Turbo models,
+    // such as elevenlabs/eleven-v4, read tags as on a direct connection. Others
+    // are not used.
     if (provider === 'openrouter_tts') {
         if (/^elevenlabs\/eleven-v(3|4)/.test(m))
             return ENGINES.eleven_v3;
@@ -450,9 +402,8 @@ function engineOf(conn, model, chosen) {
             return ENGINES.gemini;
         return NO_TAGS;
     }
-    // OpenVox runs models on the reader's own computer. Of them, OmniVoice and
-    // Chatterbox Turbo act. Its model ids are names such as
-    // chatterbox-turbo-small, so they are found by name.
+    // OpenVox runs locally. Only OmniVoice and Chatterbox Turbo act, found by
+    // names such as chatterbox-turbo-small.
     if (provider === 'openvox_tts') {
         if (/omni-?voice/.test(m))
             return ENGINES.omnivoice;
@@ -460,26 +411,22 @@ function engineOf(conn, model, chosen) {
             return ENGINES.chatterbox_turbo;
         return NO_TAGS;
     }
-    // Cartesia's [laughter] and emotions start with Sonic 3. sonic-preview is
-    // its newest model under test, and sonic-latest an older name for that.
+    // [laughter] and emotions start with Sonic 3. sonic-preview is the newest
+    // test model, sonic-latest an older name for it.
     if (provider === 'cartesia')
         return /^sonic-(3|latest|preview)/.test(m) ? ENGINES.cartesia : NO_TAGS;
-    // A Chatterbox server Auto Foley talks to itself. Its model is read from
-    // the server, and only Turbo takes tags.
+    // The model is read from the server, and only Turbo takes tags.
     if (provider === 'chatterbox_direct')
         return m === 'turbo' ? ENGINES.chatterbox_turbo : NO_TAGS;
     if (provider !== 'openai_tts')
         return NO_TAGS;
-    // A model named for one that takes no tags is never read as Chatterbox or
-    // OmniVoice, even when picked under What this connection runs.
-    // OpenAI's own service runs neither.
+    // A tagless model name is never read as Chatterbox or OmniVoice, even when
+    // picked. OpenAI's service runs neither.
     if (OTHER_SERVER_MODELS.test(m) || /api\.openai\.com/.test(String((conn && conn.api_url) || '').toLowerCase()))
         return NO_TAGS;
-    // Picked under What this connection runs.
     if (chosen === 'chatterbox_turbo' || chosen === 'omnivoice')
         return ENGINES[chosen];
-    // Found by name. The model is read first, then the connection's name and
-    // address, so a model named for one engine wins over a name for another.
+    // The model is read before the connection's name and address, so it wins.
     for (const where of [m, hay]) {
         if (/omni-?voice/.test(where))
             return ENGINES.omnivoice;
@@ -488,35 +435,30 @@ function engineOf(conn, model, chosen) {
     }
     return NO_TAGS;
 }
-// An OpenAI-style connection found to run Chatterbox by its name, when the
-// name says neither Turbo nor Nano, a smaller model built the same way. Only
-// those two read tags. The first Chatterbox reads a tag aloud.
+// A Chatterbox found by name that says neither Turbo nor Nano, the only two
+// that read tags. The first Chatterbox reads tags aloud.
 function maybeOldChatterbox(conn, model, chosen) {
     if (String((conn && conn.provider) || '').toLowerCase() !== 'openai_tts' || chosen)
         return false;
     const hay = [model || (conn && conn.model), conn && conn.name, conn && conn.api_url].map((x) => String(x || '').toLowerCase()).join(' ');
     return engineOf(conn, model).id === 'chatterbox_turbo' && !/turbo|nano/.test(hay);
 }
-// Whether a model acts, for a list of models to pick from.
 function modelActs(conn, model) {
     return engineOf(conn, model, 'chatterbox_turbo').supported;
 }
-// Why a model cannot be used, and what to pick instead.
 function noTagsWhy(conn, model) {
     const provider = String((conn && conn.provider) || '').toLowerCase();
     const m = String(model || (conn && conn.model) || '');
     const hay = [m, conn && conn.name, conn && conn.api_url].map((x) => String(x || '').toLowerCase()).join(' ');
     const what = 'Auto Foley works only with models that act out tags. ';
-    // A typed name that does not say its engine.
     if (m && runsFor(conn, m).length)
         return what + 'Auto Foley cannot tell from the name ' + m + ' whether it does. If you know it does, pick its engine under What this model runs, below the box where it was typed.';
     if (provider === 'elevenlabs')
         return what + (m || 'This model') + ' does not. Pick Eleven v3 or Eleven v4 on the connection, or for this person in the Cast tab.';
     if (provider === 'fish_audio')
         return what + (!m || /^s1$/i.test(m) ? 'Fish Audio S1' : m) + ' does not. Pick S3 Pro, S2.1 Pro, S2 Pro or Drama 3.';
-    // Google is retiring the Gemini 2.5 and 3.1 TTS models: on Google AI
-    // Studio from January 30, 2027, and on Google Cloud during 2027. The
-    // reason they are not used is said plainly.
+    // Google retires Gemini 2.5 and 3.1 TTS: on AI Studio from January 30, 2027,
+    // on Google Cloud during 2027.
     if (/gemini-(2\.5|3\.1)-[a-z0-9.-]*tts/.test(m.toLowerCase()) && (provider === 'google_tts' || provider === 'google_vertex_tts' || provider === 'openrouter_tts'))
         return 'Auto Foley does not use ' + m + ', since Google is retiring the Gemini 2.5 and 3.1 TTS models. ' + (provider === 'google_tts' ? 'On Google AI Studio they can end from January 30, 2027.' : 'Google Cloud retires them during 2027.') + ' Pick Gemini 3.8 Flash TTS on the connection, or for this person in the Cast tab.';
     if (provider === 'openrouter_tts')
@@ -539,8 +481,7 @@ function noTagsWhy(conn, model) {
         return what + 'This connection is not a Chatterbox-Turbo or OmniVoice server. If it is one, pick it under What this connection runs in the Settings tab.';
     return what + 'This connection is not one of them: ElevenLabs, Fish Audio, Gemini or Chatterbox-Turbo.';
 }
-// Turns a tag into the vocal sound it names, so [laughs softly], [laughing]
-// and [laughter] all become laugh. Empty when it names none of them.
+// Maps a tag to the vocal sound it names, or empty.
 const TAG_WORDS = {
     laughs: 'laugh', laughing: 'laugh', laughter: 'laugh', laughed: 'laugh',
     chuckles: 'chuckle', chuckling: 'chuckle', chuckled: 'chuckle',
@@ -581,8 +522,8 @@ const TAG_WORDS = {
     // OmniVoice's own sounds: a questioning hum and an agreeing one.
     hmm: 'question-en', huh: 'question-en', questioning: 'question-en', mhm: 'confirmation-en', 'uh-huh': 'confirmation-en',
 };
-// Every tag name the table can end in. Each engine's list is written in
-// these words, or in a word the table turns into one of them.
+// Every name the table can produce. Engine lists use these words or ones the
+// table turns into them.
 const TAG_KNOWN = new Set([
     'argh', 'breath', 'heavy breath', 'exhales', 'cackle', 'cheer', 'chuckle', 'cough', 'cry', 'gasp', 'giggle', 'groan', 'growl',
     'grunt', 'hiss', 'laugh', 'moan', 'pant', 'phew', 'scream', 'shout', 'shriek', 'sigh', 'sneeze', 'snicker', 'snort', 'sob',
@@ -590,7 +531,7 @@ const TAG_KNOWN = new Set([
     'uhm', 'sarcasm', 'robotic', 'fast',
     'question-en', 'question-ah', 'question-oh', 'confirmation-en', 'surprise-ah', 'surprise-oh', 'dissatisfaction-hnn',
 ]);
-// The tags above that change how words are said, rather than making a sound.
+// Tags that change how words are said rather than make a sound.
 const TAG_MANNER = new Set(['whispers', 'shout', 'sarcasm', 'robotic', 'fast']);
 function tagSound(tag) {
     const t = String(tag || '').toLowerCase().replace(/[^a-z\s-]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -630,7 +571,6 @@ const EMOTION_WORDS = {
     gratefully: 'grateful', sympathetically: 'sympathetic', guiltily: 'guilty', dejectedly: 'dejected',
     bitterly: 'frustrated', smugly: 'proud', dryly: 'ironic', wryly: 'ironic',
 };
-// The Cartesia emotion a tag names, or empty.
 function emotionOf(tag) {
     for (const w of String(tag || '').toLowerCase().split(/[^a-z]+/)) {
         const e = EMOTION_WORDS[w] || w;
@@ -639,11 +579,9 @@ function emotionOf(tag) {
     }
     return '';
 }
-// A tag an engine has no spelling of can still fit one close to it: on
-// OmniVoice, a gasp is its surprised sound and a tsk its unhappy one.
+// The closest fit for a tag an engine has no spelling of.
 const TAG_ALT = { gasp: 'surprise-ah', tsk: 'dissatisfaction-hnn' };
-// The engine's own spelling of a tag, such as laughing for [laughs] on an
-// engine that lists laughing. Empty when the engine has none for it.
+// The engine's own spelling of a tag, or empty.
 function fitTag(tag, list) {
     const c = tagSound(tag);
     if (c) {
@@ -656,20 +594,16 @@ function fitTag(tag, list) {
                 if (x === alt)
                     return x;
     }
-    // On Cartesia, whose list holds its emotions, a tag that names one.
     const e = emotionOf(tag);
     if (e && list.indexOf(e) >= 0)
         return e;
     return '';
 }
 // ---- Word timing ----
-// The words of the line playing are lit as they are spoken. The time is read
-// from the clip's own sound: it is cut into 20 ms frames, and a frame counts
-// as voiced when it is at least a quarter as loud as the loud part, about
-// 12 dB down. A breath, or a soft sound in a pause, is quieter than that.
-// Each word then takes the syllables heard in the voiced parts, so the
-// silence at each end, a pause at a comma and a word said slowly do not push
-// the words ahead or hold them back.
+// Words are lit as spoken. The clip is cut into 20 ms frames, voiced at a
+// quarter of the loud part or more (about 12 dB down), so breaths are not
+// voiced. Words take the syllables heard in voiced parts, so silences and slow
+// words do not shift them.
 const FRAME_SECS = 0.02;
 function voicedFrames(samples, rate) {
     const per = Math.max(1, Math.round(rate * FRAME_SECS));
@@ -683,14 +617,12 @@ function voicedFrames(samples, rate) {
     }
     if (!rms.length)
         return [];
-    // The loud end is read near the top rather than at the very top, so one
-    // click does not set the bar for the whole clip.
+    // Read near the top, not the top, so one click does not set the bar.
     const sorted = rms.slice().sort((a, b) => a - b);
     const loud = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
     const bar = Math.max(loud * 0.25, 0.004);
     const out = rms.map((v) => v > bar);
-    // A gap shorter than 80 ms inside speech is the space between two sounds
-    // of one word, not a pause.
+    // A gap under 80 ms is within a word, not a pause.
     for (let k = 1; k < out.length - 1; k++) {
         if (out[k])
             continue;
@@ -711,7 +643,7 @@ function syllablesOf(samples, rate, voiced) {
     const starts = [];
     if (!(rate > 0) || !samples.length)
         return { peaks, starts };
-    // Two high passes near 300 Hz and two low passes near 2500 Hz, one pole each.
+    // One-pole filters: two high passes near 300 Hz, two low passes near 2500 Hz.
     const x = new Float32Array(samples.length);
     for (let k = 0; k < samples.length; k++)
         x[k] = Number(samples[k]) || 0;
@@ -739,7 +671,7 @@ function syllablesOf(samples, rate, voiced) {
     highPass(300);
     lowPass(2500);
     lowPass(2500);
-    // The level of each 10 ms, in dB, then averaged with the two on each side.
+    // The dB level per 10 ms, averaged with two on each side.
     const per = Math.max(1, Math.round(rate * SYLLABLE_SECS));
     const db = [];
     for (let at = 0; at < x.length; at += per) {
@@ -778,13 +710,11 @@ function syllablesOf(samples, rate, voiced) {
         }
         if (paused || (level[p] - low >= SYLLABLE_DIP && level[k] - low >= SYLLABLE_DIP))
             kept.push(k);
-        // Two peaks with no dip between them are one syllable, at the louder.
         else if (level[k] > level[p])
             kept[kept.length - 1] = k;
     }
     kept.forEach((k, i) => {
-        // The dip before it: the lowest point since the last peak, or where the
-        // voice starts after a pause.
+        // The lowest point since the last peak, or the voice onset after a pause.
         let dip = k;
         let low = Infinity;
         for (let j = k; j > (i ? kept[i - 1] : 0); j--) {
@@ -802,14 +732,11 @@ function syllablesOf(samples, rate, voiced) {
     });
     return { peaks, starts };
 }
-// A line whose audio has far too little voice for its words, such as one a
-// voice service skipped or cut short, is made again once. Far too little is
-// less than a second of voice for every MOST_WORDS_PER_SEC words, faster
-// than anyone speaks. A line under SHORT_LINE_WORDS words is not checked,
-// since a few words can be said very fast.
+// A line with under a second of voice per MOST_WORDS_PER_SEC words was likely
+// skipped or cut, so it is made again once. Lines under SHORT_LINE_WORDS words
+// are not checked.
 const SHORT_LINE_WORDS = 6;
 const MOST_WORDS_PER_SEC = 10;
-// The words of a line, with its tags left out.
 function spokenWords(text) {
     return String(text || '')
         .replace(/\[[^\]]*\]|<[^>]*>/g, ' ')
@@ -819,9 +746,8 @@ function spokenWords(text) {
 function tooShort(words, voicedSecs) {
     return words >= SHORT_LINE_WORDS && voicedSecs * MOST_WORDS_PER_SEC < words;
 }
-// How loud a clip is while someone speaks, in dB below full scale. Only the
-// voiced frames count, so pauses and silence at the ends do not make a voice
-// read as quieter than it is. A clip with no voiced frames gives null.
+// Speech loudness in dBFS from voiced frames only, so silence does not lower
+// it. null with none.
 function clipLevel(samples, rate, voiced) {
     const per = Math.max(1, Math.round(rate * FRAME_SECS));
     let sum = 0;
@@ -839,23 +765,19 @@ function clipLevel(samples, rate, voiced) {
         return null;
     return 20 * Math.log10(Math.sqrt(sum / n));
 }
-// The most a voice is turned down to match the quietest voice, in dB. A
-// bigger gap is most likely a shout or a quiet line the Director asked for.
+// The most a voice is turned down, in dB. A bigger gap is likely an intended
+// shout or quiet line.
 const LEVEL_MAX_DB = 6;
-// The volume factor for a voice at `mine` dB when the quietest voice in the
-// scene is at `quietest` dB. It only turns a voice down. An audio element
-// cannot play louder than its clip, so a quiet voice is never raised.
+// The volume factor to match the quietest voice. Only turns down, since an
+// audio element cannot exceed its clip.
 function levelGain(mine, quietest) {
     const down = Math.min(LEVEL_MAX_DB, Math.max(0, Number(mine) - Number(quietest)));
     if (!isFinite(down))
         return 1;
     return Math.round(Math.pow(10, -down / 20) * 1000) / 1000;
 }
-// Voices saying one line at the same time, mixed into two channels. Each
-// voice starts a little after the one before, as people never start at
-// exactly the same moment, and stands a little to the left or right. Each
-// is turned down so the mix is not louder than one voice, and the whole mix
-// is turned down further if its loudest point would clip.
+// Mixes voices saying one line into two channels, each slightly delayed, panned
+// and turned down, so the mix is no louder than one voice and never clips.
 const TOGETHER_GAP_SECS = 0.04;
 function mixTogether(voices, rate) {
     const n = voices.length;
@@ -891,15 +813,12 @@ function mixTogether(voices, rate) {
     }
     return [left, right];
 }
-// A WAV file of 24-bit samples, from one channel or two. 24 bits keeps the
-// quiet ends of each line as clean as the browser decoded them, and every
-// audio program reads it.
+// A 24-bit WAV, one or two channels. 24 bits keeps quiet line ends clean.
 function wavBlob(channels, rate) {
     const ch = Math.max(1, Math.min(2, channels.length));
     const n = channels.length ? channels[0].length : 0;
     const BYTES = 3;
-    // A chunk of an odd length is followed by one zero byte, as the WAV format
-    // asks, so strict players read the file.
+    // WAV requires a zero pad byte after an odd-length chunk.
     const data = n * ch * BYTES;
     const pad = data % 2;
     const buf = new ArrayBuffer(44 + data + pad);
@@ -934,23 +853,21 @@ function wavBlob(channels, rate) {
     return new Blob([buf], { type: 'audio/wav' });
 }
 // ---- hiding words ----
-// A word as it is matched: small letters, with the marks around it and a
-// final 's taken off, so "Ilse's," matches "Ilse".
+// A word as matched: lowercase, without surrounding marks or a final 's.
 function plainWord(w) {
     return String(w || '')
         .toLowerCase()
         .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
         .replace(/['\u2019]s$/u, '');
 }
-// The words to hide, one entry on each line, each as a list of plain words,
-// so a name of two words is hidden only where both are said together.
+// One entry per line as plain words, so a two-word name hides only when both
+// are said together.
 function hideList(text) {
     return String(text || '')
         .split(/\n/)
         .map((l) => l.split(/\s+/).map(plainWord).filter(Boolean))
         .filter((l) => l.length > 0);
 }
-// Which words of a line are hidden, by place in the line.
 function hiddenWords(words, list) {
     const out = words.map(() => false);
     if (!list.length)
@@ -981,11 +898,8 @@ function sayList(text) {
     }
     return out;
 }
-// The text the voice is sent, with each word on a list said its own way.
-// Words are matched whole, and capitals do not matter. Lists come first to
-// last, so a word on an earlier list wins. Every match is made in one pass,
-// so a word that was put in is never changed again. Tags in square or angle
-// brackets are left as they are.
+// Whole words, any case, earlier lists win. One pass, so inserted words are
+// never changed again. Square and angle bracket tags are left alone.
 let sayCache = { key: '', re: null, to: new Map() };
 function sayWith(text, lists) {
     const key = JSON.stringify(lists);
@@ -995,7 +909,7 @@ function sayWith(text, lists) {
             for (const p of list)
                 if (!to.has(p.from.toLowerCase()))
                     to.set(p.from.toLowerCase(), p.to);
-        // The longest first, so "Ysmere Vale" is matched before "Ysmere".
+        // Longest first, so "Ysmere Vale" matches before "Ysmere".
         const froms = Array.from(to.keys()).sort((a, b) => b.length - a.length);
         const alt = froms.map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|');
         let re = null;
@@ -1015,9 +929,8 @@ function sayWith(text, lists) {
         .map((part, k) => (k % 2 ? part : part.replace(re, (_m, before, word) => before + (to.get(String(word).toLowerCase().replace(/\s+/g, ' ')) || word))))
         .join('');
 }
-// The words of a text, counted the way the backend counts them when it
-// checks the Director kept every word: tags left out, accents taken off,
-// and anything that is not a letter or a number between words.
+// Counts words as the backend's kept-every-word check does: tags and accents
+// removed, non-letters and non-digits separate.
 function wordCount(text) {
     const w = String(text || '')
         .replace(/\[[^\]]*\]/g, ' ')
@@ -1028,11 +941,8 @@ function wordCount(text) {
         .trim();
     return w ? w.split(' ').length : 0;
 }
-// Which parts of a line are the words put in for one of your own faces, so
-// they can be shown and lit as the face the chat has, while the voice says
-// the words. Each face says which word its words start at and how many there
-// are. Only whole word parts that cover them exactly, with no tag between
-// them, are joined. Otherwise the words stay as they are.
+// Which parts are an own face's words, shown and lit as the face. Only whole
+// parts covering them exactly, with no tag between, are joined.
 function faceGroups(parts, faces) {
     const out = [];
     if (!Array.isArray(faces) || !faces.length)
@@ -1059,14 +969,13 @@ function faceGroups(parts, faces) {
     }
     return out;
 }
-// A name that is safe as a file name on every system.
-// Accent marks are kept, both those written into a letter and those written
-// after it, as Hindi and Thai and some keyboards do.
+// A file name safe on every system. Accent marks are kept, combining ones too,
+// as Hindi and Thai use them.
 function fileName(text) {
     return String(text || '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'performance';
 }
-// How long a word takes to say, roughly: its groups of vowels, at least one.
-// Text with no Latin vowels, such as Japanese, is counted by its length.
+// Rough speaking time: vowel groups, at least one. Text with no Latin vowels is
+// counted by length.
 function wordWeight(word) {
     const w = String(word || '').toLowerCase();
     const groups = w.match(/[aeiouyàâäéèêëîïôöùûüáíóúãõåæø]+/g);
@@ -1075,14 +984,12 @@ function wordWeight(word) {
     const letters = (w.match(/[\p{L}\p{N}]/gu) || []).length;
     return letters ? Math.max(1, Math.round(letters / 2)) : 0;
 }
-// How long a word takes to say, by its letters and digits. Letters follow
-// the length of a word more closely than its vowel groups do.
+// Letters and digits track spoken length better than vowel groups.
 function letterCount(word) {
     return (String(word || '').match(/[\p{L}\p{N}]/gu) || []).length;
 }
-// How a word ends a phrase, for where the voice pauses: 2 after the end of
-// a sentence, 1 after commas, semicolons, colons, dashes and closing
-// brackets, and 0 for none. A closing quote mark after it is skipped.
+// Pause strength after a word: 2 for a sentence end, 1 for comma, semicolon,
+// colon, dash or closing bracket, else 0. A closing quote is skipped.
 function phraseEnd(word) {
     const w = String(word || '').replace(/["”’'*_)\]]+$/, '');
     if (/[.!?…]$/.test(w))
@@ -1091,33 +998,10 @@ function phraseEnd(word) {
         return 1;
     return 0;
 }
-// The time each part of a line starts, in seconds, from the syllables heard
-// in its clip. Each part takes a run of syllables, in order, and starts with
-// the first of them. The runs chosen are the ones that cost least:
-// - A part takes about as many syllables as its weight. Each one more or
-//   fewer costs SYL_COUNT, and a part with no syllable costs SYL_NONE more.
-// - A part takes about its share of the voiced time, by its size in letters.
-//   A tag has no letters, so its share is its weight at the line's letters
-//   for each unit of weight. Taking twice or half its share costs SYL_TIME
-//   times ln 2. Without this, a line with a syllable too few would light
-//   every word after the missing one early.
-// - A pause before a sentence end's next part gains SYL_AFTER_END for each
-//   second, and before a comma's next part SYL_AFTER_COMMA. A pause between
-//   two words of one phrase costs SYL_IN_PHRASE for each second.
-// - A pause inside one part costs SYL_IN_WORD for each second.
-// - A heard tag, such as a laugh, is the one part with weight and no
-//   letters. How long a laugh or a breath goes on is not known from its
-//   tag, so its count of syllables and its share of the time cost nothing.
-//   A voice nearly always stops around one, so the pause before it and the
-//   pause after it are counted as a comma's. Without this, the word after a
-//   laugh took the laugh's last syllable and lit a quarter second early.
-// A pause counts up to one second. The numbers come from made-up readings by
-// several voices, some with stretched words, extra pauses or a laugh, timed
-// word by word with a forced aligner, and were checked on readings by other
-// voices, of other lines, not used to choose them. In those readings a line has between 0.6 and 1.4
-// syllables found for each unit of weight. A clip outside half to twice
-// that, such as a hum or a held note, is not read as speech, so this gives
-// null, as it does for a clip with too many syllables to fit.
+// The start time of each part of a line, from the clip's syllables, at the
+// least cost: how far a part's syllables and its share of the time are off its
+// letters, and where the pauses fall. The numbers were fitted with a forced
+// aligner. Null when the syllables do not fit the text.
 const SYL_COUNT = 0.3;
 const SYL_NONE = 0.5;
 const SYL_AFTER_END = 5;
@@ -1125,8 +1009,8 @@ const SYL_AFTER_COMMA = 3;
 const SYL_IN_PHRASE = 0.5;
 const SYL_IN_WORD = 2;
 const SYL_TIME = 0.5;
-// Added to both times before they are compared, in seconds, so a short word
-// a little off its share does not cost much.
+// Seconds added to both times before comparing, so short words are not
+// penalized much.
 const SYL_TIME_PAD = 0.05;
 const SYL_MOST_CELLS = 1000000;
 const SYL_FEWEST_SHARE = 0.5;
@@ -1141,7 +1025,6 @@ function syllableTimes(weights, voiced, syllables, ends, sizes) {
         return null;
     if (n < total * SYL_FEWEST_SHARE || n > total * SYL_MOST_SHARE)
         return null;
-    // The silence before each syllable, since the one before it, in seconds.
     const gap = peaks.slice(0, n).map((t, j) => {
         if (!j)
             return 0;
@@ -1151,7 +1034,6 @@ function syllableTimes(weights, voiced, syllables, ends, sizes) {
                 quiet += FRAME_SECS;
         return Math.min(1, quiet);
     });
-    // Each part's share of the voiced time, in seconds.
     const size = weights.map((_x, i) => (sizes && sizes.length === w ? Math.max(0, Number(sizes[i]) || 0) : 0));
     let lettersSeen = 0;
     let weightSeen = 0;
@@ -1218,29 +1100,9 @@ function syllableTimes(weights, voiced, syllables, ends, sizes) {
     }
     return at;
 }
-// The time each part of a line starts, in seconds, from how heavy each part
-// is and which frames are voiced, for a clip whose syllables are not known. With no voiced frames, the parts are
-// spread over the whole clip.
-//
-// A voice pauses where the text has a comma or a full stop. So with `ends`,
-// phrase ends are paired with pauses in the sound, and each phrase starts
-// when its pause ends. The words of each phrase are then spread over the
-// voiced frames between its pauses, so a breath or a quiet stretch only
-// moves the words of one phrase.
-//
-// The pairing is the one that best fits how speech goes:
-// - Each stretch between two pairings is spoken at a believable speed for
-//   its words, near the speed of the whole line. A sentence can be said
-//   faster or slower than the next, so speed is judged by ratio.
-// - A sentence end is nearly always followed by a pause, and a comma often
-//   is not. Pairing a sentence end gains a little more than a comma, and
-//   leaving one unpaired costs a little.
-// - The weights were then checked on real narrator lines, where a comma
-//   said with a clear pause has to be paired with it.
-// - A pause left unpaired is a stop inside a phrase, and costs a little.
-// The weights come from many made-up readings with an uneven pace: each
-// sentence has its own speed, and pauses come at most sentence ends, at some
-// commas and now and then inside a phrase.
+// Start times from part weights and voiced frames, for a clip whose syllables
+// are unknown. With `ends`, phrase ends are paired with pauses, sentence ends
+// before commas, and each phrase's words are spread over its voiced frames.
 const PAUSE_FRAMES = 8;
 const PAIR_REACH = 8;
 function partTimes(weights, voiced, duration, ends = [], syllables, sizes) {
@@ -1277,14 +1139,11 @@ function partTimes(weights, voiced, duration, ends = [], syllables, sizes) {
     }
     const first = on[0];
     const last = on[on.length - 1];
-    // Voiced frames before each frame.
     const voicedTo = [0];
     for (let k = 0; k < voiced.length; k++)
         voicedTo.push(voicedTo[k] + (voiced[k] ? 1 : 0));
-    // The pauses inside the speech, and how strong each is: a pause of 0.35
-    // seconds counts once, and a longer one more, up to four times. A long
-    // silence is where a sentence ends, so it outweighs a short sentence said
-    // faster than the rest of the line, which would otherwise pull the words
+    // A 0.35 s pause counts once, longer ones up to four times, so a long
+    // sentence-end silence outweighs a fast short sentence that would pull words
     // one sentence behind.
     const pauses = [];
     for (let k = first; k <= last; k++) {
@@ -1312,7 +1171,7 @@ function partTimes(weights, voiced, duration, ends = [], syllables, sizes) {
         const startOf = (j) => (j === 0 ? first : pauses[j - 1].to);
         const endOf = (j) => (j === n + 1 ? last + 1 : pauses[j - 1].from);
         const lineRate = on.length / weightTo[weights.length];
-        // What leaving pauses or sentence ends unpaired costs, added up in order.
+        // Running total.
         const pauseCost = [0];
         for (const p of pauses)
             pauseCost.push(pauseCost[pauseCost.length - 1] + 0.5 * p.strength);
@@ -1370,7 +1229,6 @@ function partTimes(weights, voiced, duration, ends = [], syllables, sizes) {
     spread(0, weights.length, first, last + 1);
     return at;
 }
-// What an engine can do, in one short line for the panel.
 function engineAbility(e) {
     if (!e.supported)
         return 'It does not act out tags, so Auto Foley cannot use it.';
@@ -1383,11 +1241,9 @@ function engineAbility(e) {
 function stripTags(text) {
     return tidy(String(text || '').replace(/\[[^\]]*\]/g, ' '));
 }
-// A line's words as the floating player shows them, each word in a span
-// with the number of its part, so the word being spoken can be lit. The
-// parts are counted as lineParts counts them: a tag is one part and shows
-// nothing, and the words one of your own faces stands for share its part.
-// The text is the same as stripTags gives, spaces and line breaks included.
+// Each word in a span numbered by its part, counted as lineParts counts: a tag
+// is one part showing nothing, and own-face words share one. The text matches
+// stripTags.
 function saidWords(text, faces) {
     const raw = [];
     const pieces = [];
@@ -1410,7 +1266,6 @@ function saidWords(text, faces) {
             }
         }
     }
-    // Where each part goes once your own faces are counted as one part each.
     const at = [];
     const groups = faceGroups(raw, faces);
     let g = 0;
@@ -1435,7 +1290,6 @@ function saidWords(text, faces) {
             continue;
         }
         const word = raw[p].text;
-        // As tidy does: no space before a stop or a comma, none at the start.
         if (out && !/^[,.!?\u2026;:]/.test(word))
             out += esc(gap.replace(/[ \t]+/g, ' '));
         gap = '';
@@ -1449,22 +1303,17 @@ function tidy(text) {
         .replace(/\s+([,.!?…;:])/g, '$1')
         .trim();
 }
-// A tag that is a sound or a pause, such as [sighs] or [short pause]. It
-// happens once, where it is written. Every other tag is how the words are
-// said, such as [deadpan].
+// A sound or pause tag happens once where written. Other tags are delivery.
 const EVENT_TAG = /\b(laugh|chuckl|giggl|snicker|sigh|gasp|cough|sniff|sneez|groan|grunt|throat|inhal|exhal|breath|pause|sob|crie|cry|crying|yawn|hum|gulp|swallow|kiss|moan|pant|hiccup|snort|whimper|clap|knock|scream|shriek|wail|whistl|tsk|silence)/i;
-// The words before a sentence's period that are not the end of a sentence.
+// Abbreviations whose period does not end a sentence.
 const NOT_AN_END = /(?:^|\s)(?:mr|mrs|ms|dr|st|jr|sr|prof|vs|etc|e\.g|i\.e|no)\.$/i;
-// Fish Audio reads a delivery tag best at the start of the sentence it is
-// for, with one main delivery per sentence. A line of several sentences
-// gets its delivery tags again at the start of each sentence that has none
-// of its own, so the last sentence is said the same way as the first. A
-// sentence with its own delivery tag starts a new delivery for the ones
-// after it. Sounds and pauses are never repeated.
+// Fish Audio reads a delivery tag best at the start of each sentence, so
+// delivery tags repeat on sentences with none of their own, until a new one.
+// Sounds and pauses never repeat.
 function perSentence(text) {
     const t = String(text || '');
-    // A mark between sentences, then a split on it. A lookbehind would do this
-    // in one step, but an older Safari cannot read one and drops the file.
+    // Marks then splits, since older Safari cannot parse a lookbehind and drops
+    // the file.
     const parts = t.replace(/([.!?\u2026]+["'\u201d\u2019)]*)\s+(?=\S)/g, '$1\u0000').split('\u0000');
     if (parts.length < 2)
         return t;
@@ -1491,14 +1340,10 @@ function perSentence(text) {
     }
     return out.join(' ');
 }
-// The words sent for one line, fitted to the engine that speaks it.
 function textFor(line, eng) {
     let t = String(line.text || '');
-    // Gemini 3.8 reads its text word for word, with three exceptions: a tag in
-    // angle brackets, a word or two in |pipes|, which a second voice says in
-    // the background, and a word in /slashes/, which it reads as a phonetic
-    // spelling. The message's own pipes, angle brackets and slash pairs are
-    // taken out, so only the tags Auto Foley adds are read that way.
+    // Gemini 3.8 reads <tags>, |background words| and /phonetic spellings/
+    // specially, so the message's own are removed.
     if (eng.wrap === '<>')
         t = t.replace(/[<>|]/g, ' ').replace(/\/([^/\n]{1,40})\//g, ' $1 ');
     if (eng.tags === 'none')
@@ -1521,11 +1366,9 @@ function textFor(line, eng) {
         t = '[' + eng.singTag + '] ' + t;
     return t;
 }
-// The tags in a line that an engine with a closed list takes beside the
-// line, as how it is said. textFor takes them out of the text, since the
-// voice would read them aloud. A tag that fits the list, a sound effect, a
-// sung tag, and whispering while Whispers and "barely" is off, are left out.
-// At most three, each up to 40 characters.
+// For a closed-list engine, the tags sent beside the line instead, since
+// textFor removes them. Listed, sound, sung and (with Whispers off) whisper
+// tags are left out. At most three, 40 characters each.
 function tagsAsStyle(text, eng, whispers = false) {
     if (!eng.style || eng.tags === 'free' || eng.tags === 'none')
         return [];
@@ -1544,8 +1387,7 @@ function tagsAsStyle(text, eng, whispers = false) {
     }
     return out;
 }
-// How a line is said, for an engine that takes it beside the line: the
-// line's note, then any tag the engine cannot take in the text.
+// The line's note, then any tag the engine cannot take in text.
 function styleFor(line, eng, whispers = false) {
     if (!eng.style)
         return '';
@@ -1556,9 +1398,7 @@ function styleFor(line, eng, whispers = false) {
         return said ? 'singing, ' + said : 'singing the words to a simple tune';
     return said;
 }
-// What Gemini is told about how a line is said: the person's Gemini style,
-// then the note for this line. Each line keeps the person's style, such as
-// their pace, and the note adds what this line needs.
+// The person's Gemini style, then this line's note.
 function geminiStyle(base, line) {
     const b = String(base || '').trim().replace(/[\s.]+$/, '');
     const l = String(line || '').trim();
@@ -1566,10 +1406,8 @@ function geminiStyle(base, line) {
         return b + '. This line: ' + l;
     return b || l;
 }
-// Eleven v3 has three stability settings, not a range: Creative, Natural and
-// Robust, at 0, 0.5 and 1. Any other value is moved to the nearest one.
+// Eleven v3 takes only stability 0, 0.5 or 1.
 const V3_STEPS = [0, 0.5, 1];
-// Whether a picture drawn on a canvas has any see-through parts.
 function seeThrough(c) {
     try {
         const g = c.getContext('2d');
@@ -1583,10 +1421,8 @@ function seeThrough(c) {
     catch (_) { }
     return false;
 }
-// A picture drawn on a canvas, as a data address no longer than `max`, or
-// empty when it cannot be made that small. WebP keeps see-through parts and
-// is small. A browser that cannot write WebP gives a PNG for a picture with
-// see-through parts, and a JPEG for one with none.
+// A data URL at most `max` long, or empty. WebP, or where the browser cannot
+// write it, PNG for transparency and JPEG otherwise.
 function pictureData(c, max) {
     for (const q of [0.92, 0.85, 0.75]) {
         const d = c.toDataURL('image/webp', q);
@@ -1607,9 +1443,8 @@ function pictureData(c, max) {
     }
     return '';
 }
-// A person's picture or a mood picture: a square, 320 pixels on a side, so it
-// is sharp at the largest size a video draws it. The backend keeps one of up
-// to 60,000 characters, so a picture that will not fit is made smaller.
+// 320 px square, sharp at the largest video size. The backend keeps at most
+// 60,000 characters, so smaller sides follow.
 const PIC_SIDES = [320, 256, 192, 128];
 const PIC_MAX = 58000;
 function squarePicture(draw) {
@@ -1628,9 +1463,8 @@ function squarePicture(draw) {
     }
     return '';
 }
-// A Fish Audio setting of the person's own, by its key in the person's
-// settings, and the name Lumiverse takes it by. Fish Audio's own defaults are
-// in docs/engines.md, under Fish Audio.
+// Person Fish Audio settings and Lumiverse's names for them. Fish's defaults
+// are in docs/engines.md.
 const FISH_OWN = [
     ['temperature', 'temperature'],
     ['top_p', 'top_p'],
@@ -1655,11 +1489,11 @@ function stabilityFor(model, base, big) {
             at--;
         return V3_STEPS[at];
     }
-    // A big moment loosens the voice so it can swing further.
+    // A big moment loosens the voice.
     return big ? Math.max(0.1, Math.round((b - 0.25) * 100) / 100) : b;
 }
-// An id that works over plain http. crypto.randomUUID is missing outside a
-// secure context, which is how a self-hosted Lumiverse is often reached.
+// crypto.randomUUID is missing over plain http, how a self-hosted Lumiverse is
+// often reached.
 let idCounter = 0;
 function rid(prefix) {
     idCounter = (idCounter + 1) % 1e6;
@@ -1673,8 +1507,7 @@ function esc(text) {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 }
-// A short, stable fingerprint of a text, the same as the backend's. It tells
-// two clips apart. It is not for security.
+// The same fingerprint as the backend's. Not for security.
 function fingerprint(text) {
     let h1 = 0x811c9dc5;
     let h2 = 0x01000193;
@@ -1700,33 +1533,27 @@ function bytesToBase64(bytes) {
     }
     return btoa(bin);
 }
-// Whether a voice service's answer says it does not know the model it was
-// asked for, such as a model ID typed with a mistake. An answer about a key,
-// credits or a limit is said as that instead.
+// Whether the service says it does not know the model. Key, credit and limit
+// errors are excluded.
 function modelTrouble(raw) {
     const said = String(raw || '');
     if (/\bkey\b|unauthori|credit|quota|limit|balance/i.test(said))
         return false;
     return /model/i.test(said) && /not[_ -]?found|does ?n[o\u2019']?t exist|not exist|invalid|unknown|not (a )?valid|not supported|unsupported|no such|not available|unavailable/i.test(said);
 }
-// What to do about a model the voice service does not know.
 function modelTroubleWhy(what, who, model, raw) {
     const said = String(raw || '').replace(/^failed \(\d+\): ?/, '');
     return what + ' failed because ' + who + ' does not know the model ' + model + '. If it was typed under Or type a model ID, check its spelling, or empty the box to use the model saved in Lumiverse.' + (said ? ' Lumiverse said: ' + said : '');
 }
-// What Lumiverse's own routes said, in words. Lumiverse answers an error with
-// { error: "..." }, and its words are kept after ours.
+// Lumiverse errors are { error: "..." }, and its words are kept after ours.
 async function hostTrouble(res, what) {
     return (await readTrouble(res, what)).why;
 }
-// A service out of money, as against one at its rate limit. "Quota" alone
-// is a rate limit: Google answers "You exceeded your current quota" (429,
-// RESOURCE_EXHAUSTED) for its requests per minute and per day, whatever is
-// in the account, and names the limit or links its page on rate limits.
-// OpenAI answers an account with no money in the same words and names no
-// limit. Google's own answer is always read as a limit. OpenRouter's free
-// limit per day says to add credits, and is a limit. The backend's
-// limitTrouble reads them the same way.
+// Out of money, not rate limited. "Quota" alone is a rate limit: Google says
+// "You exceeded your current quota" for per-minute and per-day limits. OpenAI
+// uses the same words with no limit named for an empty account. OpenRouter's
+// free daily limit says to add credits. The backend's limitTrouble reads them
+// the same way.
 const OUT_OF_CREDITS = /\bcredits?\b|insufficient[_ ](?:balance|funds|quota)|payment required|\b402\b|balance (?:is )?too low/i;
 const QUOTA_WORDS = /exceeded your current quota/i;
 const NAMES_A_LIMIT = /per[ _-]?(?:model[ _]?per[ _]?)?(?:day|minute)|perday|perminute|daily|rate-limits|metric|\blimit:|generativelanguage/i;
@@ -1736,12 +1563,10 @@ function outOfCredits(said) {
         return false;
     return OUT_OF_CREDITS.test(said) || (QUOTA_WORDS.test(said) && !/google|gemini/i.test(said));
 }
-// Too many lines asked for at the same time on the plan. ElevenLabs and
-// Cartesia answer 429 for it, and it clears as soon as one line is done.
+// Too many concurrent lines: ElevenLabs and Cartesia answer 429, cleared when
+// one finishes.
 const CROWDED = /concurren/i;
-// Google names the limit that was reached, such as "Quota exceeded for
-// metric: ...generate_requests_per_model_per_day, limit: 100". A limit per
-// day cannot be waited out, and one per minute can.
+// Google names the limit reached. A per-day limit cannot be waited out.
 function limitSpan(said) {
     if (/per[ _-]?(?:model[ _]?per[ _]?)?day|perday|daily/i.test(said))
         return 'day';
@@ -1749,10 +1574,9 @@ function limitSpan(said) {
         return 'minute';
     return '';
 }
-// How long until midnight Pacific time, when Google resets Gemini's limits
-// for the day. A time the browser cannot work out counts as one hour. On the
-// two days a year the clocks change, the day has 23 or 25 hours, so the
-// guess is checked against the Pacific clock and moved by the hour it is off.
+// Time to midnight Pacific, when Gemini's daily limits reset, or one hour if it
+// cannot be computed. Checked against the Pacific clock for daylight saving
+// days.
 function untilPacificMidnight(now = Date.now()) {
     try {
         const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: 'numeric', minute: 'numeric', second: 'numeric' });
@@ -1773,8 +1597,7 @@ function untilPacificMidnight(now = Date.now()) {
         return 3600000;
     }
 }
-// The number Google gives for the limit on requests. It can list a limit on
-// tokens first, so the one whose metric names requests is used.
+// Google can list a token limit first, so take the metric that names requests.
 function limitCount(said) {
     const pairs = /metric:\s*([^\s,]+)\s*,\s*limit:\s*(\d+)/gi;
     let first = 0;
@@ -1789,8 +1612,7 @@ function limitCount(said) {
     const one = /\blimit:\s*(\d+)/i.exec(said);
     return one ? Number(one[1]) : 0;
 }
-// The words of an answer that is not JSON, such as a proxy's error page in
-// HTML, with its markup, scripts and styles taken out.
+// Text of a non-JSON answer, such as a proxy's HTML error page.
 function bodyWords(text) {
     return String(text || '')
         .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ')
@@ -1799,8 +1621,7 @@ function bodyWords(text) {
         .replace(/\s+/g, ' ')
         .trim();
 }
-// The words for a failed call, and the same failure in the shape errorKind
-// reads, "failed (status): detail", to decide whether waiting can fix it.
+// Words for a failed call, plus "failed (status): detail" for errorKind.
 async function readTrouble(res, what, who = 'the voice service') {
     let said = '';
     try {
@@ -1845,12 +1666,11 @@ async function readTrouble(res, what, who = 'the voice service') {
         return wrap(what + ' failed because Lumiverse could not reach ' + who + '. If it runs on your own computer, check that the server is running and that the address on the connection is right.' + tail);
     return wrap(what + ' failed (' + res.status + ').' + tail);
 }
-// Whether a chat's title is the date and time Lumiverse gives a new chat, in
-// any language's format: a year and a time of day.
-// How much of a word shows in a line, from how the words show and the
-// seconds since it was said (below 0 while it is not said yet). Fade in and
-// Blur in take WORD_IN_S. Appear and Light up take WORD_QUICK_S, so a word
-// never pops in between two frames.
+// Whether a chat title is Lumiverse's default date and time in any locale: a
+// year and a time.
+// How much of a word shows, from the seconds since it was said (negative
+// before). Fade and Blur take WORD_IN_S; Appear and Light up take WORD_QUICK_S,
+// so no word pops in between frames.
 const WORD_IN_S = 0.35;
 const WORD_QUICK_S = 0.12;
 const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
@@ -1864,21 +1684,18 @@ function wordShown(mode, since) {
         return k(WORD_QUICK_S);
     return 0.45 + 0.55 * k(WORD_QUICK_S);
 }
-// A reveal at a share of a word's letters: the letters fully shown, and the
-// next one with how far into its fade it is.
+// The fully shown letters and how far the next has faded in.
 function revealPart(word, at) {
     const whole = Math.max(0, Math.min(word.length, Math.floor(at + 1e-6)));
     if (whole >= word.length)
         return { text: word, tail: '', tailA: 0 };
     return { text: word.slice(0, whole), tail: word.charAt(whole), tailA: Math.max(0, Math.min(1, at - whole)) };
 }
-// The mark of a list of templates: their ids, looks and backgrounds.
 function markOfTemplates(list) {
     return markText(JSON.stringify(list.map((t) => [t.id, t.look, t.back])));
 }
-// The mark each earlier version would have saved: every template but the
-// ones added since. A mark saved by one of them means templates were only
-// added, and none that was there before changed.
+// The marks older versions saved, each without templates added since. A match
+// means templates were only added.
 function templateMarksBefore(list) {
     const versionNum = (v) => v.split('.').reduce((n, p) => n * 1000 + (Number(p) || 0), 0);
     return Array.from(new Set(list.map((t) => t.added || '').filter(Boolean))).map((v) => markOfTemplates(list.filter((t) => !t.added || versionNum(t.added) < versionNum(v))));
@@ -1886,9 +1703,8 @@ function templateMarksBefore(list) {
 function looksLikeDate(t) {
     return /\b(19|20)\d{2}\b/.test(t) && /\b\d{1,2}[:.]\d{2}([:.]\d{2})?\b/.test(t);
 }
-// The first letter of a name, for a picture when someone has none.
-// A gender, as a voice list or the cast writes it: female, feminine, male,
-// masculine, nonbinary or neutral. Empty when it says none.
+// The first letter is the picture for someone with none.
+// A gender from a voice list or the cast, or empty.
 function voiceGender(g) {
     const t = String(g || '').toLowerCase();
     if (/fem|woman|girl/.test(t))
@@ -1899,15 +1715,11 @@ function voiceGender(g) {
         return 'neutral';
     return '';
 }
-// A voice's gender from the words of its description and name, for a list
-// that gives none, such as Fish Audio's. Whole words only, so a name such as
-// Mandy is not read as man. Words for both, or neither, give nothing.
-// Voices are described in many languages, so the common words in other
-// languages count too. Chinese and Japanese have no spaces between words, and
-// Russian and Arabic letters are not word letters to a pattern, so those are
-// matched anywhere. Mum, the British word, is matched too, since it is what a
-// voice's maker may write. Son is left out: it is an everyday word in French
-// and Spanish descriptions.
+// Gender from a voice's name and description, for lists that give none. Whole
+// words only (Mandy is not man); both or neither give nothing. Other languages
+// count; Chinese, Japanese, Russian and Arabic words match anywhere, since they
+// have no spaces or are not pattern word letters. Mum is matched. Son is left
+// out as a common French and Spanish word.
 const VOICE_FEMALE = new RegExp([
     '\\b(female|feminine|woman|women|girl|girls|lady|ladies|she|her|mother|mom|mum|grandmother|grandma|granny|aunt|sister|daughter|wife|queen|princess|actress)\\b',
     '\\b(mujer|chica|señora|señorita|niña|actriz|femenina|femenino|mulher|menina|garota|moça|atriz|feminina|feminino|locutora|narradora)\\b',
@@ -1926,10 +1738,8 @@ function voiceGenderFromWords(text) {
     const m = VOICE_MALE.test(t);
     return f && !m ? 'female' : m && !f ? 'male' : '';
 }
-// A voice's gender: what the voice list says, or else its tags and the words
-// of its name and description. Fish Audio tags most of its voices male or
-// female. The tags are often made by a machine, so when they say one and the
-// words say the other, neither is believed.
+// The list's gender, else tags and words. Fish Audio's tags are often machine
+// made, so when tags and words disagree neither is believed.
 function voiceGenderOf(v) {
     const listed = voiceGender(v && v.gender);
     if (listed)
@@ -1941,24 +1751,21 @@ function voiceGenderOf(v) {
     const tag = f && !m ? 'female' : m && !f ? 'male' : '';
     return tag && words && tag !== words ? '' : tag || words;
 }
-// A voice as a list shows it: its name, and its gender when it has one.
 function voiceLabel(v) {
     const g = voiceGenderOf(v);
     return String((v && (v.name || v.id)) || '') + (g ? ' (' + g + ')' : '');
 }
-// A custom Gemini voice of the reader's own, designed or cloned with Google.
-// Lumiverse lists these before Gemini's 30 stock voices.
+// A reader's designed or cloned Gemini voice, which Lumiverse lists before the
+// 30 stock ones.
 function ownGeminiVoice(v) {
     return /^voice(?:key)?_/.test(String((v && v.id) || ''));
 }
-// The heading a voice goes under in a list that has custom Gemini voices.
-// Other lists do not say which voices are the reader's own.
+// Only lists with custom Gemini voices say which are the reader's own.
 function voiceGroup(v, list) {
     return list.some(ownGeminiVoice) ? (ownGeminiVoice(v) ? 'Yours' : 'Comes with it') : '';
 }
-// How well a voice's name fits one of a person's names: how many words they
-// share from the first one on, or 0. The whole of the shorter name has to
-// match, so Tobias fits Tobias Wren, and Tobias Hale does not.
+// Words shared from the first on. The whole shorter name must match, so Tobias
+// fits Tobias Wren, not Tobias Hale.
 function voiceNameFit(voiceName, names) {
     const words = (t) => String(t || '').normalize('NFC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
     const a = words(voiceName);
@@ -1971,7 +1778,6 @@ function voiceNameFit(voiceName, names) {
     }
     return best;
 }
-// The words of a description worth matching, such as gravelly or young.
 const DESCRIBE_SKIP = new Set(['and', 'the', 'a', 'an', 'with', 'of', 'voice', 'delivery', 'sounds', 'sound', 'very', 'bit', 'little']);
 function describeWords(text) {
     return new Set(String(text || '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2 && !DESCRIBE_SKIP.has(w)));
@@ -1980,23 +1786,18 @@ function firstLetter(name) {
     const m = String(name || '').match(/\p{L}|\p{N}/u);
     return m ? m[0].toUpperCase() : '?';
 }
-// A person's picture, or the first letter of their name. The whole value is
-// checked, the same way the backend checks it, and escaped as well: a picture
-// can come from a file someone shared, and a quote in it would end the src.
+// The whole value is checked, as the backend does, and escaped, since a shared
+// file's picture with a quote would end the src.
 function faceHtml(m, name) {
     const pic = m && typeof m.picture === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(m.picture) ? m.picture : '';
     return pic ? '<img src="' + esc(pic) + '" alt="">' : esc(firstLetter(name));
 }
-// The credit for a sound found on Freesound: its name, linked to its page,
-// who made it, and its license. Most licenses ask for this credit.
+// Name linked to its page, maker and license, which most licenses require.
 function creditHtml(c) {
     const page = /^https:\/\/freesound\.org\//.test(String(c.page || '')) ? c.page : '';
     const name = page ? '<a href="' + esc(page) + '" target="_blank" rel="noopener noreferrer">' + esc(c.title) + '</a>' : esc(c.title);
     return '<span class="af-note af-credit">From Freesound: ' + name + ' by ' + esc(c.by) + (c.license ? ', ' + esc(c.license) : '') + '</span>';
 }
-// Why the TTS connection list is empty, from what Lumiverse sent back. It
-// says whether the account has no TTS connection at all, or has some on a
-// service Auto Foley cannot use, and names them.
 function noConnectionWhy(seen) {
     const where = 'Add one for ElevenLabs, Fish Audio, Gemini, Cartesia, OpenRouter, an OpenVox server running OmniVoice or Chatterbox Turbo, or a Chatterbox-Turbo server in Lumiverse: open Connections, then the TTS tab. A key added under the LLM tab is not a TTS connection.';
     if (!seen.length)
@@ -2004,7 +1805,6 @@ function noConnectionWhy(seen) {
     const names = seen.slice(0, 4).map((c) => c.name + ' (' + (c.provider || 'unknown service') + ')').join(', ') + (seen.length > 4 ? ', and ' + (seen.length - 4) + ' more' : '');
     return 'None of your TTS connections is on a service Auto Foley can use. Lumiverse sent: ' + names + '. ' + where;
 }
-// A name for the service a connection speaks through, for messages.
 function serviceName(conn) {
     const p = String((conn && conn.provider) || '').toLowerCase();
     if (p === 'elevenlabs')
@@ -2035,41 +1835,29 @@ function netTrouble(e, what) {
 // Which errors are worth trying again
 // ---------------------------------------------------------------------------
 // ---- which errors are worth trying again ----
-// The same in Auto Retry, Auto Refine and Auto Foley, so the three agree. errorKind reads an
-// error as "hard" (waiting cannot fix it), "wait" (it clears if you wait), or
-// "" (neither is known).
-//
-// Lumiverse writes a failed call as "Provider stream failed (504): detail".
-// The number in the parentheses is the status the provider answered with, so
-// it is read on its own, and a number in the detail is not a status: "try
-// again in 2.404 seconds" is not a 404.
+// The same in Auto Retry, Auto Refine and Auto Foley. errorKind reads an error
+// as "hard", "wait" or "" (unknown).
+// In "Provider stream failed (504): detail" the number in parentheses is the
+// status. Numbers in the detail are not: "2.404 seconds" is not a 404.
 const STATED_STATUS = /\bfailed \((\d{3})\):/i;
-// A gateway that could not reach the model, or a server that is not ready.
-// The detail is then the gateway's own page, which can say "404 page not
-// found" or "permission" about itself, so only the account and the prompt
-// (HARD_SURE) still count against it.
+// Gateway or not-ready statuses. The detail can be the gateway's own page, so
+// only HARD_SURE counts against them.
 const GATEWAY_STATUS = /^(?:408|425|502|503|504|52\d|530)$/;
-// Every status that clears if you wait, as Lumiverse itself reads them.
+// Statuses that clear with waiting, as Lumiverse reads them.
 const WAIT_STATUS = /^(?:408|409|425|429|5\d\d)$/;
-// Statuses waiting cannot fix: a wrong key stays wrong, and a model that does
-// not exist does not start existing.
+// Statuses waiting cannot fix.
 const HARD_STATUS = /\b(?:400|401|402|403|404|405|406|411|413|415|422)\b/;
-// The key, the account and the prompt. A balance does not refill, a daily
-// limit only comes back the next day, and a prompt over the context length is
-// the same prompt next time. A prompt declined as "reasoning_extraction",
-// for asking the model to write out its thinking, is declined again the same
-// way. These are hard whatever status comes with them.
+// Key, balance, daily limit, context length or reasoning_extraction: hard
+// whatever the status.
 const HARD_SURE = /\b(?:reasoning[_ -]?extraction|invalid[_ ]?api[_ ]?key|authentication|unauthorized|insufficient[_ ](?:balance|credits?|funds|quota)|billing|context[_ ]length(?:[_ ]exceeded)?|maximum context|(?:prompt|input|context|messages?) (?:is |are )?too long|daily (?:request |token |usage )?(?:limit|quota|cap)|today['’]?s (?:free )?(?:requests|quota|limit|usage)|\w*(?:requests|tokens)[ _]?per[ _]?(?:model[ _]?per[ _]?)?day\w*|resets? at (?:midnight|00:00))\b/i;
-// A limit per minute clears within a minute. Google's message for one also
-// says to check "your plan and billing details", which alone reads as hard.
-// A limit per day does not clear, so it stays hard.
+// A per minute limit clears, even though Google's message also mentions "plan
+// and billing details", which reads as hard.
 const PER_MINUTE = /per[ _]?minute/i;
 const PER_DAY = /per[ _]?(?:model[ _]?per[ _]?)?day/i;
-// Words that are hard from a provider, and that a gateway's page can also use
-// about itself.
+// Hard from a provider, but a gateway's page can say them about itself.
 const HARD_LOOSE = /\b(?:forbidden|permission|not allowed|not found|does not exist|model missing)\b/i;
-// Errors that clear if you wait: rate limits, servers that are busy or
-// loading, gateways that could not get through and dropped connections.
+// Rate limits, busy or loading servers, gateway failures and dropped
+// connections.
 const WAIT_ERROR = /\b(?:408|409|425|429|5\d\d)\b|rate.?limit|too many requests|quota|overloaded|capacity|try again|temporar(?:y|ily)|time(?:d ?| |-)?out|network|gateway|unavailable|server error|(?:no healthy|no available|bad) upstream|upstream (?:connect|error|request|server|service|time)|provider returned error|connection (?:was |is |has been )?(?:closed|reset|refused|lost|dropped|error|failed|failure|terminated)|closed unexpectedly|(?:unable|failed|could not) to connect|socket|terminated|econn\w+|etimedout|epipe|eai_again|enotfound|ehostunreach|enetunreach|und_err\w*|fetch failed|busy|loading/i;
 function errorKind(text) {
     const stated = STATED_STATUS.exec(text);
@@ -2090,10 +1878,8 @@ function errorKind(text) {
         return 'hard';
     return WAIT_ERROR.test(text) ? 'wait' : '';
 }
-// How long the provider said to wait, in milliseconds, or 0 when it said
-// nothing. The header's own form first, which is a whole number of seconds
-// against the words and no unit; then the wordings written into an error body.
-// It is the only figure here that is not a guess, so it wins over the backoff.
+// The provider's stated wait: the header form (whole seconds, no unit), then
+// wordings in an error body. It wins over the backoff.
 const RETRY_AFTER = /retry[-_ ]?after["'\s:=]*(\d+(?:\.\d+)?)(?![.\d]*\s*[a-z])/i;
 const STATED_WAIT = /(?:retry|try|again|wait|resets?|available)[^0-9]{0,24}?(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?)\b/i;
 const WAIT_SCALE = {
@@ -2101,8 +1887,7 @@ const WAIT_SCALE = {
     s: 1000, sec: 1000, secs: 1000, second: 1000, seconds: 1000,
     m: 60000, min: 60000, mins: 60000, minute: 60000, minutes: 60000,
 };
-// An hour is the ceiling. A provider naming a longer one is naming a daily
-// quota, and sitting on a timer for that is worse than saying so and stopping.
+// One hour, in ms. A longer wait is a daily quota, so stop instead.
 const WAIT_CEILING = 3600000;
 function statedWait(err) {
     const s = String(err == null ? '' : err);
@@ -2120,10 +1905,7 @@ function statedWait(err) {
     const ms = Number(hit[1]) * (WAIT_SCALE[String(hit[2]).toLowerCase()] || 0);
     return Number.isFinite(ms) && ms > 0 ? Math.min(WAIT_CEILING, ms) : 0;
 }
-// The first wait, doubling, with a little spread on it so a pause everybody is
-// serving does not end for everybody in the same instant. A figure the provider
-// named wins outright: waiting less than it is spending a try to be told the
-// same thing.
+// First wait in ms, doubling with jitter. A provider's stated wait wins.
 const RATE_WAIT_MS = 15000;
 const RATE_WAIT_MAX = 120000;
 function rateWait(attempt, err) {
@@ -2136,8 +1918,6 @@ function rateWait(attempt, err) {
 // ---------------------------------------------------------------------------
 // Icons
 // ---------------------------------------------------------------------------
-// Headphones with three short sound bars between the ear cups: something
-// to listen to.
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/><path d="M10 16.5v2M12 15v5M14 16.5v2"/></svg>';
 const ICON_FULL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>';
 const ICON_UNDO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
@@ -2146,8 +1926,8 @@ const ICON_LIST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const ICON_KEYS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8"/></svg>';
 const ICON_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const ICON_UNLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.3"/></svg>';
-// A question mark in a circle, for the Studio's tour.
-// The page of answers to the questions people ask most, on GitHub.
+// A question mark icon for the Studio's tour.
+// QUESTIONS_URL is the answers page on GitHub.
 const QUESTIONS_URL = 'https://github.com/starlitcode/Lumiverse-Auto-Foley/blob/stable/docs/questions.md';
 const ICON_GUIDE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3"/><path d="M10.3 7.6a2 2 0 0 1 3.8.8c0 1.3-1.9 1.6-1.9 2.8"/><path d="M12.2 14h.01"/></svg>';
 const ICON_TOUR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9 12 4.5 21.5 9 12 13.5Z"/><path d="M6.5 11v4.6c1.6 1.6 3.4 2.4 5.5 2.4s3.9-.8 5.5-2.4V11"/><path d="M21.5 9v5"/></svg>';
@@ -2155,13 +1935,10 @@ const ICON_FOCUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 const ICON_CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>';
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>';
 const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>';
-// Perform my latest message: a speech bubble with its tail on the right, the
-// side a chat puts your own messages on, with a play mark in it.
+// A speech bubble with its tail on the right, where a chat puts your messages.
 const ICON_MINE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15a2 2 0 0 0 2 2h9l5 4V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2Z"/><path d="M10 7.2v6.6l5-3.3Z" fill="currentColor"/></svg>';
-// The switch for the chat on screen: a speech bubble with the power sign in
-// it, and sound waves beside it, so it is not taken for Auto Retry's or Auto
-// Refine's switch in the same menu. A line goes through it while the chat is
-// switched off.
+// The chat switch icon, unlike Auto Retry's and Auto Refine's in the same menu.
+// A line crosses it while the chat is off.
 const CHAT_SWITCH_BODY = '<path d="M3 6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8l-5 4Z"/><path d="M7.4 8a3 3 0 1 0 4.2 0"/><path d="M9.5 6.6v3.2"/><path d="M19 8a3.5 3.5 0 0 1 0 4"/><path d="M21.4 6a6.5 6.5 0 0 1 0 8"/>';
 const ICON_CHAT_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + CHAT_SWITCH_BODY + '</svg>';
 const ICON_CHAT_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + CHAT_SWITCH_BODY + '<path d="M3 3l18 18"/></svg>';
@@ -2170,21 +1947,19 @@ const ICON_SKIP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tru
 const ICON_DOWNLOAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>';
 const ICON_VIDEO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>';
 const ICON_REDO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
-// The On air light, as in a recording studio: lit while a performance plays,
-// amber while it is paused, and dim the rest of the time. It does not blink.
+// Lit while playing, amber while paused, dim otherwise. It does not blink.
 const AIR_HTML = '<span class="af-air" data-on="off" aria-hidden="true" title="Not playing"><i></i>On air</span>';
 const ICON_SOUND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 9.5a4 4 0 0 1 0 5"/></svg>';
 const ICON_BACK = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 6.5v11a1 1 0 0 1-1.55.83L9 13.2V17a1 1 0 0 1-2 0V7a1 1 0 0 1 2 0v3.8l7.45-5.13A1 1 0 0 1 18 6.5Z"/></svg>';
-// A press and hold on the floating button opens its menu, the same as on
-// Auto Retry's and Auto Refine's buttons. Long enough that a tap never
-// reaches it.
+// Hold time to open the floating button's menu, as in Auto Retry and Auto
+// Refine. Long enough that a tap never reaches it.
 const HOLD_MS = 500;
-// The ring lands a little before the menu opens: a CSS transition starts a
-// frame or more after the timer, and a ring cut off short reads as broken.
+// The ring finishes early, since a CSS transition starts a frame or more after
+// the timer.
 const HOLD_RING_MS = HOLD_MS - 70;
-// How far a finger may drift and still be holding rather than dragging.
+// Finger drift in pixels still counted as holding.
 const HOLD_SLOP = 10;
-// A tap is over before this, so tapping draws no ring.
+// A tap ends before this, so it draws no ring.
 const HOLD_RING_WAIT = 150;
 const HOLD_RING_R = 47;
 const HOLD_RING_LEN = (2 * Math.PI * HOLD_RING_R).toFixed(1);
@@ -2199,16 +1974,12 @@ const ICON_CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 // ---------------------------------------------------------------------------
 // Styles
 // ---------------------------------------------------------------------------
-// Colors are the host's theme variables. The extension's own names start with
-// --af- and only ever point at a host variable, so a theme recolors all of it.
-// The raised edge of a button and of the open tab, and how it moves when
-// pressed and let go. Every button and tab in the panel, the Studio and the
-// player takes its key look from these, so they are the one place to change
-// it. See .af-btn.
+// Colors are the host's theme variables, and --af- names only point at them, so
+// a theme recolors everything. Every button and tab takes its raised key look
+// from KEY_EDGE and the press values below. See .af-btn.
 const KEY_EDGE = "inset 0 -2px 0 color-mix(in srgb, currentColor 30%, transparent)";
-// A touch moves the key from the panel's code, one frame at a time, with the
-// same times and curves as numbers (see PRESS_HOLD_MS). --af-press runs from
-// 0, up, to 1, all the way down, and past 0 for the spring.
+// Touch presses are animated from code, frame by frame (see PRESS_HOLD_MS).
+// --af-press goes from 0 (up) to 1 (down), and below 0 for the spring.
 const KEY_PRESS_MS = 60;
 const KEY_PRESS_CURVE = [0, 0, 0.58, 1];
 const KEY_SPRING_MS = 180;
@@ -2218,8 +1989,7 @@ const KEY_SPRING = KEY_SPRING_MS + "ms cubic-bezier(" + KEY_SPRING_CURVE.join(",
 const KEY_DOWN = "transform " + KEY_PRESS;
 const KEY_UP = "transform " + KEY_SPRING;
 const TAB_EDGE = "inset 0 -3px 0 var(--lumiverse-primary-text, rgba(186,135,255,.95))";
-// How long the open tab's mark takes to flow to another tab, and the curves
-// of the side that goes first and the side that follows (see flowMark).
+// Time and curves for the tab mark's flow (see flowMark).
 const TAB_FLOW_MS = 400;
 const TAB_FLOW_LEAD = [0.35, 0.1, 0.3, 1];
 const TAB_FLOW_TRAIL = [0.45, 0, 0.3, 1];
@@ -3073,10 +2843,9 @@ html[data-af-still] .af-ws-pop, .af-ws[data-af-still] .af-ws-pop, .af-ws[data-af
   .af-ws-stage { padding: 16px 20px; }
 }
 `;
-// Emotions that sets of character pictures use. A person's main picture
-// is for every line no mood matches, so there is no neutral mood. Joy,
-// Amusement, Love, Anger, Sadness and Fear keep the ids of the moods they
-// replaced, so pictures added for those stay with them.
+// A person's main picture covers unmatched lines, so there is no neutral mood.
+// Joy, Amusement, Love, Anger, Sadness and Fear keep the ids of the older
+// moods, so their pictures stay.
 const BUILT_IN_MOODS = [
     { id: 'happy', name: 'Joy', words: ['happy', 'happily', 'joy', 'joyful', 'joyfully', 'cheerful', 'cheerfully', 'delighted', 'excited', 'excitedly', 'elated', 'glad', 'gleeful', 'gleefully', 'beaming', 'brightly', 'warmly'] },
     { id: 'playful', name: 'Amusement', words: ['amused', 'laughs', 'laughing', 'laughter', 'chuckles', 'chuckling', 'giggles', 'giggling', 'snickers', 'grinning', 'playful', 'playfully', 'teasing', 'teasingly', 'teases', 'mischievous', 'mischievously', 'cheeky', 'smirking', 'smirks', 'sing-song', 'singsong', 'giddy'] },
@@ -3099,10 +2868,9 @@ const BUILT_IN_MOODS = [
     { id: 'scared', name: 'Fear', words: ['scared', 'scary', 'afraid', 'frightened', 'terrified', 'fearful', 'fearfully', 'horrified', 'panicked', 'panicking', 'trembling', 'shaky', 'shakily', 'whimpers', 'whimpering'] },
     { id: 'nervousness', name: 'Nervousness', words: ['nervous', 'nervously', 'anxious', 'anxiously', 'tense', 'tensely', 'uneasy', 'worried', 'worriedly', 'jittery', 'fidgeting', 'fidgets', 'strained'] },
 ];
-// The moods built in before the list above. A person with a picture or a
-// voice for one that is no longer built in keeps this list as their own,
-// once, so nothing they set is lost. The Settings tab then says the built-in moods
-// changed, and Back to built-in takes the new ones.
+// The built-in moods of older versions. If a person has a picture or voice for
+// a dropped one, this list is kept as the reader's own once, so nothing is
+// lost.
 const MOODS_BEFORE = [
     { id: 'happy', name: 'Happy', words: ['happy', 'happily', 'cheerful', 'cheerfully', 'joyful', 'delighted', 'excited', 'excitedly', 'elated', 'laughs', 'laughing', 'laughter', 'chuckles', 'chuckling', 'giggles', 'giggling', 'grinning', 'beaming', 'brightly', 'warmly'] },
     { id: 'sad', name: 'Sad', words: ['sad', 'sadly', 'sorrowful', 'mournful', 'tearful', 'tearfully', 'crying', 'cries', 'sobs', 'sobbing', 'sniffles', 'heartbroken', 'grieving', 'choked', 'despairing', 'wistful', 'wistfully'] },
@@ -3133,8 +2901,7 @@ const EASES = [
     { id: 'in', label: 'Slow at the start', curve: [0.42, 0, 1, 1] },
     { id: 'linear', label: 'Even', curve: [0, 0, 1, 1] },
 ];
-// A cubic bezier easing, as in CSS: the curve from (0,0) to (1,1) through
-// two control points, solved for x and read as y.
+// CSS cubic-bezier easing: solved for x, read as y.
 function bezier(c, k) {
     const t0 = Math.min(1, Math.max(0, k));
     const [x1, y1, x2, y2] = [Number(c[0]) || 0, Number(c[1]) || 0, Number(c[2]) || 0, Number(c[3]) || 0].map((v, i) => (i % 2 ? v : Math.min(1, Math.max(0, v))));
@@ -3157,8 +2924,8 @@ function bezier(c, k) {
 }
 const NO_MASK = { type: 'none', angle: 0, feather: 0 };
 const keyOr = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v) : d);
-// Where a track is at k, from 0 to 1, eased. Between two keyframes each
-// value moves in a straight line. A value no keyframe sets stays at rest.
+// The eased state at k. Values move linearly between keyframes, and unset ones
+// stay at rest.
 function animAt(def, which, k) {
     const tr = which === 'in' ? def.inT : def.outT;
     const e = bezier(def.ease && def.ease.length === 4 ? def.ease : EASES[0].curve, k);
@@ -3190,8 +2957,8 @@ function animAt(def, which, k) {
     if (tinted)
         out.tint = tinted.tint;
     const mask = tr && tr.mask && tr.mask.type !== 'none' ? tr.mask : NO_MASK;
-    // A mask shows more as an in track goes on. An out track wipes on in the
-    // same direction, so the part goes the way it came.
+    // An out track wipes on in the same direction, so the part goes the way it
+    // came.
     out.mask = mask;
     out.p = e;
     out.k = Math.min(1, Math.max(0, k));
@@ -3201,8 +2968,7 @@ function animAt(def, which, k) {
     return out;
 }
 const isRest = (s) => !s.fx && Math.abs(s.s - 100) < 0.01 && Math.abs(s.r) < 0.01 && s.b < 0.05 && Math.abs(s.l - 100) < 0.5 && s.ta < 0.5 && s.mask.type === 'none';
-// The built-in animations. Each has an in and an out. Slide, Wipe and the
-// others named for a side come from that side, and leave to the other.
+// Side-named animations enter from that side and leave to the other.
 const ANIM_LEN = 0.5;
 function builtIn(id, name, kind, inKeys, outKeys, extra = {}, mask) {
     return Object.assign({ id, name, kind, secs: ANIM_LEN, delay: 0, ease: EASES[0].curve.slice(), inT: { keys: inKeys, mask: mask || NO_MASK }, outT: { keys: outKeys, mask: mask || NO_MASK }, overlap: 1, stagger: 0, anchor: 'center', reveal: '' }, extra);
@@ -3227,7 +2993,6 @@ const BUILT_IN_ANIMS = [
     builtIn('type', 'Typewriter', 'text', [], FADE_OUT, { secs: 1.2, ease: EASES[5].curve.slice(), reveal: 'chars' }),
     builtIn('words', 'Word by word', 'text', [], FADE_OUT, { secs: 1, ease: EASES[5].curve.slice(), reveal: 'words' }),
     builtIn('none', 'None', 'any', [], [], { secs: 0 }),
-    // Reveals through a shape, opening from the middle.
     builtIn('thru-circle', 'Through a circle', 'any', [], [], { secs: 0.8 }, { type: 'iris', angle: 0, feather: 8 }),
     builtIn('thru-heart', 'Through a heart', 'any', [], [], { secs: 1.2, ease: [0.42, 0, 0.58, 1] }, { type: 'shape', angle: 0, feather: 16, shape: 'heart' }),
     builtIn('thru-star', 'Through a star', 'any', [], [], { secs: 1.2, ease: [0.42, 0, 0.58, 1] }, { type: 'shape', angle: 0, feather: 16, shape: 'star' }),
@@ -3235,21 +3000,17 @@ const BUILT_IN_ANIMS = [
     builtIn('diamond', 'Diamond opening', 'any', [], [], { secs: 1, ease: [0.42, 0, 0.58, 1] }, { type: 'diamond', angle: 0, feather: 14 }),
     builtIn('clock', 'Clock sweep', 'any', [], [], { secs: 0.9, ease: [0.42, 0, 0.58, 1] }, { type: 'clock', angle: 0, feather: 0 }),
     builtIn('wipe-angle', 'Soft wipe at an angle', 'any', [], [], { secs: 1.1, ease: [0.42, 0, 0.58, 1] }, { type: 'linear', angle: 45, feather: 70 }),
-    // Text that comes in a part at a time, with a gentle move.
     builtIn('words-rise', 'Word by word, rising', 'text', [{ at: 0, y: 18 }, { at: 1, y: 0 }], FADE_OUT, { secs: 1.2, ease: [0, 0, 0.58, 1], reveal: 'words' }),
     builtIn('letters-fall', 'Letters falling in', 'text', [{ at: 0, y: -22 }, { at: 1, y: 0 }], FADE_OUT, { secs: 1.2, ease: [0, 0, 0.58, 1], reveal: 'chars' }),
     builtIn('blur-rise', 'Blur and rise', 'any', [{ at: 0, o: 0, y: 24, b: 10 }, { at: 1, o: 1, y: 0, b: 0 }], [{ at: 0, o: 1, y: 0, b: 0 }, { at: 1, o: 0, y: -24, b: 10 }]),
     builtIn('slide-angle', 'Slide and fade at an angle', 'any', [{ at: 0, o: 0, x: -90, y: 60 }, { at: 1, o: 1, x: 0, y: 0 }], [{ at: 0, o: 1, x: 0, y: 0 }, { at: 1, o: 0, x: 90, y: -60 }]),
-    // Calm glitches: each settles smoothly, and none flashes.
+    // These glitches never flash.
     builtIn('split', 'Color split', 'any', FADE_IN, FADE_OUT, { secs: 0.6, fx: 'split' }),
     builtIn('slice', 'Slice shift', 'any', FADE_IN, FADE_OUT, { secs: 0.6, fx: 'slice' }),
     builtIn('wobble', 'Scanline wobble', 'any', FADE_IN, FADE_OUT, { secs: 0.7, fx: 'wobble' }),
     builtIn('shuffle', 'Pixel shuffle', 'any', [], [], { secs: 0.7, ease: [0, 0, 1, 1], fx: 'shuffle' }),
-    // The card shows between the two parts: the old one fades into it, then
-    // it fades into the new one, one after the other, so it never appears at
-    // once.
+    // The card shows between the two parts, faded in and out one after the other.
     builtIn('lost', 'Signal lost', 'frame', [], [], { secs: 1.2, ease: [0, 0, 1, 1], fx: 'lost', overlap: 0 }),
-    // Effects that flash, offered only behind their switch.
     builtIn('film', 'Film flicker', 'any', FADE_IN, FADE_OUT, { secs: 1, fx: 'film', flash: true }),
     builtIn('candle', 'Candle flicker', 'any', FADE_IN, FADE_OUT, { secs: 1.2, fx: 'candle', flash: true }),
     builtIn('strobe', 'Strobe', 'any', FADE_IN, FADE_OUT, { secs: 0.8, fx: 'strobe', flash: true }),
@@ -3262,8 +3023,7 @@ const BUILT_IN_ANIMS = [
     builtIn('invert', 'Inversion', 'any', FADE_IN, FADE_OUT, { secs: 0.6, fx: 'invert', flash: true }),
     builtIn('shake', 'Shake', 'any', FADE_IN, FADE_OUT, { secs: 0.6, fx: 'shake', flash: true }),
 ];
-// The places an animation is used, in the frame and in the text. Each has a
-// default, which is what it did before an animation was picked for it.
+// The places an animation is used. Each dflt is the look before one was picked.
 const ANIM_PLACES = [
     { id: 'open', label: 'Opening', kind: 'frame', dflt: 'A short fade in', help: 'How the video starts. With no animation picked, it fades in. Its time is set in The opening, in seconds. What shows around it is set in Behind the opening, under Title and ending.' },
     { id: 'end', label: 'Ending', kind: 'frame', dflt: 'A fade out', help: 'How the video ends, over The ending, in seconds. Behind the ending picks what shows around it.' },
@@ -3277,9 +3037,8 @@ const ANIM_PLACES = [
     { id: 'captions', label: 'Captions', kind: 'text', dflt: 'The same as lines', help: 'Sound captions, such as [thunder].' },
     { id: 'marks', label: 'Watermarks', kind: 'text', dflt: 'Fade', help: 'A watermark, at the start and end of its time.' },
 ];
-// The mood of a line: the one whose words its tags and note name most, the
-// first in the list on a tie. With none, the first mood whose words hold
-// the scene's mood, such as scary or cozy. With neither, none.
+// The mood whose words a line's tags and note name most, first on a tie, else
+// the first holding the scene mood, else none.
 function feelingOf(line, sceneMood, moods = BUILT_IN_MOODS) {
     const said = ((line.tags || []).join(' ') + ' ' + String(line.style || '') + ' ' + (String(line.text || '').match(/\[[^\]]*\]/g) || []).join(' ')).toLowerCase();
     const words = said.split(/[^a-z-]+/).filter(Boolean);
@@ -3298,9 +3057,8 @@ function feelingOf(line, sceneMood, moods = BUILT_IN_MOODS) {
     const hit = scene ? moods.find((m) => m.words.indexOf(scene) >= 0) : null;
     return hit ? hit.id : '';
 }
-// The label of a character's expression in Lumiverse for a mood: the first
-// of the mood's name, its id and its words that the character has an
-// expression for. Labels are matched without case. Empty when none matches.
+// The first of the mood's name, id and words the character has an expression
+// for, ignoring case, or empty.
 function expressionLabel(mood, labels) {
     if (!mood)
         return '';
@@ -3317,10 +3075,8 @@ function expressionLabel(mood, labels) {
     }
     return '';
 }
-// The character a speaker is, from the names they go by. A whole name
-// matches first. Then a name that is the first word of one character's
-// name, such as Odile for Odile Varga, when no other character has that
-// first word.
+// A whole name matches first, then a unique first word, such as Odile for Odile
+// Varga.
 function characterNamed(names, chars) {
     const want = names.map((n) => String(n || '').trim().toLowerCase()).filter(Boolean);
     if (!want.length)
@@ -3332,8 +3088,8 @@ function characterNamed(names, chars) {
     const byFirst = chars.filter((c) => want.indexOf(first(c)) >= 0);
     return byFirst.length === 1 ? byFirst[0] : null;
 }
-// The scene's mood at a line: the last one the Director set on or before it
-// in its script. Without the script, only the line's own.
+// The last scene mood set at or before the line, or only the line's own without
+// the script.
 function sceneMoodOf(line, lines) {
     let at = lines ? lines.indexOf(line) : -1;
     if (lines && at < 0)
@@ -3345,52 +3101,49 @@ function sceneMoodOf(line, lines) {
             return String(lines[j].mood);
     return '';
 }
-// A short mark of some text, so a change to it can be noticed. Auto Retry and
-// Auto Refine work out their marks the same way.
+// A short mark of a text to notice changes, computed as in Auto Retry and Auto
+// Refine.
 function markText(text) {
     let h = 0x811c9dc5;
     for (let i = 0; i < text.length; i++) {
         h ^= text.charCodeAt(i);
-        // The usual FNV multiply, written as shifts so it stays in 32 bits.
+        // FNV multiply as shifts, to stay in 32 bits.
         h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
     }
     return h.toString(36);
 }
 const MOVED_DEFAULTS = [
-    // 1.0.0 turned on every button at once. Each is now off until it is wanted,
-    // and the Stage tab and the floating player can play a message without one.
+    // 1.0.0 had every button on by default.
     { key: 'messageButton', was: true, label: 'A button on every message', why: 'it is now off by default, so a new install adds nothing to your messages until you turn it on.' },
     { key: 'barButton', was: true, label: 'A button in the chat’s row of controls', why: 'it is now off by default.' },
     { key: 'extrasMenu', was: true, label: 'In the Extras menu', why: 'it is now off by default.' },
-    // 1.10.0 left non-commercial sounds out by default, since a video made in
-    // the Studio may be posted where money is made.
+    // 1.10.0 moved the Freesound license default from any to CC0 and CC BY, since
+    // a Studio video may earn money.
     { key: 'freesoundLicense', was: 'any', label: 'Freesound licenses', why: 'it is now CC0 and CC BY by default, so new sounds and music allow any use, such as a video on a channel that earns money. Sounds already in your library stay.' },
-    // 1.10.0 turned it off, the same as in the sister extension that refines
-    // replies. Each note makes the Director's next ask longer, which costs more.
+    // 1.10.0 turned askNote off by default, since each note lengthens the ask and
+    // costs more.
     { key: 'askNote', was: true, label: 'Send a note when it asks again', why: 'it is now off by default, since each note makes the next ask longer and costs more.' },
-    // 1.10.0 gave the Studio's video a calmer, softer built-in look.
+    // 1.10.0 changed the Studio video's built-in look.
     { key: 'videoWords', was: 'light', label: 'How the words show, in the Studio', why: 'it is now Fade in as they are said, which is calmer.' },
     { key: 'videoMoveSecs', was: 0.4, label: 'How long a transition takes, in the Studio', why: 'it is now 0.5 seconds, a little slower and smoother.' },
     { key: 'videoEdges', was: 50, label: 'Darken the edges, in the Studio', why: 'it is now 35%, softer.' },
     { key: 'videoBacks', was: [{ id: 'main', name: 'Main', kind: 'dark', color: '', fill: 'solid', stops: ['#2a1f3d'], dir: 'down', dim: 40, blur: 0, shapes: [], use: 'match', moods: [], places: [] }], label: 'The background, in the Studio', why: 'it is now a soft dark blue gradient in place of Dark.' },
 ];
-// What a reader is marked with once told about a row: the setting and a mark
-// of its old value. A row added later is still told.
+// A reader told about a row is marked with its key and old value, so later rows
+// are still told.
 const movedRowMark = (m) => m.key + ':' + markText(JSON.stringify(m.was));
-// The rows this reader is on: not answered yet, and still on the old value.
-// Anyone who set their own value is not told, since nothing of theirs moved.
+// Unanswered rows still on the old value. Readers with their own value are not
+// told.
 function movedFor(cfg, seen, list) {
     const told = String(seen || '').split(' ');
     return list.filter((m) => told.indexOf(movedRowMark(m)) < 0 && JSON.stringify(cfg[m.key]) === JSON.stringify(m.was));
 }
-// The most Acting notes can hold, the same as the backend's.
+// The same limit as the backend's.
 const NOTE_MAX = 1000;
-// The most a person's Sample line can hold, the same as the backend's. A
-// sample is paid for, so the line is kept short.
+// The same limit as the backend's. Short, since a sample is paid for.
 const SAMPLE_MAX = 300;
-// The line Hear a sample says when a person has none of their own. It is
-// written for each kind of engine, so each one hears tags it can act. The
-// Sample line box shows it in gray.
+// The default sample per engine kind, with tags it can act. Shown gray in the
+// Sample line box.
 function builtInSample(eng) {
     if (eng.tags === 'free')
         return 'This is how I sound. [softly] And this is how I sound when I lower my voice.';
@@ -3398,7 +3151,6 @@ function builtInSample(eng) {
         return 'This is how I sound. [sigh] And this is how I sound after a long day.';
     return 'This is how I sound when I read a line for you.';
 }
-// What Hear a sample sends, under the heading of Test their voice.
 function sampleSends(eng) {
     if (eng.style)
         return 'It sends the sample line, and beside it their Gemini style, if they have one. Gemini follows it and does not read it aloud.';
@@ -3406,18 +3158,15 @@ function sampleSends(eng) {
         return 'It sends the sample line. Their Fish Audio direction, if they have one, goes at the start in square brackets. Fish Audio follows it and does not read it aloud.';
     return 'It sends the sample line with its tags fitted to their engine.';
 }
-// The description of the Sample line. The part on angle brackets is said
-// only on an engine that takes its tags in them.
+// Angle brackets are mentioned only on engines that use them.
 function sampleHelp(eng) {
     return 'What Hear a sample says in their voice. Empty, it says the built-in line shown in gray, which changes with their engine. Tags in square brackets are fitted to their engine, the same as in a message.' +
         (eng.wrap === '<>' ? ' Use square brackets here too: angle brackets you type are taken out, and the word inside is read aloud.' : '');
 }
-// The file ending for audio as the voice service sent it, from its first
-// bytes, with its type as the fallback. Voice services differ, and some
-// send no type, so the bytes are read first.
-// The file with the type its name says. Android's file namer adds an
-// extension when the type and the name do not match, such as ".mp3" to a
-// sample named ".wav" that came back typed as MP3, or ".bin" for no type.
+// The extension from the audio's first bytes, then its type, since some
+// services send no type.
+// FILE_TYPES gives each file the type its name says, since Android adds an
+// extension when they differ.
 const FILE_TYPES = {
     wav: 'audio/wav',
     mp3: 'audio/mpeg',
@@ -3470,9 +3219,7 @@ const DEFAULTS = {
     voiceSpeed: 1,
     soundVolume: 0.8,
     reduceMotion: false,
-    // The help in the panel: the "?" beside each setting and the lines that say
-    // what a card or a part is for. Off, they are hidden. Warnings and status
-    // lines still show.
+    // The "?" help and descriptive lines. Warnings and status lines always show.
     showHelp: true,
     directorOn: true,
     directorConnection: '',
@@ -3728,13 +3475,12 @@ export function setup(ctx, overrides) {
     const disposers = [];
     const opts = overrides || {};
     const fetchImpl = opts.fetch || ((input, init) => fetch(input, init));
-    // How long one line may take to come back from the voice service: 3
-    // minutes, which is far longer than a working service takes. The browser
-    // checks set a shorter time.
+    // 3 minutes per line, far longer than a working service takes. Browser checks
+    // shorten it.
     const SYNTH_WAIT_MS = Number(opts.synthWaitMs) > 0 ? Number(opts.synthWaitMs) : 180000;
     const AudioCtor = opts.Audio || (typeof Audio !== 'undefined' ? Audio : null);
     let alive = true;
-    // Timers that outlive a single call, cleared in teardown.
+    // Cleared in teardown.
     const timers = new Set();
     const TABS = [
         { id: 'stage', label: 'Stage' },
@@ -3751,20 +3497,14 @@ export function setup(ctx, overrides) {
             tab = t;
     }
     catch (_) { }
-    // The Stage tab's live parts, while it is drawn.
     let stageRefs = null;
-    // What the Now playing box showed, and how tall it was, before the page
-    // was last redrawn. It is kept only while the redraw is of the Stage. The
-    // Stage is redrawn as a performance starts and ends, and the new box
-    // starts from what the old one showed, so the change is still smooth.
+    // The Now playing box's content and height before a redraw of the Stage, so
+    // the change animates smoothly.
     let theaterCarry;
-    // Mute on the mixer is for this page only, and is not saved.
+    // Mute is per page, not saved.
     const muted = { voice: false, sound: false, music: false, ambience: false };
-    // A part is muted by its Mute button or by a volume of 0. While muted, its
-    // volume slider is gray and locked, in the Mixer and the floating player,
-    // and Unmute brings it back. Muted with the button, it keeps its level. A
-    // volume dragged to 0 comes back at the level it had before the drag, or
-    // its default when this page never saw one.
+    // Muted by button or a volume of 0, a part's slider is locked until Unmute. A
+    // volume dragged to 0 returns to its level before the drag, or the default.
     const VOLUME_OF = { voice: 'voiceVolume', sound: 'soundVolume', music: 'musicVolume', ambience: 'ambienceVolume' };
     const heardAt = {};
     const mutePaints = new Set();
@@ -3797,46 +3537,40 @@ export function setup(ctx, overrides) {
         const raw = localStorage.getItem(STORE_KEY);
         if (raw) {
             const kept = JSON.parse(raw);
-            // castSorted is the name 1.5.0 saved the cast's order under. It is read
-            // once, so a cast moved by hand stays in its own order.
+            // castSorted is the name 1.5.0 saved the cast order under, read once so a
+            // hand-moved order stays.
             if (kept && kept.castSort == null && kept.castSorted === false)
                 kept.castSort = 'own';
             S = Object.assign({}, DEFAULTS, kept);
         }
     }
     catch (_) { }
-    // Nothing is written to the account until the account has answered once,
-    // so an empty first render can never overwrite real settings.
+    // Nothing is written until the account has answered once, so an empty first
+    // render never overwrites settings.
     let accountAnswered = false;
     let builtInPrompt = '';
-    // The built-in notes sent with an ask made again, from the backend.
     let builtInNotes = {};
     let builtInEngineNotes = {};
     let builtInSkips = '';
     let builtInQuestions = {};
     let sounds = [];
     let hasKey = false;
-    // Whether a Freesound key is saved. The key itself never comes to the panel.
+    // The key never comes to the panel.
     let hasFsKey = false;
     let hostHasDecisions = true;
-    // The version the backend reported, for the debug report. The two halves
-    // load separately, so after an update they can briefly differ.
+    // For the debug report. It can differ from the panel's after an update.
     let backendVersion = '';
     let saveTimer = null;
-    // A template tried on the preview: the look from before it, so it can
-    // be put back, and which template it is.
+    // The template tried on the preview and the look before it.
     let trying = null;
-    // The settings as they are kept, in this browser, on the account and in
-    // the open project. A template being tried is left out, with the look
-    // from before it in its place, so only Use this template keeps it.
+    // The settings as kept. A tried template is replaced by the look before it,
+    // so only Use this template keeps it.
     function keptS() {
         const src = realS || S;
         return trying ? Object.assign({}, src, trying.before) : src;
     }
-    // A browser keeps about 5 MB for a whole site, less than a large cast with
-    // pictures can need. When it has no room, the copy here is kept without the
-    // cast's pictures. That copy is only for the moment before the account
-    // answers, and is never sent up in place of the account's.
+    // False when the browser's 5 MB ran out and the local copy lacks cast
+    // pictures. That copy is never sent to the account.
     let localWhole = true;
     function keepLocal() {
         const all = keptS();
@@ -3857,23 +3591,15 @@ export function setup(ctx, overrides) {
             keepUnsent();
     }
     // ---- saves the account has not confirmed ----
-    // Lumiverse drops a message to the backend, and says nothing, while the
-    // page has lost its connection, while the backend restarts for an update,
-    // and in a tab that is not the active one. A save sent then gets no answer
-    // and is sent again. A change that still has not reached the account is
-    // kept in this browser, and the account's older copy would replace it at
-    // the next load.
-    //
-    // So at the next load, the account's copy is compared with the one this
-    // browser last saw there. When they match, nobody has saved since, and the
-    // change made here goes up. When they differ, another device saved after,
-    // and the account's copy is used.
+    // Lumiverse drops messages to the backend while disconnected, while it
+    // restarts and in an inactive tab, so each save is resent until answered. At
+    // the next load the local change goes up only if the account's copy is the
+    // one last seen here.
     const UNSENT_KEY = 'lv-auto-foley:unsent:v1';
     const UNSENT_AGAIN_MS = 10000;
-    // Sent again this many times, then left for the next load to decide.
+    // Then left for the next load to decide.
     const UNSENT_TRIES = 6;
-    // The account's copy as this browser last saw it, and, while a change made
-    // here has not reached the account, the copy that change was made over.
+    // The account copy last seen here, which an unsent change was made over.
     let seenOnAccount = '';
     let unsentBase = null;
     try {
@@ -3890,7 +3616,6 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // A short stand-in for a saved copy, to tell two apart.
     function copyMark(v) {
         if (v == null)
             return '';
@@ -3908,7 +3633,6 @@ export function setup(ctx, overrides) {
         }
         return text.length.toString(36) + '.' + h.toString(36);
     }
-    // The account's copy, as just read or just written. Nothing is waiting.
     function sawOnAccount(settings) {
         seenOnAccount = copyMark(settings);
         unsentBase = null;
@@ -3918,22 +3642,19 @@ export function setup(ctx, overrides) {
     let unsentTries = 0;
     let saveWarned = false;
     let bigWarned = false;
-    // The pictures Undo or Redo in the Studio can still bring back. They are
-    // sent with each save, so the backend keeps their files. Set once the
-    // Studio's Undo is defined.
+    // Pictures the Studio's Undo or Redo can restore, sent with saves so files
+    // stay. Set once Undo is defined.
     let heldPics = () => ({ backs: [], marks: [], stickers: [] });
-    // The settings an import just set, taken back from the backend's cleaned
-    // copy once it answers, so a hand-edited file is used as the backend reads
-    // it and not as it was written.
+    // After an import, the settings are taken back from the backend's cleaned
+    // copy.
     let fromFile = null;
-    // What Lumiverse said about a failed read or save, as a sentence to add.
     function saidWhy(why) {
         const w = String(why == null ? '' : why).trim().replace(/[.\s]+$/, '');
         return w ? ' Lumiverse said: ' + w + '.' : '';
     }
     function sendSave() {
-        // A save that did not reach the account is said once: nothing else
-        // on screen shows it. The backend warns itself when it answers no.
+        // A save that never reached the account is said once. The backend warns
+        // when it answers no.
         const lost = (why) => {
             log(why, 'bad');
             if (!saveWarned) {
@@ -3944,7 +3665,6 @@ export function setup(ctx, overrides) {
         const took = fromFile;
         fromFile = null;
         const n = ++saveCount;
-        // Sent again after a while, while it is still the newest save.
         const again = () => {
             if (!alive || n !== saveCount || saveTimer || ++unsentTries > UNSENT_TRIES)
                 return;
@@ -3957,8 +3677,8 @@ export function setup(ctx, overrides) {
             }, UNSENT_AGAIN_MS);
             timers.add(t);
         };
-        // Lumiverse closes the connection of a page it has more than 8 MB
-        // waiting for, and the account's answer holds all of the settings.
+        // Lumiverse closes a page's connection with more than 8 MB waiting, and the
+        // account answer holds all settings.
         const kept = keptS();
         if (!bigWarned && JSON.stringify(kept).length > 7000000) {
             bigWarned = true;
@@ -3996,12 +3716,10 @@ export function setup(ctx, overrides) {
     }
     function save() {
         keepLocal();
-        // Waiting for the account from here until a save is answered.
         if (unsentBase === null) {
             unsentBase = seenOnAccount;
             keepUnsent();
         }
-        // Once Auto Foley is turned off, the backend is not asked again.
         if (!accountAnswered || !alive)
             return;
         if (saveTimer)
@@ -4011,9 +3729,8 @@ export function setup(ctx, overrides) {
             sendSave();
         }, 400);
     }
-    // A save still waiting goes out now. Called when the page is hidden or
-    // closed, and when Auto Foley is turned off, so the last change is not
-    // lost: on the next load the account's copy replaces this browser's.
+    // Sends a waiting save on page hide, close and turn off, or the account's
+    // copy would replace it at the next load.
     function saveNow() {
         if (!saveTimer)
             return;
@@ -4021,8 +3738,7 @@ export function setup(ctx, overrides) {
         saveTimer = null;
         sendSave();
     }
-    // The Director's prompt, which a Director preset holds. The
-    // card under Saved prompts sets presetDriftPaint while it is drawn.
+    // The Saved prompts card sets this while drawn.
     let presetDriftPaint = () => { };
     let presetDriftPainted = false;
     const DIRECTOR_KEYS = ['prompt', 'promptRole', 'promptPlace'];
@@ -4030,19 +3746,14 @@ export function setup(ctx, overrides) {
         noteUndo(patch);
         Object.assign(S, patch);
         save();
-        // Add sounds off grays out the Sounds volume, in the Mixer and the
-        // floating player.
         if (patch && 'soundsOn' in patch)
             paintMutes();
-        // A change to the Director's prompt or notes says, under Saved prompts,
-        // that the preset in use was changed.
         if (patch && DIRECTOR_KEYS.some((k) => k in patch))
             presetDriftPaint();
         if (openProject && patch && Object.keys(patch).some(studioKey))
             projectTouch();
     }
-    // Lumiverse's own auto-play reads a new reply too. Said under Autoplay, the
-    // switch it clashes with.
+    // Lumiverse's auto-play also reads new replies.
     function bothAutoplayWarning() {
         const area = noticeArea();
         const box = area.box;
@@ -4054,7 +3765,6 @@ export function setup(ctx, overrides) {
         });
         return [box];
     }
-    // The heading a TTS connection is listed under: its service.
     function engineGroup(c) {
         const p = String((c && c.provider) || '').toLowerCase();
         if (p === 'elevenlabs')
@@ -4073,13 +3783,12 @@ export function setup(ctx, overrides) {
             return 'Chatterbox, direct';
         return 'Chatterbox, OmniVoice and other servers';
     }
-    // A provider id as a heading, such as openai_compatible as Openai compatible.
+    // openai_compatible becomes "Openai compatible".
     function providerName(p) {
         const t = String(p || '').replace(/[_-]+/g, ' ').trim();
         return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'Other';
     }
-    // What an engine cannot do of what is switched on, said where the switch
-    // is, so nobody waits for a tag or a sound that never comes.
+    // Warns at a switch about what the engine cannot do.
     function engineWarnings(eng, conn, model) {
         const out = [];
         if (!eng.supported) {
@@ -4091,9 +3800,8 @@ export function setup(ctx, overrides) {
             out.push(region);
         return out;
     }
-    // What a setting cannot do on the engine in use. Not a fault, so these
-    // show on the Director tab beside the settings they are about, and Check
-    // my setup leaves them out.
+    // Limits, not faults, shown on the Director tab and left out of Check my
+    // setup.
     function engineLimits(eng) {
         const out = [];
         if (!eng.supported || !S.directorOn)
@@ -4102,14 +3810,11 @@ export function setup(ctx, overrides) {
             out.push('This engine cannot sing, so a sung line is spoken.');
         return out;
     }
-    // Said under Big moments, the switch it is about.
     function bigMomentsLimit(eng) {
         if (!eng.supported || !S.directorOn)
             return '';
-        // Off a direct ElevenLabs connection, a big moment only lets the audience
-        // cheer, since Stability cannot be sent through OpenRouter. It does that
-        // when the audience is set to cheer on big moments. Otherwise it does
-        // nothing, which is the only case worth saying.
+        // Off direct ElevenLabs, a big moment only cheers, since OpenRouter takes
+        // no Stability. Only warn when cheering is off.
         const conn = activeConnection();
         const direct = eng.eleven && !!conn && String(conn.provider || '').toLowerCase() === 'elevenlabs';
         if (S.bigMoments && !direct && !(S.applauseOn && S.applauseWhen === 'big'))
@@ -4117,16 +3822,12 @@ export function setup(ctx, overrides) {
         return '';
     }
     const pending = new Map();
-    // Each request already answered, by its id and the type of its answer. A
-    // request asked again after the page was put away can be answered twice,
-    // and that second answer is not news. Anything else that comes later under
-    // the same id, such as the sound list after a sound is added, still is.
+    // Answered requests by id and answer type, since a resent request can be
+    // answered twice. Other types under the same id still count.
     const settled = [];
-    // A page put away, such as another tab or another app on a phone, can have
-    // its timers held and its connection to Lumiverse dropped. The backend's
-    // word that it is still working, and even its answer, can be lost then.
-    // So every wait starts again when the page is shown, and a request that is
-    // safe to ask twice is sent again under its own id.
+    // A hidden page can have timers held and its connection dropped, losing
+    // answers. Waits restart on show, and safe requests are resent with the same
+    // id.
     const pageHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
     const backAgain = (p) => {
         p.away = false;
@@ -4159,14 +3860,12 @@ export function setup(ctx, overrides) {
                 return;
             if (id && pending.has(id)) {
                 const p = pending.get(id);
-                // A sound list or a changed cast can come after the main answer
-                // to the same request. Only the main answer settles it.
+                // These can follow the main answer and do not settle the request.
                 if (msg.type === 'sounds' || msg.type === 'state_changed') {
                     onPush(msg);
                     return;
                 }
-                // The backend is still working on this request, such as a Director
-                // asked again after a slow first answer. The wait starts again.
+                // Still working, so the wait restarts.
                 if (msg.type === 'working') {
                     if (p.arm)
                         p.arm();
@@ -4184,10 +3883,8 @@ export function setup(ctx, overrides) {
         }));
     }
     catch (_) { }
-    // Lumiverse takes a message to the backend of up to 4 MB. A longer one,
-    // such as the settings with many pictures in the cast or a file being
-    // imported, never arrives. So a long one is sent as parts of its text,
-    // which the backend puts together.
+    // Lumiverse drops messages to the backend over 4 MB, so long ones are sent in
+    // parts.
     const PART_CHARS = 1000000;
     function post(msg) {
         const text = JSON.stringify(msg);
@@ -4198,13 +3895,9 @@ export function setup(ctx, overrides) {
         for (let i = 0; i < n; i++)
             ctx.sendToBackend({ type: 'part', id, requestId: msg.requestId, i, n, text: text.slice(i * PART_CHARS, (i + 1) * PART_CHARS) });
     }
-    // A request to the backend. It gives up after timeoutMs with no answer.
-    // A backend that says it is still working starts that wait again, so a
-    // long job, such as a slow Director asked twice, is not given up on while
-    // it runs. While the page is put away it is not given up on at all. With
-    // askAgain, it is sent again when the page is shown, since an answer that
-    // came while the page was away can be lost. The backend answers a request
-    // sent twice from one run of it, so nothing is done or paid for twice.
+    // Gives up after timeoutMs, restarted by "working" messages and paused while
+    // the page is hidden. askAgain resends on show. The backend runs a resent
+    // request once.
     function rpc(msg, timeoutMs, askAgain = false) {
         return new Promise((resolve, reject) => {
             if (!alive)
@@ -4212,8 +3905,7 @@ export function setup(ctx, overrides) {
             const requestId = rid('r');
             const entry = { resolve, reject, timer: null };
             const giveUp = () => {
-                // Timers held while the page was away can run out the moment it is
-                // shown, before the page hears that it is back.
+                // Held timers can fire on show before the page learns it is back.
                 if (pageHidden()) {
                     entry.away = true;
                     if (entry.arm)
@@ -4237,8 +3929,7 @@ export function setup(ctx, overrides) {
                     }
                     catch (_) { }
                 };
-            // A backend that started again, such as for an update, lost every
-            // request it had. Each one still waiting is sent to it again.
+            // A restarted backend lost its requests, so each waiting one is resent.
             entry.resend = () => {
                 try {
                     post(Object.assign({ requestId }, msg));
@@ -4268,8 +3959,6 @@ export function setup(ctx, overrides) {
             return;
         }
         if (msg.type === 'permissions' && Array.isArray(msg.granted)) {
-            // Lumiverse changed a permission: every notice follows at once, and
-            // the Log says which.
             const was = granted || [];
             const now = msg.granted.map((x) => String(x));
             for (const p of now)
@@ -4286,7 +3975,6 @@ export function setup(ctx, overrides) {
         }
         else if (msg.type === 'sounds' && Array.isArray(msg.sounds)) {
             sounds = msg.sounds;
-            // A sound uploaded, linked, found or made arrives in the library.
             if (tab === 'sounds') {
                 const came = arriveNew('[data-af-sound]', 'data-af-sound');
                 renderTab();
@@ -4303,9 +3991,8 @@ export function setup(ctx, overrides) {
             }
         }
         else if (msg.type === 'state_changed' && msg.settings) {
-            // The backend added someone to the cast. With a change of yours still
-            // waiting to be saved, only the new cast members are taken, and that
-            // save carries them. Otherwise its copy is the newer one.
+            // With an unsaved change, only new cast members are taken. Otherwise the
+            // backend's copy is newer.
             const waitingSave = !!saveTimer || unsentBase !== null;
             if (waitingSave && Array.isArray(msg.settings.cast)) {
                 const have = new Set((S.cast || []).map((m) => m && m.id));
@@ -4328,8 +4015,8 @@ export function setup(ctx, overrides) {
         }
     }
     function notify(kind, text) {
-        // Lumiverse shows at most 500 characters of a notification. A longer one
-        // goes into the Log whole first, and the notification says so.
+        // Lumiverse shows at most 500 characters, so a longer one goes to the Log
+        // in full.
         if (String(text).length > 500)
             log(String(text), kind === 'warning' || kind === 'error' ? 'bad' : '', 'setting');
         try {
@@ -4338,8 +4025,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     }
     // ---- the log ----
-    // Each line has a kind, and the Log shows the kinds switched on under it.
-    // A line marked bad is a problem, whatever it is about.
+    // Lines marked bad are problems, whatever their kind.
     const LOG_KINDS = [
         { id: 'play', label: 'Playing: starting, finishing and waits' },
         { id: 'director', label: 'What the Director did' },
@@ -4349,7 +4035,7 @@ export function setup(ctx, overrides) {
         { id: 'setting', label: 'Settings and Start again' },
         { id: 'problem', label: 'Problems and warnings' },
     ];
-    // n numbers each line, so the Log keeps a line's node while it is shown.
+    // n keeps a line's node while shown.
     const logLines = [];
     let logCount = 0;
     function log(text, kind, area) {
@@ -4367,14 +4053,12 @@ export function setup(ctx, overrides) {
     }
     let ttsConnections = [];
     let ttsWhy = '';
-    // Every TTS connection on the account, usable or not, for the message
-    // when none can be used and for Debug info.
+    // Every TTS connection, for the no-usable-connection message and Debug info.
     let ttsSeen = [];
     let ttsListed = -1;
     // ---- Chatterbox, direct ----
-    // A Chatterbox-TTS-Server whose address is saved in Settings is listed as
-    // one more connection, Chatterbox server (direct). Lines for it go through
-    // the backend to the server's own route, with its own settings.
+    // A saved Chatterbox-TTS-Server address is listed as one more connection,
+    // spoken through the backend.
     const CBX_ID = 'af-chatterbox';
     let cbxInfo = null;
     function withChatterbox() {
@@ -4421,9 +4105,8 @@ export function setup(ctx, overrides) {
             ttsConnections = [];
         }
     }
-    // Lumiverse's own Voice settings, read for two things: the connection
-    // picked there, which is the default here, and whether its own auto-play is
-    // on, which would read a reply at the same time as Auto Foley.
+    // Lumiverse's Voice settings, for its default connection and whether its
+    // auto-play is on.
     let hostVoice = null;
     async function loadHostVoice() {
         try {
@@ -4435,10 +4118,8 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // A model typed in for a connection, under Or type a model ID in the
-    // Settings tab, is used in place of the one saved in Lumiverse. It is put
-    // on the connection, so everything that reads its model reads it.
-    // lumiModel keeps the model Lumiverse has.
+    // A typed model ID replaces the connection's model. lumiModel keeps
+    // Lumiverse's.
     function applyConnModels() {
         for (const c of ttsConnections) {
             if (!c || c.id === CBX_ID)
@@ -4459,10 +4140,10 @@ export function setup(ctx, overrides) {
     function connById(id) {
         return (id && ttsConnections.find((c) => c.id === id)) || null;
     }
-    // The connection a person speaks through: their own, when one is picked
-    // and still there, or Auto Foley's.
-    // The audio format for an ElevenLabs connection: the one picked in the
-    // Settings tab, or ElevenLabs' own default.
+    // The connection a person speaks through: their own if present, else Auto
+    // Foley's.
+    // elevenFormatFor gives the format picked in Settings, or ElevenLabs'
+    // default.
     function elevenFormatFor(conn) {
         const picked = conn && S.elevenFormats ? S.elevenFormats[conn.id] : '';
         return ELEVEN_FORMATS.some((f) => f.id === picked) ? picked : 'mp3_44100_128';
@@ -4472,10 +4153,8 @@ export function setup(ctx, overrides) {
         const own = m && m.connection ? connById(m.connection) : null;
         return own || activeConnection();
     }
-    // A person's engine settings on one connection: the ones kept for it, or
-    // the ones they had before settings were kept for each connection. A
-    // change on one connection leaves every other connection's as it was, so
-    // a reader can move between engines and back.
+    // A person's settings for a connection, else the ones saved before settings
+    // were per connection.
     function tuneOf(m, conn) {
         const own = conn && m.tunes ? m.tunes[conn.id] : null;
         if (own)
@@ -4488,9 +4167,8 @@ export function setup(ctx, overrides) {
         m.tunes = Object.assign({}, m.tunes || {});
         m.tunes[conn.id] = Object.assign({}, tuneOf(m, conn), patch);
     }
-    // A person's voice and model on one connection. Voices belong to a
-    // connection, so each connection keeps its own pick. A pick from before
-    // connections were told apart was always an ElevenLabs voice.
+    // Voices belong to a connection, so each keeps its own pick. A pick saved
+    // before that was an ElevenLabs voice.
     function pickOf(m, conn) {
         const none = { voice: '', voiceName: '', model: '' };
         if (!m || !conn)
@@ -4502,8 +4180,8 @@ export function setup(ctx, overrides) {
             return { voice: m.voice, voiceName: m.voiceName, model: m.model };
         return none;
     }
-    // The gender is kept with the voice, so the Voice box can say it before the
-    // list is read. A new voice never keeps the last one's.
+    // Gender is kept with the voice for display before the list is read. A new
+    // voice drops it.
     function setPick(m, conn, patch) {
         if (!conn)
             return;
@@ -4517,9 +4195,7 @@ export function setup(ctx, overrides) {
             m.model = '';
         }
     }
-    // The person's voice for a line's mood on this connection, or null to use
-    // their usual voice. The mood is found as for a mood picture. Narration
-    // has no mood.
+    // The person's voice for the line's mood, else null. Narration has no mood.
     function moodVoiceOf(m, conn, line, lines) {
         if (!m || !conn || m.kind === 'narrator' || line.kind === 'narration')
             return null;
@@ -4530,43 +4206,35 @@ export function setup(ctx, overrides) {
         const v = mood ? byMood[mood] : null;
         return v && v.voice ? v : null;
     }
-    // The pronunciation lists for a person's lines: their own first, then the
-    // one for everyone.
+    // Own list first, then everyone's.
     function sayListsFor(m) {
         return [sayList((m && m.sayAs) || ''), sayList(S.sayAs || '')];
     }
-    // The engine a connection runs, with the model a person uses on it.
     function engineFor(conn, model) {
         const found = engineOf(conn, model, conn && S.engines ? S.engines[conn.id] : '');
         if (found.supported || !conn)
             return found;
-        // A typed model whose name does not say its engine, picked under What
-        // this model runs.
         const said = S.modelRuns ? S.modelRuns[runsKey(conn, String(model || conn.model || ''))] : '';
         const ok = !!said && runsFor(conn, String(model || conn.model || '')).indexOf(said) >= 0;
         return ok ? ENGINES[said] : found;
     }
-    // The engine for the connection Auto Foley speaks through, which the
-    // Director writes for.
+    // The Director writes for this engine.
     function mainEngine() {
         const conn = activeConnection();
         return conn ? engineFor(conn, conn.model) : ENGINES.eleven_v3;
     }
-    // Both play a new reply when Lumiverse's auto-play and Auto Foley's are on.
     function bothAutoplay() {
         return !!S.autoplay && onHere() && !!hostVoice && !!hostVoice.ttsEnabled && !!hostVoice.ttsAutoPlay;
     }
     const voiceCache = {};
-    // Lumiverse passes on only the female or male tag of a Fish Audio voice.
-    // The others, such as calm or young, help match a voice to how a person
-    // sounds. They are read from Fish Audio's public page for the voice, which
-    // needs no key. A private voice has no public page. A connection that goes
-    // through a proxy is left alone.
+    // Lumiverse passes only a Fish voice's gender tag. Other tags, read from the
+    // public page without a key, help match voices. Private voices have no page,
+    // and proxied connections are skipped.
     async function addFishTags(conn, voices) {
         if (!conn || String(conn.provider || '').toLowerCase() !== 'fish_audio')
             return;
-        // The gender Lumiverse gives is Fish Audio's tag, which is often made by
-        // a machine. Kept as a tag, it is checked against the voice's own words.
+        // Fish's gender tag is often machine made, so it is kept as a tag to check
+        // against the voice's words.
         for (const v of voices) {
             const g = voiceGender(v && v.gender);
             if (g) {
@@ -4576,9 +4244,8 @@ export function setup(ctx, overrides) {
         }
         if (proxyNote(conn))
             return;
-        // Every voice is looked up, since a description can name somebody else,
-        // such as who the voice is talking to. Those whose words say nothing go
-        // first, in case the time runs out.
+        // Every voice is looked up, since a description can name someone else.
+        // Those whose words say nothing go first, in case time runs out.
         const bare = voices.filter((v) => v && v.id);
         const ask = bare.filter((v) => !voiceGenderOf(v)).concat(bare.filter((v) => voiceGenderOf(v)));
         if (!ask.length)
@@ -4596,19 +4263,15 @@ export function setup(ctx, overrides) {
             log('The tags of some Fish Audio voices, such as female or calm, could not be read, since the backend did not answer.', '', 'cast');
         }
     }
-    // The voices for a connection, and for the model a person uses on it.
-    // OpenRouter's voices depend on the model, so its list is the model's own.
+    // OpenRouter voices depend on the model.
     function voiceKey(connId, model) {
         const conn = connById(connId);
         if (conn && String(conn.provider || '').toLowerCase() === 'openrouter_tts')
             return connId + '\u0001' + String(model || conn.model || '').toLowerCase();
         return connId;
     }
-    // A voice typed by its ID is saved with the ID as its name. Once a list says
-    // what the voice is called, everybody who has it gets the name, on their
-    // card and in their moods, and a voice renamed at the service follows too.
-    // `genders` also keeps each voice's gender. A list that gives none leaves
-    // the one that was kept.
+    // A voice typed by ID is named by its ID until a list gives its name, and
+    // renames follow. `genders` keeps each gender; a list without one leaves it.
     function nameVoices(conn, voices, genders) {
         if (!conn || !voices.length)
             return;
@@ -4651,8 +4314,7 @@ export function setup(ctx, overrides) {
         if (changed)
             save();
     }
-    // The names are kept at once. The genders wait for Fish Audio's tags, where
-    // those are still being read, since the tags can change them.
+    // Genders wait for Fish tags still being read, which can change them.
     function learnVoices(conn, got) {
         nameVoices(conn, got.voices, !got.more);
         if (got.more)
@@ -4661,9 +4323,8 @@ export function setup(ctx, overrides) {
                 nameVoices(conn, got.voices, true);
             });
     }
-    // `again` asks the service even when a list is kept, and a list that comes
-    // back empty leaves the kept one in place.
-    // A list already being read is waited for, not read twice.
+    // `again` asks even when cached, and an empty result keeps the cache. A read
+    // in progress is awaited.
     const voiceReading = new Map();
     function loadVoices(connId, model, again = false) {
         const key = voiceKey(connId, model);
@@ -4681,10 +4342,8 @@ export function setup(ctx, overrides) {
         }).catch(() => { });
         return p;
     }
-    // The Cast tab reads the list of each connection where somebody's voice has
-    // no gender kept yet, so it is known before their card is opened. Once for
-    // each list until the page loads again. It waits for the account's settings,
-    // so keeping a gender never counts as a change to this browser's older copy.
+    // The Cast tab reads lists once per page load where a voice lacks a gender.
+    // It waits for account settings, so this never counts as a local change.
     const castVoicesRead = new Set();
     function learnCastVoices() {
         if (!accountAnswered)
@@ -4696,7 +4355,7 @@ export function setup(ctx, overrides) {
                 continue;
             const model = pick.model || conn.model;
             const key = voiceKey(conn.id, model);
-            // Settings that came from the account since then may not have it.
+            // Settings loaded from the account since may lack it.
             if (voiceCache[key])
                 learnVoices(conn, voiceCache[key]);
             if (castVoicesRead.has(key) || voiceCache[key])
@@ -4705,8 +4364,7 @@ export function setup(ctx, overrides) {
             loadVoices(conn.id, model).catch(() => { });
         }
     }
-    // What brings a person's Voice box up to date when their card is opened
-    // again, by the box.
+    // Refreshes a Voice box when its card reopens.
     const voiceBoxes = new WeakMap();
     async function readVoices(connId, model, again) {
         if (!connId)
@@ -4746,8 +4404,7 @@ export function setup(ctx, overrides) {
             return { voices: [], why: netTrouble(e, 'Reading the voices on this connection') };
         }
     }
-    // The models a connection offers, for a person's own model. ElevenLabs
-    // falls back to the models Lumiverse is known to offer.
+    // ElevenLabs falls back to the models Lumiverse offers.
     const modelCache = {};
     async function loadModels(conn) {
         if (!conn || conn.id === CBX_ID)
@@ -4771,13 +4428,10 @@ export function setup(ctx, overrides) {
             modelCache[conn.id] = list;
         return list;
     }
-    // The chat on screen. Lumiverse's address for a chat is /chat/ and its id,
-    // so on any other page of the app, such as the home screen, no chat is open
-    // even though the app still remembers the last one. Where there is no
-    // address to read, the app's own answer is used.
-    // The names in Lumiverse's group bar, one button for each member with the
-    // name as its title. Empty outside a group chat. Sent with a message to
-    // direct, so the Decision model's list puts this chat's members first.
+    // A chat is open only at /chat/<id>, though the app remembers the last one.
+    // Without an address, the app's answer is used.
+    // groupMembers reads the group bar button titles (empty outside a group),
+    // sent so the Decision model lists members first.
     function groupMembers() {
         const out = [];
         try {
@@ -4813,24 +4467,20 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return '';
     }
-    // ---- switched off in one chat ----
-    // The chats switched off are saved on the account with the settings. A
-    // temporary chat is held only while the page is open, since its id is
-    // never seen again once it closes.
+    // Chats switched off are saved with settings. Temporary ones are held only
+    // while the page is open, since their ids never return.
     const tempOff = new Set();
     function chatIsOff(id) {
         if (!id)
             return false;
         return tempOff.has(id) || (Array.isArray(S.chatsOff) && S.chatsOff.indexOf(id) >= 0);
     }
-    // Whether Auto Foley acts in the chat on screen: on, and not switched off
-    // there. Off in a chat, nothing plays or is prepared on its own there, and
-    // its messages get no buttons and no players.
+    // Off here: nothing plays or is prepared, and there are no buttons or
+    // players.
     function onHere() {
         return !!S.enabled && !chatIsOff(activeChatId());
     }
-    // Whether Auto Foley acts in a chat a host event names. An event with no
-    // chat id is taken to be about the chat on screen.
+    // An event with no chat id is about the chat on screen.
     function onIn(chatId) {
         if (!S.enabled)
             return false;
@@ -4838,7 +4488,6 @@ export function setup(ctx, overrides) {
         return !chatIsOff(id);
     }
     const OFF_HERE = 'Auto Foley is switched off in this chat.';
-    // Repaints the This chat row in Settings, while it is on screen.
     let chatRowPaint = () => { };
     let chatInfo = { id: '', kind: 'none', name: '' };
     let chatAsk = 0;
@@ -4864,9 +4513,8 @@ export function setup(ctx, overrides) {
             else {
                 const c = await res.json();
                 const meta = (c && c.metadata) || {};
-                // Lumiverse titles a new chat with the date and time it was made.
-                // That title says nothing about who the chat is with, so the
-                // character's name is shown, and the title only when it was changed.
+                // Lumiverse titles a new chat with its date and time, so show the
+                // character name unless the title was changed.
                 const title = String((c && c.name) || '').trim();
                 const own = title && !looksLikeDate(title) ? title : '';
                 const group = meta.group === true || meta.group === 1;
@@ -4886,14 +4534,12 @@ export function setup(ctx, overrides) {
         }
         paintChat();
     }
-    // The characters a chat is with, by id: every member of a group chat, or
-    // the one character of any other chat. None for a temporary chat.
+    // Every member of a group, else the one character. None for a temporary chat.
     function chatCharacterIds(c) {
         const meta = (c && c.metadata) || {};
         const group = meta.group === true || meta.group === 1;
         return group && Array.isArray(meta.character_ids) ? meta.character_ids.filter((x) => typeof x === 'string' && x) : c && c.character_id ? [String(c.character_id)] : [];
     }
-    // Their names, as Lumiverse has them. One that cannot be read is left out.
     async function characterNames(ids) {
         const names = [];
         for (const cid of ids) {
@@ -4928,13 +4574,11 @@ export function setup(ctx, overrides) {
         }
     }
     let show = null;
-    // The parts of the last message that could not be played, for Try the
-    // failed parts again.
+    // For Try the failed parts again.
     let lastFailed = null;
     let audio = null;
     let paused = false;
     let phase = '';
-    // The words of phase that say something went wrong, for the red box.
     let phaseWrong = '';
     const phaseFailed = () => !!phase && phase === phaseWrong;
     let warnedHidden = false;
@@ -4949,9 +4593,7 @@ export function setup(ctx, overrides) {
     function narratorMember() {
         return (S.cast || []).find((c) => c.kind === 'narrator') || null;
     }
-    // The name the panel and the players show for a person: their display
-    // name, or their name when they have none. The Director only ever sees the
-    // name.
+    // Display name, else name. The Director only sees the name.
     function shownName(m) {
         if (!m)
             return '';
@@ -4960,7 +4602,6 @@ export function setup(ctx, overrides) {
     function narratorName() {
         return shownName(narratorMember()) || 'Narrator';
     }
-    // The name shown for whoever says a line.
     function speakerName(line) {
         if (!line)
             return '';
@@ -4968,17 +4609,10 @@ export function setup(ctx, overrides) {
             return narratorName();
         return shownName(memberFor(String(line.speaker || ''))) || String(line.speaker || '');
     }
-    // Anyone but the narrator with no voice yet, whether the AI added them
-    // or the reader did, gets one from the connection's voices that matches
-    // their gender and nobody in the cast uses, so two people never sound
-    // the same. The narrator uses the connection's own voice.
-    // Lines are made ahead, several at once, so two lines of one new person
-    // can ask together. One pick is made for each person, and every line waits
-    // for it. Two picks would give the lines two voices, and the line made
-    // with the voice not kept would be made again on the next play.
+    // Gives anyone but the narrator with no voice one matching their gender that
+    // no one uses. Lines are made several at once, so one pick per person is
+    // shared, or lines would get two voices and be made again.
     const picking = new Map();
-    // What an empty Voice means for this person, as the card and its list
-    // say it.
     function noVoiceLabel(m) {
         return m.kind === 'narrator' ? 'The connection’s voice' : 'Picked when they first speak';
     }
@@ -5008,8 +4642,7 @@ export function setup(ctx, overrides) {
             save();
             log(m.name + ' now has the voice ' + (v.name || v.id) + '. You can change it in the Cast tab.', '', 'cast');
         };
-        // A custom Gemini voice is made for one person, so it goes by itself only
-        // to somebody whose name it has, and only while nobody else has it.
+        // A custom Gemini voice auto-picks only for a matching name while unused.
         const others = new Set((S.cast || []).filter((c) => c !== m).map((c) => pickOf(c, conn).voice));
         const names = [m.name, m.display || ''].concat(m.aliases || []);
         let mine = null;
@@ -5023,10 +4656,8 @@ export function setup(ctx, overrides) {
         }
         if (mine)
             return give(mine);
-        // Each other voice is scored: a gender that fits, from the list or from
-        // the voice's own description, words its description shares with how the
-        // person sounds, and nobody else using it. The best one is
-        // taken, and a tie is broken at random.
+        // Voices are scored on gender, shared description words and being unused.
+        // Ties are random.
         const want = voiceGender(m.gender);
         const about = describeWords(m.note);
         let best = [];
@@ -5057,8 +4688,7 @@ export function setup(ctx, overrides) {
     }
     function buildItems(script) {
         const items = [];
-        // The audience cheers for the AI's characters, for you, or both. Whose a
-        // line is comes from the cast: a persona is you.
+        // Persona lines are yours.
         const cheersFor = (who, mine) => {
             if (!S.applauseOn)
                 return false;
@@ -5087,7 +4717,7 @@ export function setup(ctx, overrides) {
         }
         return items;
     }
-    // The cheer: the built-in recording, or a sound from your library.
+    // The built-in cheer or a library sound.
     async function makeApplauseClip() {
         if (S.applauseSound) {
             try {
@@ -5102,17 +4732,15 @@ export function setup(ctx, overrides) {
         }
         return { blob: base64ToBlob(APPLAUSE_MP3, 'audio/mpeg') };
     }
-    // What is sent to speak a line, and the fingerprint its kept audio is
-    // found by. Someone the AI added gets a voice first.
-    // peek only looks: no voice is given to someone who has none, and their
-    // lines give no fingerprint.
+    // The speech request and its kept-audio fingerprint. Someone the AI added
+    // gets a voice first. peek assigns none, and gives no fingerprint for the
+    // voiceless.
     async function voiceRequest(line, peek = false, lines) {
         const isNarr = line.kind === 'narration';
         const m = isNarr ? narratorMember() : memberFor(line.speaker);
         const conn = connOf(m);
         if (!conn)
             return { why: ttsWhy || 'Pick your TTS connection in the Settings tab.' };
-        // Anyone but the narrator with no voice on this connection gets one.
         if (m && m.kind !== 'narrator' && !pickOf(m, conn).voice) {
             if (peek)
                 return {};
@@ -5126,8 +4754,8 @@ export function setup(ctx, overrides) {
         const eng = engineFor(conn, model);
         if (!eng.supported)
             return { why: noTagsWhy(conn, model) };
-        // Pronunciations go in last, after the Director's words were checked,
-        // so the Director never sees them and the chat keeps the written word.
+        // Pronunciations go last, so the Director never sees them and the chat
+        // keeps the written word.
         const text = sayWith(textFor(line, eng), sayListsFor(m));
         const style = styleFor(line, eng, S.whispersOn);
         const provider = String(conn.provider || '').toLowerCase();
@@ -5137,25 +4765,19 @@ export function setup(ctx, overrides) {
         const speed = tune && !fishFreeModel ? Number(tune.speed) || 1 : 1;
         const own = (tune && tune.params) || {};
         const has = (k) => own[k] !== undefined && own[k] !== '';
-        // Auto Foley replaces Lumiverse's TTS. Lumiverse adds what is saved on
-        // the connection, and some defaults of its own, under what is sent here,
-        // and a value sent here replaces it. So each of those that would sit on
-        // top of Auto Foley's own tags and settings is sent here, as Auto
-        // Foley's own value or empty. Lumiverse reads an empty value as not set.
-        // These are left out of the fingerprint of kept audio, so a line kept
-        // before they were sent still plays from what was kept.
+        // Lumiverse fills in the connection's saved values and its own defaults for
+        // anything not sent, so those that would override Auto Foley are sent, as
+        // its value or empty (read as unset). They are left out of the fingerprint,
+        // so older kept audio still plays.
         const auto = [];
         const over = (k, v) => {
             params[k] = v;
             auto.push(k);
         };
         if (eng.eleven && provider === 'elevenlabs') {
-            // ElevenLabs' guide says Eleven v3 takes Stability, and Eleven v4
-            // Stability and Similarity. Lumiverse sends every voice setting, with
-            // the one saved on the connection or its own default, so the rest go
-            // at ElevenLabs' own defaults. Lumiverse's OpenRouter connection sends
-            // only the text, the voice and the speed, so none of these reach it
-            // there.
+            // Eleven v3 takes Stability, v4 also Similarity. Lumiverse fills in every
+            // voice setting, so the rest are sent at ElevenLabs' defaults. Its
+            // OpenRouter connection sends only text, voice and speed.
             if (tune)
                 params.stability = stabilityFor(model, tune.stability, line.big);
             if (tune && /^eleven_v4/.test(model))
@@ -5164,27 +4786,25 @@ export function setup(ctx, overrides) {
                 over('similarity_boost', 0.75);
             over('speed', 1);
             over('use_speaker_boost', true);
-            // Style exaggerates the voice on top of its tags. ElevenLabs says to
-            // keep it at 0.
+            // ElevenLabs says to keep style at 0.
             over('style', 0);
-            // A language saved on the connection would read every line in it.
+            // A saved language would read every line in it.
             if (has('lang'))
                 params.language_code = own.lang;
             else
                 over('language_code', '');
-            // The format picked for this connection, or ElevenLabs' own default,
-            // the best MP3 every plan can ask for.
+            // The default is the best MP3 every plan can use.
             over('output_format', elevenFormatFor(conn));
         }
         else if (provider !== 'google_tts' && provider !== 'google_vertex_tts' && provider !== 'chatterbox_direct') {
-            // A speed saved on the connection would be used on every line.
+            // A saved connection speed would apply to every line.
             if (speed !== 1 && provider !== 'openrouter_tts')
                 params.speed = eng.speed ? Math.min(eng.speed[1], Math.max(eng.speed[0], speed)) : speed;
             else
                 over('speed', 1);
         }
-        // Cartesia: the first emotion the line names is sent for the whole line.
-        // Its text keeps only [laughter].
+        // Cartesia: the line's first emotion is sent for the whole line, and the
+        // text keeps only [laughter].
         if (eng.emotions) {
             const tags = String(line.text || '').match(/\[([^\]]*)\]/g) || [];
             for (const t of tags) {
@@ -5194,14 +4814,13 @@ export function setup(ctx, overrides) {
                     break;
                 }
             }
-            // An emotion saved on the connection would be read on every line.
+            // A saved connection emotion would apply to every line.
             if (!params.emotion)
                 over('emotion', '');
         }
         if (provider === 'cartesia') {
-            // Lumiverse sends any volume other than 1, so 1 is sent when the
-            // person has none. An empty language is left out, and Cartesia uses
-            // its own default.
+            // Lumiverse sends any volume but 1. An empty language is left out, and
+            // Cartesia uses its default.
             if (has('volume'))
                 params.volume = own.volume;
             else
@@ -5211,19 +4830,16 @@ export function setup(ctx, overrides) {
             else
                 over('language', '');
         }
-        // Fish Audio names Drama 3 drama-3, and reads a name it does not know
-        // with its default model, S3 Pro, without saying so. Lumiverse lists
-        // Drama 3 as drama-3-preview, so the line asks for drama-3. Lumiverse
-        // adds Fish Audio direction only for the names on its own list, so for
-        // Drama 3 the direction goes at the start of the text here, in the same
-        // form Lumiverse uses.
+        // Fish reads an unknown model as S3 Pro without saying so, and Lumiverse
+        // lists Drama 3 as drama-3-preview, so drama-3 is asked for. Lumiverse adds
+        // direction only for listed names, so it is written into the text here the
+        // same way.
         const fishDrama = provider === 'fish_audio' && /^drama-3(-preview)?$/i.test(model.trim());
-        // Lumiverse asks for S2.1 Pro when no model is set.
+        // No model means S2.1 Pro.
         const fishInText = provider === 'fish_audio' && FISH_DIRECTION_MODELS.indexOf(fishDrama ? 'drama-3' : model.trim().toLowerCase() || 's2.1-pro') < 0;
         if (provider === 'fish_audio') {
-            // Every Fish Audio setting is the person's own, or empty. Lumiverse
-            // reads an empty one as not set and leaves it out, so Fish Audio uses
-            // its own default.
+            // Every Fish setting is the person's own or empty, which Lumiverse reads
+            // as unset.
             for (const [k, as] of FISH_OWN) {
                 if (has(k) && !(fishFreeModel && k === 'volume'))
                     params[as] = own[k];
@@ -5234,7 +4850,7 @@ export function setup(ctx, overrides) {
                 params.normalize_loudness = own.normalize;
             else
                 over('normalize_loudness', '');
-            // Lumiverse refuses a dictionary with only one of the two.
+            // Lumiverse refuses only one of the two.
             if (has('dictId') && has('dictVersion')) {
                 params.pronunciation_dictionary_id = own.dictId;
                 params.pronunciation_dictionary_version = own.dictVersion;
@@ -5243,32 +4859,28 @@ export function setup(ctx, overrides) {
                 over('pronunciation_dictionary_id', '');
                 over('pronunciation_dictionary_version', '');
             }
-            // The format is sent as WAV below. A sample rate or bitrate saved on
-            // the connection is left out, so Fish Audio uses 44.1 kHz.
+            // Saved sample rate and bitrate are blanked, so Fish uses 44.1 kHz.
             for (const k of ['format', 'sample_rate', 'mp3_bitrate', 'opus_bitrate'])
                 over(k, '');
-            // A direction saved on the connection would be put at the start of
-            // every line, so only the person's own is used.
+            // A saved connection direction would start every line.
             if (has('direction') && !fishInText)
                 params.voice_direction = own.direction;
             else
                 over('voice_direction', '');
-            // Fish Audio makes its best audio at latency normal, and uses balanced
-            // when none is sent. Lumiverse lists normal as the default but sends a
-            // latency only when one is saved on the connection.
+            // Fish is best at latency normal and uses balanced when none is sent.
+            // Lumiverse sends one only if saved.
             over('latency', 'normal');
         }
-        // Cartesia's audio as WAV, with no MP3 step. Lumiverse reads its format
-        // from the parameters.
+        // WAV, so there is no MP3 step. Lumiverse reads the format from parameters.
         if (provider === 'cartesia')
             over('output_format', 'wav');
         if (provider === 'google_tts' || provider === 'google_vertex_tts') {
-            // Lumiverse sends a temperature only when it is a number.
+            // Lumiverse sends temperature only when it is a number.
             if (has('temperature'))
                 params.temperature = own.temperature;
             else
                 over('temperature', '');
-            // A language saved on the connection would read every line in it.
+            // A saved language would read every line in it.
             if (has('lang'))
                 params.language_code = own.lang;
             else
@@ -5278,12 +4890,9 @@ export function setup(ctx, overrides) {
             for (const k of ['exaggeration', 'cfg_weight', 'temperature', 'seed'])
                 if (has(k))
                     params[k] = own[k];
-        // Gemini 3.8 takes it as its speech style: the person's Gemini style and
-        // the line's note together. With neither, an empty style is sent: a
-        // style saved on the connection would be read on every line, and with
-        // none saved Lumiverse adds its own "casual, relaxed conversation,
-        // natural pacing, understated expression". Google's guide says most
-        // lines need no style at all.
+        // Gemini 3.8's speech style: the person's style and the line note. With
+        // neither, an empty style is sent, or a saved one, or Lumiverse's own
+        // casual default, would apply to every line.
         const baseStyle = eng.style && has('style_base') ? String(own.style_base) : '';
         const told = geminiStyle(baseStyle, style);
         if (told)
@@ -5292,9 +4901,7 @@ export function setup(ctx, overrides) {
             over('speech_style', '');
         let said = text;
         let dirInText = '';
-        // OpenRouter sends Fish Audio only the text, so the direction goes at the
-        // start of it there too, the same as for Drama 3 and a Fish Audio model
-        // Lumiverse does not list.
+        // OpenRouter sends Fish only the text, so direction is written into it.
         const fishOpenRouter = provider === 'openrouter_tts' && eng.id === 'fish';
         if ((fishInText || fishOpenRouter) && has('direction')) {
             const dir = String(own.direction).replace(/[\[\]]/g, '').replace(/\s+/g, ' ').trim();
@@ -5304,11 +4911,9 @@ export function setup(ctx, overrides) {
             }
         }
         const body = { connectionId: conn.id, text: said, parameters: params };
-        // WAV keeps the audio as the voice made it. A Chatterbox server makes
-        // WAV by default, but Lumiverse asks an OpenAI-style connection for MP3,
-        // which the server then encodes from the WAV. Fish Audio's docs call WAV
-        // its highest quality. A line too long for one message to the backend
-        // is kept in parts, so a WAV line is still kept.
+        // WAV keeps audio as made. Lumiverse asks OpenAI-style connections for MP3,
+        // and Fish calls WAV its highest quality. Long lines upload in parts, so
+        // WAV is still kept.
         const wav = (provider === 'openai_tts' && eng.id === 'chatterbox_turbo') || provider === 'fish_audio';
         if (wav)
             body.outputFormat = 'wav';
@@ -5326,11 +4931,9 @@ export function setup(ctx, overrides) {
         const sig = fingerprint(JSON.stringify([conn.id, conn.model || '', conn.voice || '', kept]));
         return { body, sig, conn, dir: dirInText };
     }
-    // A spoken line, with how many characters were sent for it when it was
-    // made new, for the voice cost. A line played from saved audio sends none.
-    // sent and how are the text and the speech style the voice service is
-    // sent, or was sent when the audio was saved. A Fish Audio direction is
-    // written at the start of the text by Lumiverse, so sent shows it there.
+    // A spoken line, with the characters sent if newly made (none from saved
+    // audio). sent and how are the text and style sent. A Fish direction shows at
+    // the start of sent, where Lumiverse writes it.
     async function makeVoiceClip(line, signal, onWait, lines) {
         const req = await voiceRequest(line, false, lines);
         if (!req.body)
@@ -5341,7 +4944,7 @@ export function setup(ctx, overrides) {
         if (got && got.blob) {
             got.sent = String(req.body.text || '');
             got.how = String((req.body.parameters && req.body.parameters.speech_style) || '');
-            // The same cleaning Lumiverse does before it adds the tag.
+            // The same cleaning Lumiverse applies before adding the tag.
             const dir = String((req.body.parameters && req.body.parameters.voice_direction) || '').replace(/[\[\]]/g, '').replace(/\s+/g, ' ').trim();
             if (dir) {
                 got.sent = '[' + dir + '] ' + got.sent;
@@ -5354,10 +4957,8 @@ export function setup(ctx, overrides) {
             return await saidTogether(line, got, signal, onWait, lines);
         return got;
     }
-    // A line several people say at once. It is made in each voice, each kept
-    // and reused on its own as any line is, and the voices are mixed into one
-    // clip, so the player, saved audio and a video all treat it as one line.
-    // A voice that cannot be made is left out, and the Log says why.
+    // A line several people say: made and kept per voice, then mixed into one
+    // clip. A failed voice is left out and logged.
     async function saidTogether(line, first, signal, onWait, lines) {
         if (!(first.blob instanceof Blob))
             return first;
@@ -5414,8 +5015,7 @@ export function setup(ctx, overrides) {
                 });
                 if (!buf || !buf.length)
                     return null;
-                // Two channels are folded into one first, so each voice is placed
-                // by the mix alone.
+                // Folded to mono first, so the mix alone places each voice.
                 const one = new Float32Array(buf.length);
                 for (let c = 0; c < buf.numberOfChannels; c++) {
                     const d = buf.getChannelData(c);
@@ -5434,12 +5034,11 @@ export function setup(ctx, overrides) {
         const body = req.body;
         const conn = req.conn;
         const who = serviceName(conn);
-        // A line made before with everything the same is played from the audio
-        // kept in the account, and nothing is spent.
+        // An identical line plays from the account's saved audio and costs nothing.
         const sig = S.keepAudio ? req.sig || '' : '';
         if (sig) {
             try {
-                // Kept short: a backend that does not answer must not hold up the line.
+                // Short, so an unanswering backend does not hold up the line.
                 const r = await rpc({ type: 'clip_get', sig }, 15000);
                 if (r && r.found && r.base64) {
                     keptUsed++;
@@ -5466,22 +5065,19 @@ export function setup(ctx, overrides) {
                 return { why: what + ' failed: ' + String((e && e.message) || 'the backend did not answer.') };
             }
         }
-        // A busy voice service, or a connection that dropped, is waited out up
-        // to Times to ask again when the provider is busy. A refused key or an
-        // empty account is said at once, since waiting cannot change it.
+        // Busy services and dropped connections are waited out. Refused keys and
+        // empty accounts are said at once.
         let madeAgain = false;
         const limitKey = String((conn && conn.id) || body.connection_id || '');
-        // Once a line of this performance met a limit that waiting cannot
-        // clear, the lines after it are not asked for, so the service is not
-        // asked again and again, and the message does not play with gaps.
+        // After a limit waiting cannot clear, later lines are not asked for, so
+        // there are no gaps.
         const halted = voiceHalted.get(limitKey);
         if (halted && halted.signal === signal && Date.now() < halted.until)
             return { why: halted.why, halt: halted.short };
         for (let wait = 0;; wait++) {
             let raw = '';
             let why = '';
-            // While another line waits out a rate limit on this connection, this
-            // one waits too, and says so.
+            // Wait with any line already waiting out this connection's rate limit.
             const until = rateUntil.get(limitKey) || 0;
             if (Date.now() < until) {
                 if (onWait)
@@ -5492,8 +5088,7 @@ export function setup(ctx, overrides) {
                 if (!went)
                     return { why: what + ' was stopped.' };
             }
-            // One line gets SYNTH_WAIT_MS to come back. A voice service that never
-            // answers would otherwise leave the line waiting with no end. Stop
+            // A line gets SYNTH_WAIT_MS, so a silent service cannot stall it. Stop
             // still ends it at once.
             const ask = new AbortController();
             let late = false;
@@ -5516,8 +5111,7 @@ export function setup(ctx, overrides) {
                 });
                 if (res.ok) {
                     const blob = await res.blob();
-                    // Only audio is played or kept. A page or a message sent with a
-                    // good status is said as what it is.
+                    // Only audio is played or kept, even with a good status.
                     if (blob.size && blob.type && !/^audio\//i.test(blob.type)) {
                         why = who.charAt(0).toUpperCase() + who.slice(1) + ' sent back something that is not audio for line ' + (line.i + 1) + ' (' + blob.type + ').';
                         return { why };
@@ -5533,17 +5127,16 @@ export function setup(ctx, overrides) {
                                 log(Who + ' sent back ' + secs.toFixed(1) + ' s of voice for the ' + words + ' words of line ' + (line.i + 1) + ', so it is made again.', 'bad');
                                 if (signal.aborted)
                                     return { why: what + ' was stopped.' };
-                                // Not a wait for a busy service, so it does not count as one.
+                                // Not a busy wait, so it is not counted.
                                 wait--;
                                 continue;
                             }
-                            // Played as it came, and not kept, so the next play asks again.
+                            // Played but not kept, so the next play asks again.
                             log(Who + ' sent back too little voice for line ' + (line.i + 1) + ' again, so it plays as it came.', 'bad');
                             return { blob };
                         }
                         if (sig)
                             keepClip(sig, blob, line.i + 1);
-                        // A line that came back means any limit has cleared.
                         rateGaveUp.delete(limitKey);
                         return { blob };
                     }
@@ -5557,8 +5150,8 @@ export function setup(ctx, overrides) {
                     const model = String(body.model || (conn && conn.model) || '');
                     if (model && modelTrouble(raw))
                         why = modelTroubleWhy(what, who, model, raw);
-                    // A format the ElevenLabs plan does not include. ElevenLabs names
-                    // the format, the plan or the tier when it refuses one.
+                    // ElevenLabs names the format, plan or tier when the plan lacks a
+                    // format.
                     const fmt = body.parameters && body.parameters.output_format;
                     if (fmt && fmt !== 'mp3_44100_128' && /output.?format|\bformat\b|tier|subscription|plan\b/i.test(raw)) {
                         const f = ELEVEN_FORMATS.find((x) => x.id === fmt);
@@ -5580,30 +5173,26 @@ export function setup(ctx, overrides) {
                 clearTimeout(limit);
                 signal.removeEventListener('abort', stopAsk);
             }
-            // An account out of credits, or a limit per day, is said at once,
-            // since waiting cannot change it. Any other rate limit is waited out,
-            // as a busy service is.
-            // Too many lines at the same time is waited out as a busy service,
-            // and holds up no other line.
+            // No credits or a daily limit is said at once; other rate limits are
+            // waited out. Too many concurrent lines waits as busy and holds up no
+            // other line.
             const crowded = CROWDED.test(raw);
             const broke = outOfCredits(raw);
             const limited = !broke && !crowded && (RATE_LIMITED.test(raw) || !!limitSpan(raw));
             const span = limited ? limitSpan(raw) : '';
-            // A model the service does not know stays unknown, so it is said at
-            // once, even when Lumiverse answers with a gateway status.
+            // An unknown model is hard, even on a gateway status.
             const kind = broke || span === 'day' || modelTrouble(raw) ? 'hard' : raw === 'empty' || limited || crowded ? 'wait' : errorKind(raw);
-            // A limit still there after one line waited it out is most likely
-            // for the day, so the other lines on that connection stop at once
-            // rather than wait too.
+            // A limit still there after a wait is likely daily, so other lines on the
+            // connection stop too.
             const stuck = limited && kind === 'wait' && Date.now() - (rateGaveUp.get(limitKey) || 0) < 300000;
             if (kind !== 'wait' || stuck || wait >= (Number(S.rateWaits) || 0)) {
                 if (limited && kind === 'wait' && span !== 'minute')
                     rateGaveUp.set(limitKey, Date.now());
                 if (limited && kind === 'wait' && !span)
                     why += ' If it keeps happening, the limit may be for the day.' + (/gemini/i.test(who) ? ' Gemini\u2019s resets at midnight Pacific time.' : '');
-                // An empty account, a limit for the day, or a limit still there
-                // after waiting stops the rest of the performance, and replies that
-                // come in after it are not played until the limit should be gone.
+                // No credits, a daily limit or a limit that outlasts waiting stops the
+                // performance, and later replies are not played until it should be
+                // gone.
                 const halt = broke ? 'your account with ' + who + ' is out of credits' : span === 'day' ? who + ' reached its limit for the day' : limited && kind === 'wait' && span !== 'minute' ? who + ' is still at its limit after waiting' : '';
                 if (halt) {
                     const ms = span === 'day' ? (/gemini/i.test(who) ? untilPacificMidnight() : 3600000) : broke ? 3600000 : 300000;
@@ -5612,15 +5201,12 @@ export function setup(ctx, overrides) {
                 }
                 return { why };
             }
-            // An answer with no audio in it, which Gemini's preview models send now
-            // and then, is asked for again at once rather than waited out as a busy
-            // service.
+            // An empty answer, as Gemini preview models sometimes send, is retried at
+            // once.
             const noAudio = raw === 'empty' || /no audio/i.test(raw);
-            // A limit per minute can take most of a minute to clear, and a wait
-            // the service names is followed.
+            // A per-minute limit can take most of a minute, and a named wait is
+            // followed.
             const ms = noAudio ? 1500 : Math.min(limited ? 65000 : 30000, rateWait(wait + 1, raw));
-            // The other lines being made wait as well, rather than meet the same
-            // limit again.
             if (limited)
                 rateUntil.set(limitKey, Math.max(rateUntil.get(limitKey) || 0, Date.now() + ms));
             if (onWait)
@@ -5633,34 +5219,28 @@ export function setup(ctx, overrides) {
                 return { why: what + ' was stopped.' };
         }
     }
-    // Until when each connection is being waited out for its rate limit,
-    // by connection id. Every line on it waits until then before it asks.
+    // By connection id: every line waits until then.
     const rateUntil = new Map();
-    // When a line on each connection last gave up on a rate limit after
-    // waiting it out. A line that comes back clears it.
+    // When each connection last gave up on a rate limit. A returned line clears
+    // it.
     const rateGaveUp = new Map();
-    // The connections that met a limit waiting cannot clear, by connection
-    // id: until when, what the service said, a short form for the status
-    // line, and the performance it stopped. A reply that comes in before then
-    // is not played. A press of Play still asks.
+    // Connections that met a limit waiting cannot clear: until when, what was
+    // said, a short status and the stopped performance. Autoplay skips them, but
+    // Play still asks.
     const voiceHalted = new Map();
     function haltedNow() {
         const c = activeConnection();
         const h = c ? voiceHalted.get(String(c.id)) : undefined;
         return h && Date.now() < h.until ? h : null;
     }
-    // The sounds already said to have nothing to play.
     const soundMissSaid = new Set();
-    // The most one kept line can be, and the size of each part a longer one
-    // is sent in. The backend holds the same numbers.
+    // The same numbers as the backend's.
     const CLIP_MAX_MB = 16;
     const CLIP_PART_BYTES = 2 * 1024 * 1024;
-    // How many lines of the show playing came from kept audio, for the Log.
     let keptUsed = 0;
     let keptWarned = false;
     async function keepClip(sig, blob, line = 0) {
-        // Only audio is kept. A clip with no type is taken as MP3, which is
-        // what every voice service here sends.
+        // A clip with no type is MP3, which every voice service here sends.
         if (blob.type && !/^audio\//i.test(blob.type))
             return;
         const said = (why) => {
@@ -5680,8 +5260,7 @@ export function setup(ctx, overrides) {
             if (bytes.length <= CLIP_PART_BYTES)
                 r = await rpc({ type: 'clip_put', sig, mime, base64: bytesToBase64(bytes) }, 30000);
             else {
-                // Lumiverse takes a message from the panel of up to 4 MB, so a
-                // longer line goes in parts, put together by the backend.
+                // Panel messages are limited to 4 MB, so longer lines go in parts.
                 const n = Math.ceil(bytes.length / CLIP_PART_BYTES);
                 const upload = rid('up').replace(/[^a-z0-9]/gi, '');
                 for (let i = 0; i < n; i++) {
@@ -5700,7 +5279,7 @@ export function setup(ctx, overrides) {
             said('A line could not be kept: the backend did not answer. It is made again the next time it plays.');
         }
     }
-    // Waits, and answers false when the wait was called off by Stop.
+    // Returns false when Stop cancels the wait.
     function pause(ms, signal) {
         return new Promise((done) => {
             if (signal && signal.aborted)
@@ -5721,7 +5300,6 @@ export function setup(ctx, overrides) {
     async function makeSoundClip(description) {
         try {
             const r = await rpc({ type: 'sound', description }, 45000);
-            // A sound kept as a link is played from that address.
             if (r && r.url)
                 return { blob: String(r.url) };
             if (r && r.base64) {
@@ -5762,7 +5340,6 @@ export function setup(ctx, overrides) {
                     : it.kind === 'applause'
                         ? makeApplauseClip()
                         : makeSoundClip(it.sound || '').then((r) => {
-                            // The credit shows under the sound while it plays.
                             if (r && r.credit) {
                                 it.credit = r.credit;
                                 if (show === sh && sh.index === k) {
@@ -5775,14 +5352,12 @@ export function setup(ctx, overrides) {
             sh.clips.set(k, p);
             if (it.kind === 'voice')
                 p.then((r) => {
-                    // A clip that is not a file, or did not come, is not read, so its
-                    // words are spread by length.
+                    // No clip file, so words are spread by length.
                     if (!r || !r.blob || typeof r.blob === 'string')
                         sh.voiced.set(k, []);
                     if (r && r.blob && typeof r.blob !== 'string')
                         voicedOf(r.blob).then((v) => {
-                            // A clip the browser cannot read has its words spread over it
-                            // by length.
+                            // An unreadable clip spreads words by length.
                             if (!v) {
                                 sh.voiced.set(k, []);
                                 return;
@@ -5803,11 +5378,8 @@ export function setup(ctx, overrides) {
         }
         return p;
     }
-    // Reads which parts of a clip are voiced. An offline audio context decodes
-    // without asking to play, so it needs no tap first. Any failure leaves the
-    // words spread over the clip by length.
-    // Read once for each clip: the check for too little voice and the lit
-    // words both need it.
+    // Finds a clip's voiced parts once per clip. An offline audio context decodes
+    // without needing a tap. On failure words are spread by length.
     const voicedRead = new WeakMap();
     function voicedOf(blob) {
         if (!blob || typeof blob !== 'object')
@@ -5842,12 +5414,10 @@ export function setup(ctx, overrides) {
             return null;
         }
     }
-    // How loud each voice is, in dB, from its last few clips. It is kept for
-    // this page, so a voice heard in one message is known in the next.
+    // dB per voice from its last clips, kept across messages for this page.
     const levels = new Map();
     const LEVEL_KEEP = 6;
     const average = (list) => list.reduce((a, b) => a + b, 0) / list.length;
-    // The same voice is the same connection, voice and model.
     function voiceKeyOf(line) {
         const m = line.kind === 'narration' ? narratorMember() : memberFor(line.speaker);
         const conn = connOf(m);
@@ -5856,9 +5426,8 @@ export function setup(ctx, overrides) {
         const pick = pickOf(m, conn);
         return [conn.id, pick.voice || conn.voice || '', pick.model || conn.model || ''].join('|');
     }
-    // The volume factor for part k. A voice louder than the quietest voice
-    // heard so far in this message is turned down to match it. A voice with
-    // no level yet plays as it is.
+    // Turns part k down to the message's quietest voice. A voice with no level
+    // plays as is.
     function evenGain(sh, k) {
         if (!S.evenVoices)
             return 1;
@@ -5879,8 +5448,7 @@ export function setup(ctx, overrides) {
         if (!key)
             return 1;
         const gain = evenGain(sh, k);
-        // Said only from 1 dB, since a smaller change cannot be heard and reads
-        // as nothing done.
+        // Under 1 dB cannot be heard, so it is not logged.
         const db = gain < 1 ? Math.round(-20 * Math.log10(gain)) : 0;
         if (db >= 1 && !sh.toldLevel.has(key)) {
             sh.toldLevel.add(key);
@@ -5890,8 +5458,6 @@ export function setup(ctx, overrides) {
         }
         return gain;
     }
-    // The volume an audio element plays at: its mixer slider, its mute, and,
-    // for a voice, how much it is turned down to match the others.
     function volumeFor(kind, gain) {
         if (kind === 'voice')
             return muted.voice ? 0 : S.voiceVolume * Math.min(1, Math.max(0, Number(gain) || 1));
@@ -5900,11 +5466,10 @@ export function setup(ctx, overrides) {
         return kind === 'applause' ? S.soundVolume * S.applauseVolume : S.soundVolume;
     }
     const liveVolume = (el) => volumeFor(el && el.dataset ? el.dataset.kind : 'voice', el && el.dataset ? Number(el.dataset.gain) : 1);
-    // How many clips are fetched ahead of the one playing. Two hides the wait
-    // between lines without spending credits on lines the reader may skip.
+    // Clips fetched ahead. Two hides gaps without spending on lines that may be
+    // skipped.
     const AHEAD = 2;
-    // The clip playing now, and how to settle the wait on it. Stopping or
-    // skipping settles it at once, so the loop that waits on it never hangs.
+    // Stop or skip settles the wait at once, so the loop never hangs.
     let settle = null;
     function stopAudio() {
         const s = settle;
@@ -5924,18 +5489,13 @@ export function setup(ctx, overrides) {
         if (s)
             s('cut');
     }
-    // The last performance, kept after it stops, and a video being made.
     let lastShow = null;
-    // The video being made. paused is set while it waits to go on after the
-    // tab was away, and goOn carries on from a press, which a phone needs
-    // before its sound can start again.
+    // paused waits after the tab was away, and goOn resumes from a press, which a
+    // phone needs for sound.
     let videoRun = null;
-    // The line under the Studio's preview. brief is for a short word that
-    // something was done, such as Undone., which goes after BRIEF_SAID_MS.
-    // Every other line goes at the next press or key in the Studio, by
-    // staleSaid, unless a video is being made or got ready, whose line counts
-    // the seconds. It is kept here, since the Studio is drawn again, and the
-    // drawer's Quick shortcuts show it too.
+    // The line under the Studio's preview, kept here across redraws and shown in
+    // Quick shortcuts. brief lines go after BRIEF_SAID_MS, others at the next
+    // press or key (staleSaid), except while a video is made.
     function keepSaid(text, brief = false, wrong = false) {
         keepLine = text;
         keepIsWrong = wrong && !!text;
@@ -5960,7 +5520,6 @@ export function setup(ctx, overrides) {
             paintKeep(studioRefs.said);
         paintQuick();
     }
-    // The same line when something did not work, in the red box.
     const keepWrong = (text) => keepSaid(text, false, true);
     function paintKeep(line) {
         if (!line)
@@ -5973,11 +5532,11 @@ export function setup(ctx, overrides) {
     let keepIsWrong = false;
     let keepAt = 0;
     let keepTimer = null;
-    // How long a short line that something was done, such as Saved., stays
-    // before it goes by itself. The same in Auto Retry and Auto Refine.
+    // How long a brief line such as Saved. stays. The same in Auto Retry and Auto
+    // Refine.
     const BRIEF_SAID_MS = 4000;
-    // A line this new stays through a press, so the press that set it does
-    // not take it away.
+    // A line younger than this survives a press, so the press that set it does
+    // not remove it.
     const SAID_HOLD_MS = 300;
     function staleSaid() {
         if (!keepLine || Date.now() - keepAt < SAID_HOLD_MS || videoRun || videoPreparing)
@@ -6000,11 +5559,10 @@ export function setup(ctx, overrides) {
         if (how)
             l._afSaidHow = how;
         l._afSaidAt = (how && how.since) || Date.now();
-        // Good news after a line that said something went wrong.
         if (l._afWrong) {
             l._afWrong = false;
             if (text) {
-                // The red box's height, which the plain line moves from.
+                // The plain line animates from the red box's height.
                 l._afSaidTall = line.offsetHeight;
                 delete line.dataset.kind;
             }
@@ -6028,9 +5586,8 @@ export function setup(ctx, overrides) {
         }
         paintSaid(line, text);
     }
-    // A line that says a press did not work, in the red box. With no words it
-    // clears the line, so an answer that is empty when all went well can be
-    // passed straight on.
+    // No words clears the line, so an empty success answer passes straight
+    // through.
     function sayWrong(line, text, how) {
         if (!line)
             return;
@@ -6040,8 +5597,7 @@ export function setup(ctx, overrides) {
         line.dataset.kind = 'bad';
         line._afWrong = true;
     }
-    // A line that says how things are, such as how many projects there are, or
-    // why they could not be read.
+    // A status line, such as a project count or why it could not be read.
     function sayState(line, text, wrong = false) {
         if (wrong)
             line.dataset.kind = 'bad';
@@ -6068,7 +5624,6 @@ export function setup(ctx, overrides) {
         else
             saidClear(line);
     }
-    // A line whose time is up, or whose area was pressed.
     function saidGone(line) {
         saidStop(line);
         saidLines.delete(line);
@@ -6086,7 +5641,6 @@ export function setup(ctx, overrides) {
         }
         saidClear(line);
     }
-    // The words of a line taken away: they fade, or the line leaves.
     function saidClear(line) {
         const l = line;
         const how = l._afSaidHow || {};
@@ -6100,7 +5654,7 @@ export function setup(ctx, overrides) {
                 return;
             if (!how.hides)
                 return line.remove();
-            // What leave set is taken off, so the line can show again.
+            // Removes what leave set, so the line can show again.
             line.removeAttribute('style');
             line.removeAttribute('data-af-leaving');
             line.hidden = true;
@@ -6108,14 +5662,13 @@ export function setup(ctx, overrides) {
             delete line.dataset.kind;
         });
     }
-    // The words of a line. Words that go fade and slide 4 pixels up while the
-    // line closes to the height it keeps when empty, so nothing under it jumps.
-    // With Reduce motion they go at once.
+    // Removed words fade and slide up 4 px as the line closes to its empty
+    // height. Reduce motion skips it.
     function paintSaid(line, text) {
         if (!line)
             return;
         const l = line;
-        // Already going: a line drawn again on every frame leaves it to end.
+        // A line redrawn every frame lets a running fade finish.
         if (!text && l._afSaidFade)
             return;
         if (l._afSaidFade) {
@@ -6140,8 +5693,7 @@ export function setup(ctx, overrides) {
             setText(line, text);
             if (opens)
                 line.hidden = false;
-            // Moved once the press's own code is done, since that code can still
-            // turn the line into the red box, which is taller.
+            // Deferred, since the press's code can still make it the taller red box.
             if (opens || (changed && from >= 0))
                 void Promise.resolve().then(() => {
                     if (!line.isConnected || line.hidden || l._afSaidGen !== gen || !line.textContent)
@@ -6173,8 +5725,8 @@ export function setup(ctx, overrides) {
             line.dataset.kind = kind;
         saidSwap(line, from, true, to);
     }
-    // Moves a line from the height it had to the one it has now, or to `to`
-    // when its words are going, so its space opens or closes over a few frames.
+    // Animates the line's height from `from` to its current height, or to `to`
+    // when its words are going.
     function saidSwap(line, from, going, to) {
         const l = line;
         const end = going ? Number(to) || 0 : line.offsetHeight;
@@ -6204,12 +5756,11 @@ export function setup(ctx, overrides) {
         const t = e.target;
         if (!t || !t.nodeType)
             return;
-        // An edit is never the press that set a line, so only a press or a key
-        // waits out SAID_HOLD_MS.
+        // An edit never set the line, so only presses and keys wait out
+        // SAID_HOLD_MS.
         const held = e.type === 'pointerdown' || e.type === 'keydown';
         if (e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].indexOf(e.key) >= 0)
             return;
-        // The drawer's Quick shortcuts show the Studio's line.
         if (quickRefs && quickRefs.box.contains(t))
             staleSaid();
         for (const line of Array.from(saidLines)) {
@@ -6224,11 +5775,8 @@ export function setup(ctx, overrides) {
             const area = (l._afSaidHow && l._afSaidHow.area) || line.parentElement;
             if (!area || !area.contains(t))
                 continue;
-            // A press takes the line away once it is over, after its click. A press
-            // that says the same words again, such as a second tap on a button that
-            // answers the same way, leaves the line where it is. Taken away as the
-            // finger landed, the line closed and opened again at every tap, and the
-            // rows under it went up and down with it.
+            // Removed after the click, not on pointerdown, so a repeat press with the
+            // same words does not close and reopen it.
             if (e.type === 'pointerdown') {
                 const said = l._afSaidAt;
                 afterPress(() => {
@@ -6240,8 +5788,7 @@ export function setup(ctx, overrides) {
                 saidGone(line);
         }
     };
-    // Runs fn once the press under way is over: after the click it makes, or
-    // when it ends with none, as a touch that turns into a scroll does.
+    // Runs fn after the press's click, or when it ends without one.
     function afterPress(fn) {
         let done = false;
         const go = () => {
@@ -6253,12 +5800,12 @@ export function setup(ctx, overrides) {
             clearTimeout(timer);
             fn();
         };
-        // After the click's own handlers, which run in the same turn.
+        // After the click's own handlers.
         const later = () => setTimeout(go, 0);
         const ends = [['click', later], ['pointercancel', go]];
         for (const [type, f] of ends)
             document.addEventListener(type, f, true);
-        // A press that ends with no click, such as one let go off the button.
+        // A press that ends with no click.
         const timer = setTimeout(go, 800);
     }
     const SAID_EVENTS = ['pointerdown', 'keydown', 'input', 'change'];
@@ -6276,11 +5823,9 @@ export function setup(ctx, overrides) {
             saidStop(line);
         saidLines.clear();
     });
-    // Hands a file to the reader to save, with the page's own download, as
-    // Lumiverse saves its own exports. The Lumiverse app on a phone keeps the
-    // name given here. Lumiverse's download route for extensions sends every
-    // file as "download" with an unknown type, so that app saved it as the
-    // file's id with ".bin".
+    // Saves with the page's own download, as Lumiverse's exports do, so the phone
+    // app keeps the name. Lumiverse's extension download route names files
+    // "download" with an unknown type.
     async function saveFile(blob, name) {
         return pageDownload(typedFor(blob, name), name);
     }
@@ -6301,16 +5846,13 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // The performance to keep: the one playing, or the last one.
     function keptShow() {
         if (show && show.played.length)
             return show;
         return lastShow;
     }
-    // The file name: the chat's name and the day. With Show names off, the
-    // name is left out, so a shared file never names the character.
-    // The day on the reader's own clock, not in UTC, so a file saved in the
-    // evening is not dated the next day.
+    // File name: chat name and local day (not UTC). With Show names off the name
+    // is left out.
     function fileDay(ms) {
         const d = new Date(ms);
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -6321,10 +5863,8 @@ export function setup(ctx, overrides) {
             return 'auto-foley ' + fileName(sh.fileTitle) + ' ' + day;
         return S.videoNames !== false ? 'auto-foley ' + fileName(sh.title || chatInfo.name || 'chat') + ' ' + day : 'auto-foley ' + day;
     }
-    // A part heard, kept for downloads and videos. Each part is kept once, in
-    // the script's order: a part played again, after Back or a jump, or made
-    // again, takes the place of the copy kept before. Kept each time it was
-    // heard, a line played three times was in a download three times.
+    // Parts heard are kept for downloads and videos, once each in script order,
+    // the latest replacing the earlier.
     function keepPlayed(sh, blob, k) {
         const had = sh.played.findIndex((x) => x.k === k);
         if (had >= 0) {
@@ -6340,16 +5880,15 @@ export function setup(ctx, overrides) {
         sh.played.splice(after, 0, { blob, k });
         sh.playedRev = (sh.playedRev || 0) + 1;
     }
-    // Every clip heard, decoded at one rate and joined end to end, with when
-    // each one starts. Null when the browser cannot decode them.
-    // A clip that cannot be read is left out, and counted in skipped.
+    // All clips decoded at one rate and joined, with start times. null if
+    // undecodable; unreadable clips are counted in skipped.
     async function joinedAudio(sh) {
         const w = window;
         const Off = w.OfflineAudioContext || w.webkitOfflineAudioContext;
         if (!Off)
             return null;
-        // 48 kHz, the highest rate any voice service here sends, so no clip is
-        // made coarser by the join.
+        // 48 kHz, the highest any voice service here sends, so nothing is made
+        // coarser.
         const rate = 48000;
         const bufs = [];
         const used = [];
@@ -6380,8 +5919,7 @@ export function setup(ctx, overrides) {
         const starts = [];
         const lens = [];
         let at = 0;
-        // Each clip fades in and out over 3 ms, too short to hear, so two clips
-        // never meet with a click.
+        // 3 ms fades so joins do not click.
         const EDGE = Math.round(rate * 0.003);
         for (const b of bufs) {
             starts.push(at / rate);
@@ -6401,24 +5939,17 @@ export function setup(ctx, overrides) {
         return { channels, rate, starts, lens, used, skipped };
     }
     // ---- the Studio: the sound ----
-    // Everything kept from a performance goes through one mix: the parts
-    // chosen, a pause between them, the volumes as heard, the bleeps, and the
-    // loudness. Download audio, a ZIP of the parts, the video and the preview
-    // all use it, so they always agree.
+    // Downloads, the video and the preview all use one mix, so they agree.
     const MIX_RATE = 48000;
-    // Each clip heard, decoded once, for the show it belongs to.
     const decodedFor = new WeakMap();
     function decodeShow(sh) {
         const rev = sh.playedRev || 0;
         let had = decodedFor.get(sh);
-        // A part replaced or moved: all of it is decoded again.
         if (had && had.rev !== rev)
             had = undefined;
         if (had && had.n === sh.played.length)
             return had.p;
-        // Clips decoded before are kept, and only the new ones are decoded, so
-        // a long performance heard with the Studio open is not decoded again
-        // for every part.
+        // Only new clips are decoded.
         const before = had ? had.p : Promise.resolve([]);
         const from = had ? had.n : 0;
         const p = (async () => {
@@ -6450,12 +5981,10 @@ export function setup(ctx, overrides) {
         decodedFor.set(sh, { n: sh.played.length, rev, p });
         return p;
     }
-    // The parts left out of what is kept, for the performance they belong to.
-    // Held for this page only, since they belong to one performance.
+    // Per performance, held for this page only.
     let leftOut = new Set();
     let leftOutFor = null;
-    // The parts cut out on the timeline, by their place in the script. They
-    // are kept with the performance's hand changes, so they last.
+    // Saved with the hand changes, so cuts last.
     function cutOut(sh) {
         return new Set(((sh.sceneHand && sh.sceneHand.out) || []).filter((k) => Number.isInteger(k)));
     }
@@ -6472,13 +6001,10 @@ export function setup(ctx, overrides) {
         }
         return leftOut;
     }
-    // The words to hide, while Hide words is on.
     function hiddenList() {
         return S.censorOn ? hideList(S.censorWords) : [];
     }
-    // The words of a voice part, and when each is said, in seconds from the
-    // start of the part. The times come from where the voice is in the clip,
-    // so they are close, not exact.
+    // Words and times in seconds from the part's start, estimated from the voice.
     function wordsOf(sh, k, len) {
         const it = sh.items[k];
         if (!it || it.kind !== 'voice' || !it.line)
@@ -6495,9 +6021,7 @@ export function setup(ctx, overrides) {
         });
         return { words, times };
     }
-    // A bleep: a 1 kHz tone, the sound used on television, at a level that is
-    // clear without being harsh. It starts and ends over 5 ms, so it does not
-    // click.
+    // A 1 kHz bleep with 5 ms ramps to avoid clicks.
     function bleep(d, from, to) {
         const edge = Math.round(MIX_RATE * 0.005);
         for (let i = Math.max(0, from); i < Math.min(d.length, to); i++) {
@@ -6505,9 +6029,8 @@ export function setup(ctx, overrides) {
             d[i] = 0.3 * f * Math.sin((2 * Math.PI * 1000 * (i - from)) / MIX_RATE);
         }
     }
-    // The bleeps in one voice part, by sample: from a little before each hidden
-    // word starts to when the next word starts. The margin covers the word
-    // timing being close, not exact.
+    // Bleeps by sample, from just before a hidden word to the next word, to cover
+    // inexact timing.
     function bleepsIn(sh, k, len) {
         if (!S.censorOn || !S.censorBleep)
             return [];
@@ -6524,8 +6047,7 @@ export function setup(ctx, overrides) {
         });
         return out;
     }
-    // One part's sound, ready to be joined: its volume as heard, its bleeps,
-    // and 3 ms fades at each end so two parts never meet with a click.
+    // One part's sound: volume, bleeps and 3 ms fades.
     function partSound(sh, c, ch) {
         const it = sh.items[c.k];
         const len = c.data[0].length;
@@ -6555,7 +6077,7 @@ export function setup(ctx, overrides) {
         }
         return out;
     }
-    // The whole mix of a performance, or null when nothing in it can be read.
+    // null when nothing can be read.
     async function mixOf(sh) {
         const decoded = await decodeShow(sh);
         const out = partsLeftOut(sh);
@@ -6585,10 +6107,8 @@ export function setup(ctx, overrides) {
         }
         if (S.musicOn && S.studioMusic !== false)
             await layMusic(sh, channels, parts);
-        // The trim: only the time between its start and end is kept. A part cut
-        // partway keeps its place, starting before 0, so its words still light
-        // up at the right time. The new ends fade over 10 ms, so they do not
-        // click.
+        // The trim. A part cut partway starts before 0, so its words still light on
+        // time. New ends fade 10 ms.
         const full = total / MIX_RATE;
         const t = trimOf(sh, full);
         if (t.from > 0 || t.to < full) {
@@ -6602,11 +6122,10 @@ export function setup(ctx, overrides) {
                     d[i] *= f;
                     d[d.length - 1 - i] *= f;
                 }
-            // A trim inside a pause keeps that silence, with no part to show.
+            // A trim inside a pause keeps the silence.
             parts = parts.filter((p) => p.start + p.len > t.from && p.start < t.to).map((p) => ({ ...p, start: p.start - t.from }));
         }
-        // Even out the loudness: the loudest moment is brought to 1 dB under
-        // the most a file can hold, up or down.
+        // The peak goes to 1 dB under full scale.
         let loud = 1;
         if (S.studioLoud !== false) {
             let peak = 0;
@@ -6622,9 +6141,8 @@ export function setup(ctx, overrides) {
         }
         return { channels, rate: MIX_RATE, parts, loud, full, from: t.from };
     }
-    // Each music track, decoded once at the mix rate, by its library id. A
-    // decoded track is large, so only the last four are kept, and one that
-    // could not be read is tried again next time.
+    // Only the last four decoded tracks are kept, as they are large. A failed one
+    // is retried.
     const musicData = new Map();
     function musicDecoded(id, mood) {
         const key = id || 'mood:' + mood;
@@ -6640,8 +6158,7 @@ export function setup(ctx, overrides) {
                 if (got && got.base64)
                     raw = await base64ToBlob(got.base64, got.mime || 'audio/mpeg').arrayBuffer();
                 else if (got && got.url) {
-                    // A track kept as a link is fetched from its address, which works
-                    // only where that site allows it.
+                    // Works only where the linked site allows fetching.
                     const r = await fetch(String(got.url));
                     if (r.ok)
                         raw = await r.arrayBuffer();
@@ -6676,16 +6193,13 @@ export function setup(ctx, overrides) {
         });
         return p;
     }
-    // Scene music under a kept performance, as it was heard: the track for
-    // each mood loops from the part where that mood starts to where the next
-    // one does, at the Music volume. It fades in and out over a second, and
-    // goes down under the voices when Lower the music while someone speaks
-    // is on. A track that cannot be read is left out, and the Log says so.
+    // Lays scene music under a kept performance as heard: each mood's track loops
+    // until the next mood, at the Music volume, with 1 s fades and dipped under
+    // voices if set. Unreadable tracks are logged and skipped.
     async function layMusic(sh, channels, parts) {
         const total = channels[0].length;
         const runs = [];
-        // Shortest time between music changes holds a mood here as it does
-        // while the message plays, counted along the performance.
+        // Shortest time between music changes applies along the performance too.
         const gap = musicGapMs() * MIX_RATE / 1000;
         for (const p of parts) {
             const mood = moodAt(sh, p.k);
@@ -6716,7 +6230,6 @@ export function setup(ctx, overrides) {
                 continue;
             }
             const len = data[0].length;
-            // The dip under voices, worked out once per part and eased in and out.
             const dip = S.musicDip !== false;
             let g = 1;
             for (let i = run.from; i < run.to; i++) {
@@ -6732,8 +6245,8 @@ export function setup(ctx, overrides) {
             }
         }
     }
-    // The trim of a performance, held inside its length. An end of 0, or one
-    // past the end, is the end. At least half a second is always kept.
+    // Clamped to the length. An end of 0 or past it is the end, and at least half
+    // a second is kept.
     function trimOf(sh, full) {
         const tr = sh.trim || { from: 0, to: 0 };
         const from = Math.min(Math.max(0, Number(tr.from) || 0), Math.max(0, full - 0.5));
@@ -6741,8 +6254,7 @@ export function setup(ctx, overrides) {
         const to = want > 0 ? Math.min(full, Math.max(from + 0.5, want)) : full;
         return { from, to };
     }
-    // A ZIP file of the files given, stored as they are, which every system
-    // can open.
+    // A ZIP with files stored uncompressed.
     const CRC_TABLE = (() => {
         const t = new Uint32Array(256);
         for (let n = 0; n < 256; n++) {
@@ -6799,8 +6311,6 @@ export function setup(ctx, overrides) {
         e.setUint32(16, offset, true);
         return new Blob([...heads, ...central, new Uint8Array(e.buffer)], { type: 'application/zip' });
     }
-    // Who a part is, for its file name in a ZIP: the speaker with names
-    // shown, or the kind of part.
     function partFileName(sh, k, n) {
         const it = sh.items[k];
         const no = String(n + 1).padStart(2, '0');
@@ -6810,8 +6320,8 @@ export function setup(ctx, overrides) {
             return no + (it.line.kind === 'narration' ? ' narration' : ' line') + '.wav';
         return no + ' ' + fileName(speakerName(it.line)) + '.wav';
     }
-    // whole saves one file whatever Save as says, for Quick shortcuts. Both
-    // keep the cuts and the trim made on the timeline, which are the edit.
+    // whole saves one file whatever Save as says, for Quick shortcuts. Cuts and
+    // trim are kept.
     async function downloadPerformance(whole = false) {
         const sh = keptShow();
         if (!sh)
@@ -6846,8 +6356,7 @@ export function setup(ctx, overrides) {
             keepWrong('The audio could not be joined: ' + String((e && e.message) || e));
         }
     }
-    // The part playing, as the voice service sent it. A part with a word to
-    // hide is saved bleeped instead, as a WAV file.
+    // The part as sent, or a bleeped WAV when it has a hidden word.
     async function downloadPart() {
         const sh = show;
         if (!sh)
@@ -6886,8 +6395,7 @@ export function setup(ctx, overrides) {
         { id: 'round', label: 'Rounded', stack: '"Nunito", "Varela Round", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif' },
         { id: 'theme', label: 'Your theme’s font', stack: '' },
     ];
-    // The CSS font for a font choice. A font of your own is drawn only once
-    // it has loaded, with Book behind it for any letter it does not have.
+    // An own font is drawn once loaded, with Book for missing letters.
     function fontStack(choice) {
         const own = /^own:(.+)$/.exec(String(choice || ''));
         if (own) {
@@ -6907,12 +6415,10 @@ export function setup(ctx, overrides) {
     function videoFont() {
         return fontStack(S.videoFont);
     }
-    // The names' font: their own choice, or the words' font.
     const nameFontChoice = () => (S.videoNameFont ? String(S.videoNameFont) : String(S.videoFont || 'book'));
     // ---- fonts of your own ----
-    // The list comes from the account. Each font is fetched and loaded with
-    // the FontFace API the first time a video uses it, under a family name of
-    // its own, and stays loaded for the rest of the visit.
+    // Each is loaded with the FontFace API on first use under its own family
+    // name, for the visit.
     let ownFonts = [];
     let ownFontsAsked = null;
     function loadOwnFonts() {
@@ -6927,13 +6433,12 @@ export function setup(ctx, overrides) {
             });
         return ownFontsAsked;
     }
-    // The family name of each font loaded, by its id, and the font itself,
-    // so it can be taken off the page again.
+    // Kept so a font can be removed from the page.
     const fontFaces = new Map();
     const fontObjs = new Map();
     const fontLoading = new Map();
-    // Fonts that could not load. Each is not fetched again until the list of
-    // fonts changes, since it can be 3 MB, and the Log says why once.
+    // Failed fonts are not refetched (up to 3 MB) until the list changes, and are
+    // logged once.
     const fontFailed = new Set();
     function forgetFont(id) {
         const face = fontObjs.get(id);
@@ -6987,8 +6492,7 @@ export function setup(ctx, overrides) {
                 const fam = 'af-font-' + id;
                 const face = new FontFace(fam, buf.buffer);
                 await face.load();
-                // A font that finishes loading after the extension is taken away
-                // is not added, so nothing is left in the page.
+                // A font that loads after teardown is not added.
                 if (!alive) {
                     fontLoading.delete(id);
                     return false;
@@ -7012,8 +6516,7 @@ export function setup(ctx, overrides) {
         fontFaces.clear();
         fontLoading.clear();
     });
-    // How one line gives way to the next. None of them flashes: each fades,
-    // slides, wipes or focuses, over the time set.
+    // None of these flashes.
     const VIDEO_MOVES = [
         { id: 'rise', label: 'Fade and rise' },
         { id: 'fade', label: 'Fade out, then in' },
@@ -7030,19 +6533,16 @@ export function setup(ctx, overrides) {
     ];
     const STORY_INK = '#f4efe6';
     const hexOr = (v, d) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : d);
-    // How light a color looks, from 0 for black to 1 for white.
+    // Lightness from 0 (black) to 1 (white).
     const hexLum = (hex) => {
         const n = parseInt(hexOr(hex, '#000000').slice(1), 16);
         return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
     };
     const TITLE_STYLES = ['line', 'sides', 'both', 'box', 'frame', 'none'];
-    // How far a part is moved from its place, as a share of the frame, from
-    // -0.45 to 0.45. The words, the title and the pictures each have one
-    // across and one up or down.
+    // Offset as a share of the frame, -0.45 to 0.45.
     const moveOf = (k) => Math.min(45, Math.max(-45, numOr(S[k], 0))) / 100;
     const titleStyle = () => TITLE_STYLES.includes(S.videoTitleStyle) ? S.videoTitleStyle : 'line';
-    // A number from the settings, or the fallback when it is not one. 0 is a
-    // number, so a setting at 0 stays at 0.
+    // 0 counts as a number.
     const numOr = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v) : d);
     function backList() {
         if (Array.isArray(S.videoBacks) && S.videoBacks.length)
@@ -7065,22 +6565,18 @@ export function setup(ctx, overrides) {
         S.videoBacks = [one];
         return S.videoBacks;
     }
-    // The background used for every scene nothing else is for.
     function backDefault() {
         const list = backList();
         return list.find((b) => b.id === S.videoBackPick) || list[0];
     }
-    // The background the panel is changing. It is the default one until
-    // another is picked under Background to change.
+    // The background the panel edits. Default until another is picked.
     let backEditId = '';
-    // While Background is open, the preview shows the background being
-    // changed behind the whole video. Empty shows each scene's own.
+    // Previewed behind the whole video while Background is open. Empty shows each
+    // scene's own.
     let previewBack = '';
-    // The moods a background can be for, the same as Scene music's: the
-    // reader's own list, or the built-in one.
     const sceneMoodsNow = () => (Array.isArray(S.sceneMoodList) && S.sceneMoodList.length ? S.sceneMoodList : builtInSceneMoods);
     const sceneMoods = () => sceneMoodsNow().map((m) => m.id);
-    // A mood's name. One no longer in the list shows its id.
+    // A mood no longer listed shows its id.
     const sceneMoodName = (id) => {
         const m = sceneMoodsNow().find((x) => x.id === id) || builtInSceneMoods.find((x) => x.id === id);
         return m ? m.name : id;
@@ -7090,9 +6586,8 @@ export function setup(ctx, overrides) {
         return list.find((b) => b.id === backEditId) || backDefault();
     }
     // ---- scenes ----
-    // The times of day and the weather a background can be for. A scene's
-    // place, as the Director writes it, is read for these words. A word is
-    // matched whole, so "rainbow" is not rain.
+    // Time and weather words read from a scene's place, matched whole, so
+    // "rainbow" is not rain.
     const STORY_CUES = [
         { id: 'morning', name: 'Morning', words: ['morning', 'dawn', 'daybreak', 'sunrise', 'first light', 'breakfast'] },
         { id: 'day', name: 'Day', words: ['day', 'daytime', 'daylight', 'noon', 'midday', 'afternoon', 'lunch', 'broad daylight'] },
@@ -7103,13 +6598,12 @@ export function setup(ctx, overrides) {
         { id: 'snow', name: 'Snow', words: ['snow', 'snowing', 'snowy', 'snowfall', 'blizzard', 'snowstorm', 'sleet', 'flurries'] },
         { id: 'fog', name: 'Fog', words: ['fog', 'foggy', 'mist', 'misty', 'haze', 'hazy'] },
     ];
-    // The cues a place names, in the order of STORY_CUES.
+    // In STORY_CUES order.
     function cuesOf(placeText) {
         const text = ' ' + String(placeText || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ') + ' ';
         return STORY_CUES.filter((c) => c.words.some((w) => text.indexOf(' ' + w + ' ') >= 0)).map((c) => c.id);
     }
-    // The weather drawn over a scene with Show rain and snow on: snow, or
-    // rain for rain or a storm, or none.
+    // snow, rain (also for storms) or none.
     function skyOf(placeText) {
         const c = cuesOf(placeText);
         return c.indexOf('snow') >= 0 ? 'snow' : c.indexOf('rain') >= 0 || c.indexOf('storm') >= 0 ? 'rain' : '';
@@ -7139,14 +6633,12 @@ export function setup(ctx, overrides) {
         }
         return out;
     }
-    // The background for a scene. Each background whose Use it for matches
-    // is scored: 3 for one of its place words, 2 for its time of day or
-    // weather, 1 for its mood. The highest wins, and the first in the list on
-    // a tie. With none, the one for every other scene.
+    // Highest score wins, first on a tie: place word 3, time or weather 2, mood
+    // 1. None falls back to the default.
     function sceneBack(placeText, mood) {
         const dflt = backDefault().id;
-        // Off, every scene uses the background for every other scene. A
-        // template turns it off, so it shows on its own.
+        // Off, every scene uses the default. A template turns this off so it shows
+        // alone.
         if (S.videoBackRules === false)
             return dflt;
         const place = ' ' + placeText.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ') + ' ';
@@ -7170,9 +6662,8 @@ export function setup(ctx, overrides) {
         }
         return best || dflt;
     }
-    // Sends the hand changes to be kept with the saved script. A script that
-    // is not kept keeps them for this visit, and the line under the scenes
-    // says so.
+    // A script that is not kept keeps hand changes for this visit only, and says
+    // so.
     async function keepSceneHand(sh) {
         projectTouch();
         const key = sh.script && sh.script.key;
@@ -7187,23 +6678,19 @@ export function setup(ctx, overrides) {
             return (r && r.error ? r.error + ' ' : '') + 'The change lasts for this visit only.';
         return '';
     }
-    // Changes the picked background and saves the settings. save false keeps
-    // the change on the page only, for a drag, which is saved when it ends.
+    // save false changes only the page, for a drag saved when it ends.
     function putBack(patch, save = true) {
         Object.assign(backNow(), patch);
         if (save)
             set({ videoBacks: backList().slice() });
     }
-    // Each background's picture, kept on the account in a file of its own by
-    // the background's id, since it is too big to save with every change to
-    // the settings.
+    // Pictures are files by background id, too big to save with every settings
+    // change.
     const videoBgs = new Map();
     const videoBgAsked = new Map();
-    // A picture on the account that could not be read. Said once for each
-    // reason, since the stage asks again on every frame it is drawn.
+    // Said once per reason, since the stage asks every frame.
     const pictureSaid = new Set();
-    // The failed ask is held for 10 seconds before it is let go, so a stage
-    // drawn many times a second does not ask the backend on every frame.
+    // A failed ask is held 10 seconds, so frames do not hammer the backend.
     function askAgainLater(asked, id) {
         const t = setTimeout(() => {
             timers.delete(t);
@@ -7221,7 +6708,7 @@ export function setup(ctx, overrides) {
         let ask = videoBgAsked.get(id);
         if (!ask) {
             ask = rpc({ type: 'video_bg_get', id }, 15000).then((r) => {
-                // Not kept as no picture, so it is asked for again next time.
+                // An error is not kept as no picture, so it is asked again.
                 if (r && r.error) {
                     askAgainLater(videoBgAsked, id);
                     pictureTrouble(String(r.error));
@@ -7229,7 +6716,6 @@ export function setup(ctx, overrides) {
                 }
                 videoBgs.set(id, r && typeof r.picture === 'string' ? r.picture : '');
             }, (e) => {
-                // Asked again next time.
                 videoBgAsked.delete(id);
                 throw e;
             });
@@ -7237,15 +6723,14 @@ export function setup(ctx, overrides) {
         }
         return ask;
     }
-    // Pictures already read, by address, so a stage built again for the same
-    // look draws at once. The oldest go first past 60.
+    // Pictures by address, so a rebuilt stage draws at once. Oldest go past 60.
     const imageCache = new Map();
     async function cachedImage(src) {
         if (!src)
             return null;
         const had = imageCache.get(src);
         if (had) {
-            // Kept as the newest, so a picture in use is the last to go.
+            // Reinserted as newest.
             imageCache.delete(src);
             imageCache.set(src, had);
             return had;
@@ -7273,8 +6758,7 @@ export function setup(ctx, overrides) {
             }
         });
     }
-    // The title at the start: the reader's own, or the chat's name with names
-    // shown, or none.
+    // The reader's title, else the chat name with names shown, else none.
     function videoTitle(sh) {
         const own = String(S.videoTitleText || '').trim();
         if (S.videoTitleOn === false)
@@ -7283,8 +6767,8 @@ export function setup(ctx, overrides) {
             return own;
         return S.videoNames !== false ? String((sh && sh.title) || chatInfo.name || '').trim() : '';
     }
-    // How long the title holds the screen before the first line, and the fade
-    // from black when there is no title.
+    // Title time before the first line, or the fade from black without one, in
+    // seconds.
     const titleSecs = (title) => (title ? 2.4 : 0.6);
     function videoParts(sh, m) {
         const list = hiddenList();
@@ -7322,8 +6806,6 @@ export function setup(ctx, overrides) {
         c.height = h;
         return c;
     }
-    // The background, drawn on the stage's own canvas: the picked background,
-    // then the darker edges over it.
     function paintBack(st, bk = backNow(), into) {
         const W = st.w;
         const H = st.h;
@@ -7340,7 +6822,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
         const wall = bk.kind === 'picture' ? st.walls.get(bk.id) || null : null;
         const dark = () => {
-            // A dark room lit a little in the theme's accent.
+            // A dark room lit by the theme accent.
             b.fillStyle = '#0b0a0f';
             b.fillRect(0, 0, W, H);
             const glow = b.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, Math.max(W, H) * 0.6);
@@ -7363,8 +6845,7 @@ export function setup(ctx, overrides) {
                 st.moves.delete(bk.id);
         }
         else if (bk.kind === 'color' || bk.kind === 'design') {
-            // A design starts from its own color, the same box as A color of your
-            // own, and its shapes go over it.
+            // A design's shapes go over its own color.
             backFloor(b, bk, W, H);
             if (bk.kind === 'design')
                 drawShapes(b, W, H, bk.shapes || [], st.font);
@@ -7372,25 +6853,18 @@ export function setup(ctx, overrides) {
         else
             dark();
         drawEdges(b, W, H);
-        // A soft gradient on a screen with 256 steps a color can show bands. A
-        // very light grain, drawn once into the kept background, hides them. A
-        // picture has grain of its own.
+        // A faint grain hides gradient banding. Pictures have their own.
         if (!wall)
             dither(b, W, H);
         b.restore();
     }
-    // The color or gradient a color background or a design starts from.
     function backFloor(b, bk, W, H) {
         b.fillStyle = fillOf(b, bk.fill || 'solid', [hexOr(bk.color, '#141218')].concat(bk.stops || []), bk.dir || 'down', 0, 0, W, H);
         b.fillRect(0, 0, W, H);
     }
-    // While a shape of a design is dragged, the shapes under it and the
-    // shapes over it, with the darker edges, are each drawn once, when the
-    // drag starts. Each frame then puts the dragged shape between the two,
-    // which is three drawings in place of every shape. Shapes are drawn
-    // over each other in the normal way, so the result is the same. The
-    // light grain is left out until the drop, when the whole background is
-    // drawn again. Gives back false when the shape is not in this design.
+    // While a shape is dragged, the shapes under and over it are cached once, so
+    // each frame is three drawings. Grain returns on drop. Returns false when the
+    // shape is not in this design.
     let backSplit = null;
     function paintBackMoving(st, bk, id, into) {
         const shapes = bk.kind === 'design' && Array.isArray(bk.shapes) ? bk.shapes : [];
@@ -7424,9 +6898,7 @@ export function setup(ctx, overrides) {
         b.restore();
         return true;
     }
-    // A tile of gray grain around the middle gray, laid over with Overlay,
-    // which leaves middle gray as it is. It moves each pixel by a step or two
-    // at most.
+    // Gray grain laid with Overlay, which leaves middle gray unchanged.
     let grainTile = null;
     function dither(b, W, H) {
         try {
@@ -7456,30 +6928,24 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // How much larger than the frame a moving picture is drawn, so it can
-    // move without an edge coming into view.
+    // Extra size so a moving picture shows no edge.
     const MOVE_ROOM = 1.12;
-    // A picture background cut to the frame from the middle, blurred and
-    // dimmed as its settings say.
     function drawWall(b, wall, W, H, bk) {
         const sc = Math.max(W / wall.width, H / wall.height);
         const dw = wall.width * sc;
         const dh = wall.height * sc;
-        // The blur is in pixels of a frame 1080 pixels on its short side, the
-        // size of a saved video, and scaled with the frame as the shadows are,
-        // so the smaller preview is as soft as the video.
+        // Blur in pixels of a frame 1080 on its short side, scaled so the preview
+        // matches.
         const blur = (Math.min(20, Math.max(0, Number(bk.blur) || 0)) * Math.min(W, H)) / 1080;
         if (blur >= 0.05 && 'filter' in b) {
-            // Drawn a little larger, so the soft edge of the blur stays off
-            // the frame.
+            // Drawn larger so the blur's soft edge stays off frame.
             const m = blur * 3;
             b.filter = 'blur(' + blur + 'px)';
             b.drawImage(wall, (W - dw) / 2 - m, (H - dh) / 2 - m, dw + m * 2, dh + m * 2);
             b.filter = 'none';
         }
         else if (blur >= 0.05) {
-            // No blur filter on this browser: drawn small and stretched back,
-            // which softens it the same way.
+            // Without a blur filter, drawn small and stretched back.
             const f = 1 / (1 + blur / 2);
             const t = canvasOf(Math.max(1, Math.round(W * f)), Math.max(1, Math.round(H * f)));
             const tg = t.getContext('2d');
@@ -7494,9 +6960,8 @@ export function setup(ctx, overrides) {
         b.fillStyle = 'rgba(0,0,0,' + dim + ')';
         b.fillRect(0, 0, W, H);
     }
-    // Darker at the edges, as much as Darken the edges asks, so the words in
-    // the middle stand out. 0 leaves the edges as they are.
-    // The edges are black unless Color of the edges picks another color.
+    // Darkens the edges by Darken the edges, in black unless Color of the edges
+    // is set.
     function drawEdges(b, W, H) {
         const edges = Math.min(100, Math.max(0, numOr(S.videoEdges, 50))) / 100;
         if (edges > 0) {
@@ -7509,9 +6974,8 @@ export function setup(ctx, overrides) {
             b.fillRect(0, 0, W, H);
         }
     }
-    // The outline of one shape, around its middle, before it is turned.
-    // The outline of a shape, centered on 0, 0, w wide and h high. Every
-    // shape is one closed path, so its fill and outline match.
+    // A shape's outline centered on 0, 0, w by h, as one closed path so fill and
+    // outline match.
     function shapePath(g, sh, w, h) {
         g.beginPath();
         const k = sh.kind;
@@ -7538,7 +7002,6 @@ export function setup(ctx, overrides) {
             poly(pts);
         }
         else if (k === 'heart') {
-            // The usual heart curve, fitted to the box.
             const pts = [];
             for (let i = 0; i < 96; i++) {
                 const t = (i / 96) * Math.PI * 2;
@@ -7570,16 +7033,14 @@ export function setup(ctx, overrides) {
             g.closePath();
         }
         else if (k === 'ring') {
-            // A band: the outer edge one way and the inner edge the other way,
-            // so the middle stays empty.
+            // Inner edge goes the other way round, leaving the middle empty.
             const t = Math.min(50, Math.max(5, numOr(sh.thick, 18))) / 100;
             g.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2, false);
             g.moveTo(w / 2 - w * t, 0);
             g.ellipse(0, 0, w / 2 - w * t, h / 2 - h * t, 0, 0, Math.PI * 2, true);
         }
         else if (k === 'moon') {
-            // The part of a circle left when a second circle, moved toward the
-            // top right, is taken away.
+            // A circle minus a second one offset to the top right.
             const R = 1, r = 0.82, dx = 0.42, dy = -0.18;
             const d = Math.hypot(dx, dy);
             const a = (R * R - r * r + d * d) / (2 * d);
@@ -7675,13 +7136,12 @@ export function setup(ctx, overrides) {
         }
         g.closePath();
     };
-    // A straight bar from one point to another, of a thickness.
     const bar = (x1, y1, x2, y2, t) => {
         const len = Math.hypot(x2 - x1, y2 - y1) || 1;
         const nx = (-(y2 - y1) / len) * (t / 2), ny = ((x2 - x1) / len) * (t / 2);
         return pts([[x1 + nx, y1 + ny], [x2 + nx, y2 + ny], [x2 - nx, y2 - ny], [x1 - nx, y1 - ny]]);
     };
-    // A pointed leaf around x, y, long l and wide r, turned by a.
+    // A pointed leaf around x, y, length l, width r, turned by a.
     const leafPiece = (x, y, l, r, a) => (g) => {
         const c = Math.cos(a), s2 = Math.sin(a);
         const at = (px, py) => [x + px * c - py * s2, y + px * s2 + py * c];
@@ -7812,7 +7272,7 @@ export function setup(ctx, overrides) {
             pts([[-0.22 * w, -0.1 * h], [0.22 * w, -0.1 * h], [0.12 * w, 0.48 * h], [-0.12 * w, 0.48 * h]]),
             pts([[-0.3 * w, -0.12 * h], [0.3 * w, -0.12 * h], [0.26 * w, -0.04 * h], [-0.26 * w, -0.04 * h]]),
         ],
-        // The eye holes go the other way round, so the fill leaves them open.
+        // Eye holes wind the other way, so the fill leaves them open.
         mask: (w, h) => [(g) => {
                 g.moveTo(0, -0.14 * h);
                 g.bezierCurveTo(0.12 * w, -0.34 * h, 0.4 * w, -0.44 * h, 0.5 * w, -0.2 * h);
@@ -7846,8 +7306,7 @@ export function setup(ctx, overrides) {
                 bar(0.01 * w, -0.29 * h, 0.12 * w, -0.46 * h, t),
             ];
         },
-        // Each loop and tail goes the same way round as the knot, so where they
-        // meet stays filled.
+        // Loops and tails wind with the knot, so overlaps stay filled.
         bow: (w, h) => [
             (g) => {
                 g.moveTo(0, 0);
@@ -7886,8 +7345,7 @@ export function setup(ctx, overrides) {
             pts([[-0.42 * w, 0.4 * h], [0.42 * w, 0.4 * h], [0.42 * w, 0.48 * h], [-0.42 * w, 0.48 * h]]),
             pts([[-0.02 * w, -0.26 * h], [0.02 * w, -0.26 * h], [0.02 * w, -0.18 * h], [-0.02 * w, -0.18 * h]]),
         ],
-        // A trunk that leans, and fronds from its top. Every frond goes the same
-        // way round, so where they meet stays filled.
+        // All fronds wind the same way, so overlaps stay filled.
         palm: (w, h) => {
             const tx = -0.08 * w, ty = -0.2 * h;
             const out = [(g) => {
@@ -7937,12 +7395,9 @@ export function setup(ctx, overrides) {
             pts([[-0.38 * w, 0.42 * h], [0.38 * w, 0.42 * h], [0.42 * w, 0.46 * h], [-0.42 * w, 0.46 * h]]),
             pts([[-0.5 * w, 0.46 * h], [0.5 * w, 0.46 * h], [0.5 * w, 0.5 * h], [-0.5 * w, 0.5 * h]]),
         ],
-        // Two branches of leaves around an open middle, with a gap at the top.
         laurel: (w, h) => {
             const out = [];
             for (const side of [-1, 1]) {
-                // Each leaf grows along the branch, turned to the outside and the
-                // inside in turn.
                 for (let i = 0; i < 9; i++) {
                     const t = Math.PI / 2 + side * (0.3 + i * 0.28);
                     const cx = Math.cos(t) * 0.38 * w, cy = Math.sin(t) * 0.38 * h;
@@ -7970,7 +7425,6 @@ export function setup(ctx, overrides) {
                 out.push(box(x, -0.07, x + 0.04, 0));
             return out;
         },
-        // A sunburst of rays over a half circle, from the middle of the bottom.
         fan: (w, h) => {
             const out = [];
             const cy = 0.5 * h, n = 9, gap = 0.04;
@@ -7990,8 +7444,7 @@ export function setup(ctx, overrides) {
             });
             return out;
         },
-        // A ball with a tilted ring. The ring's middle goes the other way round,
-        // so it is open beside the ball.
+        // The ring's middle winds the other way, so it is open.
         planet: (w, h) => [
             oval(0, 0, 0.3 * w, 0.38 * h),
             (g) => {
@@ -8012,8 +7465,7 @@ export function setup(ctx, overrides) {
             out.push(pts([[0.04 * w, -0.5 * h], [0.05 * w, -0.5 * h], [0.05 * w, -0.4 * h], [0.04 * w, -0.4 * h]]));
             return out;
         },
-        // Teeth around the edge, and a hole in the middle that goes the other
-        // way round.
+        // The center hole winds the other way.
         gear: (w, h) => [(g) => {
                 const n = 10;
                 for (let i = 0; i < n; i++) {
@@ -8029,7 +7481,6 @@ export function setup(ctx, overrides) {
                 g.closePath();
             }],
         flame: (w, h) => [flamePath(w, h, 1)],
-        // Two horns that bow out from their bases and turn in at the tips.
         horns: (w, h) => [
             (g) => {
                 g.moveTo(-0.28 * w, 0.5 * h);
@@ -8051,7 +7502,6 @@ export function setup(ctx, overrides) {
             g.quadraticCurveTo(cx, 0.7 * h, cx - 0.2 * w, 0);
             g.closePath();
         }),
-        // Three long slashes, thin at each end.
         claws: (w, h) => [-1, 0, 1].map((i) => {
             const o = i * 0.28;
             return pts([[(-0.15 + o) * w, -0.48 * h], [(0.07 + o) * w, 0], [(0.17 + o) * w, 0.48 * h], [(-0.03 + o) * w, 0]]);
@@ -8079,20 +7529,15 @@ export function setup(ctx, overrides) {
             pts([[0.24 * w, -0.32 * h], [0.33 * w, -0.32 * h], [0.33 * w, 0.5 * h], [0.24 * w, 0.5 * h]]),
             pts([[-0.03 * w, -0.32 * h], [0.03 * w, -0.32 * h], [0.03 * w, -0.18 * h], [-0.03 * w, -0.18 * h]]),
         ],
-        // A wolf sitting with its head thrown back to howl, facing left. It has
-        // a long snout and one ear laid back, fur in a ruff on its chest and a
-        // bushy tail.
-        // The outline runs through the middle of each pair of points, so its
-        // corners are rounded, except at the snout, the ear and the ruff.
+        // A howling wolf facing left. The outline runs through the middle of point
+        // pairs, rounding corners except sharp ones.
         wolf: (w, h) => [smoothOutline(WOLF.map(([x, y, sharp]) => [x * w, y * h, sharp]))],
     };
-    // The wolf's outline, clockwise from the tip of its nose. A 1 marks a
-    // sharp point.
+    // Clockwise from the nose tip. 1 marks a sharp point.
     const WOLF = [
         [-0.45, -0.48, 1], [-0.38, -0.44, 0], [-0.3, -0.39, 0], [-0.25, -0.36, 0], [-0.2, -0.37, 0], [-0.17, -0.41, 0], [-0.1, -0.49, 1], [-0.08, -0.37, 0], [-0.04, -0.3, 0], [0.0, -0.22, 0], [0.06, -0.1, 0], [0.14, 0.02, 0], [0.22, 0.14, 0], [0.3, 0.24, 0], [0.34, 0.34, 0], [0.38, 0.36, 0], [0.45, 0.37, 0], [0.5, 0.42, 1], [0.45, 0.47, 0], [0.36, 0.47, 0], [0.32, 0.5, 0], [0.1, 0.5, 0], [-0.14, 0.5, 0], [-0.22, 0.5, 1], [-0.2, 0.45, 0], [-0.17, 0.3, 0], [-0.18, 0.16, 0], [-0.21, 0.08, 0], [-0.24, 0.02, 1], [-0.21, -0.01, 0], [-0.26, -0.06, 1], [-0.23, -0.09, 0], [-0.28, -0.15, 1], [-0.31, -0.21, 0], [-0.35, -0.28, 0], [-0.43, -0.36, 1], [-0.35, -0.38, 1], [-0.43, -0.43, 0],
     ];
-    // A closed outline through points: a point marked sharp is a corner, and
-    // the others are rounded through the middle of each side.
+    // Sharp points are corners; others are rounded through side midpoints.
     const smoothOutline = (list) => (g) => {
         const n = list.length;
         const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -8110,7 +7555,6 @@ export function setup(ctx, overrides) {
         }
         g.closePath();
     };
-    // An umbrella's canopy: a half circle with a scalloped edge.
     const canopy = (w, h) => (g) => {
         g.moveTo(-0.48 * w, -0.05 * h);
         g.ellipse(0, -0.05 * h, 0.48 * w, 0.4 * h, 0, Math.PI, Math.PI * 2);
@@ -8119,8 +7563,7 @@ export function setup(ctx, overrides) {
             g.quadraticCurveTo(((xs[i - 1] + xs[i]) / 2) * w, -0.14 * h, xs[i] * w, -0.05 * h);
         g.closePath();
     };
-    // A flame: a drop that comes to a point at the top. k shrinks it toward
-    // its base, for the lighter flame inside.
+    // k shrinks the flame toward its base, for the inner flame.
     const flamePath = (w, h, k) => (g) => {
         const b = 0.5 * h;
         const y = (v) => b - (b - v * h) * k;
@@ -8131,21 +7574,17 @@ export function setup(ctx, overrides) {
         g.bezierCurveTo(-0.48 * w * k, y(-0.05), -0.12 * w * k, y(-0.25), 0, y(-0.5));
         g.closePath();
     };
-    // The top of each building in a skyline, as a share of the shape's height
-    // from its middle.
+    // Building tops as a share of height from the middle.
     const SKYLINE = [-0.05, 0.15, -0.3, 0.05, -0.18, 0.25, -0.4, 0.0, -0.12, 0.2, -0.28, 0.1];
-    // Where each piece of confetti sits, as shares of the shape, and how it is
-    // turned. Every other piece is a strip, and the rest are dots.
+    // Positions as shares and turn. Every other piece is a strip, the rest dots.
     const CONFETTI = [[-0.38, -0.34, 0.4], [-0.1, -0.42, -0.7], [0.22, -0.36, 1.1], [0.4, -0.18, 0.2], [-0.28, -0.08, -0.3], [0.04, -0.2, 0.9], [0.3, 0.06, -1.0], [-0.42, 0.16, 0.7], [-0.12, 0.22, -0.2], [0.16, 0.3, 0.5], [0.38, 0.38, -0.6], [-0.3, 0.4, 1.3], [0.0, 0.44, 0.1]];
-    // A small still flame, its tip above x, y.
     const flamePiece = (x, y, r) => (g) => {
         g.moveTo(x, y - r * 2.2);
         g.quadraticCurveTo(x + r * 1.4, y - r * 0.2, x, y + r);
         g.quadraticCurveTo(x - r * 1.4, y - r * 0.2, x, y - r * 2.2);
         g.closePath();
     };
-    // The parts drawn over a shape's fill, such as a face's eyes, nose and
-    // cheeks, a rose's curl, the flames on a cake and a disco ball's tiles.
+    // Details drawn over a shape's fill. FACES are the animal faces.
     const FACES = ['cat', 'dog', 'bunny'];
     function shapeDetails(g, sh, w, h) {
         const k = sh.kind;
@@ -8156,7 +7595,6 @@ export function setup(ctx, overrides) {
         if (FACES.indexOf(k) >= 0) {
             const cy = k === 'bunny' ? 0.18 * h : k === 'dog' ? 0.08 * h : 0.1 * h;
             if (k === 'bunny') {
-                // The inside of the ears.
                 g.fillStyle = 'rgba(255,150,170,0.55)';
                 g.beginPath();
                 oval(-0.14 * w, -0.26 * h, 0.045 * w, 0.15 * h, -0.12)(g);
@@ -8164,7 +7602,6 @@ export function setup(ctx, overrides) {
                 g.fill();
             }
             if (k === 'dog') {
-                // A lighter muzzle.
                 g.fillStyle = 'rgba(255,255,255,0.45)';
                 g.beginPath();
                 oval(0, cy + 0.14 * h, 0.17 * w, 0.12 * h)(g);
@@ -8182,7 +7619,6 @@ export function setup(ctx, overrides) {
             oval(-0.13 * w, cy - 0.02 * h, 0.045 * m, 0.05 * m)(g);
             oval(0.13 * w, cy - 0.02 * h, 0.045 * m, 0.05 * m)(g);
             g.fill();
-            // A small round nose, and a mouth of two short curves.
             g.fillStyle = k === 'dog' ? ink : '#d9777f';
             g.beginPath();
             oval(0, cy + 0.08 * h, 0.045 * w, 0.032 * h)(g);
@@ -8218,7 +7654,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'ornament' || k === 'egg') {
-            // A soft shine.
             g.fillStyle = 'rgba(255,255,255,0.35)';
             g.beginPath();
             oval(-0.15 * w, -0.05 * h, 0.08 * w, 0.14 * h, -0.5)(g);
@@ -8233,7 +7668,6 @@ export function setup(ctx, overrides) {
             g.stroke();
         }
         else if (k === 'diya' || k === 'menorah') {
-            // A small still flame: on the lamp, or on each candle.
             const flame = (x, y, r) => {
                 g.moveTo(x, y - r * 2.2);
                 g.quadraticCurveTo(x + r * 1.4, y - r * 0.2, x, y + r);
@@ -8256,7 +7690,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'cake') {
-            // Frosting along the top of each tier, and a flame on each candle.
             g.fillStyle = 'rgba(255,255,255,0.6)';
             g.beginPath();
             pts([[-0.3 * w, -0.16 * h], [0.3 * w, -0.16 * h], [0.3 * w, -0.1 * h], [-0.3 * w, -0.1 * h]])(g);
@@ -8269,7 +7702,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'gift') {
-            // The ribbon and the bow, lighter than the box.
             g.fillStyle = 'rgba(255,255,255,0.5)';
             g.beginPath();
             pts([[-0.05 * w, -0.22 * h], [0.05 * w, -0.22 * h], [0.05 * w, 0.46 * h], [-0.05 * w, 0.46 * h]])(g);
@@ -8278,8 +7710,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'disco') {
-            // The mirror tiles: lines across and around the ball, a few lit
-            // tiles, and a shine, all inside the ball.
             const cy = 0.04 * h;
             g.beginPath();
             oval(0, cy, 0.44 * w, 0.44 * h)(g);
@@ -8330,7 +7760,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'mushroom') {
-            // A cream stem and white spots on the cap.
             g.fillStyle = '#f3e6cf';
             g.beginPath();
             pts([[-0.14 * w, 0.04 * h], [0.14 * w, 0.04 * h], [0.18 * w, 0.46 * h], [-0.18 * w, 0.46 * h]])(g);
@@ -8362,7 +7791,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'book') {
-            // Lines of words on each page, and the fold between them.
             g.strokeStyle = 'rgba(0,0,0,0.18)';
             g.lineWidth = Math.max(1, 0.015 * m);
             g.lineCap = 'round';
@@ -8392,7 +7820,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'palm') {
-            // Coconuts under the fronds.
             g.fillStyle = '#6b4423';
             g.beginPath();
             oval(-0.1 * w, -0.16 * h, 0.035 * m, 0.035 * m)(g);
@@ -8400,7 +7827,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'umbrella') {
-            // White panels on the canopy.
             g.save();
             g.beginPath();
             canopy(w, h)(g);
@@ -8428,7 +7854,6 @@ export function setup(ctx, overrides) {
             g.stroke();
         }
         else if (k === 'waves') {
-            // Foam along each crest.
             g.strokeStyle = 'rgba(255,255,255,0.6)';
             g.lineWidth = Math.max(1, 0.03 * h);
             g.lineCap = 'round';
@@ -8444,7 +7869,6 @@ export function setup(ctx, overrides) {
             g.stroke();
         }
         else if (k === 'column') {
-            // Grooves down the shaft.
             g.strokeStyle = 'rgba(0,0,0,0.16)';
             g.lineWidth = Math.max(1, 0.03 * w);
             g.beginPath();
@@ -8468,7 +7892,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'planet') {
-            // Bands on the ball, and the near half of the ring lit.
             g.save();
             g.beginPath();
             oval(0, 0, 0.3 * w, 0.38 * h)(g);
@@ -8495,7 +7918,7 @@ export function setup(ctx, overrides) {
             g.restore();
         }
         else if (k === 'skyline') {
-            // Lit windows, the same ones every frame.
+            // The same lit windows every frame.
             g.fillStyle = sh.ink ? hexOr(sh.ink, '#ffe7a3') : 'rgba(255,231,163,0.8)';
             g.beginPath();
             const n = SKYLINE.length;
@@ -8513,7 +7936,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'laurel') {
-            // The stem along each branch, in the leaves' own color.
             g.strokeStyle = hexOr(sh.fill, shapeInk(k));
             g.lineWidth = Math.max(1, 0.018 * m);
             g.lineCap = 'round';
@@ -8537,7 +7959,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'eyes') {
-            // A narrow dark pupil in each eye.
             g.fillStyle = 'rgba(0,0,0,0.75)';
             g.beginPath();
             oval(-0.26 * w, 0, 0.025 * w, 0.3 * h)(g);
@@ -8545,7 +7966,6 @@ export function setup(ctx, overrides) {
             g.fill();
         }
         else if (k === 'katana') {
-            // A dark wrapped handle, a gold guard, and a light edge on the blade.
             g.fillStyle = '#2a1a1a';
             g.beginPath();
             pts([[-0.5 * w, -0.06 * h], [-0.24 * w, -0.06 * h], [-0.24 * w, 0.06 * h], [-0.5 * w, 0.06 * h]])(g);
@@ -8600,12 +8020,10 @@ export function setup(ctx, overrides) {
         }
         g.restore();
     }
-    // A shape's own color, used while its color is empty: a warm white for
-    // words, a muted purple for every other shape.
+    // Used while a shape's color is empty.
     const shapeInk = (kind) => (kind === 'text' ? STORY_INK : '#5b4a8a');
-    // The shapes of a design, back to front. Sizes are in pixels of a
-    // 1080-pixel frame, so a shape keeps its own shape in every shape of
-    // video, and places are shares of the frame, so it stays in it.
+    // Back to front. Sizes in pixels of a 1080-pixel frame, so shapes keep their
+    // form in any aspect; positions are frame shares.
     function drawShapes(g, W, H, shapes, font) {
         const u = Math.min(W, H) / 1080;
         for (const sh of shapes) {
@@ -8620,7 +8038,7 @@ export function setup(ctx, overrides) {
             const fill = hexOr(sh.fill, shapeInk(sh.kind));
             g.fillStyle = fillOf(g, sh.grad || 'none', [fill].concat(sh.stops || []), sh.dir || 'down', -w / 2, -h / 2, w / 2, h / 2);
             if (sh.kind === 'text') {
-                // The words fill the box: as large as fits its height and width.
+                // As large as fits the box.
                 const text = String(sh.text || '').trim();
                 if (text) {
                     let size = Math.max(4, h * 0.8);
@@ -8636,7 +8054,6 @@ export function setup(ctx, overrides) {
             }
             else {
                 if (sh.kind === 'stripes') {
-                    // Bands of its colors, one after another, across or down.
                     const cols = [fill].concat(sh.stops || []);
                     const down = sh.dir !== 'right';
                     cols.forEach((c, i) => {
@@ -8648,8 +8065,7 @@ export function setup(ctx, overrides) {
                     });
                 }
                 else if (sh.kind === 'broken') {
-                    // Two halves of a heart, split along a zigzag and moved apart a
-                    // little, so the crack shows whatever is behind.
+                    // A heart split along a zigzag, so the crack shows what is behind.
                     const zig = [[0.02 * w, -0.6 * h], [0.02 * w, -0.4 * h], [-0.06 * w, -0.15 * h], [0.06 * w, 0.02 * h], [-0.05 * w, 0.2 * h], [0.02 * w, 0.6 * h]];
                     for (const side of [-1, 1]) {
                         g.save();
@@ -8672,11 +8088,9 @@ export function setup(ctx, overrides) {
                 }
                 if (sh.kind in SHAPE_PARTS)
                     shapeDetails(g, sh, w, h);
-                // An outline of its own, drawn over the fill.
                 const lw = Math.min(40, Math.max(0, numOr(sh.lineW, 0)));
                 if (lw > 0) {
-                    // The details leave their own path behind, and stripes are filled
-                    // with no path, so the shape's outline is made again first.
+                    // Details and stripes replace the path, so the outline is rebuilt.
                     if (sh.kind in SHAPE_PARTS || sh.kind === 'stripes')
                         shapePath(g, sh, w, h);
                     g.lineWidth = lw * u;
@@ -8688,16 +8102,14 @@ export function setup(ctx, overrides) {
             g.restore();
         }
     }
-    // Each mood picture, by person and feeling, fetched from the account the
-    // first time a video uses it.
+    // Mood pictures by person and feeling, fetched on first use.
     const moodPics = new Map();
     function moodPicture(member, feeling) {
         const key = member + ':' + feeling;
         let ask = moodPics.get(key);
         if (!ask) {
             ask = rpc({ type: 'mood_pic_get', member, feeling }, 15000).then((r) => {
-                // A read that failed is asked again next time, and the main
-                // picture is used until then.
+                // A failed read is asked again; the main picture is used meanwhile.
                 if (r && r.error) {
                     moodPics.delete(key);
                     log(String(r.error) + ' The main picture is used.', 'bad');
@@ -8713,38 +8125,28 @@ export function setup(ctx, overrides) {
         }
         return ask;
     }
-    // How long one scene's background takes to give way to the next.
+    // The scene background cross-fade time.
     const SCENE_FADE_S = 1;
-    // only, when set, draws that one background behind the whole video, for
-    // the preview while it is being changed.
-    // fixed, when given, is the scenes' timeline, for the example clip.
-    // A stage is built in two steps. stageAssets reads everything that has
-    // to be waited for: fonts, pictures and watermark pictures. stageNow then
-    // builds the stage at once from what was read, with nothing to wait for,
-    // so the settings cannot change while it is built.
-    // scale draws the stage smaller than the video, for the preview: every
-    // size in a frame is drawn in proportion to the frame, so a smaller stage
-    // draws the same frame with fewer pixels.
+    // only draws one background behind the whole video, for previewing it. fixed
+    // is the scene timeline for the example clip. stageAssets awaits fonts and
+    // pictures, then stageNow builds with no awaits, so settings cannot change
+    // mid-build. scale draws the preview smaller with proportional sizes.
     async function videoStage(parts, sh = null, only = '', fixed = null, scale = 1) {
         const held = await stageAssets(parts, sh, only, fixed);
         return stageNow(parts, sh, only, fixed, scale, held);
     }
-    // The preview's size: as many pixels as the screen shows it with, at the
-    // screen's pixel ratio, so it is sharp, and no more, so it plays smoothly
-    // on a phone. In steps of a quarter. It is worked out once each time the
-    // workspace opens, so every frame in one visit is drawn at the same size
-    // and a change can be compared with the frame before it.
+    // The preview scale: screen pixels at the device ratio, no more, in quarter
+    // steps, fixed per workspace visit so frames compare.
     let keptScale = 0;
     function previewScale() {
-        // The browser checks can draw the preview at full size, so a check
-        // that counts pixels reads the same frame as a saved video.
+        // Lets browser checks draw the preview at full size.
         if (typeof opts.previewScale === 'number')
             return opts.previewScale;
         if (keptScale && ws)
             return keptScale;
         try {
             const box = (ws && ws.box.querySelector('[data-af-ws-stage]'));
-            // Before the workspace is laid out, the window's width stands in.
+            // The window width stands in before layout.
             const wide = (box && box.getBoundingClientRect().width) || window.innerWidth;
             if (!wide)
                 return 1;
@@ -8758,8 +8160,8 @@ export function setup(ctx, overrides) {
             return 1;
         }
     }
-    // The scenes, with the time each starts: the start of its first part in
-    // the video. A scene with no part in the video is left out.
+    // Scene start times from each scene's first part in the video. Scenes with
+    // none are left out.
     function stageScenes(parts, sh, only, fixed) {
         const dflt = backDefault().id;
         const times = [];
@@ -8785,8 +8187,7 @@ export function setup(ctx, overrides) {
             times.splice(0, times.length, ...fixed.map((x) => ({ ...x })));
         if (only && backList().some((b) => b.id === only))
             times.splice(0, times.length, { t: 0, id: only });
-        // While a template is tried, every scene shows the template's own
-        // background, so the try shows the template alone.
+        // A tried template shows its own background on every scene.
         if (trying)
             times.splice(0, times.length, { t: 0, id: dflt });
         if (!times.length)
@@ -8795,10 +8196,7 @@ export function setup(ctx, overrides) {
         const used = Array.from(new Set(times.map((x) => x.id)));
         return { times, backs: used.map((id) => backList().find((b) => b.id === id) || backDefault()), sky };
     }
-    // The fonts a look draws with, ready before a frame is drawn, so the
-    // first frame is not drawn in a stand-in font. A font of your own is
-    // read from the account. A built-in one may be a web font the page has
-    // not loaded yet.
+    // Loads the fonts before drawing, so the first frame has no stand-in font.
     async function fontsReady(choices) {
         if (choices.some((f) => /^own:/.test(f))) {
             await loadOwnFonts().catch(() => { });
@@ -8819,15 +8217,13 @@ export function setup(ctx, overrides) {
     function stageFonts() {
         return [String(S.videoFont), nameFontChoice(), String(S.videoBylineFont || S.videoFont || 'book')].concat(marksNow().map((m) => String(m.font || '')).filter(Boolean));
     }
-    // Reads every picture a stage needs, and gives them back. The stage is
-    // built from these, not from the shared cache, since many builds at once,
-    // such as templates pressed one after another, can push a picture out of
-    // the cache before the newest build uses it.
+    // Returned directly, since many builds can push a picture out of the shared
+    // cache before use.
     async function stageAssets(parts, sh, only, fixed) {
         const held = new Map();
         await fontsReady(stageFonts());
         const { backs } = stageScenes(parts, sh, only, fixed);
-        // A picture that cannot be read is said, and the plain color is used.
+        // An unreadable picture is reported and the plain color used.
         let wallMiss = '';
         for (const bk of backs)
             if (bk.kind === 'picture') {
@@ -8847,7 +8243,6 @@ export function setup(ctx, overrides) {
             if (!keepLine)
                 keepWrong('The background picture for this scene could not be read, so the video uses the plain color.');
         }
-        // A picture for the feeling of each line, for a person who has one.
         if (S.videoPics !== false && S.videoMoodPics !== false)
             for (const p of parts) {
                 const mem = p.member ? (S.cast || []).find((m) => String(m.id) === p.member) : null;
@@ -8896,9 +8291,7 @@ export function setup(ctx, overrides) {
         };
         for (const bk of backs)
             paintBack(st, bk, layers.get(bk.id));
-        // How each shape mask the look uses covers this frame, worked out now,
-        // so the first frame that uses one does not stop a recording to work
-        // it out.
+        // Mask coverage is computed now so a recording does not stall.
         try {
             for (const pl of ANIM_PLACES) {
                 const u = animFor(pl.id);
@@ -8922,9 +8315,8 @@ export function setup(ctx, overrides) {
         pairUp(st, parts);
         return st;
     }
-    // Two speakers on screen. Within a scene, the people who speak are kept in
-    // the order they first spoke. While there are two, both are shown. A
-    // third person, or a new scene, starts again from the one speaking.
+    // Within a scene both of two speakers show in first-spoken order. A third
+    // person or a new scene starts again from the speaker.
     function pairUp(st, parts) {
         let recent = [];
         let scene = -1;
@@ -8950,7 +8342,6 @@ export function setup(ctx, overrides) {
             p.pair = both && (p.kind === 'line') ? { a: recent[0], b: recent[1], speaking: p.narration ? -1 : recent.findIndex((f) => f.name === p.name) } : null;
         }
     }
-    // Text cut to a width, with an ellipsis.
     function fitText(g, text, max) {
         if (g.measureText(text).width <= max)
             return text;
@@ -8959,8 +8350,7 @@ export function setup(ctx, overrides) {
             s = s.slice(0, -1);
         return s.trimEnd() + '…';
     }
-    // A word hidden by the censor: a black bar, or the word blurred or in
-    // pixels, as the reader picked. Each covers the whole word.
+    // Covers a censored word with a bar, blur or pixels.
     let coverCanvas = null;
     let coverTiny = null;
     function coverWord(g, text, x, base, size, ink, alpha) {
@@ -8984,7 +8374,6 @@ export function setup(ctx, overrides) {
             c.fillStyle = ink;
             c.textBaseline = 'alphabetic';
             c.fillText(text, pad, base - top + pad);
-            // Drawn small, then stretched: in blocks for pixels, smoothed for blur.
             const f = pixels ? 1 / Math.max(4, size / 7) : 1 / Math.max(6, size / 5);
             const sw = Math.max(1, Math.round(cw * f));
             const sh2 = Math.max(1, Math.round(chh * f));
@@ -9011,17 +8400,14 @@ export function setup(ctx, overrides) {
         }
         g.restore();
     }
-    // One part: who says it and the words, drawn on g with the alpha given.
-    // dx and dy move it, for a transition.
-    // The shadow behind the words, sound captions included, or behind the
-    // names. Each has its own switch, color, darkness, softness and distance,
-    // in pixels of a 1080-pixel frame. Off draws no shadow.
+    // Draws who speaks and the words, moved by dx, dy.
+    // setShadow draws the shadow of the words (and captions), names or byline,
+    // each with its own settings in pixels of a 1080-pixel frame.
     function setShadow(g, which, u) {
         const k = 'video' + which + 'Shadow';
         setShadowOf(g, { on: S[k], ink: S[k + 'Ink'], dark: S[k + 'Dark'], soft: S[k + 'Soft'], far: S[k + 'Far'] }, u);
     }
-    // A shadow from its values: off draws none. The defaults are the soft
-    // dark shadow the words always had.
+    // Defaults are a soft dark shadow. Off draws none.
     function setShadowOf(g, v, u) {
         if (v.on === false) {
             g.shadowColor = 'transparent';
@@ -9034,9 +8420,8 @@ export function setup(ctx, overrides) {
         g.shadowOffsetX = 0;
         g.shadowOffsetY = Math.min(20, Math.max(0, numOr(v.far, 2))) * u;
     }
-    // A fill over a box: one color, or a linear or radial gradient through
-    // two to six colors, spread evenly. A radial one runs from the middle of
-    // the box to its corners.
+    // One color, or a gradient of two to six. A radial one runs from the middle
+    // to the corners.
     function fillOf(g, kind, colors, dir, x0, y0, x1, y1) {
         const list = colors.filter((c) => /^#[0-9a-f]{6}$/i.test(String(c || ''))).slice(0, 6);
         if ((kind !== 'linear' && kind !== 'radial') || list.length < 2)
@@ -9057,13 +8442,9 @@ export function setup(ctx, overrides) {
         list.forEach((c, i) => grad.addColorStop(i / (list.length - 1), c));
         return grad;
     }
-    // A text fill from the settings: the first color, then the stops.
     const textFill = (g, which, first, x0, y0, x1, y1) => fillOf(g, String(S['video' + which + 'Fill'] || 'solid'), [first].concat(Array.isArray(S['video' + which + 'Stops']) ? S['video' + which + 'Stops'] : []), String(S['video' + which + 'Dir'] || 'down'), x0, y0, x1, y1);
-    // One picture, in its circle or rounded square, with its ring, at x (its
-    // middle) and top. It keeps the soft dark shadow it always had.
-    // q is how quiet the person is, from 0 while they speak to 1 while the
-    // other one speaks. How the quiet one looks is a setting: faded toward
-    // the background, darkened, a little smaller, or no change.
+    // One picture with its ring, x at its middle. q is quietness from 0
+    // (speaking) to 1, shown as the quiet setting says.
     let quietTmp = null;
     function drawPicture(g, st, f, x, top, a, q = 0) {
         const pic = S.videoPics !== false && f.picture ? st.pics.get(f.picture) : undefined;
@@ -9079,8 +8460,7 @@ export function setup(ctx, overrides) {
         if (how === 'smaller')
             top += (full - PIC) / 2;
         if ((how === 'fade' || how === 'smaller') && strong > 0.001) {
-            // Drawn whole on a canvas of its own, then laid over at a lower
-            // strength, so it blends into what is behind it and never goes dark.
+            // Drawn whole on its own canvas, then faded, so it never goes dark.
             const pad = Math.ceil(24 * u + 6);
             const side = PIC + pad * 2;
             if (!quietTmp)
@@ -9101,7 +8481,7 @@ export function setup(ctx, overrides) {
         }
         drawPictureAt(g, st, f, pic, x, top, PIC, a);
     }
-    // Whether a loaded picture has see-through parts, worked out once for each.
+    // Cached per picture.
     const seeThroughPics = new WeakMap();
     function picSeeThrough(pic) {
         if (!pic || typeof pic !== 'object')
@@ -9129,8 +8509,7 @@ export function setup(ctx, overrides) {
         const ink = hexOr(S.videoInk, STORY_INK);
         const ring = S.videoNameColor === 'words' ? ink : videoHex(f.who, f.member);
         const shape = S.videoPicShape;
-        // The picture's outline: a circle, a rounded square, a square, or an
-        // arch, round on top and flat at the bottom like a window.
+        // Circle, rounded square, square or arch.
         const pathPic = () => {
             g.beginPath();
             const rr = g.roundRect ? (r) => g.roundRect(x - PIC / 2, top, PIC, PIC, r) : () => g.rect(x - PIC / 2, top, PIC, PIC);
@@ -9150,8 +8529,7 @@ export function setup(ctx, overrides) {
         g.shadowOffsetX = 0;
         g.shadowOffsetY = 2 * u;
         pathPic();
-        // The black circle casts the shadow. A picture with see-through parts has
-        // none under it, so the video shows through those parts.
+        // A see-through picture casts no shadow, so the video shows through it.
         if (!picSeeThrough(pic)) {
             g.fillStyle = '#000';
             g.fill();
@@ -9172,16 +8550,15 @@ export function setup(ctx, overrides) {
             g.restore();
         }
     }
-    // what: all draws everything, text leaves out the pictures, and faces
-    // draws nothing and answers where the pictures go.
+    // what: all, text (no pictures) or faces (draws nothing, returns picture
+    // places).
     function drawPart(g, st, p, local, alpha, dx, dy, what = 'all') {
         const W = st.w;
         const H = st.h;
         const u = Math.min(W, H) / 1080;
         const ink = hexOr(S.videoInk, STORY_INK);
         const font = st.font;
-        // The words and captions move together. The pictures and names move
-        // on their own, from their place over the words.
+        // Words and captions move together; pictures and names move on their own.
         dx += W * moveOf('videoWordsX');
         dy += H * moveOf('videoWordsY');
         const pdx = W * moveOf('videoPicX');
@@ -9193,16 +8570,13 @@ export function setup(ctx, overrides) {
         const scale = Math.min(160, Math.max(60, Number(S.videoSize) || 100)) / 100;
         const lower = S.videoPlace === 'lower';
         if (p.kind === 'sound') {
-            // A sound has no pictures, so asked only where they go, it draws
-            // nothing. Its caption is drawn with the words, by the transition.
+            // A sound has no pictures; its caption is drawn with the words.
             if (S.videoCaptions === false || what === 'faces') {
                 g.restore();
                 return [];
             }
             const size = Math.round(44 * u * scale);
             g.font = 'italic 400 ' + size + 'px ' + font;
-            // Captions have a color of their own, which is the words' color
-            // until one is picked.
             const capInk = hexOr(S.videoCaptionInk, ink);
             const words = p.words.slice();
             if (words.length) {
@@ -9214,7 +8588,6 @@ export function setup(ctx, overrides) {
             const lineW = Math.min(MAX_W, widths.reduce((a, b) => a + b, 0) + space * (words.length - 1));
             let x = W / 2 - lineW / 2 + dx;
             const y = (lower ? H * 0.8 : H / 2) + dy;
-            // The gradient spans the whole caption, so each word is part of it.
             const capFill = textFill(g, 'Cap', capInk, x, y - size, x + lineW, y + size * 0.25);
             words.forEach((wd, n) => {
                 if (p.hidden[n])
@@ -9234,8 +8607,7 @@ export function setup(ctx, overrides) {
             words[0] = '“' + words[0];
             words[words.length - 1] = words[words.length - 1] + '”';
         }
-        // The largest size at which the line fits in seven rows. A longer line
-        // is shown seven rows at a time, moving on as the words are said.
+        // A longer line shows seven rows at a time, advancing as words are said.
         const ROWS = 7;
         let size = Math.round(56 * u * scale);
         let rows = [];
@@ -9277,8 +8649,7 @@ export function setup(ctx, overrides) {
         const nameScale = Math.min(160, Math.max(60, numOr(S.videoNameSize, 100))) / 100;
         const nameSize = Math.round(28 * u * nameScale);
         const names = S.videoNames !== false;
-        // Two people side by side need room for both pictures and a gap. With
-        // too little, as in a narrow video with large pictures, one is shown.
+        // With too little width, one picture shows instead of a pair.
         const PAIR_GAP = Math.round(90 * u);
         const pairFits = 2 * PIC + PAIR_GAP <= MAX_W;
         const headOf = (h) => (h && h.kind === 'pair' && pairFits ? h : h && h.kind === 'one' ? h : { kind: 'one', face: { name: p.name, who: p.who, picture: p.narration ? '' : p.picture, member: p.member } });
@@ -9293,14 +8664,9 @@ export function setup(ctx, overrides) {
         const mid = lower ? H * 0.72 : H * 0.52;
         let y = Math.max(90 * u, Math.min(H - 60 * u - block, Math.round(mid - block / 2))) + dy;
         const cx = W / 2 + dx;
-        // Each face above the words, with its place and strength. In a pair,
-        // the one speaking is at full strength, the other a little dimmer, and
-        // both are a little dimmer during narration between their lines.
         const places = [];
         if (now.kind === 'pair') {
             const off = PIC / 2 + PAIR_GAP / 2;
-            // How quiet each is: 0 while speaking, a little during narration
-            // between their lines, and fully while the other speaks.
             const quietOf = (n) => (now.speaking === n ? 0 : now.speaking < 0 ? 0.45 : 1);
             places.push({ face: now.a, x: cx - off + pdx, top: y + pdy, a: alpha, q: quietOf(0) });
             places.push({ face: now.b, x: cx + off + pdx, top: y + pdy, a: alpha, q: quietOf(1) });
@@ -9311,11 +8677,9 @@ export function setup(ctx, overrides) {
             g.restore();
             return places;
         }
-        // The pictures, unless a transition draws them on their own.
         if (what === 'all')
             for (const f of places)
                 drawPicture(g, st, f.face, f.x, f.top, f.a, f.q || 0);
-        // The names, under the pictures, or alone with none.
         if (names) {
             const maxName = now.kind === 'pair' ? PIC + PAIR_GAP - 12 * u : MAX_W;
             const shownNames = now.kind === 'pair' ? places : !p.narration && now.face.name ? [{ face: now.face, x: cx + pdx, top: y + pdy, a: alpha }] : [];
@@ -9335,8 +8699,8 @@ export function setup(ctx, overrides) {
                 let nx = f.x - full / 2;
                 const base = f.top + picH + nameSize;
                 g.fillStyle = textFill(g, 'Name', ring, nx, base - nameSize, nx + full, base + nameSize * 0.25);
-                // A name with a hidden word in it is covered whole.
-                // Checked on the whole name, since a long one is cut short to fit.
+                // A name with a hidden word is covered whole, checked before it is cut
+                // to fit.
                 if (hiddenWords(f.face.name.split(/\s+/), hiddenList()).some(Boolean))
                     coverWord(g, label, nx, base, nameSize, ring, f.a);
                 else
@@ -9351,8 +8715,6 @@ export function setup(ctx, overrides) {
         g.font = '400 ' + size + 'px ' + font;
         const sp = space();
         const mode = S.videoWords || 'light';
-        // A box behind the words, as wide as the longest row or as wide as the
-        // words can go.
         if (S.videoBox && shown.length) {
             const pad = Math.round(32 * u);
             const widest = Math.max(...shown.map((row) => row.reduce((n, k) => n + g.measureText(words[k]).width, 0) + sp * (row.length - 1)));
@@ -9373,9 +8735,8 @@ export function setup(ctx, overrides) {
             g.fill();
             g.restore();
         }
-        // Typewriter and Word by word, while the line comes in with one, show
-        // the letters or the words so far. An animation picked for Words moves
-        // each word in as it is said.
+        // Typewriter and Word by word show a partial line. A Words animation moves
+        // each word in as said.
         const rev = textReveal;
         const startChar = [];
         let totalChars = 0;
@@ -9390,12 +8751,10 @@ export function setup(ctx, overrides) {
             const rowW = ws.reduce((a, b) => a + b, 0) + sp * (row.length - 1);
             let x = cx - rowW / 2;
             const base = y + (r + 1) * lineH - Math.round(lineH * 0.3);
-            // The gradient spans the whole line, so every word reads the same way.
             const rowFill = textFill(g, 'Word', ink, x, base - size, x + rowW, base + size * 0.25);
             row.forEach((k, n) => {
                 let text = words[k];
-                // The letter or word a reveal is partway through fades in, so the
-                // reveal does not jump a whole letter or word at a time.
+                // The partial letter or word fades in.
                 let tail = '';
                 let tailA = 0;
                 let wordA = 1;
@@ -9457,8 +8816,7 @@ export function setup(ctx, overrides) {
                     x += ws[n] + sp;
                     return;
                 }
-                // How far a word is into its fade, from 0 when it is said to 1 a
-                // moment later. Only Fade in and Blur in use it.
+                // Word fade progress, 0 to 1, for Fade in and Blur in.
                 const into = on ? Math.min(1, Math.max(0, (local - (p.times[k] || 0)) / WORD_IN_S)) : 0;
                 const since = on ? local - (p.times[k] || 0) : -1;
                 const a = wordA * alpha * wordShown(mode, since);
@@ -9480,7 +8838,6 @@ export function setup(ctx, overrides) {
                 x += ws[n] + sp;
             });
         });
-        // Blinking cursor: a bar after the last letter shown, while it is on.
         const cr = caret;
         if (cr && rev && rev.cursor) {
             const caret = cr;
@@ -9492,13 +8849,10 @@ export function setup(ctx, overrides) {
         return [];
     }
     const ease = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
-    // How blurred a word starts with Blur in, in pixels at 1080 high. It
-    // comes in over WORD_IN_S.
+    // Blur in's starting blur, in pixels at 1080 high.
     const WORD_BLUR = 14;
-    // A word drawn blurred by r pixels. It is drawn small on a canvas of its
-    // own and stretched back to size, which softens it as a blur does. A
-    // canvas blur filter on the whole frame for each word is too slow to
-    // play smoothly, and some browsers have none.
+    // Blurs by drawing small and stretching, since a canvas filter per word is
+    // too slow and not in every browser.
     let wordTmp = null;
     function blurWord(g, word, x, base, ink, a, r) {
         g.save();
@@ -9548,7 +8902,7 @@ export function setup(ctx, overrides) {
     function videoNotes() {
         return (Array.isArray(S.videoNotes) ? S.videoNotes : []).filter((n) => n && String(n.text || '').trim());
     }
-    // When a note shows, in seconds of the video, title included.
+    // Seconds of video, title included.
     function noteSpan(n, intro, total, fadeOut) {
         const end = intro + total + fadeOut;
         if (n.when === 'start')
@@ -9586,7 +8940,7 @@ export function setup(ctx, overrides) {
             const alpha = Math.max(0, Math.min(1, a > 0 ? (t - a) / 0.4 : 1, (b - t) / 0.4));
             if (alpha <= 0)
                 continue;
-            // Wrapped to the box, five rows at most.
+            // Five rows at most.
             const words = String(n.text).trim().split(/\s+/);
             const space = g.measureText(' ').width;
             const rows = [[]];
@@ -9639,9 +8993,9 @@ export function setup(ctx, overrides) {
         }
         g.restore();
     }
-    // One frame. t counts from the start of the video, title included.
-    // The title card: the title, a short rule under it, and the line under
-    // the title. a is its strength, and dx and dy move it, for a transition.
+    // One frame; t includes the title.
+    // drawTitle draws the title card: title, rule and byline, at strength a,
+    // moved by dx, dy.
     function drawTitle(g, st, title, a, dx, dy) {
         if (!title || a <= 0)
             return;
@@ -9655,9 +9009,7 @@ export function setup(ctx, overrides) {
         g.textBaseline = 'alphabetic';
         g.shadowColor = 'rgba(0,0,0,0.65)';
         g.shadowBlur = 18 * u;
-        // The title's own color, or the words' color until one is picked.
         const ink = hexOr(S.videoTitleInk, hexOr(S.videoInk, STORY_INK));
-        // Where the title sits: its baseline, and the side it lines up on.
         const place = S.videoTitlePlace === 'top' || S.videoTitlePlace === 'bottom' ? S.videoTitlePlace : 'middle';
         const align = S.videoTitleAlign === 'left' || S.videoTitleAlign === 'right' ? S.videoTitleAlign : 'center';
         const cy = (place === 'top' ? Math.max(H * 0.2, 200 * u) : place === 'bottom' ? Math.min(H * 0.8, H - 200 * u) : H / 2) + H * moveOf('videoTitleY');
@@ -9668,15 +9020,13 @@ export function setup(ctx, overrides) {
         const ws = words.map((wd) => g.measureText(wd).width);
         const tw = ws.reduce((p, q) => p + q, 0) + sp * (words.length - 1);
         let x = (align === 'left' ? 140 * u : align === 'right' ? W - 140 * u - tw : W / 2 - tw / 2) + W * moveOf('videoTitleX');
-        // The middle of the title, where the lines under and above it center.
         const cx = x + tw / 2;
         const lx = align === 'left' ? x : align === 'right' ? x + tw - 120 * u : cx - 60 * u;
         const x0 = x;
         const x1 = x + tw;
         const fill = textFill(g, 'Title', ink, x0, cy - size, x1, cy + size * 0.25);
         const style = titleStyle();
-        // A box behind the title is drawn first, in a shade that stands apart
-        // from the title's own color, with a thin edge in that color.
+        // A box behind the title, in a shade that contrasts with its color.
         if (style === 'box' || style === 'frame') {
             g.save();
             g.shadowColor = 'transparent';
@@ -9697,8 +9047,7 @@ export function setup(ctx, overrides) {
             g.stroke();
             g.restore();
         }
-        // Typewriter and Word by word show the title a part at a time, and the
-        // line under it once the title is all shown.
+        // The byline shows once the title is fully revealed.
         const rev = textReveal;
         const allChars = words.reduce((n, w) => n + w.length, 0);
         let before = 0;
@@ -9706,7 +9055,6 @@ export function setup(ctx, overrides) {
             let text = wd;
             const from = before;
             before += wd.length;
-            // The letter or word a reveal is partway through fades in.
             let tail = '';
             let tailA = 0;
             let wordA = 1;
@@ -9743,7 +9091,6 @@ export function setup(ctx, overrides) {
         g.shadowColor = 'transparent';
         g.globalAlpha = a * 0.55;
         g.fillStyle = fill;
-        // The lines drawn with the title, as Title style picks.
         if (style === 'line' || style === 'both')
             g.fillRect(lx, cy + 34 * u, 120 * u, 2 * u);
         if (style === 'both')
@@ -9753,8 +9100,6 @@ export function setup(ctx, overrides) {
             g.fillRect(x0 - 28 * u - 90 * u, mid, 90 * u, 2 * u);
             g.fillRect(x1 + 28 * u, mid, 90 * u, 2 * u);
         }
-        // The line under the title, smaller, in its font and with its
-        // shadow, in its own color or the title's.
         const by = String(S.videoByline || '').trim();
         if (by) {
             const bySize = Math.round(34 * u);
@@ -9781,20 +9126,16 @@ export function setup(ctx, overrides) {
         g.globalAlpha = 1;
         st.from = -intro;
         st.to = total + fadeOut;
-        // An animation picked for the opening or the ending moves the frame, so
-        // the frame is drawn on a layer of its own first. Around it shows what
-        // Behind the opening and Behind the ending pick: the background, which
-        // then stays still while only what is on it comes in or goes; a darker
-        // shade of the background; or black. The short fades with no animation
-        // picked use the same choice.
+        // An animation on the opening or ending moves the frame, so it is drawn on
+        // its own layer. Around it shows the background, a darker shade or black,
+        // as picked, also for the plain fades.
         const ou = animFor('open');
         const eu = animFor('end');
         const kOpen = ou ? (ou.secs > 0 ? (t - ou.delay) / ou.secs : 1) : 1;
         const kEnd = eu && fadeOut > 0 ? (t - (intro + total)) / fadeOut : 0;
         const opening = !!ou && kOpen < 1;
         const ending = !opening && !!eu && kEnd > 0;
-        // The opening fade lies over the start, the title or the first line,
-        // rather than adding time before it.
+        // The opening fade overlays the start without adding time.
         const fadeInSecs = Math.min(5, Math.max(0, numOr(S.videoFadeIn, 0.6)));
         const fadeIn = ou || fadeInSecs <= 0 ? 0 : Math.max(0, 1 - t / fadeInSecs);
         const fadeEnd = !eu && fadeOut > 0 ? Math.max(0, Math.min(1, (t - (intro + total)) / fadeOut)) : 0;
@@ -9841,20 +9182,15 @@ export function setup(ctx, overrides) {
             g.fillStyle = around === 'black' ? '#000' : shadeOf(st, atStart);
             g.fillRect(0, 0, W, H);
         }
-        // Stickers over everything but the watermarks, then the watermarks,
-        // which go over everything else, the fades included.
+        // Watermarks go over everything, fades included.
         drawStickers(g, st, t, intro, total, fadeOut, 'top');
         drawMarks(g, st, t, intro, total, fadeOut, false);
         g.restore();
     }
-    // What shows around the opening or the ending. Anything else is a
-    // darker shade of the background, the default, so the shape of an
-    // animation such as Through a star shows as it opens.
+    // Defaults to shade, so the animation's shape shows.
     const aroundChoice = (v) => (v === 'back' || v === 'black' ? v : 'shade');
-    // A darker shade of the first scene's background, for the opening, or of
-    // the last one's, for the ending, read once from its drawing. A light
-    // background is darkened a little, a dark one to under half, so the edge
-    // of an animation's shape shows on it, and neither to black.
+    // A darker shade of the first or last scene's background, never black, so a
+    // shape's edge shows.
     function shadeOf(st, first) {
         const keep = first ? 'shadeFirst' : 'shadeLast';
         const kept = st[keep];
@@ -9889,15 +9225,11 @@ export function setup(ctx, overrides) {
         st[keep] = out;
         return out;
     }
-    // While a sticker is dragged on the preview, the moment shown does not
-    // change, so the background and the weather are drawn once into a layer
-    // of their own, and each frame draws that layer. A moving picture is the
-    // costliest part of a frame. Drawn over each other in the normal way, the
-    // result is the same.
+    // While a sticker is dragged the moment is fixed, so the background and
+    // weather are cached in a layer, since a moving picture is costly.
     let holdBackOn = false;
     let heldBack = null;
-    // Everything in a frame under the fades: the background, the stickers
-    // and watermark behind the words, the title or the line, and the notes.
+    // Everything under the fades.
     function frameBody(g, t, parts, total, st, title, intro, fadeOut, noBack = false) {
         if (!holdBackOn)
             heldBack = null;
@@ -9908,7 +9240,7 @@ export function setup(ctx, overrides) {
             drawSky(cg, st, t - intro);
             heldBack = { st, t, c };
         }
-        // With noBack, videoFrame draws the background under this layer.
+        // With noBack, videoFrame draws the background.
         if (!noBack) {
             if (heldBack)
                 g.drawImage(heldBack.c, 0, 0);
@@ -9917,14 +9249,11 @@ export function setup(ctx, overrides) {
                 drawSky(g, st, t - intro);
             }
         }
-        // Stickers behind the words, then a watermark in the middle, which is
-        // drawn under the words, so it never covers them.
+        // A middle watermark goes under the words.
         drawStickers(g, st, t, intro, total, fadeOut, 'back');
         drawMarks(g, st, t, intro, total, fadeOut, true);
         const audioT = t - intro;
         if (audioT < 0) {
-            // The title fades in from the start and holds until the first line,
-            // which takes over from it with the transition picked.
             const tu = animFor('title');
             if (title && tu)
                 runAnim(g, st, tu, 'in', tu.secs > 0 ? (t - tu.delay) / tu.secs : 1, (gg, al, x, y) => drawTitle(gg, st, title, al, x, y), 1);
@@ -9941,11 +9270,9 @@ export function setup(ctx, overrides) {
             const D = Math.min(2, Math.max(0.1, Number(S.videoMoveSecs) || 0.4));
             const move = S.videoMove || 'rise';
             if (animatedMove(g, st, i > 0 ? parts[i - 1] : null, i > 0 ? now - parts[i - 1].start : 0, p, local, title, move)) {
-                // Drawn with the animations picked.
             }
             else if (i === 0 && local < D && move !== 'cut') {
-                // The first line takes over from the title, or comes in from the
-                // empty frame when there is none.
+                // The first line takes over from the title or an empty frame.
                 const k = ease(local / D);
                 const fromTitle = title ? (gg, al, x, y) => drawTitle(gg, st, title, al, x, y) : null;
                 videoMove(g, st, move, k, fromTitle, (gg, al, x, y) => drawPart(gg, st, p, local, al, x, y, 'text'));
@@ -9955,15 +9282,12 @@ export function setup(ctx, overrides) {
             else if (local >= D || move === 'cut' || i === 0)
                 drawPart(g, st, p, local, 1, 0, 0);
             else {
-                // The words and names move as the transition says. Each picture
-                // moves on its own, from where it was to where it goes, so a person
-                // on screen in both parts slides across rather than fading out in
-                // one place and in at another.
+                // Each picture moves on its own, so a person in both parts slides
+                // across.
                 const k = ease(local / D);
                 const a = parts[i - 1];
                 const aT = now - a.start;
                 videoMove(g, st, move, k, (gg, al, x, y) => drawPart(gg, st, a, aT, al, x, y, 'text'), (gg, al, x, y) => drawPart(gg, st, p, local, al, x, y, 'text'));
-                // Through black takes the pictures through black too.
                 const lit = move === 'black' ? Math.abs(k * 2 - 1) : 1;
                 facesBetween(g, st, drawPart(g, st, a, aT, lit, 0, 0, 'faces'), drawPart(g, st, p, local, lit, 0, 0, 'faces'), k);
             }
@@ -9999,8 +9323,7 @@ export function setup(ctx, overrides) {
         }
         return ask;
     }
-    // How strong a watermark is now, from 0 to 1: its strength, while its
-    // time is on, faded in and out over 0.4 seconds at the ends of it.
+    // Strength from 0 to 1, with 0.4 s fades at the ends of its time.
     function markStrength(m, st, t, intro, total, fadeOut) {
         const strength = Math.min(100, Math.max(0, numOr(m.strength, 50))) / 100;
         if (strength <= 0)
@@ -10064,7 +9387,6 @@ export function setup(ctx, overrides) {
             const pic = stickerPics.get(k.id);
             if (!pic || !pic.width)
                 continue;
-            // The same timing as a watermark, with a short fade in and out.
             const a = markStrength({ strength: 100 - Math.min(95, Math.max(0, numOr(k.clear, 0))), when: k.when, from: k.from, secs: k.secs, backs: k.backs }, st, t, intro, total, fadeOut);
             if (a <= 0)
                 continue;
@@ -10073,7 +9395,6 @@ export function setup(ctx, overrides) {
             g.globalCompositeOperation = (BLEND_OP[k.blend] || 'source-over');
             g.shadowColor = 'transparent';
             if (k.cover) {
-                // Fill the frame: as large as covers it, cut from the middle.
                 const sc = Math.max(W / pic.width, H / pic.height);
                 g.translate(W / 2, H / 2);
                 g.scale(k.flipX ? -1 : 1, k.flipY ? -1 : 1);
@@ -10094,16 +9415,14 @@ export function setup(ctx, overrides) {
         const W = st.w;
         const H = st.h;
         const u = Math.min(W, H) / 1080;
-        // Kept inside the edges, and further in on a tall video, where a phone
-        // puts its own buttons.
+        // Further in on tall video, where phones put buttons.
         const padX = Math.round((W < H ? 0.06 * W : 40 * u));
         const padY = Math.round((W < H ? 0.08 * H : 36 * u));
         const mu = animFor('marks');
         for (const m of marksNow()) {
             if ((m.place === 'mid') !== middle)
                 continue;
-            // With an animation picked, it comes in and goes out with it at the
-            // ends of its time, in place of the short fade.
+            // A picked animation replaces the short fade.
             let a = markStrength(m, st, t, intro, total, fadeOut);
             let phase = null;
             if (mu && m.when !== 'backs') {
@@ -10162,17 +9481,13 @@ export function setup(ctx, overrides) {
                 one(g, a, 0, 0);
         }
     }
-    // The background of the scene at this moment of the audio. A new scene's
-    // background fades in over the last one, over SCENE_FADE_S. Scenes with
-    // the same background in a row do not fade.
+    // The scene background at this audio time, cross-faded when it changes.
     function drawBackAt(g, st, at) {
         const sc = st.scenes;
         let i = 0;
         while (i + 1 < sc.length && at >= sc[i + 1].t)
             i++;
         const since = at - sc[i].t;
-        // An animation picked for a scene change brings the new background in
-        // over the old one.
         const bu = animFor('sceneBack');
         if (bu && i > 0 && sc[i - 1].id !== sc[i].id && since < bu.delay + bu.secs) {
             drawLayer(g, st, i - 1, at);
@@ -10198,13 +9513,9 @@ export function setup(ctx, overrides) {
         else
             drawLayer(g, st, i, at);
     }
-    // Rain or snow over a scene whose place says so. Each drop or flake has a
-    // place and a speed worked out from its number, so a frame at a moment is
-    // always drawn the same, in the preview and in a saved video. A new
-    // scene's weather fades in over SCENE_FADE_S, as its background does.
-    // With Reduce motion on screen it is held still. Rain falls at about half
-    // the frame's height a second and snow at about a twentieth, both faint,
-    // so neither moves busily.
+    // Rain or snow. Each drop's place and speed come from its number, so frames
+    // repeat in preview and save. Fades in per scene, still with Reduce motion,
+    // and kept slow and faint.
     function drawSky(g, st, at) {
         const sky = st.sky;
         if (!sky || !sky.length)
@@ -10214,8 +9525,7 @@ export function setup(ctx, overrides) {
             i++;
         const since = at - sky[i].t;
         const k = i > 0 && sky[i - 1].kind !== sky[i].kind ? ease(Math.min(1, Math.max(0, since) / SCENE_FADE_S)) : 1;
-        // The time before the first line, under the title, is below 0, and the
-        // rain falls through it too.
+        // Time under the title is negative, so offset for rain to fall then too.
         const when = st.still ? 0 : at + 100;
         if (k < 1 && sky[i - 1].kind)
             skyLayer(g, st, sky[i - 1].kind, when, 1 - k);
@@ -10268,10 +9578,8 @@ export function setup(ctx, overrides) {
         }
         g.restore();
     }
-    // One scene's background. A picture moves once across its scene, with an
-    // ease in and out: in turn it zooms in, moves right, zooms out and moves
-    // left. It moves at most 1% of the frame a second on average, and 2% at
-    // its fastest, so it reads as still at a glance.
+    // A picture moves once per scene, eased, cycling zoom in, right, zoom out,
+    // left, at most 1% of the frame a second on average and 2% peak.
     function drawLayer(g, st, i, at) {
         const sc = st.scenes;
         const id = sc[i].id;
@@ -10303,17 +9611,12 @@ export function setup(ctx, overrides) {
         g.globalAlpha = was;
         g.drawImage(st.edges, 0, 0);
     }
-    // The pictures during a transition. One in both parts moves from its old
-    // place to its new one, and its strength changes with it. One that
-    // leaves fades out where it was, and one that arrives fades in where it
-    // goes, each moving 4 pixels.
+    // A picture in both parts moves; others fade out or in with a 4 px move.
     function facesBetween(g, st, from, to, k) {
         const u = Math.min(st.w, st.h) / 1080;
         const used = new Set();
-        // A picture going and one coming in the same place are added together
-        // in a layer of their own, then drawn once, so half way each is at half
-        // strength and the place never goes darker. Drawn one over the other,
-        // the second would cover part of the first.
+        // Pictures swapping in one place are added in their own layer, so it never
+        // darkens halfway.
         const lg = st.a.getContext('2d');
         lg.clearRect(0, 0, st.w, st.h);
         lg.globalCompositeOperation = 'lighter';
@@ -10335,10 +9638,8 @@ export function setup(ctx, overrides) {
             const x = a.x + (b.x - a.x) * k;
             const top = a.top + (b.top - a.top) * k;
             const strength = a.a + (b.a - a.a) * k;
-            // Who is quiet changes with the line's transition, never in one step.
             const q = (a.q || 0) + ((b.q || 0) - (a.q || 0)) * k;
-            // A new picture of the same person, such as one for a mood, fades
-            // over the old one as it moves.
+            // A new picture of the same person cross-fades as it moves.
             if (a.face.picture !== b.face.picture) {
                 fade(a.face, x, top, strength * (1 - k), q);
                 fade(b.face, x, top, strength * k, q);
@@ -10354,8 +9655,8 @@ export function setup(ctx, overrides) {
         if (layered)
             g.drawImage(st.a, 0, 0);
     }
-    // Only built-in animations are used. A place that names any other, such
-    // as one saved by an older build, keeps its default.
+    // A place naming an unknown animation, such as one saved by an older build,
+    // keeps its default.
     const animById = (id) => BUILT_IN_ANIMS.find((x) => x.id === id) || null;
     function animFor(place) {
         const v = (S.videoAnims || {})[place];
@@ -10367,13 +9668,10 @@ export function setup(ctx, overrides) {
         const pl = ANIM_PLACES.find((p) => p.id === place);
         if (pl && pl.kind === 'frame' && def.kind === 'text')
             return null;
-        // A flashing effect is used only while its switch is on.
         if (def.flash && !S.videoFlashOn)
             return null;
         return { def, secs: Math.min(10, Math.max(0, numOr(v.secs, def.secs))), delay: Math.min(10, Math.max(0, numOr(v.delay, def.delay))), strength: Math.min(100, Math.max(0, numOr(v.strength, 60))), speed: Math.min(4, Math.max(0.25, numOr(v.speed, 1))) };
     }
-    // A canvas of the frame's size for each animation that is drawn on its
-    // own, kept with the stage.
     function animLayer(st, n) {
         const list = (st.animLayers = st.animLayers || []);
         let c = list[n];
@@ -10388,7 +9686,6 @@ export function setup(ctx, overrides) {
         const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, all: false, px0: Infinity, py0: Infinity, px1: -Infinity, py1: -Infinity };
         c.__ink = box;
         const proto = Object.getPrototypeOf(lg);
-        // The current transform, read once per call.
         const corners = (pts, pad, path) => {
             const m = lg.getTransform();
             let x0 = Infinity;
@@ -10422,7 +9719,7 @@ export function setup(ctx, overrides) {
             else
                 grow(x0 - k, y0 - k, x1 + k, y1 + k);
         };
-        // A shadow is not moved by the transform, so it is added after it.
+        // Shadows ignore the transform, so they are added after it.
         const grow = (x0, y0, x1, y1) => {
             let sx0 = 0;
             let sy0 = 0;
@@ -10486,7 +9783,7 @@ export function setup(ctx, overrides) {
         wrap('putImageData', () => {
             box.all = true;
         });
-        // The path being built, in frame pixels.
+        // In frame pixels.
         wrap('beginPath', () => {
             box.px0 = box.py0 = Infinity;
             box.px1 = box.py1 = -Infinity;
@@ -10519,15 +9816,13 @@ export function setup(ctx, overrides) {
         });
         return box;
     }
-    // Starts a new count of what is drawn on a layer.
     function inkStart(lg) {
         const box = trackInk(lg);
         box.x0 = box.y0 = box.px0 = box.py0 = Infinity;
         box.x1 = box.y1 = box.px1 = box.py1 = -Infinity;
         box.all = false;
     }
-    // What was drawn since inkStart, grown by pad and held to the frame, in
-    // whole pixels: [x, y, w, h], with w 0 when nothing was drawn.
+    // In whole pixels, grown by pad and clamped; w 0 when empty.
     function inkBox(lg, W, H, pad) {
         const box = trackInk(lg);
         if (box.all)
@@ -10540,36 +9835,27 @@ export function setup(ctx, overrides) {
         const y1 = Math.min(H, Math.ceil(box.y1 + pad));
         return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : [0, 0, 0, 0];
     }
-    // Typewriter and Word by word: how much of the text drawn now is shown,
-    // from 0 to 1. Read by drawPart and drawTitle while it is set.
+    // Shown share for Typewriter and Word by word, read by drawPart and
+    // drawTitle.
     let textReveal = null;
-    // True while a video is being saved, as opposed to drawn on screen.
+    // True while saving, not drawing on screen.
     let videoRecording = false;
-    // The reveal, as a picture of its own: solid where the layer shows.
-    // Drawn on its own canvas, then laid over the layer, so the reveal itself
-    // is never drawn.
+    // A reveal mask drawn on its own canvas, so the mask itself is never seen.
     let revealCanvas = null;
     function revealOpen(s) {
         const m = s.mask;
         const e = Array.isArray(m.ease) && m.ease.length === 4 ? bezier(m.ease, s.k) : s.p;
         if (m.from != null && m.to != null && Number.isFinite(Number(m.from)) && Number.isFinite(Number(m.to)))
             return { open: (Number(m.from) + (Number(m.to) - Number(m.from)) * e) / 100, hideWipe: false };
-        // A wipe going out moves on in the same direction, so the part goes the
-        // way it came. Every other reveal closes.
+        // An outgoing wipe continues in the same direction; other reveals close.
         if (s.hide && m.type === 'linear')
             return { open: e, hideWipe: true };
         return { open: s.hide ? 1 - e : e, hideWipe: false };
     }
-    // A shape mask grows by how much of the frame it covers, not by its size.
-    // A heart or a star has to grow far past the frame's edges before it
-    // covers the corners, so grown by size it spends most of its time off
-    // the frame and then rushes. Grown by cover, what is seen changes with the
-    // ease from the first frame to the last, and the shape covers the whole
-    // frame exactly when it is fully open.
-    // For each shape, frame size and middle, this keeps the size, as a share
-    // of the distance from the middle to the farthest corner, that covers
-    // the whole frame, and how much of the frame is covered at sizes from
-    // nothing up to that.
+    // Shape masks grow by covered area, not size, since a heart or star must grow
+    // far past the frame to cover corners and would rush at the end. Cached per
+    // shape, frame and center: full is the covering size as a share of the
+    // farthest corner distance, cover the coverage at sizes up to it.
     const coverCache = new Map();
     let shapeScratch = null;
     const COVER_STEPS = 64;
@@ -10579,7 +9865,7 @@ export function setup(ctx, overrides) {
         if (had)
             return had;
         const reach = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
-        // Without a canvas to test on, the size by distance alone.
+        // With no canvas to test on, size by distance alone.
         let made = { full: 1.35, cover: [] };
         try {
             if (!shapeScratch)
@@ -10624,7 +9910,7 @@ export function setup(ctx, overrides) {
                     for (const [x, y] of inside)
                         if (g.isPointInPath(x, y))
                             k++;
-                    // Never less than at a smaller size, so the cover only grows.
+                    // Keeps the cover from shrinking as the size grows.
                     cover.push(Math.max(cover[n - 1], k / inside.length));
                 }
                 cover.push(1);
@@ -10636,8 +9922,8 @@ export function setup(ctx, overrides) {
         return made;
     }
     // The size, as a share of the distance from the middle to the farthest
-    // corner, at which a shape mask covers the given share of what it covers
-    // at its full size.
+    // corner, at which a shape mask covers the given share of its full-size
+    // cover.
     function shapeAt(m, W, H, open) {
         const cx = keyOr(m.cx, 0.5) * W;
         const cy = keyOr(m.cy, 0.5) * H;
@@ -10646,7 +9932,6 @@ export function setup(ctx, overrides) {
         const o = Math.min(1, Math.max(0, open));
         if (cover.length < 2)
             return full * size * o;
-        // How much the shape covers at a size, read between two kept steps.
         const coverAt = (f) => {
             const at = Math.min(COVER_STEPS, Math.max(0, (f / full) * COVER_STEPS));
             const n = Math.min(COVER_STEPS - 1, Math.floor(at));
@@ -10655,8 +9940,6 @@ export function setup(ctx, overrides) {
         const want = o * coverAt(Math.min(full, full * size));
         if (want <= 0)
             return 0;
-        // The first step that covers enough, and the size between it and the
-        // step before.
         let n = 1;
         while (n < COVER_STEPS && cover[n] < want)
             n++;
@@ -10664,7 +9947,7 @@ export function setup(ctx, overrides) {
         const b = cover[n];
         const part = b > a ? (want - a) / (b - a) : 1;
         const f = (full * (n - 1 + part)) / COVER_STEPS;
-        // A shape set larger than the frame grows on past it at the end.
+        // A shape set larger than the frame keeps growing at the end.
         return size > 1 && o > 0 ? f + (full * size - full) * o : f;
     }
     function revealPath(g, m, W, H, scale) {
@@ -10689,8 +9972,8 @@ export function setup(ctx, overrides) {
             g.closePath();
         }
         else if (m.type === 'shape') {
-            // A shape from the shape picker. Its size here is already worked out
-            // by shapeAt, as a share of the distance to the farthest corner.
+            // A shape picker shape: its size is a share of the distance to the
+            // farthest corner, from shapeAt.
             const ext = Math.hypot(dx, dy) * scale;
             const def = { id: 'r', kind: m.shape || 'heart', x: 0, y: 0, w: ext * 2, h: ext * 2, rot: 0, fill: '', grad: 'none', stops: [], dir: 'down', clear: 0, text: '' };
             g.save();
@@ -10765,7 +10048,7 @@ export function setup(ctx, overrides) {
                 mg.fill();
         }
         else if (m.type === 'box' || m.type === 'diamond' || m.type === 'shape') {
-            // A soft edge is the shape drawn a few times, each a little larger and
+            // A soft edge: the shape drawn several times, each a little larger and
             // fainter, added together.
             const steps = f > 0 ? 12 : 1;
             const base = m.type === 'shape' ? shapeAt(m, W, H, open) : open;
@@ -10787,9 +10070,8 @@ export function setup(ctx, overrides) {
         lg.drawImage(revealCanvas, 0, 0);
         lg.restore();
     }
-    // Draws d as the state says. A state that only fades and moves draws
-    // straight onto the frame. Anything more is drawn on a layer of its own
-    // first, then sized, turned, blurred, tinted and masked onto the frame.
+    // Draws d in state s. One that only fades and moves draws straight onto the
+    // frame; anything else draws on its own layer first.
     function drawAnimated(g, st, s, d, slot, anchor = 'center') {
         const W = st.w;
         const H = st.h;
@@ -10808,15 +10090,14 @@ export function setup(ctx, overrides) {
         lg.clearRect(0, 0, W, H);
         inkStart(lg);
         d(lg, 1, 0, 0);
-        // Only the part drawn on is worked on from here. A blur spreads past
-        // it, so the box is grown by the blur.
+        // Only the drawn box is processed, grown by the blur since a blur spreads
+        // past it.
         const r = s.b * u;
         const box = inkBox(lg, W, H, r >= 0.5 ? r * 3 + 2 : 0);
         const [bx, by, bw, bh] = box;
         // An effect such as Signal lost still draws over an empty frame.
         if (!bw && !s.fx)
             return;
-        // Darker, lighter and tinted, over what is drawn only.
         lg.globalCompositeOperation = 'source-atop';
         if (s.l < 99.5) {
             lg.globalAlpha = Math.min(1, (100 - s.l) / 100);
@@ -10837,7 +10118,7 @@ export function setup(ctx, overrides) {
         if (s.mask.type !== 'none')
             maskOn(lg, W, H, s);
         lg.globalCompositeOperation = 'source-over';
-        // A blur, drawn small and stretched back, which is fast in every
+        // Blurs by drawing small and stretching back, which is fast in every
         // browser.
         let src = c;
         let sw = W;
@@ -10878,8 +10159,8 @@ export function setup(ctx, overrides) {
         g.drawImage(src, (bx * sw) / W, (by * sh) / H, (bw * sw) / W, (bh * sh) / H, bx, by, bw, bh);
         g.restore();
     }
-    // The calm glitches. Each is strongest at the start of an in track and
-    // the end of an out track, and settles smoothly to nothing.
+    // The calm glitches: strongest at the start of an in track and the end of an
+    // out track, settling to nothing.
     const fxRand = (n) => {
         const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
         return x - Math.floor(x);
@@ -10888,21 +10169,20 @@ export function setup(ctx, overrides) {
         const W = st.w;
         const H = st.h;
         const u = Math.min(W, H) / 1080;
-        // How far from rest: 1 at the far end of the track, 0 at rest.
+        // 0 at rest, 1 at the far end of the track.
         const away = s.hide ? s.p : 1 - s.p;
-        // The part of the layer drawn on, in frame pixels, and in the layer's
-        // own pixels, which are fewer while it is blurred.
+        // The drawn part of the layer, in frame pixels and in layer pixels, which
+        // are fewer while blurred.
         const [bx, by, bw, bh] = box;
         const kx = sw / W;
         const ky = sh / H;
         const plain = () => g.drawImage(src, bx * kx, by * ky, bw * kx, bh * ky, bx, by, bw, bh);
         if (s.fx === 'split') {
-            // The red and the blue-green parts drift apart and back together.
             const d = Math.sin(away * Math.PI * 0.5) * 14 * u;
             if (d < 0.3)
                 return plain();
-            // Each color part is made only as large as what is drawn, at full
-            // size, so it is drawn back with no stretching.
+            // Each color part is only as large as what is drawn, at full size, so it
+            // is drawn back unstretched.
             const tinted = (n, color) => {
                 const list = (st.splitLayers = st.splitLayers || []);
                 let c = list[n];
@@ -10931,8 +10211,6 @@ export function setup(ctx, overrides) {
             return;
         }
         if (s.fx === 'slice') {
-            // Bands of the frame, each moved across a little, coming back into
-            // line together.
             const bands = 12;
             const bh = H / bands;
             const k = away * away;
@@ -10945,7 +10223,6 @@ export function setup(ctx, overrides) {
             return;
         }
         if (s.fx === 'wobble') {
-            // Thin rows moved by a slow wave, which flattens out.
             const amp = 16 * u * away;
             if (amp < 0.3)
                 return plain();
@@ -10957,7 +10234,6 @@ export function setup(ctx, overrides) {
             return;
         }
         if (s.fx === 'shuffle') {
-            // Squares of the frame, each shown once at a moment of its own.
             const n = 16;
             const tw = W / n;
             const rows = Math.ceil(H / tw);
@@ -10975,9 +10251,7 @@ export function setup(ctx, overrides) {
             return;
         }
         if (s.fx === 'lost') {
-            // A still card that says the signal is lost, which fades into the
-            // frame coming in, or out of it going out. Its bars are dim, so the
-            // fade is gentle.
+            // A still "signal lost" card. Its bars are dim so the fade is gentle.
             const card = Math.min(1, Math.max(0, away));
             const was = g.globalAlpha;
             g.globalAlpha = was * (1 - card);
@@ -10999,10 +10273,8 @@ export function setup(ctx, overrides) {
             g.globalAlpha = was;
             return;
         }
-        // The effects that flash, behind Show effects that flash. Each is
-        // strongest in the middle of its track, as strong as its strength says,
-        // and as fast as its speed says. The same moment always draws the same,
-        // so the preview and the saved video match.
+        // The flashing effects, behind Show effects that flash. The same moment
+        // always draws the same, so the preview and the saved video match.
         const strength = Math.min(1, Math.max(0, s.fxs == null ? 0.6 : s.fxs));
         const speed = Math.max(0.25, s.fxv || 1);
         const env = Math.sin(Math.PI * Math.min(1, Math.max(0, s.k)));
@@ -11056,7 +10328,6 @@ export function setup(ctx, overrides) {
             return;
         }
         if (s.fx === 'drops') {
-            // Held frames: the layer jumps to where it is only every few frames.
             const hold = Math.floor(tick / 3) % 3 === 0 && env * strength > 0.2;
             const was = g.globalAlpha;
             g.globalAlpha = hold ? was * 0.25 : was;
@@ -11084,16 +10355,15 @@ export function setup(ctx, overrides) {
         }
         plain();
     }
-    // One track of an animation at k, from 0 to 1, drawn. Typewriter and Word
-    // by word show the text a part at a time while they come in.
+    // Draws one track of an animation at k, from 0 to 1.
     function runAnim(g, st, use, which, k, d, slot) {
         const kk = Math.min(1, Math.max(0, k));
         const s = animAt(use.def, which, kk);
         s.fxs = numOr(use.strength, 60) / 100;
         s.fxv = numOr(use.speed, 1);
         s.secs = use.secs;
-        // Reduce motion stops a flashing effect on screen. A saved video keeps
-        // it, since it was picked for the video.
+        // Reduce motion stops a flashing effect on screen. A saved video keeps it,
+        // since it was picked for the video.
         if (use.def.flash && calm() && !videoRecording)
             s.fx = '';
         if (which === 'in' && use.def.reveal) {
@@ -11109,7 +10379,6 @@ export function setup(ctx, overrides) {
         }
         drawAnimated(g, st, s, d, slot, use.def.anchor);
     }
-    // Whether a new scene starts at this moment of the audio.
     function sceneStartsAt(st, t) {
         const sc = st.scenes;
         for (let i = 1; i < sc.length; i++)
@@ -11117,11 +10386,9 @@ export function setup(ctx, overrides) {
                 return true;
         return false;
     }
-    // From one part to the next with the animations picked for between
-    // lines, scene changes, lines, captions and pictures. a is the part going,
-    // or null for the first line, which comes in from the title or from the
-    // empty frame. Answers false while no animation is picked, so the
-    // transition under Moving between lines is used.
+    // Animates from part a to the next; a is null for the first line. Returns
+    // false with no animation picked, so the transition under Moving between
+    // lines is used.
     function animatedMove(g, st, a, aT, p, local, title, move) {
         const scene = !!a && sceneStartsAt(st, p.start);
         const fu = (scene ? animFor('scene') : null) || animFor('between');
@@ -11141,7 +10408,6 @@ export function setup(ctx, overrides) {
         const kIn = Math.min(1, Math.max(0, (k - (1 - span)) / span));
         const textA = a ? (gg, al, x, y) => drawPart(gg, st, a, aT, al, x, y, 'text') : title ? (gg, al, x, y) => drawTitle(gg, st, title, al, x, y) : null;
         const textB = (gg, al, x, y) => drawPart(gg, st, p, local, al, x, y, 'text');
-        // The title goes with its own animation, when one is picked for it.
         const tuA = !a && title ? animFor('title') || tu : tu;
         const facesA = a ? drawPart(g, st, a, aT, 1, 0, 0, 'faces') : [];
         const facesB = drawPart(g, st, p, local, 1, 0, 0, 'faces');
@@ -11158,7 +10424,6 @@ export function setup(ctx, overrides) {
                 d(gg, al, x, y);
         };
         if (fu) {
-            // The whole part moves as one: its pictures, names and words.
             const allA = (gg, al, x, y) => {
                 facesOf(facesA)(gg, al, x, y);
                 withText(textA, tuA, 'out', kOut, 2)(gg, al, x, y);
@@ -11167,11 +10432,11 @@ export function setup(ctx, overrides) {
                 facesOf(facesB)(gg, al, x, y);
                 withText(textB, tu, 'in', kIn, 3)(gg, al, x, y);
             };
-            // With less than full overlap, the old part goes first and the new
-            // one comes after, each drawn only during its own track.
+            // With less than full overlap, each part is drawn only during its own
+            // track.
             const showA = kOut < 1 || ov >= 1;
             const showB = k >= 1 - span || ov >= 1;
-            // An effect such as Signal lost fades in over the empty frame too.
+            // An effect such as Signal lost also fades in over an empty frame.
             if ((a || title || fu.def.fx) && showA)
                 runAnim(g, st, fu, 'out', kOut, allA, 0);
             if (showB)
@@ -11188,8 +10453,8 @@ export function setup(ctx, overrides) {
         else
             videoMove(g, st, move, ease(Math.min(1, Math.max(0, k))), textA, textB);
         if (pu) {
-            // A speaker who stays moves to their new place. One who goes and one
-            // who comes in use the animation.
+            // A speaker who stays moves to their new place; ones leaving or arriving
+            // use the animation.
             const used = new Set();
             const stayA = [];
             const stayB = [];
@@ -11227,15 +10492,14 @@ export function setup(ctx, overrides) {
             return c;
         };
         if (move === 'rise') {
-            // The old part fades as it rises, and the new one rises in over it,
-            // at once, so there is never a moment with nothing on screen.
+            // Both run at once, so the screen is never empty.
             const lift = 8 * u;
             drawA(g, 1 - k, 0, -lift * k);
             B(g, k, 0, lift * (1 - k));
         }
         else if (move === 'fade') {
-            // Out, then in, with the two halves overlapping, so no frame is left
-            // empty: half way, each is at a sixth of its strength.
+            // The halves overlap so no frame is empty: at the midpoint each is at a
+            // sixth of its strength.
             drawA(g, Math.max(0, 1 - k / 0.6), 0, 0);
             B(g, Math.max(0, (k - 0.4) / 0.6), 0, 0);
         }
@@ -11257,16 +10521,12 @@ export function setup(ctx, overrides) {
             g.globalAlpha = 1;
         }
         else if (move === 'slide') {
-            // A third of the frame, so the two lines pass each other rather than
-            // sit on top of each other. One fades as the other comes in, so the
-            // frame is never darker between them.
+            // A third of the frame, so the two lines pass without overlapping.
             const far = W * 0.34;
             drawA(g, 1 - k, -far * k, 0);
             B(g, k, far * (1 - k), 0);
         }
         else if (move === 'wipe') {
-            // A soft edge moves across: the old part is taken away behind it and
-            // the new one shown in front of it.
             const soft = W * 0.25;
             const edge = -soft + (W + soft * 2) * k;
             const mask = (c, keepLeft) => {
@@ -11284,8 +10544,7 @@ export function setup(ctx, overrides) {
             g.drawImage(mask(layer(st.b, B), true), 0, 0);
         }
         else if (move === 'focus') {
-            // The old part goes soft as it fades, and the new one comes into
-            // focus: each drawn small and stretched back, less and less so.
+            // Blurs by drawing small and stretching back.
             const soft = (c, amount, alpha) => {
                 if (amount < 0.02) {
                     g.globalAlpha = alpha;
@@ -11317,22 +10576,16 @@ export function setup(ctx, overrides) {
             g.globalAlpha = 1;
         }
         else if (move === 'drop') {
-            // Fade and rise the other way: the old part sinks as it fades and
-            // the new one comes down into place.
             const fall = 8 * u;
             drawA(g, 1 - k, 0, fall * k);
             B(g, k, 0, -fall * (1 - k));
         }
         else if (move === 'scroll') {
-            // The lines move up together, as credits do: the old one goes up
-            // and fades, and the new one comes up from below.
             const far = H * 0.16;
             drawA(g, 1 - k, 0, -far * k);
             B(g, k, 0, far * (1 - k));
         }
         else if (move === 'circle') {
-            // A soft circle grows from the middle: the new part shows inside it
-            // and the old one stays outside it.
             const R = Math.hypot(W, H) / 2;
             const soft = R * 0.35;
             const r = (R + soft) * k;
@@ -11353,10 +10606,7 @@ export function setup(ctx, overrides) {
         else
             B(g, 1, 0, 0);
     }
-    // Makes the video, recorded as it plays, with no sound. It takes as long as the
-    // performance, with the title and the fade at the end.
-    // True while a video gets ready, before it records, so a second press
-    // cannot start a second one.
+    // True while a video gets ready, so a second press cannot start another.
     let videoPreparing = false;
     async function makeVideo() {
         if (videoPreparing || videoRun)
@@ -11375,14 +10625,13 @@ export function setup(ctx, overrides) {
         const sh = keptShow();
         if (!sh)
             return keepWrong('Play a message first. A video can then be made of it.');
-        // The look the video is made with, as the preview shows it, kept with
-        // the record of the video once it is saved.
+        // Kept with the video's record once saved.
         const recipe = recipeOf(S, sh, String(sh.script.key || ''));
         stopPreview();
         const w = window;
         const ACtx = w.AudioContext || w.webkitAudioContext;
         const canvas = document.createElement('canvas');
-        // MP4 first, which phones and sharing sites play, then WebM.
+        // MP4 first, which phones and sharing sites play.
         const types = [
             'video/mp4;codecs=avc1.640028,mp4a.40.2',
             'video/mp4;codecs=avc1,mp4a',
@@ -11407,8 +10656,8 @@ export function setup(ctx, overrides) {
         const parts = videoParts(sh, mix);
         const title = videoTitle(sh);
         timedKeep('Getting the pictures ready');
-        // Everything from here to the recorder can throw on a browser short of
-        // memory or support. Any of it says why, and nothing is left running.
+        // Anything up to the recorder can throw on a browser short of memory or
+        // support, so report it and leave nothing running.
         let st;
         let g;
         let actx = null;
@@ -11431,10 +10680,9 @@ export function setup(ctx, overrides) {
             src.buffer = buf;
             const dest = actx.createMediaStreamDestination();
             src.connect(dest);
-            // 30 frames a second, since the browser records as it draws and a
-            // phone drops frames at 60. 12 megabits a second is above what sharing
-            // sites ask for at 1080p, and 320 kilobits a second is the most AAC
-            // takes, so the voices lose as little as they can.
+            // 30 fps because a phone drops frames at 60 while recording. 12 Mbit/s
+            // video is above what sharing sites ask for at 1080p, and 320 kbit/s is
+            // the AAC maximum.
             const stream = canvas.captureStream(30);
             dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
             rec = new Rec(stream, { mimeType: type, videoBitsPerSecond: 12000000, audioBitsPerSecond: 320000 });
@@ -11454,17 +10702,14 @@ export function setup(ctx, overrides) {
         let ended = false;
         let raf = 0;
         const t0 = actx.currentTime + 0.1;
-        // A phone stops drawing a tab in the background while the sound would go
-        // on, so the video and its sound would come apart. The video pauses while
-        // the tab is away and goes on when it comes back. Some phones start the
-        // sound again only after a press, so when it does not start by itself,
-        // the video waits, and Go on with the video carries on.
+        // A phone stops drawing a background tab while its sound goes on, so the
+        // video pauses while the tab is away. Some phones restart sound only after
+        // a press, so the video then waits for Go on with the video.
         let paused = false;
-        // Each pause has a number, so a carry-on still waiting from an earlier
-        // return to the tab does nothing once the tab was left again.
+        // Numbers each pause, so a stale pending resume does nothing.
         let pauseN = 0;
-        // A browser can finish an earlier start of the sound after a later stop,
-        // so the sound is stopped again once that start has settled.
+        // A browser can finish an earlier start of the sound after a later stop, so
+        // stop it again once that start settles.
         let resuming = Promise.resolve();
         const pause = () => {
             const n = ++pauseN;
@@ -11504,8 +10749,8 @@ export function setup(ctx, overrides) {
             }
             catch (_) { }
             resuming = Promise.resolve(tried).catch(() => { });
-            // A resume the browser holds back never settles, so it is given a
-            // moment and then the state is read.
+            // A resume the browser holds back never settles, so wait briefly and read
+            // the state.
             await Promise.race([Promise.resolve(tried).catch(() => { }), new Promise((r) => setTimeout(r, 600))]);
             if (ended || !paused || n !== pauseN || document.visibilityState === 'hidden')
                 return;
@@ -11563,7 +10808,6 @@ export function setup(ctx, overrides) {
                     return;
                 }
                 const blob = new Blob(chunks, { type: type.split(';')[0] });
-                // An empty recording is not saved as a file that does not play.
                 if (!blob.size) {
                     keepWrong('The browser made an empty video, so nothing was saved.');
                     paintStage();
@@ -11583,8 +10827,7 @@ export function setup(ctx, overrides) {
                 paintStage();
                 paintStudio();
             };
-            // A recorder that already stopped on its own sends no stop event, so
-            // what it would do is done here.
+            // A recorder that already stopped sends no stop event.
             if (rec.state === 'inactive')
                 return done();
             rec.onstop = done;
@@ -11597,7 +10840,6 @@ export function setup(ctx, overrides) {
         };
         videoRun = { cancel: () => finish(false), paused: false, goOn: () => goOn(true) };
         videoRecording = true;
-        // A recorder that stops on its own says why, and keeps nothing.
         rec.onerror = (e) => {
             const why = String((e && e.error && (e.error.message || e.error.name)) || 'no reason was given');
             finish(false);
@@ -11627,9 +10869,8 @@ export function setup(ctx, overrides) {
             finish(false);
             return keepWrong('The video could not start: ' + String((e && e.message) || e));
         }
-        // The tab may have been left while the video got ready. A phone may
-        // also hold the sound until a press, after the waits above: then the
-        // video waits, and Go on with the video starts it.
+        // The tab may have been left, or a phone may hold the sound until a press,
+        // during the waits above.
         if (document.visibilityState === 'hidden')
             pause();
         else if (actx.state !== 'running') {
@@ -11647,22 +10888,17 @@ export function setup(ctx, overrides) {
             videoRun.cancel();
     });
     // Replies that ended while another was playing or being directed, played in
-    // order once it is done. In a group chat, @mentioning several characters
-    // writes one reply after another, each ending while the one before it
-    // plays.
+    // order. A group chat can end several this way.
     const waiting = [];
     function stop(why, wrong = false) {
         const had = show;
         show = null;
-        // Stop pressed, or the chat changed: the replies waiting to play are
-        // let go too.
+        // Stop or a chat change also drops the waiting replies.
         if (why && why.indexOf('Stopped') === 0)
             waiting.length = 0;
-        // What was heard is kept, for Download audio and Make a video.
+        // Kept for Download audio and Make a video.
         if (had && had.played.length)
             lastShow = had;
-        // The extension that asked for a reading hears that it ended, and
-        // whether it ended before the last part.
         if (had && had.outside) {
             const stopped = had.index < had.items.length;
             tellPage(READ_FINISHED_EVENT, Object.assign({ id: had.outside.id, stopped }, stopped && why ? { why } : {}));
@@ -11688,40 +10924,35 @@ export function setup(ctx, overrides) {
         paintButtons();
         if (tab === 'stage')
             drawStage();
-        // The Studio picks up what was just heard.
         else
             paintStudio();
         return had;
     }
     // ---- Scene music ----
-    // A track for the scene's mood loops quietly under the voices and sounds.
-    // The Director marks the line where a mood starts or turns. The music
-    // fades from one track to the next, goes down while someone speaks,
-    // pauses with the performance, and fades out when it stops. A message
-    // that keeps the same mood as the one before carries on the same track.
-    // The built-in scene moods, as the backend has them.
+    // A track for the scene's mood, which the Director marks by line, loops under
+    // the voices and sounds. A message with the same mood as the one before keeps
+    // the same track.
     let builtInSceneMoods = BUILT_IN_SCENE_MOODS;
     let musicNow = null;
     const musicGoing = [];
     let musicTimer = null;
-    // The mood being fetched, so a second ask for it waits for the first.
+    // The mood being fetched, so a second request waits for the first.
     let musicAsking = '';
-    // Tracks played for each mood this visit, so the next scene in that mood
-    // can get another one.
+    // Tracks played for each mood this visit, so the next scene gets a different
+    // one.
     const musicPlayed = {};
     const musicSaid = new Set();
-    // The mood the music last changed to, and when. It is kept after the
-    // music fades out, so the next message counts from it too.
+    // The last mood changed to, and when. Kept after the fade out, so the next
+    // message counts from it.
     let musicLast = { mood: '', at: 0 };
-    // The mood a turn was held back for, said once in the Log.
+    // The held-back mood already logged.
     let musicHeldSaid = '';
-    // Shortest time between music changes, in milliseconds.
+    // In milliseconds.
     function musicGapMs() {
         return Math.max(0, Math.min(600, Number(S.musicGap) || 0)) * 1000;
     }
-    // The mood the music plays at a part: the Director's mood, unless the
-    // music changed less than Shortest time between music changes ago. Then
-    // the mood it changed to carries on.
+    // The Director's mood at a part, unless the music changed less than Shortest
+    // time between music changes ago; then the current mood carries on.
     function heardMood(sh, k) {
         const mood = moodAt(sh, k);
         if (!mood || !musicLast.mood || mood === musicLast.mood)
@@ -11729,8 +10960,8 @@ export function setup(ctx, overrides) {
         return Date.now() - musicLast.at < musicGapMs() ? musicLast.mood : mood;
     }
     const exprRead = new WeakMap();
-    // The last expression set in each show, so the same one is not set twice
-    // in a row, and the problems already said in the Log for it.
+    // The last expression set in each show, so it is not set twice in a row, and
+    // the problems already logged.
     const exprLast = new WeakMap();
     const exprTold = new WeakMap();
     function exprSay(sh, why, kind) {
@@ -11827,7 +11058,7 @@ export function setup(ctx, overrides) {
             exprSay(sh, 'Lumiverse did not take the expression for ' + (shownName(m) || ch.name) + ': ' + String((e && e.message) || e) + '.');
         }
     }
-    // The mood at a part: the last one the Director set on or before it.
+    // The last mood the Director set at or before part k.
     function moodAt(sh, k) {
         for (let j = Math.min(k, sh.items.length - 1); j >= 0; j--) {
             const line = sh.items[j] && sh.items[j].line;
@@ -11836,7 +11067,6 @@ export function setup(ctx, overrides) {
         }
         return '';
     }
-    // How loud the music should be now.
     function musicLevel() {
         if (muted.music || !S.musicOn)
             return 0;
@@ -11844,13 +11074,12 @@ export function setup(ctx, overrides) {
         const speaking = !!audio && !paused && audio.dataset && audio.dataset.kind === 'voice';
         return S.musicDip !== false && speaking ? v * 0.45 : v;
     }
-    // Moves each track's volume a step toward where it should be, so a fade
-    // or a dip takes about a second and never jumps. With reduce motion the
-    // music still fades, since a jump in sound is not motion.
+    // Steps each track's volume toward its target. Reduce motion does not stop
+    // the fade, since a jump in sound is not motion.
     function musicTick() {
         const want = musicLevel();
-        // A fade or a dip takes about a second, whatever the volume: each step
-        // is a 25th of the music's own level.
+        // Each step is a 25th of the music's level, so a fade takes about a second
+        // at any volume.
         const step = Math.max(0.004, Math.min(1, Math.max(0, Number(S.musicVolume) || 0)) / 25);
         const toward = (t, goal) => {
             const v = Number(t.el.volume) || 0;
@@ -11904,8 +11133,6 @@ export function setup(ctx, overrides) {
             clearInterval(musicTimer);
         musicTimer = null;
     });
-    // Called as each part starts. Starts the music for the mood at that part,
-    // or fades to it from another one.
     async function musicFor(sh, k) {
         if (!S.musicOn)
             return;
@@ -11931,7 +11158,7 @@ export function setup(ctx, overrides) {
         let got = null;
         try {
             got = await rpc({ type: 'music_for', mood, skip: musicPlayed[mood] || [] }, 120000);
-            // Every track for the mood was played this visit, so they start over.
+            // Every track for the mood has played this visit, so start over.
             if (got && got.error && (musicPlayed[mood] || []).length) {
                 musicPlayed[mood] = [];
                 got = await rpc({ type: 'music_for', mood, skip: [] }, 120000);
@@ -11945,7 +11172,6 @@ export function setup(ctx, overrides) {
             return;
         if (!got || (!got.base64 && !got.url)) {
             const why = (got && got.error) || 'No music could be found for ' + mood + '.';
-            // Said once a visit, not on every part.
             if (!musicSaid.has(why)) {
                 musicSaid.add(why);
                 log(why, 'bad');
@@ -11976,7 +11202,7 @@ export function setup(ctx, overrides) {
         el.volume = 0;
         if (el.dataset)
             el.dataset.kind = 'music';
-        // A file the browser cannot play fails here, with no other sign.
+        // A file the browser cannot play fails here with no other sign.
         if (typeof el.addEventListener === 'function')
             el.addEventListener('error', () => log('The music ' + String(got.name || 'track') + ' could not be played. The file may be damaged, or in a format this browser cannot play.', 'bad', 'sound'), { once: true });
         if (musicNow) {
@@ -12012,23 +11238,21 @@ export function setup(ctx, overrides) {
         }
         musicRun();
     }
-    // The performance stopped: the music fades out. A next message in the
-    // same mood, started while it fades, carries it on.
+    // Fades the music out. A message in the same mood that starts during the fade
+    // carries it on.
     function musicEnd() {
         if (musicNow)
             musicNow.leaving = true;
         musicRun();
     }
     const AMB_LEVELS = { loud: 1, medium: 0.6, faint: 0.3 };
-    // The loops playing for the scene now, and the ones fading out.
+    // The scene's loops now, including ones fading out.
     let ambNow = [];
     const ambGoing = [];
     let ambTimer = null;
-    // The sounds being fetched, so a second ask for one waits for the first.
+    // Sounds being fetched, so a second request waits for the first.
     const ambAsking = new Set();
-    // What could not be found, said once a visit.
     const ambSaid = new Set();
-    // The line a scene starts on, at or before a part.
     function sceneLineAt(sh, k) {
         for (let j = Math.min(k, sh.items.length - 1); j >= 0; j--) {
             const line = sh.items[j] && sh.items[j].line;
@@ -12037,7 +11261,6 @@ export function setup(ctx, overrides) {
         }
         return null;
     }
-    // The sounds for the scene at a part, with their share of the volume.
     function ambWanted(sh, k) {
         const line = sceneLineAt(sh, k);
         if (!line)
@@ -12061,8 +11284,8 @@ export function setup(ctx, overrides) {
         const speaking = !!audio && !paused && audio.dataset && audio.dataset.kind === 'voice';
         return S.ambienceDip !== false && speaking ? v * 0.45 : v;
     }
-    // Each step moves a 50th of the level, so a fade takes about two seconds.
-    // With reduce motion it still fades, since a jump in sound is not motion.
+    // Each step is a 50th of the level, so a fade takes about two seconds. It
+    // fades with reduce motion too, since a jump in sound is not motion.
     function ambTick() {
         const step = Math.max(0.002, Math.min(1, Math.max(0, Number(S.ambienceVolume) || 0)) / 50);
         const toward = (t, goal) => {
@@ -12115,9 +11338,6 @@ export function setup(ctx, overrides) {
             clearInterval(ambTimer);
         ambTimer = null;
     });
-    // Called as each part starts. Brings the loops in line with the scene at
-    // that part: the ones it still wants carry on, the rest fade out, and any
-    // new one is fetched and fades in.
     async function ambFor(sh, k) {
         if (!S.ambienceOn)
             return;
@@ -12137,7 +11357,6 @@ export function setup(ctx, overrides) {
         ambRun();
         await Promise.all(want.filter((w) => !ambNow.some((t) => t.key === w.key && !t.leaving)).map((w) => ambAdd(sh, w.key, w.mult)));
     }
-    // Whether the scene playing now still wants this sound.
     function ambStillWanted(sh, key) {
         return show === sh && !!S.ambienceOn && ambWanted(sh, sh.index).some((x) => x.key === key);
     }
@@ -12163,8 +11382,8 @@ export function setup(ctx, overrides) {
             }
             return;
         }
-        // The same recording, asked for in other words, carries on rather than
-        // playing twice.
+        // The same recording under other words carries on rather than playing
+        // twice.
         const same = got.id ? ambNow.find((t) => t.id === String(got.id)) : null;
         if (same) {
             same.key = key;
@@ -12191,7 +11410,6 @@ export function setup(ctx, overrides) {
             el.dataset.kind = 'ambience';
         if (typeof el.addEventListener === 'function')
             el.addEventListener('error', () => log('The background sound ' + String(got.name || 'recording') + ' could not be played. The file may be damaged, or in a format this browser cannot play.', 'bad', 'sound'), { once: true });
-        // A sound fading out under the same name makes room for this one.
         for (const t of ambNow.filter((x) => x.key === key)) {
             ambNow = ambNow.filter((x) => x !== t);
             t.leaving = true;
@@ -12224,18 +11442,18 @@ export function setup(ctx, overrides) {
         }
         ambRun();
     }
-    // The performance stopped: the loops fade out. A next message in the same
-    // place, started while they fade, carries them on.
+    // Fades the loops out. A message in the same place that starts during the
+    // fade carries them on.
     function ambEnd() {
         for (const t of ambNow)
             t.leaving = true;
         ambRun();
     }
-    // Plays the show from item k to the end. The index can be moved while a
-    // clip plays, by Skip, and the loop carries on from wherever it points.
+    // Plays from item k to the end. Skip can move the index while a clip plays,
+    // and the loop goes on from there.
     async function playFrom(sh, k) {
         sh.index = k;
-        // The characters' expressions are read while the first line is made.
+        // Read the expressions while the first line is made.
         if (S.expressionsFollow)
             expressionChars(sh);
         while (show === sh && sh.index < sh.items.length) {
@@ -12244,11 +11462,8 @@ export function setup(ctx, overrides) {
                 clipFor(sh, a);
             phase = paused ? 'Paused' : sh.items[at].kind === 'voice' ? 'Speaking' : sh.items[at].kind === 'applause' ? 'The audience cheers' : 'Playing a sound';
             paintStage();
-            // The player under the message says which part is playing, and whether
-            // it came from saved audio, which is known once the clip is ready.
+            // Whether the clip came from saved audio is known only once it is ready.
             paintPlayers();
-            // A line still being made after a moment says so, with the seconds
-            // it has taken.
             const coming = clipFor(sh, at);
             let settled = false;
             coming.then(() => (settled = true), () => (settled = true));
@@ -12268,8 +11483,8 @@ export function setup(ctx, overrides) {
                 continue;
             paintPlayers();
             if (!got.blob && got.halt) {
-                // A limit waiting cannot clear stops the performance here. The parts
-                // not played are kept for Try the failed parts again.
+                // A limit that waiting cannot clear stops the performance. Unplayed
+                // parts are kept for Try the failed parts again.
                 sh.failed.push(at);
                 log(String(got.why || ''), 'bad');
                 if (!drawerOpen() && !warnedHidden) {
@@ -12283,16 +11498,15 @@ export function setup(ctx, overrides) {
             }
             if (!got.blob) {
                 sh.failed.push(at);
-                // A sound with nothing to play is said once, not on every play of
-                // the same message.
+                // A sound with nothing to play is reported once per message.
                 const why = got.why || 'A line could not be played.';
                 if (sh.items[at].kind !== 'sound' || !soundMissSaid.has(why)) {
                     if (sh.items[at].kind === 'sound')
                         soundMissSaid.add(why);
                     log(why, 'bad');
                 }
-                // A sound with nothing to play is in the Log only. A voice that could
-                // not be made warns, since the message then plays with a gap.
+                // A failed sound is only logged; a failed voice warns, since it leaves
+                // a gap.
                 if (!drawerOpen() && !warnedHidden && sh.items[at].kind !== 'sound') {
                     warnedHidden = true;
                     notify('warning', 'Auto Foley could not play part of a message: ' + String(got.why || ''));
@@ -12318,8 +11532,8 @@ export function setup(ctx, overrides) {
                     sh.index++;
                 continue;
             }
-            // The cheer is not saved with the message: it is the audience, not
-            // the performance. A linked sound cannot be saved.
+            // Applause is the audience, so it is not saved with the message. A linked
+            // sound cannot be saved.
             if (how === 'ended' && sh.items[at].kind !== 'applause' && typeof got.blob !== 'string')
                 keepPlayed(sh, got.blob, at);
             if (sh.jumped) {
@@ -12341,9 +11555,8 @@ export function setup(ctx, overrides) {
             playWaiting();
         }
     }
-    // A reply that comes in while the voice service is at a limit waiting
-    // cannot clear is not played, so the Director and the service are not
-    // asked for nothing. Play on the message still asks.
+    // At a limit that waiting cannot clear, new replies are not auto-played, so
+    // nothing is asked of the Director or voice service. Play still asks.
     function heldByLimit() {
         const h = haltedNow();
         if (!h)
@@ -12354,11 +11567,10 @@ export function setup(ctx, overrides) {
         drawStage();
         return true;
     }
-    // A reply that ends while another plays waits its turn.
     function autoPlay(messageId) {
         if (!alive)
             return;
-        // A reply pressed while it was written is a press, and still asks.
+        // A reply pressed while being written counts as a press.
         if (!afterWriting.has(messageId) && heldByLimit())
             return;
         if (show || busyMessage) {
@@ -12383,9 +11595,8 @@ export function setup(ctx, overrides) {
         }
         perform(waiting.shift());
     }
-    // Voice speed, from the Mixer, on a voice clip. The pitch stays the same.
-    // The default rate is set too, since a browser can put the rate back to
-    // it when the clip loads. Sounds and music keep their own speed.
+    // Mixer voice speed; pitch is unchanged. defaultPlaybackRate is set too,
+    // since a browser can reset the rate when the clip loads.
     function setSpeed(el) {
         const v = Math.min(2, Math.max(0.5, Number(S.voiceSpeed) || 1));
         try {
@@ -12430,7 +11641,6 @@ export function setup(ctx, overrides) {
                 resolve('ended');
             };
             el.onended = finish;
-            // Audio the browser cannot read counts as a part that did not play.
             el.onerror = () => {
                 if (audio !== el)
                     return;
@@ -12442,14 +11652,14 @@ export function setup(ctx, overrides) {
                 audio = null;
                 resolve('failed');
             };
-            // While paused, the clip waits. Play starts it from togglePause.
+            // While paused, togglePause starts it.
             if (!paused)
                 startClip(el);
             theaterRun();
         });
     }
-    // The cheer plays for How long the audience cheers, then fades over most of
-    // a second and ends, so a long recording never holds up the next part.
+    // Fades the applause after How long the audience cheers, so a long recording
+    // never holds up the next part.
     function fadeApplause(el) {
         const isLive = () => audio === el || preview === el;
         const full = el.volume;
@@ -12458,8 +11668,7 @@ export function setup(ctx, overrides) {
         const t = setTimeout(() => {
             timers.delete(t);
             const began = Date.now();
-            // Held with the timers, which teardown clears, and let go when done,
-            // so each applause adds nothing that stays.
+            // Uses the tracked timers, which teardown clears.
             const end = () => {
                 clearInterval(step);
                 timers.delete(step);
@@ -12499,8 +11708,8 @@ export function setup(ctx, overrides) {
         p.catch((e) => {
             if (audio !== el || !e || e.name !== 'NotAllowedError')
                 return;
-            // The browser blocks sound until the page has been tapped. Playback
-            // waits as if paused, and Play starts it.
+            // The browser blocks sound until the page is tapped, so wait as if
+            // paused.
             paused = true;
             phase = 'Press Play. The browser needs a tap first.';
             log('Press Play to start. Your browser blocks sound until you tap the page.');
@@ -12510,9 +11719,8 @@ export function setup(ctx, overrides) {
             paintButtons();
         });
     }
-    // A phone can unload a clip that is paused for a while and load it again
-    // from the start when it plays, so the line starts over. Where it was
-    // paused is kept, and put back before it plays and again once it plays.
+    // A phone can unload a long-paused clip and restart it from the beginning, so
+    // keep the position and restore it before and after play.
     function keepPlace(el) {
         const at = Number(el._afPausedAt) || 0;
         el._afPausedAt = 0;
@@ -12558,10 +11766,8 @@ export function setup(ctx, overrides) {
         paintStage();
         paintButtons();
     }
-    // Keys to pause and play, read on the whole page. Not while somebody types
-    // in a box, and not inside another extension's part of the page. It only
-    // pauses and plays what is loaded, so it never starts a performance that
-    // costs a call.
+    // Page-wide keys, ignored while typing or inside another extension's UI. They
+    // only pause and play loaded audio, so they never start a call that costs.
     const typingIn = (t) => {
         if (!t)
             return false;
@@ -12584,8 +11790,8 @@ export function setup(ctx, overrides) {
         if (t && typeof t.closest === 'function') {
             if (t.closest('[data-af-pausekey]'))
                 return;
-            // Lumiverse marks Auto Foley's own drawer tab and player the same way,
-            // with this extension's id, so those still take the keys.
+            // Lumiverse marks this extension's drawer tab and player the same way,
+            // with its own id, so those still take the keys.
             const mark = t.closest(OTHER_UI);
             if (mark && !isOwnPart(mark))
                 return;
@@ -12597,7 +11803,6 @@ export function setup(ctx, overrides) {
     };
     document.addEventListener('keydown', onPauseKey);
     disposers.push(() => document.removeEventListener('keydown', onPauseKey));
-    // Back one line, or to the start of this one when it has played a while.
     function back() {
         if (!show)
             return;
@@ -12613,8 +11818,7 @@ export function setup(ctx, overrides) {
             return;
         show.index++;
         paused = false;
-        // Settles the clip playing now. The loop sees the index moved and plays
-        // the next part, or finishes if there is none.
+        // The loop sees the moved index and plays the next part, or finishes.
         stopAudio();
     }
     let lastScript = null;
@@ -12627,8 +11831,8 @@ export function setup(ctx, overrides) {
         lastFailed = null;
         const items = only && only.length ? only : buildItems(script);
         if (!items.length) {
-            // The line under Now playing holds two short lines, so the reason
-            // in full goes to the Log.
+            // The status line under Now playing holds only two short lines, so the
+            // full reason goes to the Log.
             phase = script.lines.length ? 'Nothing to play with these settings.' : 'This message has nothing to read aloud.';
             log(script.lines.length ? 'Nothing to play with these settings. Narration may be skipped, or the speakers muted.' : phase);
             drawStage();
@@ -12696,25 +11900,18 @@ export function setup(ctx, overrides) {
     // ---------------------------------------------------------------------------
     const preparing = new Map();
     let busyMessage = '';
-    // The replies Lumiverse is still writing, by message id, with the id of
-    // their generation, since the event for a stopped generation names only
-    // the generation. Lumiverse makes a new reply as an empty message when it
-    // starts, so a reply read before it is done has no text yet.
+    // Replies still being written, message id to generation id, since a stopped
+    // generation's event names only the generation. Lumiverse creates a reply as
+    // an empty message.
     const writing = new Map();
-    // The generation that wrote each reply, from its end event, which every tab
-    // with the chat open hears with the same id.
+    // The generation that wrote each reply, from its end event; every tab with
+    // the chat open hears the same id.
     const genOf = new Map();
-    // This tab, for the backend's list of which tab plays which reply.
     const TAB = rid('tab');
-    // Autoplay, and getting a reply ready ahead, ask the backend first. With
-    // the chat open in two tabs or on two devices, the first to ask plays the
-    // reply and the others leave it, so it is directed and voiced once. A
-    // backend that does not answer lets it play, since silence is the worse
-    // mistake. A reply with no known generation, such as a reroll Auto Retry
-    // added in this tab, is heard by this tab alone. Playing and getting ready
-    // are claimed apart, so a tab that only gets replies ready never keeps
-    // another from playing. A tab in the background asks a moment later, so
-    // the screen being looked at plays the reply.
+    // With the chat open in several tabs or devices, the first to ask the backend
+    // plays a reply, so it is directed and voiced once. No answer means play, and
+    // so does a reply with no known generation. Playing and preparing are claimed
+    // apart, and a hidden tab asks a moment later.
     const CLAIM_HIDDEN_WAIT_MS = 1500;
     function claimThen(messageId, what, go) {
         const gen = genOf.get(messageId);
@@ -12748,12 +11945,11 @@ export function setup(ctx, overrides) {
         }, CLAIM_HIDDEN_WAIT_MS);
         timers.add(t);
     }
-    // Replies pressed to play while still being written. Each plays once it is
-    // done, and a second press lets it go.
+    // Replies pressed while being written. Each plays when done; a second press
+    // drops it.
     const afterWriting = new Set();
-    // Whether the Director is writing the script for busyMessage. The backend
-    // says so only when it asks the Director, so a script played from what was
-    // kept says it is getting the script, never that the Director is writing.
+    // Whether the Director is writing busyMessage's script; a script from the
+    // cache must not say so.
     let directorWriting = false;
     let directorSince = 0;
     const secsSince = (t) => Math.max(0, Math.floor((Date.now() - t) / 1000));
@@ -12762,9 +11958,8 @@ export function setup(ctx, overrides) {
             return 'The Director is writing the script, ' + secsSince(directorSince) + ' s';
         return S.directorOn ? 'Getting the script' : 'Making the script';
     }
-    // A wait shows a number that moves: the seconds it has taken, said again
-    // every second while the same wait goes on. phaseBase is the status line's
-    // wait, and keepBase the Studio's.
+    // phaseBase is the status line's current wait and keepBase the Studio's; each
+    // gets a count of seconds.
     let phaseBase = '';
     let phaseSince = 0;
     let keepBase = '';
@@ -12807,8 +12002,7 @@ export function setup(ctx, overrides) {
         }, 1000);
         disposers.push(() => clearInterval(tick));
     }
-    // Stop while the script is being written: the panel stops waiting, and the
-    // server cancels the Director's call, so nothing more is spent on it.
+    // Also cancels the Director's call on the server, so nothing more is spent.
     function stopDirecting() {
         busyMessage = '';
         waiting.length = 0;
@@ -12819,21 +12013,16 @@ export function setup(ctx, overrides) {
         fillPlayers();
         paintPlayers();
     }
-    // The text each message had when it was directed, so an edit made after,
-    // by the reader or by another extension, can be noticed.
+    // Each message's text when directed, to notice later edits.
     const directedText = new Map();
-    // What the Director is told about the engine it writes for.
     function directorEngine(eng) {
         return { id: eng.id, label: eng.label, tags: eng.tags, list: eng.list, style: eng.style, inVoiceSounds: eng.inVoiceSounds, sing: !!(eng.singTag || eng.singStyle) };
     }
-    // How long a script may take with no word from the backend. It says it is
-    // still working every 10 seconds, however long the Director takes, so a
-    // minute with no word means it stopped.
+    // The backend reports every 10 seconds while working, so a minute of silence
+    // means it stopped.
     const directWait = () => (Number(opts.directWaitMs) > 0 ? Number(opts.directWaitMs) : 60000);
-    // Whether a chat is one of Lumiverse's temporary chats. They have no
-    // character or persona: replies are posted under the stand-in name
-    // Assistant, and the backend does not add that name to the cast. The chat
-    // on screen is known already; another chat is read once and kept.
+    // Temporary chats have no character or persona: replies are posted as
+    // Assistant, and the backend leaves that name out of the cast.
     const tempChats = new Map();
     async function isTemporaryChat(chatId) {
         if (!chatId)
@@ -12858,11 +12047,10 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // {{user}} is, as Lumiverse fills it in: the name on your own message;
-    // in a reply, the name on your last message before it, or else your first
-    // message in the chat; or else your active persona. {{char}} is the name
-    // the reply is posted under, or else the chat's first character, or else
-    // Assistant, as Lumiverse says when it has no character.
+    // Follows Lumiverse's rules: {{user}} is the name on this user message, else
+    // on the last user message before it, else the first one, else the active
+    // persona. {{char}} is the reply's name, else the first character, else
+    // Assistant.
     async function withShownNames(text, chatId, m, list) {
         if (text.indexOf('{{') < 0 && !/<USER>|<BOT>|<CHAR>/.test(text))
             return text;
@@ -12894,7 +12082,6 @@ export function setup(ctx, overrides) {
         }
         return fillShownNames(text, user, char || 'Assistant');
     }
-    // The persona picked in Lumiverse, or the default one.
     async function activePersonaName() {
         try {
             let id = '';
@@ -12923,13 +12110,11 @@ export function setup(ctx, overrides) {
         const said = await withShownNames(String(m.content || ''), chatId, m, got.list || []);
         while (directedText.size > 60)
             directedText.delete(directedText.keys().next().value);
-        // The Director writes for the engine of Auto Foley's connection. Each
-        // line is fitted again to the engine that speaks it, when a person in the
-        // cast uses another one.
+        // The Director writes for Auto Foley's connection's engine; lines are
+        // refitted for cast members on another engine.
         if (!activeConnection())
             await loadTtsConnections();
-        // With no voice to speak it, the Director is not asked, so nothing is
-        // spent on a script that cannot be read.
+        // Without a voice, do not ask the Director, so nothing is spent.
         if (!activeConnection())
             return { why: ttsWhy || 'Pick your TTS connection in the Settings tab.' };
         const eng = mainEngine();
@@ -12948,10 +12133,8 @@ export function setup(ctx, overrides) {
             const r = await p;
             if (!r || r.type !== 'script' || !r.script)
                 return { why: (r && r.error) || 'The backend sent back no script.' };
-            // An edit while the Director worked, such as another extension
-            // rewriting the reply, takes the message's text off directedText. The
-            // script is for the old text, so the message is read and directed
-            // again. Twice at most, for a message that keeps changing.
+            // An edit while the Director worked removes the text from directedText,
+            // so direct again, twice at most.
             if (directedText.get(messageId) !== String(m.content || '') && again < 2) {
                 log('This message was edited while it was directed, so it is directed again.', '', 'director');
                 return getScript(chatId, messageId, fresh, again + 1);
@@ -12981,8 +12164,8 @@ export function setup(ctx, overrides) {
             return;
         }
         afterWriting.delete(messageId);
-        // Reached only by a press, such as the floating button or Extras, since
-        // nothing starts on its own in a chat switched off.
+        // Only a press reaches here, since nothing auto-starts in a chat switched
+        // off.
         if (chatIsOff(activeChatId())) {
             phase = OFF_HERE;
             if (!drawerOpen())
@@ -12992,22 +12175,19 @@ export function setup(ctx, overrides) {
         }
         const chatId = activeChatId();
         stop();
-        // Anything else playing stops at the press, not when the first line is
-        // ready.
+        // Stop other playback at the press, not when the first line is ready.
         hush('show');
         busyMessage = messageId;
         directorWriting = false;
         phase = busyWords();
         const started = Date.now();
-        // The message's player opens at the press, while the script is written,
-        // rather than when something else on the page draws the players again.
+        // Open the player at the press, while the script is written.
         fillPlayers();
         paintPlayers();
         paintButtons();
         drawStage();
-        // The seconds of the wait, until the Director starts. From then the
-        // shared tick counts the Director's own seconds, and one count on the
-        // line at a time keeps it from switching between two.
+        // Counts seconds only until the Director starts; then the shared tick
+        // counts, so two counts never alternate.
         const waitTick = setInterval(() => {
             if (busyMessage !== messageId || directorWriting)
                 return;
@@ -13021,7 +12201,6 @@ export function setup(ctx, overrides) {
         if (busyMessage !== messageId)
             return;
         busyMessage = '';
-        // A message with no script, and nothing saved, closes its player again.
         if (!got.script)
             fillPlayers();
         if (!got.script) {
@@ -13043,7 +12222,6 @@ export function setup(ctx, overrides) {
         if (savedRefresh)
             savedRefresh();
         startShow(got.script, got.meta, 0);
-        // A message with nothing to play keeps no player, unless it had one.
         if (!had && (!show || show.messageId !== messageId)) {
             playerIds.delete(messageId);
             fillPlayers();
@@ -13051,7 +12229,6 @@ export function setup(ctx, overrides) {
         }
     }
     const WAIT_WORDS = 'This reply is still being written. It plays when it is done.';
-    // Lets go of a reply waiting to be written, and closes its player.
     function dropWait(messageId, words) {
         if (!afterWriting.delete(messageId))
             return;
@@ -13067,12 +12244,11 @@ export function setup(ctx, overrides) {
         paintButtons();
         drawStage();
     }
-    // A reply being prepared ahead, so turning Prepare replies ahead off can
-    // stop it. Each preparation has its own number.
+    // Each ahead preparation has a number, so turning Prepare replies ahead off
+    // can stop it.
     let aheadRun = 0;
     let aheadBusy = false;
-    // The message being prepared ahead, so stopping it never stops a message
-    // the reader pressed Play on.
+    // Stopping it must not stop a message the reader pressed Play on.
     let aheadId = '';
     async function prepare(messageId) {
         const chatId = activeChatId();
@@ -13103,12 +12279,9 @@ export function setup(ctx, overrides) {
     // ---------------------------------------------------------------------------
     // Reading for other extensions
     // ---------------------------------------------------------------------------
-    // Another extension can ask Auto Foley to read text aloud, with the
-    // Director, the cast's voices and the player a reply gets. It asks with an
-    // event on the page, and Auto Foley answers with events, each carrying the
-    // id the request gave. docs/for-extensions.md says what goes in each one.
-    // Nothing in the other extension's part of the page is read or pressed:
-    // the text comes in the event.
+    // Another extension asks by a page event, and Auto Foley answers with events
+    // carrying the request's id; see docs/for-extensions.md. The text comes in
+    // the event, and nothing in the other extension's UI is read or pressed.
     const READ_EVENT = 'auto-foley:read';
     const READ_STOP_EVENT = 'auto-foley:stop';
     const READ_PING_EVENT = 'auto-foley:ping';
@@ -13129,7 +12302,7 @@ export function setup(ctx, overrides) {
     function sayStatus(on = readsForOthers()) {
         tellPage(READ_STATUS_EVENT, { version: VERSION, on });
     }
-    // A request's messageId: its own, so it never matches a message in a chat.
+    // Never matches a chat message id.
     const outsideKey = (id) => 'ext:' + id;
     async function readForOther(d) {
         const id = d && (typeof d.id === 'string' || typeof d.id === 'number') ? String(d.id).slice(0, 80) : '';
@@ -13147,15 +12320,14 @@ export function setup(ctx, overrides) {
         const chatId = d && typeof d.chatId === 'string' && d.chatId ? d.chatId.slice(0, 80) : activeChatId();
         if (chatId && chatIsOff(chatId))
             return fail('Auto Foley is switched off in this chat.');
-        // A name is passed on only when someone in the cast has it, so a request
-        // never adds people to the cast.
+        // Pass on a name only when someone in the cast has it, so a request never
+        // adds people to the cast.
         const speaker = d && typeof d.speaker === 'string' ? d.speaker.trim().toLowerCase() : '';
         const member = speaker ? (S.cast || []).find((c) => String(c.name || '').toLowerCase() === speaker || (Array.isArray(c.aliases) && c.aliases.some((a) => String(a).toLowerCase() === speaker))) : null;
         const messageId = outsideKey(id);
         log(from + ' asked Auto Foley to read ' + text.length + (text.length === 1 ? ' character.' : ' characters.'));
-        // Whatever plays now stops, as it does when Play is pressed on a message.
-        // A script still being written for something else is let go: when it
-        // comes, busyMessage no longer names it, so it plays nothing.
+        // As Play on a message does. A script still being written is dropped, since
+        // busyMessage no longer names it.
         stop();
         hush('show');
         busyMessage = messageId;
@@ -13244,10 +12416,9 @@ export function setup(ctx, overrides) {
                     }
                     catch (_) { }
                 }
-                // An extension waiting on Auto Foley hears that it is gone.
                 sayStatus(false);
             });
-            // An extension that loaded first hears that Auto Foley is here.
+            // For an extension that loaded first.
             sayStatus();
         }
     }
@@ -13255,19 +12426,15 @@ export function setup(ctx, overrides) {
     // ---------------------------------------------------------------------------
     // The button on every message, and in the chat's own row of buttons
     // ---------------------------------------------------------------------------
-    // The host leaves empty mount points in its own rows for extensions, each
-    // carrying the chat or message it belongs to in its scope. A message has two,
-    // and which one it carries depends on the display mode. The row of buttons
-    // is the place to join, so a message has one row of things to do with it.
-    // The footer is the fallback for a mode that lays no row out. This is the
-    // same way Auto Refine places its button.
+    // Host mount points for extensions, with the chat or message id in their
+    // scope. A message has one of two depending on display mode: join the row of
+    // buttons, with the footer as fallback.
     const BAR_SLOT = '[data-spindle-mount="chat_actions"]';
     const MSG_ACTIONS = '[data-spindle-mount="message_actions"]';
     const MSG_FOOT = '[data-spindle-mount="message_footer"]';
     const MSG_SLOT = MSG_ACTIONS + ',' + MSG_FOOT;
     const SETTLE_MS = 260;
-    // The id of the message a button sits in, read when it is pressed, so a
-    // row Lumiverse reused for another message performs that message.
+    // Read at press time, since Lumiverse reuses rows for other messages.
     function messageIdAt(b) {
         try {
             const msg = b.closest('[data-message-id]');
@@ -13284,8 +12451,8 @@ export function setup(ctx, overrides) {
         const parts = String(node.getAttribute('data-spindle-scope') || '').split(':');
         return parts.length > 1 && parts[1] ? String(parts[1]) : '';
     }
-    // The row the host puts a message's own buttons in. The bubble mode marks it
-    // with a component name. The other mode is found from its Edit button.
+    // Bubble mode marks the row with a component name; the other mode's is found
+    // from its Edit button.
     function actionBar(msg) {
         try {
             const pill = msg.querySelector('[data-component="BubbleActions"]');
@@ -13298,11 +12465,8 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return null;
     }
-    // While a message is open for editing, its row of buttons is gone and there
-    // is nothing for this button to do. Lumiverse's own marks come first. A text
-    // box another extension draws in the message, such as on a card under the
-    // reply, is not the host's editor, and neither is one of this extension's
-    // own, so neither takes the button off.
+    // A message being edited has no button row. Lumiverse's own marks come first;
+    // a text box drawn by this or another extension is not the host's editor.
     function beingEdited(msg) {
         try {
             if (msg.querySelector('[data-spindle-mount="message_edit_actions"],textarea[name="message-edit-content"]'))
@@ -13318,8 +12482,8 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return false;
     }
-    // The first of the host's own buttons in a row, to copy the look from. The
-    // last is often a delete with a warning color of its own.
+    // The first host button, to copy its look; the last is often a delete with
+    // its own warning color.
     function hostButton(bar) {
         try {
             const all = bar.querySelectorAll('button');
@@ -13332,9 +12496,8 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return null;
     }
-    // Wears the host button's class and its icon's size, read off the live
-    // button, since the host's class names carry a build hash. A theme then
-    // reaches this button the same way it reaches the host's own.
+    // Copies the live host button's class and icon size, since the host's class
+    // names carry a build hash and themes should reach this button too.
     function dressLikeHost(b, like) {
         if (!like)
             return false;
@@ -13373,7 +12536,6 @@ export function setup(ctx, overrides) {
         });
         return b;
     }
-    // What each button says and shows, from whether its message is playing.
     function paintButtons() {
         paintFloat();
         syncExtras();
@@ -13439,7 +12601,6 @@ export function setup(ctx, overrides) {
         else
             perform(id);
     }
-    // The newest reply in the chat on screen, for the button in the chat's row.
     async function latestReplyId() {
         return latestId(false);
     }
@@ -13542,8 +12703,8 @@ export function setup(ctx, overrides) {
                         }
                         into = row;
                     }
-                    // A change of display mode can leave a button behind somewhere else
-                    // on the same message.
+                    // A change of display mode can leave a button elsewhere on the same
+                    // message.
                     if (msg)
                         try {
                             msg.querySelectorAll('[data-af-slot]').forEach((n) => {
@@ -13556,10 +12717,8 @@ export function setup(ctx, overrides) {
                             });
                         }
                         catch (_) { }
-                    // Lumiverse can reuse a message's row for another message, such as
-                    // after a delete. A button left from the message that was there
-                    // before would perform that one, so a button for another id is
-                    // replaced.
+                    // Lumiverse reuses rows, so replace a button left for another message
+                    // id.
                     const had = into.querySelector('[data-af-slot="message"]');
                     if (had && had.getAttribute('data-af-message') !== id)
                         had.remove();
@@ -13601,17 +12760,13 @@ export function setup(ctx, overrides) {
         return false;
     }
     // ---- Saved audio ----
-    // Every saved script, newest first, with Play, Open in the Studio and
-    // Delete. Play and Open in the Studio use only the audio already saved, so
-    // they spend nothing. A
-    // line with no saved audio, such as one made with a voice changed since,
-    // is left out, and the row says so.
+    // Every saved script, newest first. Play and Open in the Studio use only
+    // saved audio, so they spend nothing; a line without any is left out, and the
+    // row says so.
     let savedAudio = null;
     let savedPlaying = '';
-    // Paused keeps the audio and its place, and Go on carries on from there.
     let savedPaused = false;
-    // Where each line starts in the joined audio, in seconds, for Back one
-    // part and Next part.
+    // In seconds into the joined audio.
     let savedStarts = [];
     function stopSavedPlay() {
         if (savedAudio) {
@@ -13625,16 +12780,13 @@ export function setup(ctx, overrides) {
         savedPlaying = '';
         savedPaused = false;
         savedStarts = [];
-        // A script still getting ready is let go too, so it never starts later
-        // over something else.
+        // Also drop a script still getting ready, so it never starts over something
+        // else.
         savedRun++;
         savedJoining = '';
         paintSavedPlay();
     }
-    // The buttons of every saved tile on screen, in step with what plays:
-    // Play, then Pause while it plays and Go on while it is paused. Back one
-    // part, Next part and Stop work on the tile playing. While the saved
-    // lines are read, Play waits and Stop lets it go.
+    // Keeps the buttons of every saved tile in step with playback.
     function paintSavedPlay() {
         let rows = [];
         try {
@@ -13670,10 +12822,8 @@ export function setup(ctx, overrides) {
         set('next', !mine);
         set('stop', !mine && !getting);
     }
-    // Back one part goes to the start of the line playing, or to the line
-    // before when it is less than a second and a half in, the same as Back
-    // one part in a message. Next part goes to the next line, and past the
-    // last line it stops.
+    // Back goes to the line before when less than 1.5 s into the line, as in a
+    // message.
     function savedMove(dir) {
         const a = savedAudio;
         if (!a || !savedStarts.length)
@@ -13697,19 +12847,14 @@ export function setup(ctx, overrides) {
         catch (_) { }
         paintSavedPlay();
     }
-    // Each press of Play is one run. A run that was let go, by Stop, another
-    // Play or anything else starting, is not played when its audio is ready.
+    // Each Play is one run; a run dropped before its audio is ready never plays.
     let savedRun = 0;
-    // The saved script getting ready to play, and the one opening in the
-    // Studio. Their buttons say so, even when the tab is drawn again.
+    // Kept so the buttons still say so after a redraw.
     let savedJoining = '';
     let savedOpening = '';
-    // What each tile last said, kept so a tile drawn again says it too.
     const savedNotes = {};
     disposers.push(stopSavedPlay);
-    // One thing plays at a time: any message, saved script, sample from the
-    // Cast or Sounds tab, or the Studio's preview. Starting one stops the
-    // others, so two are never heard over each other.
+    // Only one thing plays at a time, so starting one stops the others.
     function hush(keep) {
         if (keep !== 'show' && (show || busyMessage)) {
             if (busyMessage)
@@ -13731,11 +12876,8 @@ export function setup(ctx, overrides) {
         if (keep !== 'studio')
             stopPreview();
     }
-    // The saved audio of a script's spoken lines, in order, and the
-    // fingerprint of every line, saved or not.
-    // Runs fn on every item, four at a time, and gives the answers back in
-    // the order of the items. Saved lines are read from the account this way,
-    // so a long script is ready in a fraction of the time one by one takes.
+    // Runs fn on every item, four at a time, keeping item order, so reading saved
+    // lines from the account is fast.
     async function fourAtATime(items, fn) {
         const out = new Array(items.length);
         let next = 0;
@@ -13776,9 +12918,6 @@ export function setup(ctx, overrides) {
         return { blobs: got.filter((b) => !!b), sigs, lines: lines.length, why, unanswered };
     }
     const SAVED_NO_ANSWER = 'Your saved audio could not be read: the backend did not answer. Try again.';
-    // Why a saved script has no audio to play, in place of a guess: Keep made
-    // audio off, no voice connection to match its lines to, no answer, or
-    // audio that is gone.
     function savedMissWhy(lineWhy, unanswered) {
         if (!S.keepAudio)
             return 'Keep saved audio is set to Do not keep it, so no audio is saved to play. Change it in the Settings tab.';
@@ -13805,16 +12944,12 @@ export function setup(ctx, overrides) {
             return { why: 'This browser cannot join the audio into one file.', missing: 0, sigs: got.sigs };
         return { wav: wavBlob(j.channels, j.rate), missing: got.lines - got.blobs.length + j.skipped, sigs: got.sigs, starts: j.starts };
     }
-    // The last list read, so the Stage tab draws it at once when it is drawn
-    // again, and only draws it again when it changed.
+    // The last list read, drawn at once on redraw and redrawn only when changed.
     let savedList = null;
-    // Reads the list again, for the card on screen. Called when a message has
-    // been played, so a script saved just now shows.
+    // Rereads the list for the card on screen, so a script just saved shows.
     let savedRefresh = null;
-    // Builds a performance from a saved script and its saved audio, and opens
-    // it in the Studio. Voices come from Keep saved audio and sounds from the
-    // sound library. Nothing is made, found or directed, so nothing is spent.
-    // Says what could not be included, or nothing when all of it was.
+    // Builds a performance from saved audio only, so nothing is spent. Returns
+    // what could not be included, or ''.
     async function openSaved(e, open = true, step) {
         let sc = null;
         let hand = undefined;
@@ -13858,7 +12993,6 @@ export function setup(ctx, overrides) {
         };
         let lines = 0;
         let sounds = 0;
-        // Why the lines had no audio, said in place of a guess.
         let lineWhy = '';
         let unanswered = 0;
         for (let k = 0; k < items.length; k++) {
@@ -13886,8 +13020,7 @@ export function setup(ctx, overrides) {
                         lines++;
                 }
                 else if (it.kind === 'applause') {
-                    // Left out, the same as when a message plays: the cheer is the
-                    // audience, not the performance.
+                    // The cheer is left out, as when a message plays.
                     continue;
                 }
                 else {
@@ -13917,8 +13050,8 @@ export function setup(ctx, overrides) {
                     if (v.level != null) {
                         const key = voiceKeyOf(it.line);
                         sh.voiceKeys.set(k, key);
-                        // A voice already heard keeps its levels, so opening the same
-                        // script again and again does not change Even voice levels.
+                        // A voice already heard keeps its levels, so reopening does not
+                        // change Even voice levels.
                         if (!levels.has(key))
                             levels.set(key, [v.level]);
                     }
@@ -13930,8 +13063,7 @@ export function setup(ctx, overrides) {
         if (show)
             stop('Stopped, to open a saved script in the Studio');
         lastShow = sh;
-        // With a project open, a saved performance opened in the Studio is the
-        // one the project uses from now on.
+        // With a project open, this performance becomes the project's.
         if (openProject && !projectApplying && e.key) {
             openProject.keptKey = String(e.key);
             projectGone = '';
@@ -13946,20 +13078,14 @@ export function setup(ctx, overrides) {
         return '';
     }
     // ---- Saved audio, as a gallery ----
-    // Every saved script as a tile: its name, the name its files are saved
-    // under, when it was saved and its first line. A tile can be renamed and
-    // put in a folder. Folders open and close, and the list can be searched
-    // and sorted. Play and Open in the Studio use only saved audio, so nothing
-    // is spent.
+    // Tiles that can be renamed, put in folders, searched and sorted.
     let savedFind = '';
     let savedMoreOpen = '';
     const savedShown = {};
-    // The name a saved script is shown by: the reader's own, or whose script
-    // it is.
     function savedTitle(e) {
         return String(e.name || '').trim() || (e.author || 'Someone') + '\u2019s script';
     }
-    // The name its files are saved under, the same as Download audio uses.
+    // Same name as Download audio.
     function savedFileName(e) {
         const day = e.keptAt ? ' ' + fileDay(e.keptAt) : '';
         const own = String(e.name || '').trim();
@@ -13970,8 +13096,6 @@ export function setup(ctx, overrides) {
     function savedFolders() {
         return Array.isArray(S.savedFolders) ? S.savedFolders : [];
     }
-    // Changes a saved script's name or folder on the account, and in the list
-    // on screen.
     async function editSaved(e, patch) {
         try {
             const r = await rpc(Object.assign({ type: 'kept_edit', key: e.key }, patch), 15000);
@@ -13989,7 +13113,6 @@ export function setup(ctx, overrides) {
         const c = card('Saved audio', 'Every message with a saved script. Play and Open in the Studio use only saved audio, so nothing is spent. Give one a name or put it in a folder to keep it past the 300 newest.');
         c.setAttribute('data-af-saved', '');
         const said = el('<div class="af-status" data-af="savedsaid" aria-live="polite">Reading your saved audio</div>');
-        // Find, sort and a new folder, above the tiles.
         const tools = el('<div class="af-col af-saved-tools"></div>');
         const findId = rid('sf');
         const find = el('<input type="search" class="af-field" autocomplete="off" spellcheck="false" placeholder="Search names and lines">');
@@ -14053,7 +13176,6 @@ export function setup(ctx, overrides) {
                 out.sort((a, b) => (b.keptAt || 0) - (a.keptAt || 0));
             return out;
         };
-        // Tiles in a grid, twenty at a time.
         const seen = new Map();
         const tilesInto = (box, items, key) => {
             const grid = el('<div class="af-gallery"></div>');
@@ -14103,7 +13225,6 @@ export function setup(ctx, overrides) {
                 tilesInto(box, loose, '');
                 list.appendChild(box);
             }
-            // Entries whose audio is gone are found, the newest first.
             void checkSavedAudio(sorted(all));
         };
         savedDraw = () => {
@@ -14115,7 +13236,6 @@ export function setup(ctx, overrides) {
         const read = () => rpc({ type: 'kept_list' }, 15000).then((r) => {
             const got = (r && Array.isArray(r.list) ? r.list : []).filter((e) => e && e.lines > 0);
             const same = !!savedList && JSON.stringify(savedList) === JSON.stringify(got);
-            // A message saved while the gallery was drawn arrives in it.
             const came = savedList ? arriveNew('[data-af-saved-row]', 'data-af-key') : null;
             savedList = got;
             if (!same && c.isConnected) {
@@ -14134,13 +13254,9 @@ export function setup(ctx, overrides) {
         read();
         return c;
     }
-    // Draws the gallery again, while it is on screen.
     let savedDraw = () => { };
-    // After audio is deleted, by Clear saved audio, Start again or Delete,
-    // Saved audio is brought in step at once: the entries whose audio went
-    // leave the gallery, its counts and folders, the players under messages
-    // and Quick shortcuts. Every path that deletes audio calls this, so they
-    // cannot drift apart.
+    // Every path that deletes audio calls this, so the gallery, its counts and
+    // folders, message players and Quick shortcuts stay in step.
     function savedForget(keys) {
         const gone = keys === 'all' ? null : new Set(keys);
         const leaving = (savedList || []).filter((e) => !gone || gone.has(e.key));
@@ -14161,17 +13277,14 @@ export function setup(ctx, overrides) {
         savedDraw();
         paintQuick();
     }
-    // Takes the audio Lumiverse saved on a message, with Save audio to the
-    // message, off it, so its own player goes too. Gives back what went wrong,
-    // or '' when it is gone or there was none.
-    // After a saved script is deleted. Another saved script for the same
-    // message keeps the message's audio.
+    // Removes the audio saved on the message, so its own player goes too, unless
+    // another saved script uses the same message. Returns the error, or ''.
     async function dropAudioOf(e) {
         const mid = String((e && e.messageId) || '');
         if (!mid || (savedList || []).some((x) => String(x.messageId || '') === mid))
             return;
         const why = await dropMessageAudio(String(e.chatId || ''), mid);
-        // The row is gone by now, so the warning is a notification.
+        // The row is gone, so warn by notification.
         if (why) {
             log(why, 'bad');
             notify('warning', why);
@@ -14183,7 +13296,7 @@ export function setup(ctx, overrides) {
             return '';
         let msg = null;
         try {
-            // Lumiverse has no way to read one message, so the last 1000 are read.
+            // Lumiverse cannot read one message, so read the last 1000.
             const res = await api('/chats/' + encodeURIComponent(chatId) + '/messages?tail=true&limit=1000');
             if (res.status === 404)
                 return '';
@@ -14210,8 +13323,7 @@ export function setup(ctx, overrides) {
         }
         return '';
     }
-    // Entries whose audio is gone, found when the gallery is drawn: each
-    // shows so, with a way to make it again or to remove it.
+    // Entries whose audio is gone, offered to be made again or removed.
     const savedGone = new Set();
     const savedChecked = new Set();
     async function checkSavedAudio(list) {
@@ -14224,7 +13336,6 @@ export function setup(ctx, overrides) {
                 if (!r || r.type === 'failed')
                     continue;
                 if (!r.script) {
-                    // The script is gone too, so the entry is taken out.
                     savedForget([e.key]);
                     continue;
                 }
@@ -14277,7 +13388,7 @@ export function setup(ctx, overrides) {
             set({ [fk.key]: folders().map((x) => (x.id === f.id ? { ...x, open: now } : x)) });
             reveal(body, now);
         });
-        // Its name, typed in place, and Delete, which moves what it holds out.
+        // Delete moves the folder's contents out.
         const tools = el('<div class="af-row"></div>');
         const nameId = rid('fn');
         const name = el('<input type="text" class="af-field af-saved-foldername" maxlength="60" autocomplete="off">');
@@ -14324,13 +13435,10 @@ export function setup(ctx, overrides) {
         head.appendChild(el('<b data-af-savedname></b>'));
         setText(head.firstElementChild, savedTitle(e));
         const meta = el('<span class="af-saved-meta"></span>');
-        // How it was made: directed, or read as written.
         const how = e.how === 'fallback' ? 'read as written, the Director could not direct it' : e.how === 'off' ? 'read as written, Director off' : '';
         setText(meta, [when, e.lines + (e.lines === 1 ? ' line' : ' lines'), how].filter(Boolean).join(' · '));
         head.appendChild(meta);
         row.appendChild(head);
-        // The name its files are saved under, so it can be found again after a
-        // download.
         const file = el('<div class="af-saved-file" data-af-savedfile></div>');
         setText(file, savedFileName(e) + '.wav');
         row.appendChild(file);
@@ -14376,13 +13484,11 @@ export function setup(ctx, overrides) {
         const note = el('<div class="af-status" aria-live="polite"></div>');
         note.textContent = savedNotes[e.key] || '';
         note.hidden = !note.textContent;
-        // A line kept from before the row was drawn again still goes at the
-        // next press in the row.
+        // A line kept across a redraw still clears at the next press in the row.
         if (note.textContent && !/^Reading /.test(note.textContent))
             sayWrong(note, note.textContent, { hides: true, forget: () => delete savedNotes[e.key] });
-        // The row on screen now. Stopping a message draws the tab again, so the
-        // row a press started in can be replaced by a new one for the same
-        // script while its audio gets ready.
+        // The row on screen now: stopping a message redraws the tab, which can
+        // replace the pressed row while its audio gets ready.
         const live = () => {
             try {
                 const k = String(e.key || '').replace(/["\\]/g, '');
@@ -14392,8 +13498,8 @@ export function setup(ctx, overrides) {
                 return row;
             }
         };
-        // A line under the row. Reading counts as work under way. Anything else
-        // goes at the next press in the row, and the row stops keeping it.
+        // "Reading" counts as work under way; anything else clears at the next
+        // press in the row.
         const say = (t) => {
             if (t)
                 savedNotes[e.key] = t;
@@ -14408,9 +13514,7 @@ export function setup(ctx, overrides) {
                 sayWrong(n, t, how);
         };
         const btns = el('<div class="af-row"></div>');
-        // Play, Getting ready while the saved lines are read, then Pause, and
-        // Go on while it is paused. Play waits while it gets ready, so one press
-        // never plays it twice.
+        // Play waits while getting ready, so one press never plays twice.
         const play = button('Play', async () => {
             if (savedJoining === e.key)
                 return;
@@ -14424,7 +13528,6 @@ export function setup(ctx, overrides) {
                     savedPaused = true;
                     return paintSavedPlay();
                 }
-                // Anything else started while it was paused stops first.
                 hush('saved');
                 savedPaused = false;
                 paintSavedPlay();
@@ -14440,7 +13543,6 @@ export function setup(ctx, overrides) {
                 }
                 return;
             }
-            // Anything else saved that plays or gets ready stops first.
             stopSavedPlay();
             hush('saved');
             const run = ++savedRun;
@@ -14490,9 +13592,7 @@ export function setup(ctx, overrides) {
             }
         });
         play.setAttribute('data-af-saved-play', '');
-        // Back one part, Next part and Stop, the same symbols and order as every
-        // other player. Stop goes back to the start: Play then plays it from its
-        // first line.
+        // Same symbols and order as every other player.
         const tr = (k, said, icon, fn) => {
             const b = el('<button type="button" class="af-round" data-af-saved-tr="' + k + '" aria-label="' + said + '" title="' + said + '">' + icon + '</button>');
             b.disabled = true;
@@ -14518,10 +13618,7 @@ export function setup(ctx, overrides) {
         trBox.appendChild(play);
         trBox.appendChild(trNext);
         trBox.appendChild(trStop);
-        // The whole performance, built from saved audio, in the Studio,
-        // where it can be downloaded or made into a video.
-        // One opening at a time. A press while it opens is ignored, and the
-        // button says it is opening.
+        // A press while it is already opening is ignored.
         const down = button(savedOpening === e.key ? 'Opening' : 'Open in the Studio', async () => {
             if (savedOpening)
                 return;
@@ -14544,8 +13641,6 @@ export function setup(ctx, overrides) {
             say(why);
         }, '', ICON_VIDEO);
         down.setAttribute('data-af-saved-open', '');
-        // More: rename, move to a folder, and delete, out of the way until
-        // wanted.
         const moreBtn = button('More', () => {
             const now = moreBox.hidden;
             savedMoreOpen = now ? String(e.key) : '';
@@ -14586,14 +13681,12 @@ export function setup(ctx, overrides) {
             move.setAttribute('data-af-savedmove', '');
             moreIn.appendChild(move);
         }
-        // Delete asks first, in the same confirmation as the rest of the panel.
         const del = button('Delete', async () => {
             if (!(await askSure('Delete this saved script', 'Its saved audio is deleted too, with the audio player Lumiverse shows on its message. There is no undo.', 'Delete', true)))
                 return;
             if (savedPlaying === e.key)
                 stopSavedPlay();
-            // The message's player closes now. If it is the message playing, it
-            // stops, since its audio is going.
+            // Stops it if it is playing, since its audio is going.
             const mid = String(e.messageId || '');
             if (mid) {
                 if (show && show.messageId === mid)
@@ -14649,18 +13742,13 @@ export function setup(ctx, overrides) {
         return row;
     }
     // ---- The player in a message ----
-    // Each message Auto Foley has performed gets a small player under its text,
-    // where Lumiverse puts its own audio player. It plays the saved script and
-    // saved audio, so playing it again spends nothing. It is drawn in the
-    // theme's colors and the message's own font, and it lines up with the
-    // message text: the same side padding, and centered or to the right when
-    // the text is.
+    // A small player under each performed message, where Lumiverse puts its own
+    // audio player. It plays saved audio, so it spends nothing, and follows the
+    // message's font, padding and alignment.
     const MSG_BODY_AFTER = '[data-spindle-mount="message_body_after"]';
-    // The messages with a saved script, from the account, and the ones
-    // performed since the panel loaded.
+    // Messages with a saved script, or performed since the panel loaded.
     const playerIds = new Set();
-    // Messages whose saved audio is being deleted. Their players close at the
-    // press, rather than once the backend has deleted every line.
+    // Messages whose audio is being deleted; their players close at once.
     const playerDropping = new Set();
     function playerWanted(id) {
         if (!onHere() || !S.messagePlayer || !id || playerDropping.has(id))
@@ -14694,9 +13782,7 @@ export function setup(ctx, overrides) {
             if (mineNow())
                 skip();
         });
-        // Stop ends the message, the same as Stop on the Stage tab, and lets go
-        // of a script still being written for it. Play then starts again from
-        // the first part.
+        // Stop also drops a script still being written.
         box.querySelector('[data-af-mp="stop"]').addEventListener('click', (e) => {
             e.stopPropagation();
             const now = box.getAttribute('data-af-message') || id;
@@ -14709,10 +13795,8 @@ export function setup(ctx, overrides) {
             else
                 dropWait(now, 'Stopped');
         });
-        // A tap on the line goes to that point of the message: the part there,
-        // and the point in it when it is the part playing. A finger or the mouse
-        // held on the line shows a knob that follows it, and the message goes
-        // to that point when it is let go.
+        // A tap seeks to that point. While held, a knob follows the pointer and the
+        // seek happens on release.
         const seek = box.querySelector('[data-af-mp="seek"]');
         const fracAt = (x) => {
             const r = seek.querySelector('.af-mp-bar').getBoundingClientRect();
@@ -14771,7 +13855,7 @@ export function setup(ctx, overrides) {
         });
         seek.addEventListener('click', (e) => {
             e.stopPropagation();
-            // A press already went to its point when it was let go.
+            // A drag already sought on release.
             if (dragDone) {
                 dragDone = false;
                 return;
@@ -14807,7 +13891,6 @@ export function setup(ctx, overrides) {
         });
         return box;
     }
-    // The side padding and the alignment of the message text it sits under.
     function fitPlayer(box, mount) {
         try {
             let content = mount.previousElementSibling;
@@ -14846,7 +13929,7 @@ export function setup(ctx, overrides) {
             const id = slotId(m);
             const msg = m.closest('[data-message-id]') || m.parentElement;
             let box = m.querySelector(':scope > [data-af-player]');
-            // A row Lumiverse reused for another message gets a player of its own.
+            // Lumiverse reuses rows for other messages.
             if (box && box.getAttribute('data-af-message') !== id) {
                 box.remove();
                 box = null;
@@ -14887,8 +13970,6 @@ export function setup(ctx, overrides) {
                 box.remove();
         }, 320);
     }
-    // What each player says: ready, getting the script, or the part playing
-    // and how far through the message it is.
     function paintPlayers() {
         let found = [];
         try {
@@ -14902,20 +13983,17 @@ export function setup(ctx, overrides) {
             const id = box.getAttribute('data-af-message') || '';
             const mine = !!show && show.messageId === id;
             const busy = busyMessage === id;
-            // Pressed while the reply is still being written: it waits.
             const held = !mine && !busy && afterWriting.has(id);
             const playing = mine && !paused;
             const btn = box.querySelector('[data-af-mp="play"]');
-            // Back, Next and the line move through the message while it is the one
-            // playing. Stop also lets go of a script still being written for it.
+            // Works only while this message is playing; Stop also drops a script
+            // still being written.
             for (const k of ['back', 'next', 'seek', 'stop']) {
                 const b = box.querySelector('[data-af-mp="' + k + '"]');
                 const off = k === 'stop' ? !mine && !busy && !held : !mine;
                 if (b && b.disabled !== off)
                     b.disabled = off;
             }
-            // Play shows pause while it plays. While the script is written there
-            // is nothing to play yet, so it waits, and Stop lets it go.
             const icon = playing ? 'pause' : 'play';
             if (btn.disabled !== (busy || held))
                 btn.disabled = busy || held;
@@ -14930,9 +14008,8 @@ export function setup(ctx, overrides) {
             }
             const total = mine ? show.items.length : 0;
             const at = mine ? Math.min(show.index, total - 1) : 0;
-            // Short words, so the player stays small under the message on a phone.
-            // While it plays or is paused, its buttons say so, and the words stay
-            // its name. The whole words are its title.
+            // Short words keep the player small on a phone; the full text is the
+            // title.
             const secs = directorWriting ? secsSince(directorSince) : 0;
             const text = busy ? (directorWriting ? 'Writing, ' + secs + ' s' : 'Loading') : held ? 'Plays when done' : 'Auto Foley';
             const whole = busy
@@ -14946,8 +14023,7 @@ export function setup(ctx, overrides) {
             setText(textEl, text);
             if (textEl.title !== whole)
                 textEl.title = whole;
-            // The part playing is said on the line, for a screen reader and as a
-            // title on a computer.
+            // For screen readers, and as a title on desktop.
             const seekSaid = mine ? 'Part ' + (at + 1) + ' of ' + total + '. Go to a point in the message' : 'Go to a point in the message';
             const seekBtn = box.querySelector('[data-af-mp="seek"]');
             if (seekBtn && seekBtn.getAttribute('aria-label') !== seekSaid) {
@@ -14961,10 +14037,8 @@ export function setup(ctx, overrides) {
                 box.removeAttribute('data-af-live');
         }
     }
-    // How far through the whole message it is, on every frame while it plays.
     function paintPlayerBar(box, mine) {
         const fill = box.querySelector('.af-mp-bar i');
-        // While a finger or the mouse holds the line, the line follows it.
         if (!fill || box._afDrag)
             return;
         let frac = 0;
@@ -14982,8 +14056,7 @@ export function setup(ctx, overrides) {
         if (seekBtn)
             seekBtn.style.setProperty('--af-mp-at', frac.toFixed(4));
     }
-    // Keeps the buttons in step with the page. The host redraws messages as the
-    // chat scrolls and as replies arrive, and a button has to follow.
+    // The host redraws messages as the chat scrolls and replies arrive.
     function syncSlots() {
         const want = onHere() && (!!S.barButton || !!S.messageButton || !!S.messagePlayer);
         if (want && !slotEye) {
@@ -15037,12 +14110,9 @@ export function setup(ctx, overrides) {
     // ---------------------------------------------------------------------------
     // New replies
     // ---------------------------------------------------------------------------
-    // When each message was last edited. Another extension can change a
-    // reply just after it ends, such as Auto Refine swapping a word. With no
-    // wait set, a new reply waits until it has gone EDIT_QUIET_MS with no
-    // edit, and at most EDIT_WAIT_MAX_MS, before it is directed, so the
-    // Director is asked once, for the words that stay. A Play the reader
-    // presses starts at once.
+    // Another extension can change a reply right after it ends. With no wait set,
+    // a reply is directed once it has gone EDIT_QUIET_MS without an edit, or
+    // after EDIT_WAIT_MAX_MS. A pressed Play starts at once.
     const lastEditAt = new Map();
     const EDIT_QUIET_MS = 1500;
     const EDIT_WAIT_MAX_MS = 10000;
@@ -15065,29 +14135,24 @@ export function setup(ctx, overrides) {
         check();
     }
     // ---- Auto Retry's page events ----
-    // Auto Retry says in the page when it is judging a reply, when it has
-    // judged it, when it sets a retry or a continue of a chat's reply, when it
-    // calls one off, and when it adds a reroll of its own. The names are the
-    // ones Auto Retry and Auto Refine use.
+    // Sent when it judges a reply, sets or cancels a retry or continue, and adds
+    // its own reroll. Auto Retry and Auto Refine use these names.
     const RETRY_REROLL_EVENT = 'auto-retry:reroll-added';
     const RETRY_SET_EVENT = 'auto-retry:retrying';
     const RETRY_OFF_EVENT = 'auto-retry:retry-off';
     const RETRY_JUDGING_EVENT = 'auto-retry:judging';
     const RETRY_JUDGED_EVENT = 'auto-retry:judged';
-    // A chat whose reply Auto Retry is about to replace, until when. Ten
-    // minutes at most, in case the word that it is done never comes.
+    // Chats whose reply Auto Retry is about to replace, with an expiry of at most
+    // ten minutes in case no "done" event comes.
     const retryHeld = new Map();
     const RETRY_HOLD_MS = 600000;
-    // A chat whose reply Auto Retry is judging, since when. Waited on for 3
-    // seconds at most, the same as Auto Refine. A wait that runs out forgets
-    // the chat, and so does a mark older than 30 minutes: a reply that was
-    // stopped never sends the word that it was judged, and every reply after
-    // it would wait the 3 seconds.
+    // Chat to time judging started. Waited on for at most 3 s, as Auto Refine
+    // does. A timeout or a mark older than 30 minutes is forgotten, since a
+    // stopped reply never sends the judged event.
     const retryJudging = new Map();
     const RETRY_JUDGE_WAIT_MS = 3000;
     const RETRY_JUDGE_MAX_MS = 30 * 60 * 1000;
-    // The reply left unplayed because a retry was coming, by chat, so it plays
-    // after all if the retry is called off.
+    // By chat, the reply left for a retry, played if the retry is canceled.
     const leftForRetry = new Map();
     const retryComing = (chatId) => {
         const until = retryHeld.get(chatId) || 0;
@@ -15095,8 +14160,8 @@ export function setup(ctx, overrides) {
             retryHeld.delete(chatId);
         return retryHeld.has(chatId);
     };
-    // Runs go once Auto Retry has judged the reply, unless it is going to
-    // replace it. A chat Auto Retry is not watching is not waited on.
+    // Runs go after Auto Retry's verdict, unless it will replace the reply. A
+    // chat it is not watching is not waited on.
     function afterRetryVerdict(chatId, messageId, go, left) {
         const from = Date.now();
         const check = () => {
@@ -15130,19 +14195,19 @@ export function setup(ctx, overrides) {
         };
         check();
     }
-    // A reply that ended, from Lumiverse's end event or from a reroll Auto
-    // Retry added itself, which raises no end event.
+    // From Lumiverse's end event, or an Auto Retry reroll, which raises no end
+    // event.
     function replyEnded(chatId, messageId) {
-        // Played only in the chat it came from. After a wait, the chat on screen
-        // can be another one, where the reply cannot be found.
+        // After a wait, another chat can be on screen, where the reply cannot be
+        // found.
         const stillHere = () => {
             if (!chatId || !activeChatId() || activeChatId() === chatId)
                 return true;
             log('You moved to another chat before the new reply played, so it was not played.');
             return false;
         };
-        // A reply pressed while it was written plays now, as autoplay would.
-        // Left for a retry, its player closes.
+        // A reply pressed while being written plays now; one left for a retry
+        // closes its player.
         if (afterWriting.has(messageId) && !S.autoplay) {
             whenQuiet(messageId, () => afterRetryVerdict(chatId, messageId, () => {
                 if (afterWriting.has(messageId) && stillHere())
@@ -15152,7 +14217,6 @@ export function setup(ctx, overrides) {
         }
         if (S.autoplay) {
             const wait = Math.max(0, Math.min(30, Number(S.autoplayDelay) || 0)) * 1000;
-            // The status line is the playing reply's while one plays.
             const idle = !show && !busyMessage;
             if (!wait) {
                 if (idle) {
@@ -15193,7 +14257,6 @@ export function setup(ctx, overrides) {
             const ended = String((p && p.messageId) || '');
             if (ended)
                 writing.delete(ended);
-            // Ended with an error, or in a chat not on screen: nothing plays.
             if (ended && afterWriting.has(ended) && (!p || p.error || !onIn(p.chatId) || (p.chatId && activeChatId() && String(p.chatId) !== activeChatId())))
                 dropWait(ended, 'The reply did not finish, so it was not played.');
             if (!alive || !p || p.error || !onIn(p.chatId))
@@ -15214,8 +14277,7 @@ export function setup(ctx, overrides) {
         }));
     }
     catch (_) { }
-    // A generation stopped by the reader ends its wait. The event names only
-    // the generation, so the message is found by the id it started with.
+    // The stop event names only the generation, so find the message by it.
     try {
         disposers.push(ctx.events.on('GENERATION_STOPPED', (p) => {
             const gen = String((p && p.generationId) || '');
@@ -15230,19 +14292,18 @@ export function setup(ctx, overrides) {
         }));
     }
     catch (_) { }
-    // The retry's own reply starting means the hold is done with.
+    // The retry's own reply starting ends the hold.
     try {
         disposers.push(ctx.events.on('GENERATION_STARTED', (p) => {
             const target = String((p && p.targetMessageId) || '');
             if (target) {
                 writing.set(target, String((p && p.generationId) || ''));
-                // A cap, for ends that never came, such as a page put away.
+                // Cap for end events that never come, such as when the page is put
+                // away.
                 while (writing.size > 20)
                     writing.delete(writing.keys().next().value);
-                // The reply being played or directed is written again, by a
-                // regenerate, a swipe or Auto Retry. What is playing is the old
-                // version, so it stops, and the new one plays when it ends, as any
-                // reply does.
+                // A reply being regenerated, swiped or retried stops playing; the new
+                // one plays when it ends.
                 const i = waiting.indexOf(target);
                 if (i >= 0)
                     waiting.splice(i, 1);
@@ -15261,10 +14322,9 @@ export function setup(ctx, overrides) {
             if (!chatId)
                 return;
             retryHeld.delete(chatId);
-            // A start for another message, as the next character's reply in a
-            // group chat, makes Auto Retry call its retry off, and the reply left
-            // for it then plays. That word can come just after this start, so
-            // the reply is kept for two seconds.
+            // A start for another message, such as the next character's in a group
+            // chat, makes Auto Retry cancel its retry, and that event can come just
+            // after, so keep the left reply for two seconds.
             const left = leftForRetry.get(chatId);
             if (left && target && target !== left) {
                 const t = setTimeout(() => {
@@ -15339,9 +14399,8 @@ export function setup(ctx, overrides) {
         }
     }
     catch (_) { }
-    // A message edited after it was directed, such as a reply another
-    // extension rewrote, is directed again. One playing starts again with the
-    // new text, since what is heard should match what is on screen.
+    // A message edited after directing is directed again, so what is heard
+    // matches the screen.
     try {
         disposers.push(ctx.events.on('MESSAGE_EDITED', (p) => {
             if (!alive || !onIn(p && (p.chatId || (p.message && p.message.chat_id))))
@@ -15371,8 +14430,7 @@ export function setup(ctx, overrides) {
         }));
     }
     catch (_) { }
-    // A deleted message stops if it is playing, and its script is dropped, so
-    // Play never brings back the performance of a message that is gone.
+    // Drop the script too, so Play never brings back a deleted message.
     try {
         disposers.push(ctx.events.on('MESSAGE_DELETED', (p) => {
             if (!alive)
@@ -15414,7 +14472,6 @@ export function setup(ctx, overrides) {
                 return;
             if (!m || !m.is_user || !m.id)
                 return;
-            // Sent from another tab or device, in a chat not on screen here.
             if (sentIn && activeChatId() && sentIn !== activeChatId())
                 return;
             if (heldByLimit())
@@ -15425,7 +14482,7 @@ export function setup(ctx, overrides) {
     catch (_) { }
     let lastChat = '';
     // Who was heard in the chat on screen, for Who is voiced in the floating
-    // player. heardHere and askHeard, with the player, read and fill it.
+    // player.
     let heard = null;
     let heardAsking = '';
     let heardFailed = '';
@@ -15444,15 +14501,13 @@ export function setup(ctx, overrides) {
         lastScript = null;
         lastFailed = null;
         readChat();
-        // The buttons follow the chat: one switched off has none.
         syncSlots();
         paintHead();
         if (tab === 'stage')
             renderTab();
     };
-    // Lumiverse publishes the active chat for extensions to watch. Leaving for
-    // the home screen is announced by no event in some builds, so the address is
-    // also looked at once a second: one string compared, nothing else.
+    // Some builds send no event on leaving for the home screen, so the address is
+    // also checked every second.
     try {
         if (ctx.state && typeof ctx.state.subscribe === 'function')
             disposers.push(ctx.state.subscribe('chat.active', () => onChat()));
@@ -15522,16 +14577,12 @@ export function setup(ctx, overrides) {
         const r = root.getBoundingClientRect();
         return r.width > 0 && r.height > 0;
     }
-    // still is set while a part is drawn again in place, so folds opened
-    // back as they were open at once, with no motion.
+    // Set while a part is redrawn in place, so folds reopen with no motion.
     let still = false;
-    // Reduce motion, from the panel or the device.
     const reduced = () => !!S.reduceMotion || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
     const calm = () => still || reduced();
-    // Whether the help in the panel is shown. See showHelp.
     const helpOn = () => S.showHelp !== false;
-    // Reduce motion is marked on the page, since a hint opens outside the panel.
-    // So is Show help off, which hides every "?".
+    // Marked on the page, since a hint opens outside the panel.
     function paintStill() {
         try {
             if (S.reduceMotion)
@@ -15564,16 +14615,14 @@ export function setup(ctx, overrides) {
     const page = root.querySelector('[data-af="page"]');
     const pill = root.querySelector('[data-af="pill"]');
     const chatline = root.querySelector('[data-af="chatline"]');
-    // A row of tabs whose names do not all fit on one line, as on a narrow
-    // phone or with a wider font, goes to two rows of equal columns, or more if
-    // two are still too tight. A name cut short with dots is hard to read.
-    // Each name is measured at its full width, from its text, so a tab that
-    // the row stretched wider than its name does not count as needing room.
+    // Tabs that do not fit on one line go to two or more rows of equal columns
+    // instead of truncating. Names are measured from their text, not the
+    // stretched tab width.
     function fitTabs(strip) {
         const fit = () => {
             try {
-                // Out of the page while another drawer tab is open. It is measured
-                // again when it comes back, since its size changes then.
+                // The strip is off the page while another drawer tab is open, and is
+                // measured again on return.
                 if (!strip.isConnected)
                     return;
                 const tabs = Array.prototype.slice.call(strip.children);
@@ -15584,8 +14633,8 @@ export function setup(ctx, overrides) {
                 const room = strip.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
                 if (room <= 0)
                     return;
-                // Measured on the screen, which Lumiverse's UI Scale zooms, and
-                // compared in the strip's own pixels.
+                // UI Scale zooms the screen measurement, so convert to the strip's
+                // pixels.
                 const z = strip.getBoundingClientRect().width / (strip.offsetWidth || 1) || 1;
                 const need = tabs.map((t) => {
                     const r = document.createRange();
@@ -15636,7 +14685,7 @@ export function setup(ctx, overrides) {
     let markStretch = 0;
     let markRun = 0;
     const tabRow = () => root.querySelector('.af-tabs');
-    // Where the open tab is, in the row's own pixels.
+    // In the row's own pixels.
     function markAt() {
         const strip = tabRow();
         const b = strip ? strip.querySelector('[aria-selected="true"]') : null;
@@ -15647,7 +14696,7 @@ export function setup(ctx, overrides) {
         if (!(box.width > 0) || !(r.width > 0))
             return null;
         const z = box.width / (strip.offsetWidth || 1) || 1;
-        // Where the tab rests, without the pixels a press holds it down by.
+        // The resting position, without the press offset.
         let down = 0;
         try {
             const how = getComputedStyle(b).transform;
@@ -15700,8 +14749,7 @@ export function setup(ctx, overrides) {
             const first = curveAt(TAB_FLOW_LEAD, Math.min(1, k / 0.75));
             const after = curveAt(TAB_FLOW_TRAIL, Math.max(0, (k - 0.12) / 0.88));
             const right = to.l > from.l;
-            // On another row it moves over whole. Stretched across both ways it
-            // would cover the tabs between.
+            // Across rows it jumps, or it would cover the tabs between.
             const level = Math.abs(to.t - from.t) < 2;
             markNow = {
                 l: mix(from.l, to.l, level && !right ? first : after),
@@ -15719,7 +14767,6 @@ export function setup(ctx, overrides) {
         markRun = requestAnimationFrame(step);
     }
     disposers.push(() => cancelAnimationFrame(markRun));
-    // Shows one of the drawer's tabs, the same as a tap on it.
     function goTab(id) {
         if (id === tab)
             return;
@@ -15737,12 +14784,10 @@ export function setup(ctx, overrides) {
     root.querySelectorAll('.af-tab').forEach((b) => {
         b.addEventListener('click', () => goTab(b.dataset.tab));
     });
-    // A tab switch keeps the drawer exactly where it was scrolled to, the same
-    // as Auto Retry and Auto Refine. Every box that can scroll is read before
-    // the new tab is drawn and put back after, once now and again over the next
-    // two frames in case the page was still growing. The later passes only
-    // correct a scroll that came up short, so a reader who scrolls in between is
-    // left alone.
+    // Keeps the drawer's scroll across a tab switch, as Auto Retry and Auto
+    // Refine do. Restored at once and over two more frames in case the page is
+    // still growing; later passes only fix a scroll that came up short, so the
+    // reader's scrolling is left alone.
     function switchTab() {
         const held = [];
         let node = root;
@@ -15766,11 +14811,9 @@ export function setup(ctx, overrides) {
             requestAnimationFrame(() => putBack(true));
         });
     }
-    // A theme color, read off the page as #rrggbb, from a probe inside the
-    // panel so nothing is added to the chat.
-    // The probe goes in the panel, or on the page while Lumiverse has taken
-    // the panel off it, such as while another drawer tab shows. Off the page,
-    // nothing has a color, and the backup would be read instead.
+    // A theme color as #rrggbb, read from a probe in the panel so nothing is
+    // added to the chat. While the panel is detached the probe goes on the page,
+    // since nothing detached has a color.
     function themeHex(name, backup) {
         try {
             const probe = document.createElement('span');
@@ -15784,11 +14827,8 @@ export function setup(ctx, overrides) {
             return backup;
         }
     }
-    // The colors picked for the player and the lit word, put on the page's
-    // root, where the player and the chat can read them. An empty one is taken
-    // off, so the theme's own is used.
-    // The built-in color for each kind of part, and the setting that holds a
-    // color of the reader's own for it.
+    // The picked colors go on the page root, where the player and chat can read
+    // them; an empty one is removed so the theme's applies.
     const KIND_COLORS = [
         { kind: 'narrator', key: 'colorNarrator', label: 'Narrator', built: '#8b9cb8', help: 'The border around the narrator\u2019s picture, and narration on the Stage tab. Slate gray by default.' },
         { kind: 'character', key: 'colorCharacter', label: 'Characters', built: '#a78bfa', help: 'The border around a character\u2019s picture, and their lines on the Stage tab. Violet by default.' },
@@ -15806,9 +14846,8 @@ export function setup(ctx, overrides) {
             return own.toLowerCase();
         return kind === 'sound' ? themeHex('--lumiverse-warning', k.built) : k.built;
     }
-    // A kind's color in the video. With Colors of their own in the video on,
-    // a person's own video color comes first, then the kind's video color.
-    // Everything else in Auto Foley keeps the colors above.
+    // With Colors of their own in the video on, a person's video color beats the
+    // kind's. Video only.
     function videoHex(kind, member) {
         if (S.videoOwnColors) {
             const own = (S.videoPersonColors || {})[member || ''];
@@ -15833,10 +14872,8 @@ export function setup(ctx, overrides) {
             put('--af-mp-accent', hex(S.playerAccent));
             put('--af-mp-back', hex(S.playerBack));
             put('--af-mp-ink', hex(S.playerInk));
-            // The shadow behind the player under each message. With no color
-            // picked and the sliders where they start, it is the theme's own small
-            // shadow. The room is how far the shadow reaches past the player, so
-            // it is not cut off at the player's edge.
+            // With no color picked and default sliders, the theme's small shadow. The
+            // room is the shadow's reach, so it is not clipped at the player's edge.
             {
                 const own = hex(S.mpShadowInk);
                 const dark = Math.min(100, Math.max(0, numOr(S.mpShadowDark, 25)));
@@ -15852,8 +14889,6 @@ export function setup(ctx, overrides) {
                 }
                 put('--af-mp-room', S.mpShadow === false ? '0px' : soft + drop + 'px');
             }
-            // A color of the reader's own for each kind of part, with a soft tint
-            // of it for the fills behind pictures and chips.
             for (const k of KIND_COLORS) {
                 const own = hex(S[k.key]);
                 put('--af-kc-' + k.kind, own);
@@ -15864,7 +14899,6 @@ export function setup(ctx, overrides) {
                 else
                     put('--af-kc-' + k.kind + '-soft', '');
             }
-            // Untouched, the lit word uses the theme's own accent at 20 per cent.
             const strength = Math.min(80, Math.max(10, Number(S.wordStrength) || 20));
             const own = hex(S.wordColor);
             if (!own && strength === 20)
@@ -15898,10 +14932,8 @@ export function setup(ctx, overrides) {
         root.querySelectorAll('.af-tab').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab ? 'true' : 'false'));
         paintChat();
     }
-    // Which chat is on screen, under the title.
     function paintChat() {
-        // The Extras entries for this chat follow the chat on screen, with the
-        // panel open or not.
+        // The Extras entries follow the chat even with the panel closed.
         syncExtras();
         if (!chatline)
             return;
@@ -15923,7 +14955,6 @@ export function setup(ctx, overrides) {
                                 : 'A chat is open.';
         if (k !== 'none' && S.enabled && chatIsOff(chatInfo.id))
             words.textContent += ' Auto Foley is switched off here.';
-        // New words fade in, so a switch in the panel reads as one change.
         const wl = words;
         if (wl._afSaid !== undefined && wl._afSaid !== words.textContent && !calm() && typeof words.animate === 'function') {
             try {
@@ -15935,10 +14966,8 @@ export function setup(ctx, overrides) {
         chatRowPaint();
     }
     // ---- the "?" beside a setting ----
-    // A mouse opens it by hovering and a keyboard by focus. A finger taps it.
-    // Which one is happening is read from each event, since a phone can claim
-    // it hovers. The description fades and slides 4 pixels, and goes on a tap
-    // anywhere else, a scroll, Escape, or the screen changing size.
+    // Opens on mouse hover, keyboard focus or tap. The input type is read from
+    // each event, since a phone can claim it hovers.
     let hintPop = null;
     let hintAnchor = null;
     let lastPointer = '';
@@ -15971,18 +15000,15 @@ export function setup(ctx, overrides) {
         (document.body || document.documentElement).appendChild(box);
         const vw = window.innerWidth || 360;
         const vh = window.innerHeight || 640;
-        // Placed against the whole row, so it never covers the setting itself.
-        // The row is the nearest one around the "?" that holds no other "?", so
-        // a row that holds others, such as a switch with rows under it, is
-        // never measured in place of the one the "?" is in.
-        // With none, it is the line the "?" is on.
+        // Placed against the nearest row around the "?" that holds no other "?", so
+        // it never covers the setting; with none, against the line.
         const near = anchor.closest('[data-af-row]');
         const row = near && near.querySelectorAll('[data-af-hint]').length === 1 ? near : anchor.closest('.af-between') || anchor;
         const r = row.getBoundingClientRect();
         const want = Math.min(300, r.width > 180 ? Math.min(r.width, vw - 24) : vw - 24);
         box.style.width = want + 'px';
-        // Lumiverse's UI Scale zooms the page, so a width written in CSS pixels
-        // is drawn larger or smaller. It is measured once and written again.
+        // Lumiverse's UI Scale zooms the page, so measure the drawn width and
+        // correct it.
         const first = box.getBoundingClientRect();
         const zoom = first.width && want ? first.width / want : 1;
         if (zoom > 0.01 && Math.abs(zoom - 1) > 0.01)
@@ -16030,9 +15056,8 @@ export function setup(ctx, overrides) {
             return false;
         }
     };
-    // A text box is focused by the code only with a mouse. On a touch screen
-    // a focused box raises the keyboard over what was just added, so the box
-    // waits for a tap of its own.
+    // Code focuses a text box only for a mouse; on touch it would raise the
+    // keyboard over what was just added.
     function focusField(el) {
         if (!el || !fromMouse())
             return;
@@ -16060,10 +15085,9 @@ export function setup(ctx, overrides) {
             if (fromMouse(e) && hintAnchor === q)
                 hideHint();
         });
-        // Focus opens it only when a key put you there. A tap focuses the button
-        // too, so opening from focus as well would open it on the press and close
-        // it again on the click, and the first tap would show nothing. Blur closes
-        // only what focus opened, so a finger reading the popover keeps it open.
+        // A tap also focuses, so opening on focus would open then close on the
+        // first tap. Open only for keyboard focus, and blur closes only what focus
+        // opened.
         let byFocus = false;
         q.addEventListener('focus', () => {
             let byKey = true;
@@ -16087,7 +15111,6 @@ export function setup(ctx, overrides) {
         q.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            // On a mouse, hover has it open already. On touch, each tap toggles.
             if (fromMouse(e))
                 return;
             if (hintAnchor === q)
@@ -16142,26 +15165,10 @@ export function setup(ctx, overrides) {
             hintPop = null;
         });
     }
-    // A key that goes down when it is pressed. On a phone, Chrome can draw
-    // :active late for a short tap, or not at all, and a page busy as the
-    // finger lands, such as just after an update or a long idle, can take it
-    // off again before a frame is drawn. So a touch marks the tab or button
-    // with data-af-down, and the press rules read it as well as :active. The
-    // mark goes on as the finger lands, so a light, quick tap is seen
-    // pressed, and a touch that turns into a scroll (pointercancel) lets
-    // the key come straight back up. A key that cannot be found as the finger
-    // lands is marked once its click has gone out: a change to the button
-    // between the finger lifting and the click makes Chrome send the click
-    // to the page instead.
-    //
-    // While marked, the key is moved one frame at a time, as stepFold moves a
-    // part: down over KEY_PRESS_MS, held for PRESS_HOLD_MS and two frames, and
-    // back up over KEY_SPRING_MS with its spring. Each frame moves by the time
-    // since the last one, but never by more than FOLD_FRAME_MS. Left to a CSS
-    // transition, the clock ran it: the first frames after an update or a long
-    // idle can take longer than the whole press, and the key was drawn up when
-    // they arrived. A mouse press is left to :active, which Chrome draws while
-    // the button is held. A menu entry is a row of a list, so it is not marked.
+    // Chrome on a phone can draw :active late or not at all, so a touch sets
+    // data-af-down as the finger lands. A key not found then is marked after its
+    // click, since changing a button before the click sends the click to the
+    // page. Moved frame by frame, because slow frames can skip a CSS transition.
     const PRESS_WAIT_MS = 50;
     const PRESS_HOLD_MS = 90;
     {
@@ -16187,12 +15194,8 @@ export function setup(ctx, overrides) {
             p.el.removeAttribute('data-af-down');
             p.el.style.removeProperty('--af-press');
         };
-        // The panel can be drawn again while a finger is down, such as just
-        // after an update, when the settings, the chat and the permissions come
-        // in one after another. The key pressed is then a new one, in the same
-        // place with the same words, and the press goes on there. One that
-        // moves on its own, such as a tab that springs up as it opens, is left
-        // to that.
+        // A repaint during a press replaces the key; continue on the one in the
+        // same place with the same words, unless it animates by itself.
         const refind = (p) => {
             if (p.el.isConnected)
                 return true;
@@ -16217,7 +15220,7 @@ export function setup(ctx, overrides) {
                 return false;
             }
         };
-        // Phase 0 goes down, 1 holds, 2 comes back up from where it was.
+        // Phase 0 goes down, 1 holds, 2 comes back up.
         const step = (p, t) => {
             try {
                 if (!moving.has(p))
@@ -16258,14 +15261,13 @@ export function setup(ctx, overrides) {
             if (p.shown || !refind(p))
                 return;
             p.shown = true;
-            // A second tap on a key still coming up takes it over.
+            // A second tap takes over a key still coming up.
             for (const q of moving)
                 if (q.el === p.el) {
                     cancelAnimationFrame(q.frame);
                     moving.delete(q);
                 }
-            // Chrome may already be drawing :active part of the way down. The key
-            // starts from there, so it does not jump back up first.
+            // Start from any :active movement already drawn, to avoid a jump.
             let from = 0;
             try {
                 const t = getComputedStyle(p.el).transform;
@@ -16280,8 +15282,7 @@ export function setup(ctx, overrides) {
             moving.add(p);
             p.frame = requestAnimationFrame((n) => step(p, n));
         };
-        // A touch that turned into a scroll. A key already going down comes back
-        // up from where it is.
+        // A touch that became a scroll.
         const drop = (p) => {
             clearTimeout(p.wait);
             waits.delete(p.wait);
@@ -16294,7 +15295,6 @@ export function setup(ctx, overrides) {
                 p.from = p.now;
             }
         };
-        // Shown if it was not, then held and let go.
         const finish = (p) => {
             clearTimeout(p.wait);
             waits.delete(p.wait);
@@ -16313,18 +15313,14 @@ export function setup(ctx, overrides) {
             const key = t.closest('.af-btn, .af-tab');
             if (!key || key.disabled || key.closest('[role="menu"]'))
                 return;
-            // The class names are this extension's own. A drawer tab or widget is
-            // marked with the extension's id, so another's is passed over. A pop-up
-            // Lumiverse draws is marked with its own id and not the extension's,
-            // and this extension's pop-ups hold keys too.
+            // Skip other extensions' drawer tabs and widgets, marked with their id. A
+            // Lumiverse pop-up carries only its own id, and this extension's pop-ups
+            // hold keys too.
             const mark = key.closest('[data-spindle-extension-root],[data-spindle-ext]');
             if (mark && !isOwnPart(mark))
                 return;
             const p = { el: key, id: e.pointerId, shown: false, wait: 0, let: false, frame: 0, at: 0, phase: 0, spent: 0, frames: 0, from: 0, now: 0, x: e.clientX, y: e.clientY, label: key.textContent || '' };
             press = p;
-            // Down as soon as the finger lands, so a light, quick tap is seen
-            // pressed. A touch that turns into a scroll is let go by
-            // pointercancel and comes back up at once.
             show(p);
         };
         const onPressUp = (e) => {
@@ -16334,7 +15330,7 @@ export function setup(ctx, overrides) {
             press = null;
             if (p.shown)
                 return finish(p);
-            // Not drawn yet: wait for the click, or a short time when none comes.
+            // Not drawn yet: wait for the click, or a short time.
             clearTimeout(p.wait);
             waits.delete(p.wait);
             lifted = p;
@@ -16361,8 +15357,7 @@ export function setup(ctx, overrides) {
         document.addEventListener('pointerdown', onPressDown, true);
         document.addEventListener('pointerup', onPressUp, true);
         document.addEventListener('pointercancel', onPressCancel, true);
-        // After the click has reached its button: listened for on the window,
-        // which hears it last.
+        // On window, so it runs after the button's own click handlers.
         window.addEventListener('click', onPressClick);
         disposers.push(() => {
             document.removeEventListener('pointerdown', onPressDown, true);
@@ -16384,7 +15379,6 @@ export function setup(ctx, overrides) {
         t.innerHTML = html.trim();
         return t.content.firstElementChild;
     }
-    // A card, with its title and an optional line of plain words under it.
     function card(title, note, extraHead) {
         const c = el('<section class="af-card"><h3 class="af-cardh"><span>' + esc(title) + '</span>' + (extraHead || '') + '</h3></section>');
         c.setAttribute('data-af-card', title);
@@ -16392,21 +15386,17 @@ export function setup(ctx, overrides) {
             c.appendChild(hint(note));
         return c;
     }
-    // A line of help: what a card or a part is for. Text given here is written
-    // by this file, and may hold simple markup such as <b>. It comes and goes
-    // with Show help, the same way a part under a switch does.
+    // Help text written by this file, may hold simple markup, and follows Show
+    // help.
     function hint(text) {
         const n = el('<p class="af-note" data-af-help>' + text + '</p>');
         n.hidden = !helpOn();
         return n;
     }
-    // A line of plain words that says how things are, such as what is missing
-    // or what was found. It stays with Show help off.
+    // Stays with Show help off.
     function plainNote(text) {
         return el('<p class="af-note">' + text + '</p>');
     }
-    // Opens or closes every line of help in the panel and the Studio, after
-    // Show help changes.
     function paintHelp() {
         const on = helpOn();
         if (!on)
@@ -16421,7 +15411,6 @@ export function setup(ctx, overrides) {
         n.lastElementChild.textContent = text;
         return n;
     }
-    // A setting's name, its "?", and anything that sits at the end of the row.
     function labelRow(label, help, forId, end) {
         const row = el('<div class="af-between"><div class="af-labrow af-grow"></div></div>');
         const left = row.firstElementChild;
@@ -16438,10 +15427,8 @@ export function setup(ctx, overrides) {
             row.appendChild(end);
         return row;
     }
-    // A switch. Only the switch flips it: the words beside it are not a second
-    // way to press it, so running a finger along a row of settings changes
-    // nothing by accident. When "under" is given, those rows sit straight under
-    // the switch and open and close with it.
+    // Only the switch flips it, not its label, so a finger running down the
+    // settings changes nothing. Rows in "under" open and close with it.
     function toggle(label, help, key, onChange, under) {
         const wrap = el('<div class="af-col"></div>');
         wrap.setAttribute('data-af-row', key);
@@ -16456,9 +15443,8 @@ export function setup(ctx, overrides) {
         const lab = row.querySelector('.af-lab');
         lab.id = id + '-name';
         box.setAttribute('aria-labelledby', lab.id);
-        // The switch's own line is a row of its own, and so is each row under
-        // it. A description is placed by the nearest row around its "?", and
-        // this one holds the rows under the switch too.
+        // The switch line is its own row, since a hint is placed by the nearest row
+        // and this one also holds the rows under it.
         row.setAttribute('data-af-row', key + '-switch');
         wrap.appendChild(row);
         let sub = null;
@@ -16486,9 +15472,7 @@ export function setup(ctx, overrides) {
         });
         return wrap;
     }
-    // A part under a setting, shown or hidden as the setting changes. It moves
-    // only when it changes, so picking another value that keeps it shown does
-    // not open it again.
+    // Moves only when the state changes.
     function showUnder(box, open) {
         const shown = !box.hidden && !box._afClosing;
         if (shown === open)
@@ -16496,15 +15480,11 @@ export function setup(ctx, overrides) {
         box._afClosing = !open;
         reveal(box, open);
     }
-    // What a box shows changes smoothly, such as the line box on the Stage
-    // when a performance starts or ends. What it shows fades and slides 4
-    // pixels up and out, the new content is put in, and it fades and slides 4
-    // pixels down into place while the box's height eases to its new one. A
-    // change asked for while one runs replaces what is put in. With Reduce
-    // motion, or with the box out of sight, it changes at once. It is moved by
-    // stepFold, so a page busy starting the voice only pauses it.
-    // from is the height, in CSS pixels, of a box this one was drawn in place
-    // of. It holds that height while the old content fades out.
+    // Swaps a box's content with a fade and 4px slide while its height eases; a
+    // change during one replaces the new content. Instant with reduce motion or
+    // out of sight. Driven by stepFold, so a busy page only pauses it. from is
+    // the height in CSS pixels of a box this one replaced, held during the fade
+    // out.
     function swapIn(box, fades, apply, from = 0) {
         const b = box;
         b._afApply = apply;
@@ -16528,7 +15508,6 @@ export function setup(ctx, overrides) {
             box.style.minHeight = minWas;
             box.style.height = '';
         };
-        // Every part that fades, moved together. then runs once all are done.
         const fadeAll = (how, ms, curve, then) => {
             let left = fades.length;
             for (const f of fades)
@@ -16539,15 +15518,14 @@ export function setup(ctx, overrides) {
         };
         b._afSwap = true;
         b._afSwapOut = true;
-        // offsetHeight is in CSS pixels, so UI Scale does not change it.
+        // offsetHeight is in CSS pixels, unaffected by UI Scale.
         if (from && Math.abs(from - box.offsetHeight) > 1)
             hold(from);
         fadeAll([1, 0, 0, -4, 0], 150, [0.42, 0, 1, 1], () => {
             const now = b._afApply;
             b._afApply = null;
             b._afSwapOut = false;
-            // The height it has now, which a line that was still moving to its own
-            // height can have changed. It comes off to read the new one.
+            // Release the held height to read the new one.
             const h0 = box.offsetHeight;
             b._afStep = null;
             letGo();
@@ -16564,7 +15542,6 @@ export function setup(ctx, overrides) {
                     el2.style.opacity = '';
                     el2.style.transform = '';
                 }
-                // A change asked for while it came in is put in now.
                 const late = b._afApply;
                 b._afApply = null;
                 if (late)
@@ -16578,21 +15555,18 @@ export function setup(ctx, overrides) {
             fadeAll([0, 1, 4, 0, 0], 220, [0, 0, 0.58, 1], settle);
         });
     }
-    // One part drawn in the place of another, such as a group's editor in the
-    // place of the group. The old part fades and slides 4 pixels up and out,
-    // keeping its space. Then draw puts the new part in and returns it, and
-    // the new part fades and slides in while its space eases from the old
-    // height to its own, so the rows under it move over several frames. With
-    // Reduce motion, or with the old part out of sight, draw runs at once.
+    // Swaps one part for another in place: the old fades out keeping its space,
+    // draw puts in and returns the new one, and the space eases to its height.
+    // Instant with reduce motion or out of sight.
     function swapPlace(old, draw) {
         if (!old || !old.isConnected || calm() || !old.getClientRects().length) {
             draw();
             return;
         }
-        // offsetHeight is in CSS pixels, so UI Scale does not change it.
+        // offsetHeight is in CSS pixels, unaffected by UI Scale.
         const h0 = old.offsetHeight;
-        // A swap that drew the old part and is still settling leaves its styles
-        // to this one, so it does not put the old part back in full view.
+        // An earlier swap still settling leaves its styles to this one, so it does
+        // not restore the old part.
         old._afSwapRun = (old._afSwapRun || 0) + 1;
         old.style.pointerEvents = 'none';
         old.style.transition = 'opacity 150ms ease-in, transform 150ms ease-in';
@@ -16607,7 +15581,7 @@ export function setup(ctx, overrides) {
             st.animation = 'none';
             const how = getComputedStyle(box);
             const goal = { opacity: how.opacity, transform: how.transform };
-            // A content-box box counts its padding and edge outside its height.
+            // A content-box height excludes padding and border.
             const edges = how.boxSizing === 'border-box' ? 0 : ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((n, k) => n + (parseFloat(how[k]) || 0), 0);
             const h1 = box.offsetHeight;
             const ease = h0 > 0 && h1 > 0 && Math.abs(h1 - h0) > 1;
@@ -16636,15 +15610,12 @@ export function setup(ctx, overrides) {
         }, 150);
         timers.add(out);
     }
-    // CSS transitions, the same as Auto Retry and Auto Refine. Phones can draw
-    // the whole tab blank for a frame when a box like this is moved with the
-    // Web Animations API. The styles set here are taken off once it has
-    // settled, and a second change while one runs starts from where the first
-    // one is.
+    // CSS transitions, as in Auto Retry and Auto Refine, because phones can blank
+    // the whole tab for a frame with the Web Animations API. Styles are removed
+    // once settled.
     const MOVE_STYLES = ['transition', 'height', 'opacity', 'transform', 'overflow', 'marginTop', 'marginBottom'];
-    // The gap a flex or grid parent puts beside a part. While the part opens
-    // or closes, a margin of the same size, taken away, moves with its height,
-    // so the gap comes and goes over the same frames rather than at once.
+    // The flex or grid gap beside a part, animated as a negative margin so the
+    // gap opens and closes with its height.
     function gapBeside(box) {
         const parent = box.parentElement;
         if (!parent)
@@ -16661,19 +15632,14 @@ export function setup(ctx, overrides) {
         }
         if (!px)
             return null;
-        // The gap sits above it, unless it is the first thing shown.
         let prev = box.previousElementSibling;
         while (prev && prev.hidden)
             prev = prev.previousElementSibling;
         return { side: prev ? 'marginTop' : 'marginBottom', px };
     }
-    // Something deleted leaves smoothly, as a row of Auto Refine's does: it
-    // fades and slides 4 pixels up while its space closes over several frames,
-    // so what is under it moves up with it. Every delete and remove in the
-    // panel and the Studio uses this, so they all move the same way. With
-    // Reduce motion it goes at once. The promise is kept once it has gone,
-    // after which the caller takes it out of the list and draws the list
-    // again, which no longer moves anything.
+    // Every delete and remove in the panel and Studio fades and collapses through
+    // this, as Auto Refine rows do; instant with reduce motion. Resolves once
+    // gone, after which the caller removes the item and redraws.
     function leave(node) {
         const box = node;
         return new Promise((done) => {
@@ -16690,17 +15656,16 @@ export function setup(ctx, overrides) {
                     box._afArrive = (box._afArrive || 0) + 1;
                 if (!box || !box.isConnected || calm() || box.hidden)
                     return finish();
-                // offsetHeight is in CSS pixels, so UI Scale does not change it.
+                // offsetHeight is in CSS pixels, unaffected by UI Scale.
                 const tall = box.offsetHeight;
                 if (!(tall > 0))
                     return finish();
                 const how = getComputedStyle(box);
-                // A content-box box counts its padding and edge outside its height,
-                // so they come off the height written.
+                // A content-box height excludes padding and border.
                 const edges = how.boxSizing === 'border-box' ? 0 : ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((n, k) => n + (parseFloat(how[k]) || 0), 0);
                 const gap = gapBeside(box);
                 box.style.transition = 'none';
-                // A row's own entry animation would hold its strength where it is.
+                // A row's entry animation would otherwise hold its opacity.
                 box.style.animation = 'none';
                 box.style.flexShrink = '0';
                 box.style.minHeight = '0px';
@@ -16709,10 +15674,8 @@ export function setup(ctx, overrides) {
                 box.style.opacity = how.opacity;
                 box.style.pointerEvents = 'none';
                 box.setAttribute('data-af-leaving', '');
-                // Ease-out, so it moves on the first frame and lands softly. The
-                // fade and the slide go with the space, so it is seen until the end.
-                // The gap beside it in its list closes too, or the last few pixels
-                // go all at once.
+                // Ease-out. The gap beside it in its list closes too, or the last few
+                // pixels go all at once.
                 const moves = [
                     ['height', Math.max(0, tall - edges), 0],
                     ['marginTop', parseFloat(how.marginTop) || 0, gap && gap.side === 'marginTop' ? -gap.px : 0],
@@ -16727,32 +15690,22 @@ export function setup(ctx, overrides) {
             }
         });
     }
-    // Several at once, such as the people picked in the cast.
     const leaveAll = (nodes) => Promise.all(nodes.map((n) => leave(n))).then(() => { });
-    // Something added, such as a person, mood, sound or folder, comes in
-    // as leave takes one out, in reverse: its space opens over several
-    // frames, so what is under it moves down with it, while it fades in and
-    // slides 4 pixels down into place. The box opens around it and cuts it off
-    // at its edge, so it never grows or zooms. Every add in the panel and the
-    // Studio uses this, so they all move the same way.
-    // A tile that shares its line in a grid or a row only fades and slides,
-    // since opening its space would push its neighbors sideways. inPlace does
-    // the same for a part drawn where another one was, whose space is already
-    // taken. With Reduce motion it is there at once.
-    // The styles are CSS transitions, as reveal's are, and are taken off once
-    // it has settled. The height is not left fitted to the one measured, so
-    // no pixel is kept spare: it goes back to its own once it lands.
+    // The reverse of leave: the space opens while the item fades and slides into
+    // place, clipped at its edge. Every add in the panel and Studio uses it. A
+    // tile sharing its line only fades and slides, so neighbors are not pushed
+    // sideways, as does inPlace, whose space is already taken. Instant with
+    // reduce motion. The measured height is removed once it lands.
     function arrive(node, inPlace) {
         const box = node;
         try {
             if (!box || !box.isConnected || box.hidden || calm())
                 return;
             const st = box.style;
-            // A list's own entry animation would hold the fade where it is, and
-            // would be read below as where it ends.
+            // A list's entry animation would hold the fade, and be read below as the
+            // end value.
             st.animation = 'none';
-            // offsetHeight is in CSS pixels, so UI Scale does not change it, and it
-            // is written back in the same pixels.
+            // offsetHeight is in CSS pixels, unaffected by UI Scale.
             const tall = box.offsetHeight;
             if (!(tall > 0))
                 return;
@@ -16768,7 +15721,7 @@ export function setup(ctx, overrides) {
             st.opacity = '0';
             st.transform = 'translateY(-4px)';
             if (open) {
-                // A content-box box counts its padding and edge outside its height.
+                // A content-box height excludes padding and border.
                 const edges = how.boxSizing === 'border-box' ? 0 : ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((n, k) => n + (parseFloat(how[k]) || 0), 0);
                 const gap = gapBeside(box);
                 Object.assign(goal, {
@@ -16785,22 +15738,17 @@ export function setup(ctx, overrides) {
                 st.minHeight = '0px';
                 st.height = '0px';
                 st.paddingTop = st.paddingBottom = st.borderTopWidth = st.borderBottomWidth = '0px';
-                // The gap beside it in its list opens too, or the last few pixels
-                // come all at once.
+                // The gap beside it opens too, or the last few pixels come all at once.
                 st.marginTop = gap && gap.side === 'marginTop' ? -gap.px + 'px' : '0px';
                 st.marginBottom = gap && gap.side === 'marginBottom' ? -gap.px + 'px' : '0px';
             }
             let ended = false;
-            // It moves from the second frame on. The first frame after an add
-            // draws the list again, which can take long enough on a phone that a
-            // move started at once would be most of the way there before it is
-            // seen.
+            // Start on the second frame: the first redraws the list, which on a phone
+            // can take most of the move's time.
             const go = () => {
                 if (ended || box._afArrive !== run || !box.isConnected)
                     return;
                 if (open) {
-                    // The fade and the slide go with the space, as reveal's do, so the
-                    // words come in over the last three quarters of it.
                     const moves = [];
                     for (const k of Object.keys(goal))
                         if (k !== 'opacity' && k !== 'transform')
@@ -16808,11 +15756,9 @@ export function setup(ctx, overrides) {
                     stepFold(box, moves, [0, parseFloat(goal.opacity) || 1, -4, 0, 0.25], 300, [0, 0, 0.58, 1], () => end(), true);
                     return;
                 }
-                // Read the layout between the two, or there is nothing to travel
-                // between.
+                // Force layout so the transition has a start state.
                 void box.offsetWidth;
                 const ease = '240ms cubic-bezier(.2,.8,.28,1)';
-                // The fade starts a moment late, so it is still faint while it slides.
                 st.transition = 'transform ' + ease + ',opacity 200ms ease-out 60ms';
                 for (const k of Object.keys(goal))
                     st[k] = goal[k];
@@ -16831,9 +15777,8 @@ export function setup(ctx, overrides) {
                 for (const k of keys)
                     st[k] = was[k];
             };
-            // An open is moved by stepFold, which ends it. A tile beside others
-            // only fades and slides, with a transition, and a page that does not
-            // animate still puts its styles back.
+            // An open is ended by stepFold. A tile's transition, or a page that does
+            // not animate, still needs its styles removed.
             if (open)
                 return;
             box.addEventListener('transitionend', end);
@@ -16846,8 +15791,7 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // Whether a part shares its line with others, in a grid of several columns
-    // or a row that wraps. One alone on its line opens that line's space.
+    // True in a grid with several columns or a wrapping row.
     function besideOthers(box) {
         const parent = box.parentElement;
         if (!parent)
@@ -16859,9 +15803,8 @@ export function setup(ctx, overrides) {
         const top = box.getBoundingClientRect().top;
         return Array.from(parent.children).some((n) => n !== box && !n.hidden && Math.abs(n.getBoundingClientRect().top - top) < 1 && n.getBoundingClientRect().height > 0);
     }
-    // A tile drawn again, as its list is after an add, keeps its place in its
-    // own entry fade, so the rest of the list does not fade in a second time.
-    // seen holds when each key was first drawn, for one card.
+    // A tile redrawn keeps its place in its own entry fade, so it does not fade
+    // in twice. seen holds when each key was first drawn, per card.
     function entryOnce(node, seen, key) {
         const now = performance.now();
         const at = seen.get(key);
@@ -16870,8 +15813,7 @@ export function setup(ctx, overrides) {
         else
             node.style.animationDelay = -(now - at) + 'ms';
     }
-    // What matches in the panel and in the Studio's workspace, and nowhere
-    // else on the page.
+    // Matches only in the panel and the Studio's workspace.
     function ourAll(sel) {
         const out = new Set();
         for (const part of [root, ws ? ws.box : null])
@@ -16879,11 +15821,9 @@ export function setup(ctx, overrides) {
                 part.querySelectorAll(sel).forEach((n) => out.add(n));
         return Array.from(out);
     }
-    // Marks what is in a list before an add, by the key each item holds in
-    // attr. The function it gives back is called once the list is drawn
-    // again: each item whose key is new arrives, so only what the add made
-    // moves, and the rest of the list stays still. The panel and the Studio's
-    // workspace are both looked in, since some adds draw the other again.
+    // Records the keys in attr before an add; the returned function, called after
+    // redraw, animates in only new keys. Both panel and workspace are searched,
+    // since some adds redraw the other.
     function arriveNew(sel, attr) {
         const before = new Set(ourAll(sel).map((n) => n.getAttribute(attr) || ''));
         return () => {
@@ -16894,8 +15834,6 @@ export function setup(ctx, overrides) {
             }
         };
     }
-    // A picture that changes in place, such as one chosen or taken out, fades
-    // out and the new one fades in. With Reduce motion it changes at once.
     function softSwap(node, change) {
         const n = node;
         if (calm() || typeof n.animate !== 'function' || !node.isConnected)
@@ -16912,8 +15850,6 @@ export function setup(ctx, overrides) {
             change();
         }
     }
-    // A crop box opens in place and closes the same way, like a row under a
-    // switch, so what is under it moves with it.
     function cropIn(parent, crop, before) {
         crop.hidden = true;
         parent.insertBefore(crop, before);
@@ -16922,12 +15858,8 @@ export function setup(ctx, overrides) {
     function cropOut(crop) {
         void leave(crop).then(() => crop.remove());
     }
-    // Each change that animates has a timer that ends it on a page that does
-    // not animate. The timer starts when the styles are set, but a busy page,
-    // such as a phone saving a setting, starts the change late. The timer can
-    // then come due while the change still runs, and ending it there makes it
-    // jump the rest of the way in one frame. This waits for that run to end
-    // instead. It returns true when it waits.
+    // A busy page can start a transition late, so its fallback timer can fire
+    // mid-run. This waits for the run to end and returns true if it waits.
     function waitWhileMoving(node, prop, done) {
         try {
             const runs = typeof node.getAnimations === 'function' ? node.getAnimations() : [];
@@ -16941,29 +15873,10 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // Moves a part that opens or closes, one frame at a time, from the styles
-    // it has to the ones it is going to, and fades and slides its words with
-    // it. A CSS transition runs on the clock: when a busy page holds up the
-    // frames for a moment, the next frame shows where the clock says the part
-    // should be, which can be the end, and it opens or shuts in one step. Each
-    // frame here moves it by the time since the last frame, but never by more
-    // than FOLD_FRAME_MS, so a frame held up only pauses the move.
-    //
-    // moves is a list of style names with the pixels each goes from and to.
-    // The words go from fromO to toO in opacity and from fromY to toY in a
-    // slide, over the part of the travel after lead. curve is a cubic bezier
-    // curve. done runs once, at the end, unless another move takes the part
-    // first. whole moves all of it, for a part added or taken away, which can
-    // be scrolled to as it moves. A page that draws no frames, such as a tab in the background, is
-    // given the end at once.
-    // How much of a moving part can be seen, in CSS pixels. room is from its
-    // top down to the lowest edge it can be seen above: the bottom of the box
-    // that scrolls it, once that box has grown as far as its own maximum
-    // height lets it, or the bottom of the window. below is how far the box
-    // that scrolls it can still scroll down. A part taller than the room opens
-    // and closes out of sight for most of its travel, so stepFold moves only
-    // the part that can be seen, and the rest is set at once where nobody
-    // sees it. Null when the box that scrolls it has no height.
+    // Moves an opening or closing part one frame at a time, at most FOLD_FRAME_MS
+    // a frame, since a CSS transition can jump to the end on a busy page.
+    // seenRoom gives how much of the part can be seen, in CSS pixels, so only
+    // that much is moved. Null when the scroll box has no height.
     function seenRoom(node) {
         let sc = node.parentElement;
         while (sc && sc !== document.body && sc !== document.documentElement) {
@@ -16974,7 +15887,6 @@ export function setup(ctx, overrides) {
         }
         const top = node.getBoundingClientRect().top;
         if (!sc || sc === document.body || sc === document.documentElement) {
-            // The page itself scrolls it.
             const page = document.scrollingElement || document.documentElement;
             const pr = document.documentElement.getBoundingClientRect();
             const pz = document.documentElement.offsetHeight > 0 ? pr.height / document.documentElement.offsetHeight || 1 : 1;
@@ -16997,12 +15909,10 @@ export function setup(ctx, overrides) {
         const below = Math.max(0, sc.scrollHeight - sc.scrollTop - sc.clientHeight);
         return { room, below, box: sc };
     }
-    // A little more than the room is moved, so the edge of what is set at once
-    // is never in sight.
+    // Move slightly more than what is visible, so the jump is never seen.
     const SEEN_SPARE = 24;
-    // The heights moving right now, so a part can count the room that a part
-    // above it gives up, or takes, as both move. A row that opens as the rows
-    // above it close rides up into sight while it opens.
+    // Heights moving now, so a part can count room that one above gives up or
+    // takes.
     const moving = new Set();
     const FOLD_FRAME_MS = 34;
     function curveAt(c, x) {
@@ -17027,24 +15937,21 @@ export function setup(ctx, overrides) {
         const token = {};
         any._afStep = token;
         const [fromO, toO, fromY, toY, lead] = fade;
-        // Only the part that can be seen is moved. Opening, the height stops at
-        // the edge of the room and is set to its own once the move ends. Closing,
-        // what is out of sight below is taken off first, as far as the box can
-        // still scroll, so nothing in sight moves when it goes.
+        // Only the visible part moves: opening stops at the visible edge and snaps
+        // to full at the end; closing removes what is below sight first.
         const tall = moves.find((m) => m[0] === 'height');
         let scroller = null;
-        // An opening held to the room in sight, with the height it is going to
-        // and where its box was scrolled to.
+        // For an opening capped to what is visible: its full height and its box's
+        // scroll.
         let capped = null;
         if (tall && !whole) {
             try {
                 const seen = seenRoom(box);
                 if (seen) {
                     scroller = seen.box;
-                    // What the parts above it in the same box give up, or take.
                     const top = box.getBoundingClientRect().top;
                     for (const m of moving) {
-                        // One that another move took over, or that left the page, is done.
+                        // Taken over by another move or gone from the page.
                         if (m.node._afStep !== m.token || !m.node.isConnected) {
                             moving.delete(m);
                             continue;
@@ -17054,8 +15961,7 @@ export function setup(ctx, overrides) {
                         if (m.node.getBoundingClientRect().top < top)
                             seen.room += m.from - m.to;
                     }
-                    // Only a part mostly out of sight: a short one moves whole, the
-                    // same as it always did.
+                    // Only parts mostly out of sight; short ones move whole.
                     const edge = seen.room + SEEN_SPARE;
                     const travel = Math.abs(tall[2] - tall[1]);
                     if (edge < travel / 2) {
@@ -17070,21 +15976,16 @@ export function setup(ctx, overrides) {
             }
             catch (_) { }
         }
-        // A part that closes near the end of its scroll box shortens the box
-        // past where it is scrolled to. Left to the browser, the rows below
-        // would rise into sight first, and the rows above would then drop all at
-        // once when the box can scroll no further. The scroll is moved with the
-        // height instead, from the same step, so the rows above come down while
-        // the rows below come up. It stops at once if the reader scrolls.
+        // A part closing near the end of its scroll box shortens the box past the
+        // scroll position, so scroll is driven with the height. It stops if the
+        // reader scrolls.
         let drive = null;
         const put = (k) => {
             const e = curveAt(curve, k);
             if (drive && Math.abs(scroller.scrollTop - drive.last) > 2)
                 drive = null;
-            // The box scrolled while this opens, such as a phone's browser moving
-            // the rows to hold one in place. The room counted at the start is wrong
-            // then, and the rest of the height would arrive in sight in one step at
-            // the end. It goes on to its whole height from where it is instead.
+            // If the box scrolled while opening (such as a phone browser anchoring),
+            // the cap is wrong, so animate on to full height.
             if (capped && tall && e < 1 && Math.abs(scroller.scrollTop - capped.at) > 1) {
                 const now = tall[1] + (tall[2] - tall[1]) * e;
                 tall[1] = (now - capped.full * e) / (1 - e);
@@ -17130,9 +16031,7 @@ export function setup(ctx, overrides) {
                 last = now;
                 if (!box.isConnected)
                     return end();
-                // The last frame is drawn at the end itself, and let go on the next.
-                // Let go straight from the frame before, it would step the last pixel
-                // or two in a frame of its own.
+                // Draw the end frame before releasing, to avoid a last-pixel step.
                 if (spent >= ms) {
                     put(1);
                     requestAnimationFrame(end);
@@ -17165,8 +16064,7 @@ export function setup(ctx, overrides) {
             catch (_) { }
         }
         requestAnimationFrame(step);
-        // No frame at all for a long while means a page that does not draw. A
-        // page that is only busy draws again, and its frames carry on the move.
+        // No frame for a long while means a page that does not draw.
         let seen = -1;
         const watch = () => {
             if (ended || any._afStep !== token)
@@ -17186,10 +16084,9 @@ export function setup(ctx, overrides) {
         }, 1500);
         timers.add(t);
     }
-    // Opens or closes a part over several frames: its height moves, so the rows
-    // under it move too, and it fades and slides 4 pixels. Overflow is hidden
-    // only while it moves, so a focus ring or a box edge is never cut off once
-    // it has settled. With reduce motion on, it appears and goes at once.
+    // Opens or closes a part by height with a fade and 4px slide; overflow is
+    // hidden only while moving, so focus rings are not cut. Instant with reduce
+    // motion.
     function reveal(box, open) {
         const anyBox = box;
         const run = (anyBox._afRun = (anyBox._afRun || 0) + 1);
@@ -17204,7 +16101,6 @@ export function setup(ctx, overrides) {
             return;
         }
         const wasHidden = box.hidden;
-        // Where it is now, mid-way through a change or at rest.
         const fromH = wasHidden ? 0 : box.offsetHeight;
         const fromO = wasHidden ? 0 : parseFloat(getComputedStyle(box).opacity) || 0;
         box.style.transition = 'none';
@@ -17220,8 +16116,7 @@ export function setup(ctx, overrides) {
         if (open && wasHidden)
             box.style.transform = 'translateY(-4px)';
         const gap = gapBeside(box);
-        // Opening from hidden, the gap starts taken away. Closing, it goes as
-        // the height does.
+        // Opening from hidden, the gap starts removed.
         if (gap && open && wasHidden)
             box.style[gap.side] = -gap.px + 'px';
         const moves = [['height', fromH, goal]];
@@ -17235,7 +16130,6 @@ export function setup(ctx, overrides) {
                 box.hidden = true;
             clear();
         };
-        // Opening, the words come in over the last three quarters of the space.
         if (open)
             stepFold(box, moves, [wasHidden ? 0 : fromO, 1, wasHidden ? -4 : 0, 0, 0.25], 300, [0, 0, 0.58, 1], end);
         else
@@ -17266,7 +16160,6 @@ export function setup(ctx, overrides) {
             }
             if (!list.length) {
                 reveal(box, false);
-                // Emptied once it has closed, unless something was put in it since.
                 setTimeout(() => {
                     if (was === '' && box.hidden)
                         box.replaceChildren();
@@ -17275,8 +16168,7 @@ export function setup(ctx, overrides) {
             }
             const open = !box.hidden;
             const before = new Set(Array.from(box.children).map((n) => n.getAttribute('data-af-say') || ''));
-            // Held at the height it has now, so reveal moves it from there to
-            // the height of the new warnings.
+            // Held at the current height so reveal animates to the new one.
             if (open && !calm())
                 box.style.height = box.offsetHeight + 'px';
             box.innerHTML = '';
@@ -17294,9 +16186,7 @@ export function setup(ctx, overrides) {
         };
         return { box, show };
     }
-    // A dropdown. Options with a group are sorted under that heading, in the
-    // order the groups first come, the same as Auto Refine's lists.
-    // Where a sound in the library came from, as its card and lists say it.
+    // Grouped options go under headings in first-seen order, as in Auto Refine.
     function soundSource(x) {
         return x.source === 'upload' ? 'Yours' : x.source === 'link' ? 'A link' : x.source === 'found' ? 'Found on Freesound' : 'Made by ElevenLabs';
     }
@@ -17339,10 +16229,8 @@ export function setup(ctx, overrides) {
         f.appendChild(seg);
         return f;
     }
-    // Where a slider's fill ends: at the middle of its knob. A range input
-    // puts the knob's middle half a knob in from each end, so the fill is
-    // set the same way, in CSS pixels, which UI Scale zooms with the knob.
-    // f runs from 0 to 1. RANGE_KNOB is the knob's width in the styles.
+    // CSS pixels to the knob's middle, which sits half a knob in from each end; f
+    // is 0 to 1. RANGE_KNOB is the knob width in the styles.
     const RANGE_KNOB = 16;
     function fillTo(r, f) {
         const k = Math.min(1, Math.max(0, Number.isFinite(f) ? f : 0));
@@ -17370,13 +16258,8 @@ export function setup(ctx, overrides) {
         f.appendChild(r);
         return f;
     }
-    // A number in a box, the same as Auto Retry's and Auto Refine's number
-    // settings. It takes effect as it is typed, so a preview follows it, and is
-    // tidied to its range when the box is left or Enter is pressed. A step of 1
-    // keeps it whole, and a smaller step keeps two decimal places. An empty box
-    // goes back to the number it had.
-    // Two boxes that move a part of the video from its place: across, and up
-    // or down, in percent of the frame. Minus is left or up.
+    // Two number boxes moving a video part across and up or down, in percent of
+    // the frame; minus is left or up.
     function moveRows(xKey, yKey, look) {
         const row = (key, label, help) => {
             const r = numberRow(label, Math.round(numOr(S[key], 0)), -45, 45, 1, (v) => {
@@ -17401,8 +16284,8 @@ export function setup(ctx, overrides) {
         const tidy = (v) => (whole ? Math.round(v) : Math.round(v * 100) / 100);
         let last = tidy(Math.min(max, Math.max(min, Number.isFinite(Number(value)) ? Number(value) : min)));
         i.value = String(last);
-        // While typing, the box is left as typed: rewriting it would move the
-        // cursor and turn a half-typed number into another one.
+        // Rewriting the box while typing would move the cursor and change a
+        // half-typed number.
         i.addEventListener('input', () => {
             const raw = String(i.value).trim();
             const v = Number(raw);
@@ -17422,14 +16305,9 @@ export function setup(ctx, overrides) {
         f.appendChild(i);
         return f;
     }
-    // A color with its own editor rather than the browser's color input, which
-    // on a phone often has no way to type a code. The swatch opens the editor
-    // under the row: a box for a code such as #ff0040, and sliders for hue,
-    // saturation and lightness. Use the theme's color, beside the code,
-    // clears it. It sits in the editor so the row stays one line on a phone.
-    // bind, when given, reads and writes the color somewhere other than the
-    // setting named key, such as a shape in a design. key then only names the
-    // row for the page.
+    // A color editor, since a phone's native color input often cannot take a
+    // code: a hex code box and HSL sliders. bind reads and writes somewhere other
+    // than setting key, such as a shape in a design; key then only names the row.
     function colorRow(key, label, help, themeVar, fallback, backLabel = 'Use the theme\u2019s color', onChange, bind) {
         const read = () => (bind ? String(bind.get() || '') : String(S[key] || ''));
         const wrap = el('<div class="af-col"></div>');
@@ -17481,10 +16359,9 @@ export function setup(ctx, overrides) {
             inner.appendChild(line);
         }
         wrap.appendChild(editor);
-        // The sliders keep their own hue, saturation and lightness. A code holds
-        // less: hue 360 is the same red as hue 0, and with no saturation there is
-        // no hue. So the sliders set the code, and the code sets the sliders only
-        // when it comes from somewhere else.
+        // A hex code holds less than HSL (hue 360 equals 0; no hue at zero
+        // saturation), so the code updates the sliders only when it comes from
+        // elsewhere.
         let hsl = hexHsl(now());
         const showSliders = () => {
             const { h, s, l } = hsl;
@@ -17502,8 +16379,7 @@ export function setup(ctx, overrides) {
                 shown[part].textContent = String(hsl[part]) + (part === 'h' ? '' : '%');
             }
         };
-        // With no color of its own, the swatch shows the theme's color through
-        // the variable, so it follows the theme as it is drawn.
+        // With no color of its own, the swatch follows the theme variable.
         const paint = (fromSliders) => {
             const hex = now();
             swatch.style.background = own() ? hex : 'var(' + themeVar + ',' + fallback + ')';
@@ -17514,8 +16390,7 @@ export function setup(ctx, overrides) {
                 hsl = hexHsl(hex);
             showSliders();
         };
-        // A color from any part of the editor. Saved when the change ends, so a
-        // drag is one save.
+        // Saved when the change ends, so a drag is one save.
         function take(hex, save, fromSliders) {
             if (bind)
                 bind.put(hex.toLowerCase(), save);
@@ -17529,8 +16404,8 @@ export function setup(ctx, overrides) {
             if (onChange)
                 onChange();
         }
-        // While typing, only a whole six-digit code is shown. Partway through
-        // one, three digits are a short code for another color.
+        // Apply only six digits while typing, since a partial code can parse as a
+        // three-digit color.
         code.addEventListener('input', () => {
             if (code.value.trim().replace(/^#/, '').length !== 6)
                 return;
@@ -17565,9 +16440,8 @@ export function setup(ctx, overrides) {
         paint();
         return wrap;
     }
-    // A whole number in a box, the same as Auto Retry's and Auto Refine's
-    // number settings. It takes effect as it is typed, and is held to its range
-    // when the box is left.
+    // A whole number box, as in Auto Retry and Auto Refine. Applies as typed and
+    // is clamped on blur.
     function wholeRow(key, label, min, max, dflt, onChange, help) {
         const id = rid('num');
         const wrap = el('<div class="af-col"></div>');
@@ -17592,8 +16466,7 @@ export function setup(ctx, overrides) {
         wrap.appendChild(i);
         return wrap;
     }
-    // A box to type a model Lumiverse does not list. It is saved when the box
-    // is left, so a half-typed name is never used.
+    // Saved on blur, so a half-typed name is never used.
     function modelBox(value, help, example, onSave, attr) {
         const f = text('Or type a model ID', value, () => { }, example, help);
         f.setAttribute(attr, '');
@@ -17604,9 +16477,8 @@ export function setup(ctx, overrides) {
         box.addEventListener('change', () => onSave(box.value.trim()));
         return f;
     }
-    // What this model runs, for a typed model whose name does not say its
-    // engine. Until one is picked, nothing is spoken through it, since a model
-    // that does not act reads the tags aloud.
+    // The engine for a typed model whose name does not say it. Nothing is spoken
+    // until one is picked, since a model that does not act reads the tags aloud.
     function modelRunsRow(conn, model, redraw) {
         const can = runsFor(conn, model);
         if (!can.length || engineOf(conn, model).supported)
@@ -17639,10 +16511,6 @@ export function setup(ctx, overrides) {
             f.appendChild(counter(i, max).node);
         return f;
     }
-    // A count of the characters in a box that has a limit, under it, such as
-    // "120 of 1000 characters". The box stops taking text at the limit, so
-    // nothing is cut after it is typed. Near the limit the count is in the
-    // warning color.
     function counter(box, max) {
         box.maxLength = max;
         const node = el('<p class="af-note af-count" aria-live="polite"></p>');
@@ -17681,11 +16549,8 @@ export function setup(ctx, overrides) {
         return f;
     }
     // ---- the big editor ----
-    // A box of a few rows in a drawer is a small place to write a paragraph.
-    // Expand opens the same text at the size of the screen. It does not focus
-    // the box on the way in, since that raises the keyboard on a phone and
-    // covers what was opened. Escape or a tap outside keeps what was typed,
-    // as Done does. Cancel closes it without the text.
+    // Does not focus the box on open, which would raise the phone keyboard over
+    // it. Escape or a tap outside keeps the text; Cancel discards it.
     let closeBig = null;
     function openBig(label, initial, done, max) {
         if (closeBig)
@@ -17697,9 +16562,8 @@ export function setup(ctx, overrides) {
         const ta = el('<textarea class="af-field af-mono af-bigta" spellcheck="false"></textarea>');
         ta.value = initial;
         ta.setAttribute('aria-label', label);
-        // A viewer, opened with no done, is read only, with no cursor, since a
-        // cursor says it can be typed in. Important, since a theme that colors
-        // the cursor in every box often marks that rule important too.
+        // With no done it is read only and shows no cursor. !important because
+        // themes often mark their caret color important.
         if (!done) {
             ta.readOnly = true;
             ta.style.setProperty('caret-color', 'transparent', 'important');
@@ -17718,7 +16582,6 @@ export function setup(ctx, overrides) {
         }));
         const cancel = button(done ? 'Cancel' : 'Close', () => shut());
         row.appendChild(cancel);
-        // Keeps what was typed, as Done does.
         const keep = () => {
             const v = ta.value;
             shut();
@@ -17729,8 +16592,7 @@ export function setup(ctx, overrides) {
             row.appendChild(button('Done', keep, 'af-primary'));
         box.appendChild(row);
         over.appendChild(box);
-        // A tap outside the box, or Escape, keeps what was typed. Only Cancel
-        // throws it away, so a stray tap never loses an edit.
+        // Only Cancel discards, so a stray tap never loses an edit.
         const onKey = (e) => {
             if (e && e.key === 'Escape')
                 keep();
@@ -17763,8 +16625,6 @@ export function setup(ctx, overrides) {
             closeBig();
         document.querySelectorAll('.af-over').forEach((n) => n.remove());
     });
-    // An Expand button for a text box, which writes back to the box and its
-    // setting when Done is pressed.
     function expandButton(label, t, onChange) {
         const big = button('Expand', () => openBig(label, t.value, t.readOnly ? undefined : (v) => {
             t.value = v;
@@ -17775,9 +16635,8 @@ export function setup(ctx, overrides) {
         big.setAttribute('aria-label', 'Open ' + label + ' at full size');
         return big;
     }
-    // The keys for Keys to pause and play. Tapped, it waits for the next keys
-    // pressed with Ctrl, Alt or Cmd. Escape, or leaving it, keeps the keys
-    // there were.
+    // Waits for the next keys pressed with Ctrl, Alt or Cmd. Escape or blur keeps
+    // the old keys.
     function pauseKeyRow() {
         const wrap = el('<div class="af-col"></div>');
         wrap.setAttribute('data-af-row', 'pauseKey');
@@ -17820,13 +16679,10 @@ export function setup(ctx, overrides) {
         b.addEventListener('click', onClick);
         return b;
     }
-    // All and None over a list of switches, the same as Auto Refine's: a count
-    // of the ones on, and two buttons that turn every one on or off. Each is
-    // grayed while it would change nothing. `count` reads how many are on.
-    // `setAll` saves the change and gives back the switches that have to move.
-    // Each moving switch is drawn pressed for a moment, as when it is tapped,
-    // so its knob stretches toward where it is going, then moves there. With
-    // Reduce motion on there is no stretch, so the switches move at once.
+    // All and None over a list of switches, as in Auto Refine. count reads how
+    // many are on; setAll saves and returns the switches to move. Each is shown
+    // pressed briefly, so the knob stretches before it moves, except with reduce
+    // motion.
     const NUDGE_MS = 110;
     function bulkBar(count, total, setAll) {
         const bar = el('<div class="af-row" data-af-bulk></div>');
@@ -17866,9 +16722,8 @@ export function setup(ctx, overrides) {
         bar.appendChild(none);
         return { el: bar, paint };
     }
-    // A part that opens and closes on a tap, for detail most people skip.
-    // While the Studio is drawn into the workspace, its folds become sections
-    // of their own, and a fold gives back nothing to place.
+    // While the Studio draws into the workspace, its folds become sections and a
+    // fold returns nothing to place.
     let foldSink = null;
     function fold(title, build, onToggle) {
         if (foldSink) {
@@ -17897,12 +16752,9 @@ export function setup(ctx, overrides) {
         return wrap;
     }
     // ---- rendering ----
-    // The control in use, such as a dropdown just changed, and where it stands
-    // on screen. A redraw can change the height of what is above it, and the
-    // same scroll would then show it somewhere else in one step. Found again by
-    // its words. Nothing is held when it is out of sight, or when the redraw
-    // leaves more or fewer controls with those words, since it could then be
-    // the wrong one.
+    // Keeps the control in use at the same screen position across a redraw, found
+    // by its words. Skipped when it is out of sight or the count of controls with
+    // those words changes.
     function holdControl(box) {
         const none = () => { };
         const on = document.activeElement;
@@ -17933,8 +16785,7 @@ export function setup(ctx, overrides) {
             return;
         paintHead();
         hideHint();
-        // A redraw keeps the reader's place: the page holds its height while it
-        // is rebuilt, and the scroll is put back after.
+        // The page holds its height while rebuilt, and the scroll is restored.
         const box = root.isConnected ? scrollBoxOf(root) : null;
         const was = box ? box.scrollTop : 0;
         const holdIt = holdControl(box);
@@ -17958,7 +16809,6 @@ export function setup(ctx, overrides) {
         page.innerHTML = '';
         page.classList.remove('af-finding');
         stageRefs = null;
-        // The Studio's own parts belong to the workspace, which is drawn apart.
         if (!ws) {
             studioRefs = null;
             designing = false;
@@ -17996,10 +16846,8 @@ export function setup(ctx, overrides) {
         holdIt();
     }
     // ---------- The look: a pattern behind the panel ----------
-    // The same patterns as Auto Refine's, drawn in the theme's own faint
-    // accent. The pattern is a wallpaper: the panel scrolls over it and it stays
-    // where it is. The cards are drawn in the theme's raised color, and How solid
-    // the boxes are sets how much of the pattern shows through them.
+    // The same patterns as Auto Refine's. The panel scrolls over a fixed
+    // wallpaper, seen through the cards as set by How solid the boxes are.
     const PATTERNS = ['', 'diamonds', 'stripes', 'dots', 'hearts', 'stars'];
     const PAT_INK = 'var(--lumiverse-primary-010,rgba(147,112,219,.12))';
     function shapeTile(kind) {
@@ -18013,7 +16861,7 @@ export function setup(ctx, overrides) {
     const PAT_RAISED = 'var(--lumiverse-bg-elevated,rgba(35,30,48,.96))';
     const PAT_MIX = 'color-mix(in srgb,' + PAT_RAISED + ' var(--af-box-layer,37%),transparent)';
     const STRIP_UNDER = 'var(--lumiverse-bg-deep,rgb(10,8,18))';
-    // How far below the drawer's top edge the strip is held, in pixels.
+    // Gap in px above the held strip.
     const STRIP_GAP = 8;
     const STRIP_ROUND = 'var(--lumiverse-radius-md,10px)';
     const STRIP_HELD = 'box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4));' +
@@ -18024,19 +16872,12 @@ export function setup(ctx, overrides) {
         'background-image:linear-gradient(' + PAT_MIX + ',' + PAT_MIX + '),linear-gradient(' + PAT_MIX + ',' + PAT_MIX + ');';
     const PAT_SOLID = 'background-color:' + PAT_RAISED + ';background-image:linear-gradient(' + PAT_RAISED + ',' + PAT_RAISED + ');' +
         'background-color:' + PAT_MIX + ';background-image:linear-gradient(' + PAT_MIX + ',' + PAT_MIX + ');';
-    // With Lumiverse's Glass effects on, the drawer is see-through: its glass
-    // color laid over a blur of the page behind it, which can be a picture.
-    // Held at the top, the strip then blurs the rows under it in the same
-    // way, so it shows the drawer's own glass and not a block of one color.
-    // Liquid glass blurs more, as the drawer does. Without glass it stays
-    // solid and does not blur (see where the strip is held): some phone
-    // browsers stop drawing a sticky box with a backdrop-filter. So the blur
-    // sits on a layer under the tabs, never on the strip itself, and a
-    // browser that leaves the blur out
-    // still draws the tabs. No z-index and no isolation on the strip: either
-    // would make the strip its own group, and the blur would then see only the
-    // strip and not the rows under it. The layer comes first, and the tabs,
-    // placed, draw over it.
+    // With Glass effects on, the drawer is see-through, so the held tab strip
+    // blurs what is under it to match, and stays solid without glass. The blur is
+    // on a layer under the tabs, since some phone browsers stop drawing a sticky
+    // box with a backdrop-filter. No z-index or isolation on the strip, or the
+    // blur would see only the strip. The layer comes first, so the positioned
+    // tabs draw over it.
     const GLASS_KINDS = [
         ['html[data-glass] ', 'blur(var(--lcs-glass-strong-blur,12px)) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )'],
         ['html[data-liquid-glass] ', 'blur(calc(var(--lcs-liquid-blur,1px) + 10px)) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )'],
@@ -18047,13 +16888,10 @@ export function setup(ctx, overrides) {
         const strip = 'background-color:transparent;background-image:' + layer('var(--af-fill-subtle)') + ';';
         const pat = 'background-color:transparent;background-image:' + layer(PAT_MIX) + ',' + layer(PAT_MIX) + ';';
         const under = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;' + frost + '}';
-        // At rest the layer only blurs, with no saturation, so the strip looks
-        // as it did: the drawer's glass behind it is already blurred.
+        // At rest, blur without saturation, so the strip looks unchanged.
         const soft = blur.split(' saturate(')[0];
-        // The drawer is see-through, so a blurred copy of a row in it is too, and
-        // the sharp row showed under the tabs through it. Two more layers under
-        // the strip, each blurring what the one before let through, leave only
-        // the soft shape of the row. Only while the strip is held.
+        // Two more blur layers while held, so sharp rows do not show through the
+        // see-through drawer.
         const more = (held) => on + held + '::before,' + on + held +
             '::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:' + STRIP_ROUND + ';pointer-events:none;backdrop-filter:' + soft + ';-webkit-backdrop-filter:' + soft + ';}';
         const rest = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;backdrop-filter:' + soft + ';-webkit-backdrop-filter:' + soft + ';}';
@@ -18062,11 +16900,8 @@ export function setup(ctx, overrides) {
             on + '.af-stick.af-stuck .af-tabs,' + on + '.af-stick.af-stuck .af-tab{position:relative}' +
             on + '.af-stick.af-stuck .af-tabs' + under +
             more('.af-stick.af-stuck') +
-            // The layer is there before the strip is held too, with no pattern
-            // behind it. A phone can be a moment late to see the strip held
-            // while it scrolls, and the rows then showed sharp through the
-            // tabs. Not held, it blurs only the drawer's own glass behind it,
-            // which looks the same.
+            // Without a pattern the layer exists before the strip is held, since
+            // phones can be late to detect it. It looks the same at rest.
             on + '.af:not([data-af-pattern]) .af-stick .af-tabs,' + on + '.af:not([data-af-pattern]) .af-stick .af-tab{position:relative}' +
             on + '.af:not([data-af-pattern]) .af-stick .af-tabs' + rest +
             '@container scroll-state(stuck: top){' + on + '.af-stick .af-tabs{' + strip + '}' +
@@ -18075,21 +16910,14 @@ export function setup(ctx, overrides) {
             on + '.af-stick .af-tabs' + under +
             more('.af-stick') + '}');
     }).join('');
-    // Auto Foley's pop-ups follow how Lumiverse draws its own: the "?"
-    // description and the big editor, each marked data-af-glass, and the dim
-    // shade behind the big editor. With Glass effects on, a pop-up stays solid
-    // and takes the larger shadow, and the shade blurs the page behind it a
-    // little. Liquid glass sets both attributes, so its rule comes second and
-    // wins: the pop-up is drawn in the liquid tint over a blur of what is
-    // behind it, with its edge light. The blur is never less than 10 pixels,
-    // so the words stay readable. These pop-ups are not sticky, so the blur is
-    // safe here. The held tab strip has none, since some phone browsers stop
-    // drawing a sticky box that has a backdrop-filter.
+    // Pop-ups (data-af-glass) and the editor's shade follow Lumiverse's Glass
+    // effects. Liquid glass sets both attributes, so its rule comes second to
+    // win. Blur at least 10px for readability. The held tab strip gets no
+    // backdrop-filter, since some phone browsers then stop drawing it.
     const SHADE_BLUR = 'blur(var(--lcs-glass-soft-blur,6px)) var(--lcs-liquid-filter, )';
     const LIQUID_BLUR = 'blur(max(10px,var(--lcs-liquid-blur,10px))) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )';
     const GLASS_POP_CSS = 'html[data-glass] [data-af-glass]{box-shadow:var(--lumiverse-shadow-xl,0 20px 60px rgba(0,0,0,.5))}' +
-        // The big editor's dim holds the box, so its blur is on a layer of its
-        // own under the box, and grows from nothing as the dim's color comes in.
+        // The dim holds the box, so its blur is on a separate layer under the box.
         'html[data-glass] .af-over::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;' +
         'backdrop-filter:' + SHADE_BLUR + ';-webkit-backdrop-filter:' + SHADE_BLUR + ';animation:af-blur-in 200ms ease-out backwards}' +
         'html[data-glass] .af-over.af-leaving::before{animation:af-blur-out 160ms ease-in both}' +
@@ -18107,9 +16935,7 @@ export function setup(ctx, overrides) {
         ['hearts', 'stars']
             .map((k) => '.af[data-af-pattern="' + k + '"]::before{background-color:' + PAT_INK + ';-webkit-mask:' + shapeTile(k) + ' 0 0/36px 36px repeat;mask:' + shapeTile(k) + ' 0 0/36px 36px repeat}')
             .join('') +
-        // The Studio's own pattern, on a layer over its solid background and
-        // under everything in it. It does not move, so a playing preview draws
-        // nothing more for it.
+        // On its own still layer, so a playing preview redraws nothing for it.
         '.af.af-ws[data-af-wspattern]{isolation:isolate}' +
         '.af.af-ws[data-af-wspattern]::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:var(--af-ws-pattern-strength,1)}' +
         '.af.af-ws[data-af-wspattern="diamonds"]::before{background-image:repeating-linear-gradient(45deg,' + PAT_INK + ' 0 1px,transparent 1px 16px),repeating-linear-gradient(-45deg,' + PAT_INK + ' 0 1px,transparent 1px 16px)}' +
@@ -18118,24 +16944,10 @@ export function setup(ctx, overrides) {
         ['hearts', 'stars']
             .map((k) => '.af.af-ws[data-af-wspattern="' + k + '"]::before{background-color:' + PAT_INK + ';-webkit-mask:' + shapeTile(k) + ' 0 0/36px 36px repeat;mask:' + shapeTile(k) + ' 0 0/36px 36px repeat}')
             .join('') +
-        // The tabs stay at the top of the drawer while it scrolls. Held there,
-        // they have a shadow, and the drawer's own color under their own, so the
-        // rows scrolling under them cannot be read through them. Lumiverse draws
-        // the drawer in --lumiverse-bg-deep, so the held strip looks as it does
-        // at rest. With a pattern, the two layers of the raised color are laid
-        // over the drawer's color. No blur is used: a phone browser can stop
-        // drawing a sticky box with a backdrop-filter, and the tabs then go
-        // missing.
-        // A browser that can tell by itself that the strip is held does it here,
-        // in the same frame as the scroll. The first line is for an engine that
-        // does not know scroll-state, which drops the second line whole.
-        // Held, it stops STRIP_GAP pixels below the top edge of the box
-        // Lumiverse scrolls, so it does not sit flush against the edge. With top
-        // at 0 it would stop the box's padding short of the edge instead.
-        // --af-pad is that padding, set by markStuck. The rows that scroll
-        // up pass behind the strip and show in the gap above it, up to the
-        // edge of the box Lumiverse scrolls. Nothing covers the gap: a band
-        // there is narrower than the rows and shows its own side edges.
+        // The strip needs a solid color under it, so rows cannot be read through.
+        // No backdrop-filter: some phone browsers then stop drawing a sticky box.
+        // An engine without scroll-state drops that whole declaration. top leaves
+        // STRIP_GAP above the strip.
         '.af-stick{position:sticky;top:calc(' + STRIP_GAP + 'px - var(--af-pad,0px));z-index:4;container-type:normal;container-type:scroll-state}' +
         '.af-stick .af-tabs{transition:box-shadow .18s ease}' +
         '.af-stick.af-stuck .af-tabs{' + STRIP_HELD + '}' +
@@ -18144,58 +16956,44 @@ export function setup(ctx, overrides) {
         '.af[data-af-pattern] .af-stick .af-tabs{' + PAT_HELD + '}}' +
         GLASS_CSS +
         GLASS_POP_CSS +
-        // The floating player. Closed, it is a round button with a ring that
-        // fills as a message plays. Open, it is a small card: who is speaking and
-        // the line they are saying, a strip with every part of the message, the
-        // transport, the two volumes, four switches, and who is voiced.
-        // The same button as Auto Retry's and Auto Refine's: a solid base, an
-        // edge that lights on hover, the accent while it works, and a ring that
-        // fills while it is held.
+        // The floating player: a round button with a progress ring, or an open
+        // card. The button matches Auto Retry's and Auto Refine's.
         '.af-float{position:relative;width:100%;height:100%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;border-radius:50%;' +
         'border:1px solid var(--lumiverse-border-hover,rgba(147,112,219,.25));background-color:var(--lumiverse-card-bg-solid,var(--lumiverse-bg,rgb(24,20,34)));' +
         'background-image:linear-gradient(var(--lumiverse-bg-elevated,rgba(35,30,48,.9)),var(--lumiverse-bg-elevated,rgba(35,30,48,.9)));color:var(--lumiverse-text,rgba(255,255,255,.9));' +
         'box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4));' +
         'transition:color 260ms cubic-bezier(.2,.7,.3,1),border-color 260ms cubic-bezier(.2,.7,.3,1),background-image 260ms cubic-bezier(.2,.7,.3,1),box-shadow 260ms cubic-bezier(.2,.7,.3,1),opacity 260ms cubic-bezier(.2,.7,.3,1),transform 260ms cubic-bezier(.2,.7,.3,1)}' +
         '@media (hover:hover){.af-float:hover{border-color:var(--lumiverse-primary-050,rgba(147,112,219,.5))}}' +
-        // No chat open: the edge goes quiet. The symbol keeps its color.
+        // No chat open.
         '.af-float.af-idle{border-color:var(--lumiverse-border,rgba(147,112,219,.12))}' +
-        // Playing: the accent goes on the fill and the edge.
         '.af-float.af-playing,.af-float.af-working{border-color:var(--lumiverse-primary-050,rgba(147,112,219,.5));' +
         'background-image:linear-gradient(var(--lumiverse-primary-020,rgba(147,112,219,.2)),var(--lumiverse-primary-020,rgba(147,112,219,.2))),linear-gradient(var(--lumiverse-bg-elevated,rgba(35,30,48,.9)),var(--lumiverse-bg-elevated,rgba(35,30,48,.9)))}' +
-        // Directing: a ring grows out of the edge and fades, while it lasts. The
-        // shadow is in every frame, since an animation on box-shadow replaces it.
+        // The shadow is in every frame, since an animation on box-shadow replaces
+        // it.
         '.af-float.af-working{box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4)),0 0 0 3px var(--lumiverse-primary-020,rgba(147,112,219,.18));animation:af-pulse 1400ms ease-out infinite}' +
         '@keyframes af-pulse{0%{box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4)),0 0 0 0 var(--lumiverse-primary-050,rgba(147,112,219,.5))}' +
         '70%{box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4)),0 0 0 10px rgba(0,0,0,0)}100%{box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4)),0 0 0 0 rgba(0,0,0,0)}}' +
-        // A press lightens the button and shrinks it a little.
         '.af-float:active{filter:brightness(1.15)}' +
-        // The symbol fills a layer the size of the button and sits in its middle,
-        // so it is centered whatever size the button is.
+        // Centered at any button size.
         '.af-float .af-glyph{position:absolute;inset:0;display:grid;place-items:center;line-height:0;pointer-events:none}.af-float .af-glyph svg{width:50%;height:50%;min-width:16px;min-height:16px}' +
         '.af-float[data-af-on="true"] .af-glyph{color:var(--lumiverse-primary-text,var(--lumiverse-primary,#a78bfa))}' +
-        // How far through the message it is, round the edge.
         '.af-float .af-ring{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);pointer-events:none;transform:rotate(-90deg);color:var(--lumiverse-primary,#a78bfa);opacity:.55}' +
         '.af-float .af-ring circle{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-dasharray:289;stroke-dashoffset:289;transition:stroke-dashoffset .4s ease-out}' +
-        // The hold ring. It starts at the top and fills clockwise, at one steady
-        // rate, so how far round it is is how far through the hold you are. It
-        // shows only once a press outlasts a tap.
+        // Fills at a steady rate from the top, showing only once a press outlasts a
+        // tap.
         '.af-float .af-hold{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transform:rotate(-90deg);opacity:0;color:var(--lumiverse-primary,rgba(147,112,219,.9));transition:opacity 200ms ease-out}' +
         '.af-float .af-hold circle{stroke-dasharray:' + HOLD_RING_LEN + ';stroke-dashoffset:' + HOLD_RING_LEN + ';transition:stroke-dashoffset 160ms ease-out}' +
         '.af-float[data-af-holding] .af-hold{opacity:1;transition:opacity 90ms linear ' + HOLD_RING_WAIT + 'ms}' +
         '.af-float[data-af-holding] .af-hold circle{stroke-dashoffset:0;transition:stroke-dashoffset ' + HOLD_RING_MS + 'ms linear}' +
         '@media (prefers-reduced-motion: no-preference){html:not([data-af-still]) .af-float:active{transform:scale(.94)}}' +
-        // Reduce motion: no ring grows, nothing pulses, and a hold opens the menu
-        // with nothing drawn.
         '@media (prefers-reduced-motion: reduce){.af-float,.af-float .af-ring circle{transition:none}.af-float.af-working{animation:none}.af-float .af-hold{display:none}}' +
         'html[data-af-still] .af-float,html[data-af-still] .af-float .af-ring circle{transition:none}html[data-af-still] .af-float.af-working{animation:none}html[data-af-still] .af-float .af-hold{display:none}' +
-        // The open player is drawn with the panel's own parts: its switches,
-        // sliders, Play button, two-way choice and fold, so it looks like the
-        // rest of Auto Foley. It carries the panel's class for their colors.
+        // The open player uses the panel's parts and its class for their colors.
         '.af.af-pl{max-width:none;margin:0;width:100%;gap:10px;padding:12px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;border:1px solid var(--af-line-hover);border-radius:var(--lumiverse-radius-lg,16px);' +
         'background-color:var(--lumiverse-card-bg-solid,#1a1526);background-image:linear-gradient(var(--lumiverse-bg-elevated,#1f1a2e),var(--lumiverse-bg-elevated,#1f1a2e));' +
         'box-shadow:var(--lumiverse-shadow-lg,0 18px 48px rgba(0,0,0,.5));transform-origin:var(--af-from,22px 22px)}' +
-        // The top bar is where the open player is dragged from. touch-action keeps
-        // a phone from taking the press as a scroll and canceling the drag.
+        // The drag handle. touch-action stops a phone from taking the press as a
+        // scroll and canceling the drag.
         '.af-pl-top{display:flex;align-items:center;gap:9px;min-width:0;margin:-2px -2px 0 0;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}' +
         '.af-pl-now{display:flex;align-items:center;gap:9px;min-width:0}' +
         '.af-pl-now .af-avatar{width:34px;height:34px;font-size:13px;flex:none}' +
@@ -18204,15 +17002,13 @@ export function setup(ctx, overrides) {
         '.af-pl-seek{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--af-muted);font-variant-numeric:tabular-nums}' +
         '.af-pl-seek span{white-space:nowrap;min-width:30px}.af-pl-seek span:last-child{text-align:right}' +
         '.af-pl .af-parts{min-height:20px}.af-pl .af-parts button{height:20px;padding:7px 0}' +
-        // A line between playing and the options under it.
         '.af-pl-line{border:0;border-top:1px solid var(--af-line);margin:2px 0;height:0;flex:none}' +
         '.af-pl-id{min-width:0;flex:1}' +
         '.af-pl-id b{display:block;font-size:14px;font-weight:650;overflow-wrap:anywhere}' +
         '.af-pl-id small{display:block;font-size:11.5px;color:var(--af-muted);overflow-wrap:anywhere}' +
         '.af-pl .af-round{width:34px;height:34px}' +
         '.af-pl-said{position:relative;min-height:44px;padding:8px 10px;border-radius:var(--af-r-md);background:var(--af-fill);border:1px solid var(--af-line);font-size:13px;line-height:1.45;' +
-        // The whole line shows. A long one scrolls inside the box, up to eight
-        // lines tall, so nothing is cut off at the bottom.
+        // A long line scrolls, up to eight lines tall.
         'max-height:calc(1.45em * 8 + 18px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere;white-space:pre-line}' +
         '.af-pl-said[data-quiet]{color:var(--af-muted)}' +
         '.af-pl-said[data-wrong]{color:var(--af-text);border-color:var(--af-bad);background:color-mix(in srgb,var(--af-bad) 12%,transparent)}' +
@@ -18230,21 +17026,16 @@ export function setup(ctx, overrides) {
         '.af-pl-mix .af-pl-vol>span{display:flex;align-items:center;gap:4px;min-width:0}' +
         '.af-pl-mix .af-pl-vol>span>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}' +
         '.af-pl-mix .af-pl-mute{min-height:24px;padding:2px 8px;font-size:11px}' +
-        // A finger gets the player's 40 pixels, reaching into the space above and
-        // below, so the rows take no more room than with a mouse.
+        // A finger gets a 40px target reaching into the space around it.
         '@media (pointer:coarse){.af-pl-mix .af-pl-mute{min-height:40px;margin:-8px 0}}' +
         '.af-pl-mix b{font-weight:500;font-variant-numeric:tabular-nums}' +
         '.af-pl-sw{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}' +
         '.af-pl-sw>div{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;font-size:13px}' +
-        // The list grows with the player rather than scrolling in a box of its
-        // own, so there is one place to scroll and no second scroll bar.
+        // One scroll bar: the list grows with the player.
         '.af-pl-cast{display:flex;flex-direction:column;gap:2px}' +
         '.af-pl-wait{padding:6px 4px;font-size:12px;line-height:1.4;color:var(--af-muted)}' +
-        // Who is voiced, drawn like a voice call. The person speaking has a ring
-        // and a soft glow in the theme's good color, which fades in and stays
-        // for the whole line, so it never flickers with the words. Someone not
-        // voiced has a red mic on their picture and a dimmed picture. The line
-        // under each name says the same in words.
+        // The speaker's ring stays for the whole line so it does not flicker; an
+        // unvoiced person has a red mic and a dimmed picture.
         '.af-pl-ch{display:flex;align-items:center;gap:10px;padding:4px 6px;border-radius:var(--af-r-sm);min-width:0}' +
         '.af-pl-face{position:relative;flex:none;display:grid}' +
         '.af-pl-ch .af-avatar{width:30px;height:30px;font-size:11px;transition:box-shadow 260ms ease-out,opacity 200ms ease-out}' +
@@ -18264,59 +17055,45 @@ export function setup(ctx, overrides) {
         '.af-pl-ch[data-off="true"] .af-pl-state{color:var(--af-bad)}' +
         '.af-pl-ch .af-round{width:32px;height:32px;color:var(--af-muted)}' +
         '.af-pl-more{margin-top:4px;flex:none}' +
-        // The open player scrolls when it is taller than the screen, with no
-        // scroll bar drawn, as in the drawer.
         '.af.af-pl::-webkit-scrollbar{display:none;width:0;height:0}' +
-        // Nothing in the open player is squeezed to fit. Taller than the screen,
-        // the player scrolls, and each part keeps its own height.
+        // A tall player scrolls; parts keep their height.
         '.af.af-pl>*{flex-shrink:0}' +
         '.af-pl-rest{display:flex;flex-direction:column;gap:2px;padding-top:2px}' +
         '.af-pl-ch[data-off="true"] .af-round{color:var(--af-bad)}' +
         '@media (pointer:coarse){.af-pl .af-round{width:40px;height:40px}.af-pl-tr .af-pl-side{width:40px;height:40px}.af-pl-tr{padding:0 46px}.af-pl-tr .af-play{width:54px;height:54px}.af-pl-sw>div{min-height:40px}.af-pl-ch .af-round{width:36px;height:36px}}' +
-        // The subtitles on the Stage.
         '.af-theater{display:flex;flex-direction:column;gap:8px;min-height:112px;padding:14px;border-radius:var(--lumiverse-radius-md,10px);' +
         'border:1px solid var(--lumiverse-border,rgba(147,112,219,.12));background:var(--lumiverse-fill,rgba(0,0,0,.15))}' +
         '.af-theater-who{display:flex;align-items:center;gap:8px;min-height:30px;font-weight:600;color:var(--lumiverse-text,rgba(255,255,255,.9))}' +
         '.af-theater-who .af-avatar{width:28px;height:28px;font-size:11px}' +
         '.af-theater-line{font-size:17px;line-height:1.6;overflow-wrap:anywhere}' +
         '.af-theater-idle{font-size:13px;color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}' +
-        // A word lights with a short fade as the voice reaches it. Only its
-        // color changes, so it stays where it is, in the theme's own font.
+        // Only the color changes, so words do not move.
         '.af-w{color:var(--lumiverse-text-muted,rgba(255,255,255,.65));transition:color .25s ease}' +
         '.af-w.af-said{color:var(--lumiverse-text,rgba(255,255,255,.92))}' +
-        // The word being said, in the chat.
         '::highlight(auto-foley-word){background-color:var(--af-word,var(--lumiverse-primary-020,rgba(147,112,219,.3)));color:inherit}' +
-        // The player in a message. Its space opens over several frames, and it
-        // fades and slides 4 pixels. It takes the message's font and color, and
-        // the theme's own fill, border and rounding.
         '.af-mp{display:grid;grid-template-rows:0fr;opacity:0;transform:translateY(4px);transition:grid-template-rows .28s ease-out,opacity .22s ease-out,transform .22s ease-out}' +
         '.af-mp[data-open]{grid-template-rows:1fr;opacity:1;transform:none}' +
-        // Clipped for the open and close, with room around it for the shadow.
-        // A browser with no clip margin cuts the shadow at the edge instead.
+        // The clip margin leaves room for the shadow; without support the shadow is
+        // cut.
         '.af-mp-in{overflow:hidden;overflow:clip;overflow-clip-margin:var(--af-mp-room,10px);min-height:0;display:flex;min-width:0}' +
-        // A grid, so every button keeps its column and the pill is never
-        // narrower than what is in it, whatever a theme does to buttons. Only the
-        // words shrink, and only when there is no room left.
+        // A grid keeps every button in its column even when a theme restyles
+        // buttons; only the words shrink.
         '.af-mp-box{display:inline-grid;grid-template-columns:auto auto auto auto minmax(0,max-content);align-items:center;column-gap:6px;box-sizing:border-box;max-width:100%;min-width:0;margin:6px 0;padding:3px 12px 3px 3px;border-radius:999px;' +
-        // Solid, the same as Auto Foley's other floating parts, so the words never
-        // sit on a picture or pattern behind the message. Under the raised color
-        // is the card color, or the page's own color on a theme with no card
-        // color, so a light theme is light all the way through.
+        // Solid, so words never sit on a background picture. The card or page color
+        // goes under the raised color, so a light theme stays light.
         'border:1px solid var(--lumiverse-border,rgba(147,112,219,.2));background-color:var(--af-mp-back,var(--lumiverse-card-bg-solid,var(--lumiverse-bg,rgb(24,20,34))));' +
         'background-image:linear-gradient(var(--af-mp-back,var(--lumiverse-bg-elevated,rgba(35,30,48,.98))),var(--af-mp-back,var(--lumiverse-bg-elevated,rgba(35,30,48,.98))));' +
         'color:var(--af-mp-ink,var(--lumiverse-text,rgba(255,255,255,.92)));font:inherit;font-size:.85em;line-height:1.3;box-shadow:var(--af-mp-shadow,var(--lumiverse-shadow-sm,0 2px 8px rgba(0,0,0,.25)))}' +
         '.af-mp .af-mp-box > *, .af-mp .af-mp-run > *{margin:0;min-width:0;box-sizing:border-box}' +
-        // The line gives up its room before the words do, so the words are cut
-        // short only when the line is already at its smallest. The words never
-        // shrink, since even a hundredth of a pixel ends them in dots. They are
-        // held instead to the room the line leaves at its smallest: its 24
-        // pixels and the gap.
+        // The line shrinks before the words. The words never shrink, since even a
+        // fraction of a pixel ellipsizes them; they are capped at the room left by
+        // the line's 24px minimum and gap.
         '.af-mp .af-mp-run{display:flex;align-items:center;gap:6px;min-width:0}' +
         '.af-mp .af-mp-run > .af-mp-seek{flex:0 1 auto;width:120px;min-width:24px}' +
         '.af-mp .af-mp-run > .af-mp-text{flex:0 0 auto;max-width:calc(100% - 30px)}' +
         '.af-mp-play{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border-radius:50%;cursor:pointer;' +
-        // The icon is in the text color, which reads on the pill in every theme.
-        // The accent color is only the ring.
+        // Icon in the text color, which reads in every theme; the accent is only
+        // the ring.
         'border:1.5px solid var(--af-mp-accent,var(--lumiverse-primary,rgb(147,112,219)));background:transparent;color:var(--af-mp-ink,var(--lumiverse-text,rgba(255,255,255,.92)))}' +
         '.af-mp-play svg{width:14px;height:14px}' +
         '.af-mp-ic{flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:none;border-radius:50%;cursor:pointer;background:transparent;color:var(--af-mp-ink,var(--lumiverse-text,rgba(255,255,255,.92)))}' +
@@ -18325,18 +17102,12 @@ export function setup(ctx, overrides) {
         '@media (hover:hover){.af-mp-ic:not(:disabled):hover{background:var(--lumiverse-primary-020,rgba(147,112,219,.2))}}' +
         '@media (hover:hover){.af-mp-play:not(:disabled):hover{background:var(--lumiverse-primary-050,rgba(147,112,219,.5))}}' +
         '@media (pointer:coarse){.af-mp-play,.af-mp-ic{width:32px;height:32px}}' +
-        // Stop is used less than the others, so it is narrower and its square
-        // smaller, which leaves more room for the line. On a touch screen it
-        // stays 32 pixels tall to tap.
+        // Stop is narrower, leaving room for the line; still 32px tall on touch.
         '.af-mp .af-mp-ic[data-af-mp="stop"]{width:20px}.af-mp .af-mp-ic[data-af-mp="stop"] svg{width:11px;height:11px}' +
         '@media (pointer:coarse){.af-mp .af-mp-ic[data-af-mp="stop"]{width:24px}}' +
-        // The line is thin, in a button 28 pixels tall, 32 on a touch screen, so
-        // it is easy to tap.
-        // Up and down on the line still scroll the chat on a touch screen. A
-        // finger moved along it drags the knob.
+        // A thin line in a taller tap target. Vertical swipes still scroll the
+        // chat; horizontal drags move the knob.
         '.af-mp-seek{position:relative;width:100%;height:28px;display:flex;align-items:center;padding:0;border:none;background:transparent;cursor:pointer;touch-action:pan-y}' +
-        // The knob shows where the message goes while the line is held, and
-        // where it is while the mouse is over it on a computer.
         '.af-mp-knob{position:absolute;top:50%;left:calc(var(--af-mp-at,0) * 100%);width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;pointer-events:none;' +
         'background:var(--af-mp-accent,var(--lumiverse-primary,rgb(147,112,219)));box-shadow:0 0 0 2px var(--lumiverse-bg,rgba(20,16,28,.9));opacity:0;transition:opacity .12s ease-out}' +
         '.af-mp-seek[data-af-drag] .af-mp-knob{opacity:1}' +
@@ -18345,7 +17116,6 @@ export function setup(ctx, overrides) {
         '.af-mp-seek:disabled{cursor:default}' +
         '.af-mp-seek .af-mp-bar{flex:1 1 auto;width:100%}' +
         '@media (pointer:coarse){.af-mp-seek{height:32px}}' +
-        // The line fills its column, which gives up room before the words do.
         '.af-mp-bar{position:relative;display:block;width:100%;height:4px;border-radius:2px;overflow:hidden;background:var(--lumiverse-border,rgba(147,112,219,.25))}' +
         '.af-mp-bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--af-mp-accent,var(--lumiverse-primary,rgb(147,112,219)))}' +
         '.af-mp-text{min-width:0;overflow-wrap:anywhere;color:inherit;font-variant-numeric:tabular-nums}' +
@@ -18363,14 +17133,12 @@ export function setup(ctx, overrides) {
         disposers.push(ctx.dom.addStyle(PATTERN_CSS));
     }
     catch (_) { }
-    // How solid the boxes are, as the share of the raised color in each of two
-    // layers, so two layers together reach the share asked for.
+    // The share for each of two layers so together they reach the asked solidity.
     function boxLayer(solid) {
         const n = Number(solid);
         const s = Number.isFinite(n) ? Math.min(100, Math.max(0, n)) / 100 : 0.6;
         return (100 * (1 - Math.sqrt(1 - s))).toFixed(1) + '%';
     }
-    // The pattern layer is as tall as the box that scrolls the drawer shows.
     let wallBox = null;
     let wallSeen = null;
     function scrollBoxOf(n) {
@@ -18420,7 +17188,6 @@ export function setup(ctx, overrides) {
         sizeWallpaper();
         paintStudioLook();
     }
-    // The Studio's pattern: its own, or the panel's with Same as the panel.
     function studioPatternNow() {
         const want = S.studioPattern === 'panel' ? S.panelPattern : S.studioPattern;
         return PATTERNS.indexOf(String(want)) > 0 ? String(want) : '';
@@ -18435,23 +17202,19 @@ export function setup(ctx, overrides) {
             ws.box.removeAttribute('data-af-wspattern');
         ws.box.style.setProperty('--af-ws-pattern-strength', String(patternStrength()));
     }
-    // How strong the Studio's pattern is drawn, from 10% to 100%.
+    // From 10% to 100%.
     function patternStrength() {
         const n = Number(S.studioPatternStrength);
         return Number.isFinite(n) ? Math.min(100, Math.max(10, n)) / 100 : 1;
     }
-    // Whether the tabs are held at the top, for the shadow and the solid color
-    // under them. Where the browser can tell on its own that the strip is held,
-    // the stylesheet does this in the same frame as the scroll, and this is the
-    // fallback.
+    // Fallback where the stylesheet cannot detect a stuck strip.
     let stuckSoon = 0;
     function markStuck() {
         const stick = root.querySelector('[data-af-stick]');
-        // A strip that is not drawn, while another drawer tab is open, measures
-        // as nothing. It is marked once it is shown again.
+        // A strip hidden by another drawer tab measures zero; it is marked once
+        // shown.
         if (!stick || !stick.isConnected || !stick.offsetHeight)
             return;
-        // The padding at the top of the box that scrolls the drawer.
         let box = stick.parentElement;
         while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY))
             box = box.parentElement;
@@ -18463,9 +17226,8 @@ export function setup(ctx, overrides) {
         const held = !!above && stick.getBoundingClientRect().top - above.getBoundingClientRect().bottom > gap + 1;
         stick.classList.toggle('af-stuck', held);
     }
-    // Scroll does not bubble, so it is caught on the way down, from whichever
-    // box scrolls the drawer, including a box the drawer is moved into later.
-    // One check per frame at most.
+    // Scroll does not bubble, so capture it from whichever box scrolls the
+    // drawer. One check per frame.
     function onDrawerScroll(e) {
         const t = e && e.target;
         if (t && t !== document && !t.contains(root))
@@ -18489,11 +17251,8 @@ export function setup(ctx, overrides) {
         });
     }
     catch (_) { }
-    // Scrolling is not the only way the strip comes to be held at the top.
-    // Lumiverse shows every drawer tab in the same box and keeps its scroll, so
-    // coming back from another tab can show the drawer scrolled down with no
-    // scroll event. Watching the strip and the box above it come into and out
-    // of view covers that.
+    // Lumiverse keeps one scroll across drawer tabs, so returning can stick the
+    // strip with no scroll event; observe visibility too.
     try {
         if (typeof IntersectionObserver === 'function') {
             const stickEl = root.querySelector('[data-af-stick]');
@@ -18508,17 +17267,14 @@ export function setup(ctx, overrides) {
     }
     catch (_) { }
     // ---------- The floating player ----------
-    // Closed, a round button over the chat. A tap opens the player: who is
-    // speaking, Play and the buttons around it, the volume, quick switches, and
-    // a level for each voice. Lumiverse does the dragging. Where it is left, and
-    // whether it is open, are kept in this browser, since they belong to this
-    // screen.
+    // Lumiverse does the dragging. Position and open state are kept in this
+    // browser.
     const FLOAT_KEY = 'lv-auto-foley:float:v1';
     const PLAYER_W = 300;
     let widget = null;
     let floatBox = null;
     let floatBtn = null;
-    // Takes away the window listeners of the round button's press and hold.
+    // Removes the round button's press-and-hold window listeners.
     let pressOff = null;
     let widgetFailed = false;
     let widgetOff = null;
@@ -18538,11 +17294,9 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return null;
     }
-    // Where the round button sits while the player is open, so the player
-    // opens from it and closing puts the button back there. Null once the open
-    // player is dragged somewhere else.
+    // Where the button was before the player opened, so closing returns it. Null
+    // once the open player is dragged.
     let floatHome = null;
-    // Where the open player was put, to tell a drag from a tap.
     let placedAt = null;
     function keepFloat() {
         try {
@@ -18574,9 +17328,8 @@ export function setup(ctx, overrides) {
         floatBox = null;
         floatBtn = null;
     }
-    // The size the widget takes: the round button, or the card at its height.
-    // The size last asked of Lumiverse for the widget, so fitWidget knows
-    // whether the widget grows or shrinks.
+    // The widget size last asked of Lumiverse, so fitWidget knows whether it
+    // grows or shrinks.
     let widgetWH = { w: 0, h: 0 };
     function sizeWidget(w, h) {
         if (!widget)
@@ -18584,13 +17337,11 @@ export function setup(ctx, overrides) {
         widget.setSize(w, h);
         widgetWH = { w, h };
     }
-    // Lumiverse draws a widget at least this many CSS pixels from every edge of
-    // the screen. A widget asked to go closer is drawn further in than asked, and
-    // the open player would jump by the difference.
+    // Lumiverse keeps widgets at least this many CSS pixels from screen edges;
+    // asking closer would make the open player jump.
     const WIDGET_EDGE = 12;
-    // The top an open player keeps, or -1 while it is still opening, while it
-    // grows up from a button low on the screen, or when less than a third of
-    // the screen is left below it, as after the phone is turned.
+    // -1 (no kept top) while opening, when growing up from a low button, or with
+    // less than a third of the screen below.
     function keptTop(vh, d) {
         if (!playerOpen || !floatHome || !placedAt || opening || playerMoving)
             return -1;
@@ -18598,9 +17349,8 @@ export function setup(ctx, overrides) {
             return -1;
         return vh - placedAt.y - WIDGET_EDGE >= vh / 3 ? placedAt.y : -1;
     }
-    // Lumiverse's UI Scale zooms the page's body, and it gives the scale in a
-    // variable of its own. A widget is sized and placed in CSS pixels, so the
-    // screen is its size in screen pixels divided by this.
+    // UI Scale zooms the body, so the screen in CSS pixels is screen pixels
+    // divided by it.
     function uiScale() {
         const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lumiverse-ui-scale'));
         return z > 0 ? z : 1;
@@ -18618,22 +17368,17 @@ export function setup(ctx, overrides) {
         if (playerOpen) {
             const card = floatBox.querySelector('.af-pl');
             w = Math.min(PLAYER_W, vw - WIDGET_EDGE * 2);
-            // A card taller than the screen scrolls inside itself. It is given
-            // its width before it is measured, as a least width too, since the box
-            // it sits in shrinks it: just after it opens, the widget is still the
-            // button's size, and a card that narrow wraps its words into a column
-            // and measures far too tall.
-            // Once it has opened, a player that grows down keeps its top where it
-            // is, and a part that opens past the bottom of the screen, such as Who
-            // is voiced, scrolls inside the card. Moved to fit, the whole player
-            // jumped up when a part opened and down when it closed.
+            // Set width and min-width before measuring, since just after opening the
+            // widget is still button size and the card would wrap and measure too
+            // tall. Once open, keep the top and let a tall card scroll inside, so the
+            // player does not jump when parts open or close.
             const room = vh - (topKept = keptTop(vh, d)) - WIDGET_EDGE;
             const most = topKept >= 0 ? Math.floor(room) : Math.floor(vh - WIDGET_EDGE * 2);
             if (card) {
                 card.style.maxHeight = most + 'px';
                 card.style.width = card.style.minWidth = w + 'px';
             }
-            // One pixel spare, so a height with a fraction in it does not scroll.
+            // One spare pixel, so a fractional height does not scroll.
             h = Math.min(most, Math.ceil(card ? card.offsetHeight : 320) + 1);
         }
         try {
@@ -18642,10 +17387,8 @@ export function setup(ctx, overrides) {
             }
             else {
                 const at = widget.getPosition();
-                // Open, the player grows away from the side of the screen the button
-                // is nearest: up from a button low on the screen, and to the left
-                // from one on the right. It stays where the button was, rather than
-                // being pushed up to wherever it first fits.
+                // The player grows away from the nearest screen side and stays at the
+                // button.
                 let wantX = at.x;
                 let wantY = at.y;
                 if (playerOpen && floatHome) {
@@ -18654,11 +17397,9 @@ export function setup(ctx, overrides) {
                 }
                 const x = Math.round(Math.max(WIDGET_EDGE, Math.min(wantX, vw - w - WIDGET_EDGE)));
                 const y = topKept >= 0 ? topKept : Math.round(Math.max(WIDGET_EDGE, Math.min(wantY, vh - h - WIDGET_EDGE)));
-                // Lumiverse keeps a widget inside the screen. A size that does not
-                // fit where the widget is moves it there and then, and a move is
-                // drawn on its next render, so the widget showed for a frame in the
-                // wrong place. A widget that grows is moved first, and one that
-                // shrinks is sized first, so neither step runs past the screen.
+                // Lumiverse moves a widget that does not fit at once but draws moves on
+                // the next render, so move first when growing and size first when
+                // shrinking.
                 const moved = x !== at.x || y !== at.y;
                 const grows = w >= widgetWH.w && h >= widgetWH.h;
                 if (moved && grows)
@@ -18674,20 +17415,17 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // Opening draws the card out of the round button as a growing circle,
-    // and closing draws it back in, then shows the button. With reduce motion
-    // on, it opens and closes at once.
+    // The card grows out of the round button as a circle and draws back into it;
+    // instant with reduce motion.
     let playerMoving = null;
-    // The opening circle, aimed again each time the widget is placed while it
-    // opens. Lumiverse can size and place the widget more than once before the
-    // first frame is drawn, and it draws a move on its next render.
+    // Re-aimed on each placement while opening, since Lumiverse can size and
+    // place the widget more than once before the first frame and draws moves on
+    // the next render.
     let opening = null;
-    // How far the open player's shadow reaches past its edge: the 18 pixel
-    // drop and 48 pixel blur of Lumiverse's large shadow.
+    // The reach of Lumiverse's large shadow: 18px drop plus 48px blur.
     const SHADOW_REACH = 70;
-    // The player can grow while it opens, as its rows are filled in. The
-    // circle is aimed again at each new size, or it ends short of the far
-    // corner and the corner is filled in at once.
+    // Re-aim the circle when the player grows while opening, or the far corner
+    // fills in at once.
     let openingSeen = null;
     function stopOpeningSeen() {
         if (openingSeen)
@@ -18698,9 +17436,7 @@ export function setup(ctx, overrides) {
         const o = opening;
         if (!o || !o.anim || o.anim.playState === 'finished')
             return;
-        // The button and the card both sit at the widget's corner, so the circle
-        // starts where the button was, from where the widget was and where it
-        // goes, whenever it is drawn there.
+        // Start the circle where the button was, wherever the widget is drawn.
         const home = floatHome;
         const goes = placedAt;
         let x = o.r0;
@@ -18714,16 +17450,15 @@ export function setup(ctx, overrides) {
             x = (o.from.left + o.from.width / 2 - r.left) / o.z;
             y = (o.from.top + o.from.height / 2 - r.top) / o.z;
         }
-        // Past the farthest corner by the reach of the player's shadow, so the
-        // corner and the shadow are both drawn before the circle is taken off.
+        // Reach past the farthest corner by the shadow, so both are drawn before
+        // the clip is removed.
         const far = Math.hypot(Math.max(x, o.card.offsetWidth - x), Math.max(y, o.card.offsetHeight - y)) + SHADOW_REACH;
         try {
             o.anim.effect.setKeyframes([{ clipPath: 'circle(' + o.r0 + 'px at ' + x + 'px ' + y + 'px)' }, { clipPath: 'circle(' + far + 'px at ' + x + 'px ' + y + 'px)' }]);
         }
         catch (_) { }
     }
-    // While the card or its fold moves, the widget keeps its size, so the
-    // movement is not cut off by a box that shrank first.
+    // Keep the widget's size while the card or fold moves, so nothing is clipped.
     let holdSize = false;
     function openPlayer(open) {
         if (playerMoving) {
@@ -18790,11 +17525,8 @@ export function setup(ctx, overrides) {
                 drawFloat();
                 keepFloat();
             };
-            // The button goes back where it was before the player opened. Lumiverse
-            // draws the move on its next render, so the closed circle stays until
-            // the widget is drawn at home, and the button is put in its place on
-            // that frame, before it is painted. A button drawn before the move
-            // would show for a frame or two at the card's corner.
+            // Lumiverse draws the move on its next render, so keep the closed circle
+            // until the widget is home, then swap in the button before paint.
             let at = null;
             try {
                 at = widget && typeof widget.getPosition === 'function' ? widget.getPosition() : null;
@@ -18804,9 +17536,9 @@ export function setup(ctx, overrides) {
                 return swap();
             const box = floatBox;
             const was = box.getBoundingClientRect();
-            // Sized as the button first. Lumiverse keeps a widget as tall as the
-            // card inside the screen, so it would not go down to a button lower on
-            // the screen. The card shows past the smaller widget.
+            // Size as the button first: Lumiverse keeps a card-height widget on
+            // screen, so it could not reach a low button. The card shows past the
+            // smaller widget.
             try {
                 sizeWidget(widgetSize, widgetSize);
                 widget.moveTo(home.x, home.y);
@@ -18828,13 +17560,12 @@ export function setup(ctx, overrides) {
         };
         if (still || !card)
             return done();
-        // The contents fade first, then the card draws back into a circle the
-        // size of the button, where the button is drawn. The circle ends on the
-        // button's own place and size, so the swap at the end does not show.
+        // The circle ends on the button's place and size, so the swap does not
+        // show.
         const d = widgetSize;
         const far = Math.hypot(card.offsetWidth, card.offsetHeight) + 2;
-        // The circle closes on the place the button goes back to, which is not
-        // the card's corner when the player opened upward or to the left.
+        // The button's home, not the card's corner, if the player opened up or
+        // left.
         let cx = d / 2;
         let cy = d / 2;
         try {
@@ -18861,8 +17592,7 @@ export function setup(ctx, overrides) {
             done();
         }
     }
-    // Why the last look for the latest message found none: the chat could
-    // not be read, which is said in place of "no reply".
+    // Set when the chat could not be read, shown instead of "no reply".
     let latestWhy = '';
     async function latestId(mine) {
         latestWhy = '';
@@ -18877,8 +17607,7 @@ export function setup(ctx, overrides) {
             }
             const j = await res.json();
             const list = Array.isArray(j && j.data) ? j.data : [];
-            // A reply still being written starts as an empty message, such as the
-            // next character's in a group chat, so one with no text yet is passed.
+            // A reply being written starts empty, so skip messages with no text.
             for (let k = list.length - 1; k >= 0; k--)
                 if (list[k] && !!list[k].is_user === mine && String(list[k].content == null ? '' : list[k].content).trim())
                     return String(list[k].id);
@@ -18888,8 +17617,6 @@ export function setup(ctx, overrides) {
         }
         return '';
     }
-    // Play in the player: pause or go on when something plays, or perform the
-    // latest reply, or your latest message, when nothing does.
     async function playerPlay() {
         if (show)
             return togglePause();
@@ -18924,8 +17651,6 @@ export function setup(ctx, overrides) {
         const got = await getScript(activeChatId(), id, false);
         if (run === aheadRun)
             aheadBusy = false;
-        // Turned off, or started again, while it was directed: nothing more is
-        // said here.
         if (run !== aheadRun || !S.prepareAhead)
             return;
         phase = got.script ? 'Ready. Press Play.' : got.why || '';
@@ -18935,12 +17660,10 @@ export function setup(ctx, overrides) {
             log(got.why, 'bad');
         paintFloat();
     }
-    // Turned off, a reply being prepared ahead is stopped, so nothing more is
-    // spent on it, and the status line says the switch is off.
     function stopAhead() {
         aheadRun++;
-        // busyMessage is set only by a press of Play. While it names another
-        // message, that one is being directed for the reader, so nothing stops.
+        // busyMessage is set only by Play; naming another message means the reader
+        // is waiting on it, so do not stop.
         if (aheadBusy && !show && (!busyMessage || busyMessage === aheadId))
             stopDirecting();
         aheadBusy = false;
@@ -18949,9 +17672,6 @@ export function setup(ctx, overrides) {
             paintFloat();
         }
     }
-    // The menu, from a press and hold or a right click on the round button, or
-    // from More in the player. It is in groups, with a line between them: where
-    // to go, what to play, and a way to put the button away.
     let menuOpen = false;
     async function floatMenu(anchor) {
         if (menuOpen)
@@ -18986,7 +17706,6 @@ export function setup(ctx, overrides) {
         }
         if (doing.length)
             groups.push(doing);
-        // The switch for the chat on screen, as on the Settings tab.
         const here = chatInfo.kind !== 'none' ? activeChatId() : '';
         if (here)
             groups.push([{ key: 'chat', label: chatIsOff(here) ? 'Turn on in this chat' : 'Turn off in this chat' }]);
@@ -19050,13 +17769,11 @@ export function setup(ctx, overrides) {
         else if (key === 'hide') {
             set({ widgetOn: false });
             syncWidget();
-            // Nothing on screen says where it went, so it is said here.
             notify('info', 'The Auto Foley player is hidden. Turn it on again in the Settings tab, under Look.');
             if (tab === 'settings')
                 renderTab();
         }
     }
-    // Moves the show to part k, from the strip.
     function jumpTo(k) {
         if (!show || k < 0 || k >= show.items.length)
             return;
@@ -19081,10 +17798,8 @@ export function setup(ctx, overrides) {
                 '<span class="af-glyph">' + ICON + '</span>' +
                     '<svg class="af-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle cx="50" cy="50" r="46"/></svg>' +
                     HOLD_RING_SVG;
-            // A tap opens the player. A press and hold, or a right click, opens the
-            // menu. The host captures the pointer to drag the widget, so the
-            // button's own pointerup never comes: letting go is heard on the
-            // window, and a drag of more than a few pixels is not a hold.
+            // The host captures the pointer to drag, so the button gets no pointerup:
+            // listen on the window. A drag of more than a few pixels is not a hold.
             let held = null;
             let downAt = null;
             let menuShown = false;
@@ -19127,7 +17842,7 @@ export function setup(ctx, overrides) {
                 e.preventDefault();
                 e.stopPropagation();
                 disarm();
-                // A hold that opened the menu ends in a click too. It does nothing.
+                // A hold that opened the menu also ends in a click; ignore it.
                 if (menuShown) {
                     menuShown = false;
                     return;
@@ -19177,9 +17892,7 @@ export function setup(ctx, overrides) {
             '<div class="af-pl-vol" data-kind="music" data-p="mrow"><span><span>Music</span><b data-p="mv"></b><button type="button" class="af-btn af-pl-mute" data-mute="music" aria-pressed="false">Mute</button></span><input type="range" data-p="mvol" min="0" max="100" step="5" aria-label="Music volume"></div>' +
             '</div>' +
             '<div class="af-pl-sw" role="group" aria-label="Quick switches">' +
-            // Only the switch flips it, the same as every switch in the panel.
-            // The words beside it name it for a screen reader, and are not a
-            // second place to press.
+            // Only the switch flips it; the label is for screen readers.
             SWITCHES.map((w) => '<div title="' + esc(w.title) + '"><span id="af-plsw-' + w.key + '">' + esc(w.label) + '</span><input type="checkbox" class="af-box" role="switch" data-sw="' + w.key + '" aria-labelledby="af-plsw-' + w.key + '"></div>').join('') +
             '</div>' +
             '<button type="button" class="af-fold" data-p="fold" aria-expanded="false"><span class="af-caret">▶</span><span>Who is voiced</span></button>' +
@@ -19193,10 +17906,8 @@ export function setup(ctx, overrides) {
             paintFloat();
         }));
         q('play').addEventListener('click', () => playerPlay());
-        // Prepare replies ahead, on or off. Turned on, the latest reply is
-        // directed now too, so Play starts at once.
-        // The status line says which way it went, since the button is an icon
-        // and a phone shows no hover text.
+        // Turning it on also directs the latest reply now. The status line
+        // confirms, since phones show no hover text.
         q('prep').addEventListener('click', () => {
             set({ prepareAhead: !S.prepareAhead });
             if (!S.prepareAhead)
@@ -19275,7 +17986,7 @@ export function setup(ctx, overrides) {
                 renderTab();
         }));
         c.querySelectorAll('[data-mute]').forEach((b) => b.addEventListener('click', () => flipMute(b.dataset.mute)));
-        // The level before a drag, kept for Unmute if the drag ends at 0.
+        // Kept for Unmute if a drag ends at 0.
         for (const [r, kind] of [[vol, 'voice'], [svol, 'sound'], [mvol, 'music']]) {
             const before = () => {
                 if (Number(S[VOLUME_OF[kind]]) > 0)
@@ -19289,9 +18000,7 @@ export function setup(ctx, overrides) {
             if (b)
                 jumpTo(Number(b.dataset.at));
         });
-        // Who is voiced opens and closes over several frames. The widget is
-        // made tall enough first, and fitted to the card once the fold has
-        // finished moving.
+        // Grow the widget before the fold opens and fit it after.
         q('fold').addEventListener('click', () => {
             levelsOpen = !levelsOpen;
             keepFloat();
@@ -19302,11 +18011,6 @@ export function setup(ctx, overrides) {
                 fillCast(box);
             revealInPlayer(box, levelsOpen);
         });
-        // A card taller than the screen scrolls inside itself, and so does the
-        // box with the line when the line is long. Lumiverse moves the widget on
-        // any press that moves, so a press on something that can scroll stays in
-        // the card: a swipe there scrolls it, and the top row still moves the
-        // player.
         const said = q('said');
         c.addEventListener('pointerdown', (e) => {
             const t = e.target;
@@ -19315,12 +18019,11 @@ export function setup(ctx, overrides) {
             const scrolls = (box) => box.scrollHeight > box.clientHeight + 1;
             if (scrolls(c) || (scrolls(said) && said.contains(t)))
                 e.stopPropagation();
-            // A press on the box itself, past its words, is on its scroll bar.
+            // A press on the box past its words is on its scroll bar.
             if (t === said)
                 byHand();
         });
-        // A line scrolled by hand is left where the reader put it until the next
-        // line, as in the chat, rather than pulled back at the next word.
+        // A hand-scrolled line stays put until the next line, as in the chat.
         const byHand = () => {
             const text = q('saidtext');
             if (text && text.dataset.line)
@@ -19333,11 +18036,9 @@ export function setup(ctx, overrides) {
         paintFloat();
         fitWidget();
     }
-    // Opens or closes a part of the open player over several frames. The
-    // widget is made as tall as the room below its top first, and fitted to
-    // the card once the part has finished moving. Lumiverse keeps a widget
-    // inside the screen, so a height past the bottom would move the whole
-    // player up while the part moves, and back down after.
+    // Make the widget as tall as the room below before a part moves, and fit
+    // after, since Lumiverse would move the whole player up for a height past the
+    // bottom.
     function revealInPlayer(box, open) {
         if (calm() || !widget) {
             box.hidden = !open;
@@ -19357,9 +18058,8 @@ export function setup(ctx, overrides) {
             reveal(box, true);
         });
     }
-    // The player's whole height with a part open at its full height, measured
-    // without showing it. A part held at a height while it moves counts at
-    // the height its contents take.
+    // Measured without showing; a part held mid-move counts at its content
+    // height.
     function heightWith(box) {
         const card = floatBox ? floatBox.querySelector('.af-pl') : null;
         if (!card)
@@ -19370,12 +18070,9 @@ export function setup(ctx, overrides) {
         box.hidden = was;
         return h;
     }
-    // A part about to open past the bottom of the screen, such as Who is
-    // voiced, first moves the whole player up as far as its new height needs,
-    // need measuring that height, over a few
-    // frames, and opens once there is room. The player keeps its new place
-    // when the part closes again. Moved after the part had opened, the player
-    // jumped up at the end, and back down once it closed.
+    // A part that would open past the screen bottom first glides the player up
+    // over a few frames, then opens. The player keeps the new place after it
+    // closes.
     let gliding = 0;
     function makeRoom(need, then) {
         const at = placedAt;
@@ -19383,7 +18080,7 @@ export function setup(ctx, overrides) {
             return then();
         const goal = () => {
             const n = need();
-            // One pixel more than the card, which is how tall fitWidget makes it.
+            // fitWidget makes it one pixel taller than the card.
             return n > 0 ? Math.max(WIDGET_EDGE, Math.floor((window.innerHeight || 640) / uiScale() - WIDGET_EDGE - n - 1)) : Infinity;
         };
         let want = goal();
@@ -19392,8 +18089,8 @@ export function setup(ctx, overrides) {
             return then();
         const x = at.x;
         const run = ++gliding;
-        // The card may take the room below its new top at once, so it grows into
-        // that room with the part, rather than in one step once the move ends.
+        // Let the card take the room below its new top at once, so it grows with
+        // the part.
         const put = (y) => {
             placedAt = { x, y };
             try {
@@ -19411,15 +18108,14 @@ export function setup(ctx, overrides) {
         let spent = 0;
         let last = 0;
         const step = (now) => {
-            // A newer move, or the player closed: what was waiting goes on at once.
+            // A newer move or a closed player runs the waiting step at once.
             if (run !== gliding || !playerOpen || !widget)
                 return then();
             if (last)
                 spent += Math.min(FOLD_FRAME_MS, Math.max(0, now - last));
             last = now;
-            // What it makes room for can grow while the player moves, such as the
-            // people in a chat read just then. It goes on from where it is to the
-            // new place.
+            // The content can grow mid-move, such as people from a chat just read, so
+            // retarget.
             const more = goal();
             if (more < want) {
                 from = placedAt ? placedAt.y : from;
@@ -19434,9 +18130,8 @@ export function setup(ctx, overrides) {
         };
         requestAnimationFrame(step);
     }
-    // While part of the player moves, the widget reaches to the bottom of the
-    // screen and keeps that size, so nothing that moves is cut off by a widget
-    // that shrank first. It is fitted to the card once the move has ended.
+    // Keeps the widget at full height to the screen bottom during a move, so
+    // nothing is clipped; fitted after.
     function holdPlayerTall() {
         if (!widget)
             return;
@@ -19464,8 +18159,7 @@ export function setup(ctx, overrides) {
         timers.add(t);
     }
     let holdTimer = null;
-    // Who is voiced: a switch for each person in the cast, the same as Do not
-    // voice in the Cast tab.
+    // Same as Do not voice in the Cast tab.
     function paintLevels() {
         if (!floatBox)
             return;
@@ -19480,17 +18174,14 @@ export function setup(ctx, overrides) {
         fillCast(box);
         paintFloat();
     }
-    // The line under a name in Who is voiced.
     function paintCallState(ch) {
         const st = ch.querySelector('.af-pl-state');
         if (!st)
             return;
         setText(st, ch.dataset.off === 'true' ? 'Not voiced' : ch.dataset.speaking === 'true' ? 'Speaking' : st.dataset.kindLabel || '');
     }
-    // Who is voiced lists the people in the message first, in the order they
-    // speak, as in a call. Everyone else found in this chat is behind one
-    // fold, so a large cast is not one long list. With no message yet, the
-    // people found in this chat are listed.
+    // People in the message come first in speaking order; others found in the
+    // chat are behind one fold, or listed when there is no message.
     let everyoneOpen = false;
     const REST_FOLD_OVER = 3;
     let castFor;
@@ -19506,17 +18197,11 @@ export function setup(ctx, overrides) {
         }
         return ids;
     }
-    // Who has been heard in the chat on screen: the people in the scripts
-    // kept for it, the authors of its last 200 messages, and who its latest
-    // messages say speaks or name from the cast. Only they are listed, so the
-    // cast of another story stays out of the list. Someone found who is not
-    // in the cast yet is listed as well, with a row of their own. It is asked
-    // as the chat opens, so the answer is usually there before the list is.
-    // While it is on its way, only the people in the message are listed, so
-    // the list never shows the whole cast and then shrinks. The whole cast is
-    // never listed here, so a large cast does not fill the player: when the
-    // chat cannot be read, or nobody in it was found, a line says so, and the
-    // Cast tab has everyone.
+    // Who has been heard in this chat: cached scripts, authors of the last 200
+    // messages, and speakers or cast names in the latest ones. Never the whole
+    // cast. Asked as the chat opens; while pending, only the message's people are
+    // listed, so the list never shrinks. Found people not in the cast get their
+    // own row.
     function heardHere() {
         const chat = activeChatId();
         if (!chat)
@@ -19538,8 +18223,7 @@ export function setup(ctx, overrides) {
             if (m)
                 ids.add(m.id);
         };
-        // Someone the chat has who is not in the cast yet. They join it the
-        // first time a reply is read, and are listed until then.
+        // Listed until a first read adds them to the cast.
         const addNew = (name, kind) => {
             const n = String(name || '').trim();
             if (!n || n === 'Someone' || memberFor(n) || fresh.some((f) => f.name.toLowerCase() === n.toLowerCase()))
@@ -19547,10 +18231,8 @@ export function setup(ctx, overrides) {
             fresh.push({ name: n, kind });
         };
         const texts = [];
-        // The chat itself: the characters it is with, so they are listed before
-        // anyone wrote, and whether it is a temporary chat. A temporary chat has
-        // no character or persona: its replies are under the stand-in name
-        // Assistant, and nobody from it is offered for the cast.
+        // The chat's characters are listed before anyone writes. A temporary chat
+        // replies as Assistant, who is not offered for the cast.
         let temporary = false;
         try {
             const res = await api('/chats/' + encodeURIComponent(chat) + '?messages=false');
@@ -19617,15 +18299,13 @@ export function setup(ctx, overrides) {
             fitWidget();
         }
     }
-    // Who is voiced, filled again as the chat, the message or the cast
-    // changes. While the list is in sight, the people already in it stay as
-    // they are, someone new fades and slides in, and the list's height moves
-    // over several frames, so the rows under it do not jump.
+    // Refills as chat, message or cast changes; while visible, existing people
+    // stay, new ones animate in and the height eases.
     function fillCast(wrap) {
         const box = wrap.querySelector('.af-pl-cast') || wrap;
         const smooth = !calm() && !wrap.hidden && box.childElementCount > 0 && !!box.getClientRects().length;
-        // A person is known by name, so someone added to the cast from their
-        // row stays put rather than fading in again.
+        // Keyed by name, so someone added to the cast from their row does not fade
+        // in again.
         const keyOf = (n) => {
             const name = n.querySelector('.af-pl-name');
             if (name)
@@ -19651,8 +18331,7 @@ export function setup(ctx, overrides) {
                 });
             }
         };
-        // Who is voiced still opening: it opens on to the new height instead,
-        // so it does not stop short and then jump to it.
+        // Still opening, so it opens on to the new height.
         if (wrap !== box && wrap._afStep) {
             makeRoom(() => heightWith(wrap), () => { });
             holdPlayerTall();
@@ -19660,7 +18339,6 @@ export function setup(ctx, overrides) {
             fadeIn();
             return;
         }
-        // Held at its old height while the player makes room, if it needs to.
         const need = box.offsetHeight > from ? heightWith(box) : 0;
         const measure = () => Math.max(need, heightWith(box));
         box.style.boxSizing = 'border-box';
@@ -19714,9 +18392,7 @@ export function setup(ctx, overrides) {
         const restCount = rest.length + (ids.length ? freshRows.length : 0);
         if (!restCount)
             return;
-        // A few people are listed as they are, under the people in the message.
-        // Only more than REST_FOLD_OVER go behind the fold, so a small chat
-        // needs no extra tap and a large one keeps the player short.
+        // Only more than REST_FOLD_OVER go behind the fold.
         if (restCount <= REST_FOLD_OVER) {
             for (const m of rest)
                 box.appendChild(castRow(m));
@@ -19725,16 +18401,13 @@ export function setup(ctx, overrides) {
                     box.appendChild(r);
             return;
         }
-        // The arrow is turned by the fold's own style when it is open, as on
-        // every other fold.
+        // The fold's own style turns the arrow.
         const more = el('<button type="button" class="af-fold af-pl-more" data-p="more"><span class="af-caret">▶</span><span></span></button>');
         const paintMore = () => {
             more.setAttribute('aria-expanded', everyoneOpen ? 'true' : 'false');
         };
         paintMore();
         more.lastElementChild.textContent = 'Everyone else in this chat (' + restCount + ')';
-        // The rest of the cast opens and closes over several frames, as the
-        // other folds do.
         const restBox = el('<div class="af-sub" data-p="rest"><div class="af-pl-rest"></div></div>');
         const restIn = restBox.firstElementChild;
         for (const m of rest)
@@ -19752,8 +18425,7 @@ export function setup(ctx, overrides) {
         box.appendChild(more);
         box.appendChild(restBox);
     }
-    // Someone this chat has who is not in the cast yet. Turning them off adds
-    // them to the cast with Do not voice on, so it holds when they first speak.
+    // Turning them off adds them to the cast with Do not voice on.
     function newPersonRow(name, kind) {
         const ch = el('<div class="af-pl-ch" data-new-person="' + esc(name) + '" data-speaking="false">' +
             '<span class="af-pl-face"><span class="af-avatar">' + faceHtml(null, name) + '</span></span>' +
@@ -19792,16 +18464,15 @@ export function setup(ctx, overrides) {
                 '<span class="af-pl-who"><span class="af-pl-name"></span><span class="af-pl-state" data-kind-label=""></span></span>' +
                 '<button type="button" class="af-round"></button></div>');
             ch.querySelector('.af-pl-name').textContent = shownName(m);
-            // Under the name: Speaking, Not voiced, or the kind of part. Always one
-            // line, so a row keeps its height as the speaker changes.
+            // Always one line, so a row keeps its height.
             ch.querySelector('.af-pl-state').dataset.kindLabel = KIND_LABEL[m.kind] || 'In the cast';
             const b = ch.querySelector('button');
             const paintB = () => {
                 ch.dataset.off = m.muted ? 'true' : 'false';
                 paintCallState(ch);
                 b.innerHTML = m.muted ? ICON_MIC_OFF : ICON_MIC;
-                // Named for what a press does, with no pressed state as well, so a
-                // screen reader does not read "Do not voice, pressed".
+                // Labeled by action, with no pressed state, so a screen reader does not
+                // say "Do not voice, pressed".
                 const said = m.muted ? 'Voice ' + shownName(m) + ' again' : 'Do not voice ' + shownName(m);
                 b.setAttribute('aria-label', said);
                 b.title = said;
@@ -19817,8 +18488,8 @@ export function setup(ctx, overrides) {
             return ch;
         }
     }
-    // Text and icons are written only when they change. Writing the same text
-    // again still swaps the node, and on a phone that can show as a flicker.
+    // Write only on change: rewriting the same text swaps the node, which can
+    // flicker on a phone.
     function setText(node, text) {
         if (node && node.textContent !== text)
             node.textContent = text;
@@ -19829,7 +18500,6 @@ export function setup(ctx, overrides) {
         node.dataset.icon = name;
         node.innerHTML = svg;
     }
-    // What the player shows now. Called whenever the show changes.
     function paintFloat() {
         if (!floatBox)
             return;
@@ -19871,8 +18541,7 @@ export function setup(ctx, overrides) {
         const partOf = show ? 'Part ' + (shown + 1) + ' of ' + total + (show.saved.has(shown) ? ' · saved' : '') : '';
         setText(q('cap'), show ? (paused ? 'Paused · ' + partOf.toLowerCase() : partOf) : busyMessage ? 'Getting ready' : 'Ready');
         setText(q('sub'), chatInfo.kind === 'none' ? 'No chat open' : chatInfo.name || 'This chat');
-        // The bar under Play, for where in the part playing it is. Painted on a
-        // short clock while it plays.
+        // Position within the playing part, painted on a timer.
         const seek = q('seek');
         const dur = audio ? Number(audio.duration) : 0;
         const tNow = audio ? Number(audio.currentTime) : 0;
@@ -19901,8 +18570,7 @@ export function setup(ctx, overrides) {
             saidText = q('saidtext');
         }
         const quiet = !words;
-        // A voice line's words go in one span each, so the word being spoken can
-        // be lit. They are written again only when the line changes.
+        // One span per word, rewritten only when the line changes.
         const lineKey = show && it && it.kind === 'voice' && line && words ? show.startedAt + ':' + show.index + ':' + line.text : '';
         const put = () => {
             if (lineKey) {
@@ -19921,14 +18589,12 @@ export function setup(ctx, overrides) {
             else
                 said.removeAttribute('data-quiet');
         };
-        // A performance starting or ending changes the box smoothly: the first
-        // line comes in where the hint was, and the hint comes back after the
-        // last line. A line after a line changes at once, as the words do.
+        // Only the start and end of a performance are animated; line to line
+        // changes at once.
         const flips = said.hasAttribute('data-quiet') !== quiet;
         if (said._afSwap || (flips && said._afPainted))
             swapIn(said, [saidText], put);
         else if (saidText.textContent !== text && said._afPainted) {
-            // A line after a line: the box fits the new line, moving smoothly.
             const from = said.offsetHeight;
             put();
             fitLine(said, from);
@@ -19936,7 +18602,6 @@ export function setup(ctx, overrides) {
         else
             put();
         said._afPainted = true;
-        // The page's margin rule takes the color of whoever is speaking.
         const whoKind = it && it.kind === 'voice' && line ? partWho(line) : it ? 'sound' : '';
         if ((said.dataset.who || '') !== whoKind)
             said.dataset.who = whoKind;
@@ -19952,21 +18617,17 @@ export function setup(ctx, overrides) {
         q('back').disabled = !show;
         q('next').disabled = !show;
         q('stop').disabled = !on;
-        // The music slider shows only while Scene music is on.
         const mrow = q('mrow');
         if (mrow.hidden === !!S.musicOn)
             mrow.hidden = !S.musicOn;
         for (const [k, b, kind] of [['vol', 'vv', 'voice'], ['svol', 'sv', 'sound'], ['mvol', 'mv', 'music']]) {
             const r = q(k);
-            // Not while a finger moves it: the value it is set to then is the one
-            // being dragged.
+            // Not while being dragged.
             const want = String(Math.round((Number(S[VOLUME_OF[kind]]) || 0) * 100));
             if (document.activeElement !== r && r.value !== want)
                 r.value = want;
             fillTo(r, Number(r.value) / 100);
             setText(q(b), r.value + '%');
-            // With Add sounds off there are no sounds to hear, so their volume is
-            // gray and locked, and so is its Mute.
             const none = kind === 'sound' && !S.soundsOn;
             const off = (isMuted(kind) || none) && document.activeElement !== r;
             const row = r.parentElement;
@@ -19989,8 +18650,6 @@ export function setup(ctx, overrides) {
             if (b.checked !== isOn)
                 b.checked = isOn;
         });
-        // A new message brings its own people to the top of Who is voiced, and
-        // another chat brings its own list.
         if (levelsOpen && (currentScript() !== castFor || activeChatId() !== castChat)) {
             const cast = q('cast');
             if (cast) {
@@ -20004,8 +18663,6 @@ export function setup(ctx, overrides) {
                 ch.setAttribute('aria-current', 'true');
             else
                 ch.removeAttribute('aria-current');
-            // Speaking only while the line plays: not while it is paused or still
-            // being made.
             const speaking = now && playing && !!audio ? 'true' : 'false';
             if (ch.dataset.speaking !== speaking) {
                 ch.dataset.speaking = speaking;
@@ -20032,10 +18689,10 @@ export function setup(ctx, overrides) {
         const at = floatAt();
         playerOpen = !!(at && at.open);
         levelsOpen = !!(at && at.levels);
-        // Never moved, it starts lower on the left than Auto Refine's button,
-        // which starts at 160, so the two do not land on top of each other.
+        // Starts lower than Auto Refine's button, which starts at 160, so they do
+        // not overlap.
         const start = at ? { x: Math.max(WIDGET_EDGE, Math.min(at.x, vw - d - WIDGET_EDGE)), y: Math.max(WIDGET_EDGE, Math.min(at.y, vh - d - WIDGET_EDGE)) } : { x: 16, y: Math.max(16, Math.min(240, vh - d - WIDGET_EDGE)) };
-        // Saved open, the place kept is the button's, and the player opens from it.
+        // A saved open player keeps the button's place and opens from it.
         floatHome = playerOpen ? { x: start.x, y: start.y } : null;
         try {
             widget = ctx.ui.createFloatWidget({ width: d, height: d, initialPosition: start, snapToEdge: false, tooltip: 'Auto Foley', chromeless: true });
@@ -20051,7 +18708,7 @@ export function setup(ctx, overrides) {
         widgetSize = d;
         try {
             const wroot = widget.root;
-            // Only the size is set. The root's other styles are Lumiverse's.
+            // The root's other styles are Lumiverse's.
             wroot.style.width = '100%';
             wroot.style.height = '100%';
             const box = document.createElement('div');
@@ -20059,7 +18716,6 @@ export function setup(ctx, overrides) {
             wroot.appendChild(box);
             floatBox = box;
             drawFloat();
-            // The card's height changes as the levels open, so the widget follows.
             try {
                 playerSeen = new ResizeObserver(() => {
                     if (playerOpen)
@@ -20071,8 +18727,8 @@ export function setup(ctx, overrides) {
                 playerSeen = null;
             }
             const onDrop = () => setTimeout(() => {
-                // The open player was dragged: it stays where it was put, and
-                // closing leaves the button there too.
+                // A dragged open player stays put, and closing leaves the button
+                // there.
                 try {
                     if (playerOpen && placedAt && widget && typeof widget.getPosition === 'function') {
                         const at = widget.getPosition();
@@ -20106,7 +18762,6 @@ export function setup(ctx, overrides) {
     }
     disposers.push(() => dropWidget());
     // ---------- The audience ----------
-    // Just for fun: a crowd that cheers the cast on for their acting.
     function audienceCard() {
         const c = card('The audience', 'Just for fun. A crowd that cheers the cast on after a performance, like an audience watching a show.');
         c.appendChild(toggle('Applause', 'Off by default. Plays a cheering crowd after a performance. The built-in cheer is a free recording from Pixabay.', 'applauseOn', () => { }, () => [
@@ -20136,12 +18791,10 @@ export function setup(ctx, overrides) {
         return c;
     }
     // ---------- The Extras menu ----------
-    // Entries in the Extras menu of the message box, put up or taken down to
-    // match the settings. Registered by id, so Lumiverse is never handed two of
-    // the same one.
+    // Registered by id, so Lumiverse never gets two of the same one.
     const extras = new Map();
-    // Each entry has a mark of its own, so it is not taken for another entry in
-    // the same menu, Auto Retry's and Auto Refine's among them.
+    // Its own icon, to tell it from other entries, including Auto Retry's and
+    // Auto Refine's.
     function extra(id, label, want, run, art) {
         const had = extras.get(id);
         if (want && !had) {
@@ -20192,16 +18845,13 @@ export function setup(ctx, overrides) {
                 stopDirecting();
             stop('Stopped');
         }, ICON_STOP);
-        // The switch for the chat on screen. Two entries, one for each way, so
-        // the words always say what a press does: Lumiverse cannot change an
-        // entry's words once it is up.
+        // Two entries, one per direction, since Lumiverse cannot rename an entry.
         const here = chatInfo.kind !== 'none' ? activeChatId() : '';
         const offHere = !!here && chatIsOff(here);
         extra('auto-foley-chat-off', 'Turn Auto Foley off in this chat', on && !!here && !offHere, () => switchHere(true), ICON_CHAT_ON);
         extra('auto-foley-chat-on', 'Turn Auto Foley on in this chat', on && !!here && offHere, () => switchHere(false), ICON_CHAT_OFF);
     }
-    // From a menu, where nothing on screen shows the change once the menu
-    // closes, so it is said in a notification.
+    // Notified, since nothing visible changes after a menu closes.
     function switchHere(off) {
         const id = activeChatId();
         if (!id)
@@ -20221,8 +18871,6 @@ export function setup(ctx, overrides) {
     });
     function lookCard() {
         const c = card('Look', 'How the panel looks. Your theme colors everything.');
-        // A color for each kind of part, behind a fold, since most people keep
-        // the built-in ones.
         c.appendChild(fold('Colors for each kind of part', (body) => {
             body.appendChild(hint('Each kind of part has its own color, on pictures, on the Stage tab and in the players. Tap a swatch to pick another.'));
             for (const k of KIND_COLORS)
@@ -20242,7 +18890,7 @@ export function setup(ctx, overrides) {
             paintLook();
             showUnder(solid, PATTERNS.indexOf(String(v)) > 0);
         }, 'None by default. A faint pattern in your theme’s color, drawn behind the cards.'));
-        // Only with a pattern. Built either way, so it opens and closes smoothly.
+        // Built either way, so it opens and closes smoothly.
         const solid = el('<div class="af-sub"><div class="af-under"></div></div>');
         solid.firstElementChild.appendChild(numberRow('How solid the boxes are (%)', Number(S.boxSolid), 0, 100, 5, (v) => {
             set({ boxSolid: v });
@@ -20263,8 +18911,7 @@ export function setup(ctx, overrides) {
             paintStudioLook();
             showUnder(strong, !!v);
         }, 'None by default. Same as the panel follows the pattern above when it changes.'));
-        // Only with a pattern in the Studio. Built either way, so it opens and
-        // closes smoothly.
+        // Built either way, so it opens and closes smoothly.
         const strong = el('<div class="af-sub"><div class="af-under"></div></div>');
         strong.firstElementChild.appendChild(numberRow('How strong the pattern is (%)', Number(S.studioPatternStrength) || 100, 10, 100, 5, (v) => {
             set({ studioPatternStrength: v });
@@ -20323,10 +18970,7 @@ export function setup(ctx, overrides) {
             '<div class="af-parts" data-af="parts" role="group" aria-label="The parts of the message" hidden></div>' +
             '<div class="af-scene" data-af="scene" hidden></div>' +
             '<p class="af-note" data-af="used" hidden></p>' +
-            // What Play performs when nothing is playing, the same choice as in
-            // the floating player, so the drawer alone can start a message.
             '<div class="af-seg" data-af="whose" role="group" aria-label="What Play performs"><button type="button" class="af-segbtn" data-w="reply">Latest reply</button><button type="button" class="af-segbtn" data-w="mine">My latest message</button></div>');
-        // A new take of the part playing, or of the whole message.
         const againRow = el('<div class="af-row" data-af="againrow"></div>');
         const againPart = button('Make this part again', () => {
             const it = show ? show.items[Math.min(show.index, show.items.length - 1)] : null;
@@ -20353,8 +18997,6 @@ export function setup(ctx, overrides) {
         }, 'af-primary', ICON_REDO));
         now.appendChild(againRow);
         now.appendChild(retryRow);
-        // Goes to the drawer's Studio tab, where Quick shortcuts download the
-        // audio or make the video in one tap. Open the Studio is there too.
         const keepRow = el('<div class="af-row" data-af="keeprow"></div>');
         const video = button('Download or make a video', () => goTab('studio'), '', ICON_DOWNLOAD);
         video.setAttribute('data-af', 'studio');
@@ -20362,8 +19004,6 @@ export function setup(ctx, overrides) {
         now.appendChild(keepRow);
         page.appendChild(now);
         const q = (k) => now.querySelector('[data-af="' + k + '"]');
-        // Playing or paused, Play pauses or goes on. With nothing playing, it
-        // performs the latest reply, or your latest message.
         q('play').addEventListener('click', () => (show ? togglePause() : playerPlay()));
         q('whose').querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => {
             playerWhose = b.dataset.w === 'mine' ? 'mine' : 'reply';
@@ -20483,8 +19123,6 @@ export function setup(ctx, overrides) {
         paintLog();
         paintTheater();
     }
-    // The first thing a new reader sees: where the button is and what to do.
-    // Goes to a tab, the same as pressing it, and then does something there.
     function goTo(id, then) {
         const b = root.querySelector('.af-tab[data-tab="' + id + '"]');
         if (b)
@@ -20492,8 +19130,6 @@ export function setup(ctx, overrides) {
         if (then)
             requestAnimationFrame(() => then());
     }
-    // What to do first, in order. Each step that happens on another tab has a
-    // button that goes there.
     function guideCard() {
         const c = card('Start here');
         const steps = el('<ol class="af-steps"></ol>');
@@ -20534,7 +19170,6 @@ export function setup(ctx, overrides) {
     function strip(name, kind, key) {
         const s = el('<div class="af-strip"><div class="af-between"><span class="af-strip-name"><span class="af-swatch' + (kind === 'sound' ? ' af-swatch-sound' : '') + '"></span>' + esc(name) +
             '</span><button type="button" class="af-btn" aria-pressed="' + (muted[kind] ? 'true' : 'false') + '">' + (muted[kind] ? 'Unmute' : 'Mute') + '</button></div></div>');
-        // A slider, so the level can be moved by ear while something plays.
         const vol = slider('Volume', Math.round(S[key] * 100), 0, 100, 1, (v) => v + '%', (v) => {
             set({ [key]: v / 100 });
             if (audio && audio.dataset && audio.dataset.kind === kind)
@@ -20548,8 +19183,6 @@ export function setup(ctx, overrides) {
         const r = vol.querySelector('input[type="range"]');
         const m = s.querySelector('.af-btn');
         const paint = () => {
-            // With Add sounds off there are no sounds to hear, so their volume is
-            // gray and locked, and so is its Mute.
             const none = kind === 'sound' && !S.soundsOn;
             const muteOff = isMuted(kind);
             const off = muteOff || none;
@@ -20566,14 +19199,13 @@ export function setup(ctx, overrides) {
             }
         };
         paint();
-        // Locked once the finger lets go at 0, so the slider can still be
-        // dragged back up on the way.
+        // Lock on release at 0, so a drag can still come back up.
         r.addEventListener('change', () => {
             if (Number(r.value) > 0)
                 heardAt[kind] = Number(r.value) / 100;
             paintMutes();
         });
-        // The level before a drag, kept for Unmute if the drag ends at 0.
+        // Kept for Unmute if a drag ends at 0.
         const before = () => {
             if (Number(S[key]) > 0)
                 heardAt[kind] = Number(S[key]);
@@ -20581,8 +19213,6 @@ export function setup(ctx, overrides) {
         r.addEventListener('pointerdown', before);
         r.addEventListener('keydown', before);
         m.addEventListener('click', () => flipMute(kind));
-        // Painted again while it is on the page, and let go once a redraw has
-        // taken it off.
         let placed = false;
         const again = () => {
             if (s.isConnected) {
@@ -20598,8 +19228,7 @@ export function setup(ctx, overrides) {
     function currentScript() {
         return (show && show.script) || lastScript;
     }
-    // A new take of one line, for someone who does not like how it came out.
-    // The kept take is let go, and the line is spoken again on its own.
+    // Drops the kept take and speaks the line again.
     async function lineAgain(script, line) {
         if (!(await askSure('Make line ' + (line.i + 1) + ' again', 'A new take of this line is made and played. It costs voice credits, the same as the first take.', 'Make it again', 'warning')))
             return;
@@ -20615,9 +19244,8 @@ export function setup(ctx, overrides) {
         log('Making line ' + (line.i + 1) + ' again.');
         startShow(script, lastMeta, line.i, [{ kind: 'voice', line, at: line.i }]);
     }
-    // A new take of a sound: made again by ElevenLabs, or, for a sound found
-    // on Freesound, the next result found in its place. It replaces the old one
-    // in the library, so every message that uses it gets the new take.
+    // ElevenLabs sounds are remade; Freesound sounds take the next result. The
+    // library entry is replaced, so every message using it gets the new take.
     async function soundAgain(description, id, found) {
         if (found) {
             if (!(await askSure('Find another sound', 'The next sound Freesound finds for “' + description + '” replaces this one in your library. It costs nothing.', 'Find another', 'warning')))
@@ -20645,18 +19273,14 @@ export function setup(ctx, overrides) {
             renderTab();
     }
     let preview = null;
-    // Samples being made on the Cast tab, by person id. A card drawn again
-    // while one is made reads it here, so its Hear a sample stays gray and its
-    // Stop can call it off.
+    // Person id to the sample being made, so a redrawn card keeps Hear a sample
+    // gray and Stop can cancel.
     const sampleRuns = new Map();
-    // The repaint of each person's test buttons, from the card drawn last.
     const samplePaints = new Map();
-    // The sample last heard for each person, for Download. Only this page
-    // keeps it, until it is closed.
+    // Last sample heard per person, for Download, until the page closes.
     const sampleClips = new Map();
-    // For each person, the mark of a sample kept in saved audio that matches
-    // their sample as it is set now. Download gets it from there when this
-    // page has not heard one, such as after a reload.
+    // Per person, the key of a saved sample matching their current settings, for
+    // Download after a reload.
     const sampleSaved = new Map();
     disposers.push(() => {
         for (const ac of sampleRuns.values())
@@ -20684,7 +19308,6 @@ export function setup(ctx, overrides) {
         if (p && typeof p.catch === 'function')
             p.catch(() => log('The browser did not allow the sound to play. Tap the page and try again.', 'bad'));
     }
-    // Every On air light on the page, in step with the show.
     function paintAir(root) {
         const state = show ? (paused ? 'paused' : 'on') : 'off';
         const title = state === 'on' ? 'Playing' : state === 'paused' ? 'Paused' : 'Not playing';
@@ -20696,19 +19319,15 @@ export function setup(ctx, overrides) {
             }
         });
     }
-    // The first number written with its commas makes the browser load how
-    // numbers are written, about a tenth of a second on a slow phone. It is
-    // done here, while nothing moves, rather than at the first press of Play.
+    // The first locale number format takes about 0.1 s on a slow phone, so warm
+    // it up while nothing moves.
     const numbers = setTimeout(() => {
         timers.delete(numbers);
         (1000).toLocaleString();
     }, 1500);
     timers.add(numbers);
-    // The Stage after something started, stopped or failed to play. Only what is
-    // playing changes, so the parts already on the page are brought up to date
-    // where they are. Building the whole tab again, with its Mixer and Log,
-    // held a phone still for half a second at the press, and the fade of the
-    // Now playing box was over before it was seen.
+    // Updates only what playing changes, since rebuilding the whole tab held a
+    // phone for half a second.
     function drawStage() {
         if (tab !== 'stage')
             return;
@@ -20718,7 +19337,6 @@ export function setup(ctx, overrides) {
         paintTheater();
     }
     function paintStage() {
-        // The floating player follows the show too, with the panel closed.
         paintFloat();
         paintStudio();
         if (stageRefs && tab === 'stage')
@@ -20726,8 +19344,7 @@ export function setup(ctx, overrides) {
         if (!stageRefs || tab !== 'stage')
             return;
         const q = stageRefs.q;
-        // A row that comes or goes opens and closes over several frames, so the
-        // rows under it move with it. As the tab is drawn it is as it is.
+        // No motion on the first draw.
         const drawn = !!stageRefs.painted;
         stageRefs.painted = true;
         const there = (box, on) => {
@@ -20747,8 +19364,7 @@ export function setup(ctx, overrides) {
             playBtn.title = playSaid;
         }
         playBtn.disabled = !show && (!!busyMessage || chatInfo.kind === 'none');
-        // The choice of what Play performs stays in place, so nothing below it
-        // moves, and is disabled while something plays.
+        // Stays in place and disabled while something plays.
         const whose = q('whose');
         const locked = !!show || !!busyMessage;
         whose.querySelectorAll('[data-w]').forEach((b) => {
@@ -20770,18 +19386,14 @@ export function setup(ctx, overrides) {
         const used = q('used');
         const sc0 = currentScript();
         const n = sc0 ? Number(sc0.sent) || 0 : 0;
-        // A saved script and saved audio are said in words, so it is plain that
-        // nothing new was asked for or spent.
-        // After the message ends, the last show still says it, while it is the
-        // script shown.
+        // Says when script and audio were saved, so nothing looks newly spent; kept
+        // after the end while that script is shown.
         const sv = show || (lastShow && sc0 && lastShow.script.messageId === sc0.messageId ? lastShow : null);
         const voiceParts = sv ? sv.items.filter((x) => x.kind === 'voice').length : 0;
         const savedSaid = sv && sv.saved.size ? ' ' + sv.saved.size + ' of ' + voiceParts + (voiceParts === 1 ? ' line' : ' lines') + (show ? ' so far' : '') + ' played from saved audio, with nothing spent.' : '';
-        // The characters sent for new audio, and their cost at the voice price.
         const vp = Number(S.voicePrice) || 0;
         const voiceSaid = sv && sv.chars ? ' Voice: ' + sv.chars.toLocaleString() + ' characters' + (vp > 0 ? ', about ' + money((sv.chars / 1e6) * vp) : '') + '.' : '';
-        // How the script was made, in words, so a message read as written is
-        // never taken for one the Director wrote.
+        // So a message read as written is not taken for a directed one.
         const howSaid = !sc0
             ? ''
             : sc0.fallback
@@ -20795,17 +19407,14 @@ export function setup(ctx, overrides) {
                         : '';
         let tokensSaid = '';
         if (n && sc0 && !sc0.fromKept) {
-            // Input and output, the same two words the prices are named after.
             const word = (x) => (sc0.counted === false ? 'about ' : '') + x.toLocaleString();
             const back = Number(sc0.back) || 0;
-            // The provider's own figure where it sent one, or else the prices typed
-            // in the Director tab.
+            // The provider's cost figure, else the Director tab prices.
             const priced = (n / 1e6) * (Number(S.costIn) || 0) + (back / 1e6) * (Number(S.costOut) || 0);
             const cost = Number(sc0.cost) > 0 ? Number(sc0.cost) : priced;
             tokensSaid = ' This script used ' + word(n) + ' input tokens and ' + word(back) + ' output tokens.' + (cost > 0 ? ' Cost: about ' + money(cost) + '.' : '');
         }
         const usedText = (howSaid + tokensSaid + voiceSaid + savedSaid).trim();
-        // Its last words stay while it closes.
         if (usedText && used.textContent !== usedText)
             growWith(used, () => setText(used, usedText));
         there(used, !!usedText);
@@ -20838,8 +19447,7 @@ export function setup(ctx, overrides) {
             const said = w
                 ? 'The voice service is busy. Trying again in ' + Math.max(0, Math.ceil((w.until - Date.now()) / 1000)) + '\u00a0s (wait ' + w.n + ' of ' + S.rateWaits + ')'
                 : phase || 'Playing';
-            // A no-break space keeps the s with its number, so it never wraps to a
-            // line of its own as the number grows.
+            // A no-break space keeps the s with its number.
             subSaid = said + ' · part ' + Math.min(show.index + 1, show.items.length) + ' of ' + show.items.length + ' · ' + secs + '\u00a0s';
         }
         else {
@@ -20861,24 +19469,21 @@ export function setup(ctx, overrides) {
         if (!drawn)
             return put();
         growWith(title.parentElement, put);
-        // The colored box of a problem fades in and out.
         if (wrong !== wasWrong && !calm())
             stepFold(sub, [], [0.35, 1, 0, 0, 0], 220, [0, 0, 0.58, 1], () => {
                 sub.style.opacity = '';
                 sub.style.transform = '';
             });
     }
-    // A cost with no currency symbol, since nothing here knows the currency.
-    // Two places from one up, two significant figures below one.
+    // No currency symbol, since the currency is unknown. Two decimals from 1 up,
+    // two significant figures below.
     function money(n) {
         if (!Number.isFinite(n) || n <= 0)
             return '0';
         return n >= 1 ? n.toFixed(2) : String(Number(n.toPrecision(2)));
     }
-    // One mark for each part of the message: lines, sounds and the cheer. The
-    // part playing is wider, and the parts played are filled. A tap goes there.
-    // Whose line a voice part is, for its color: narrator, character, persona
-    // or NPC.
+    // One mark per line, sound and cheer; tap to go there. partWho gives whose
+    // line a voice part is, for its color.
     function partWho(line) {
         if (line.kind === 'narration')
             return 'narrator';
@@ -20888,7 +19493,7 @@ export function setup(ctx, overrides) {
     function paintParts(box, script) {
         const items = show ? show.items : script ? buildItems(script) : [];
         const key = show || script;
-        // Kept on the box: the Stage and the floating player each have one.
+        // Kept on the box, since the Stage and player each have one.
         if (box._afPartsFor !== key || box.childElementCount !== items.length) {
             box._afPartsFor = key;
             box.innerHTML = items
@@ -20911,10 +19516,8 @@ export function setup(ctx, overrides) {
         });
     }
     // ---- the subtitles ----
-    // The part playing now, drawn large: who speaks, and their line with each
-    // word changing from gray to full color as it is spoken. The timing is the
-    // clip's own: how far through the audio it is, spread over the words by
-    // their length. A sound between lines shows as a cue instead.
+    // Word timing spreads the clip's progress over the words by length; a sound
+    // shows as a cue.
     let theaterRaf = 0;
     function lineParts(line) {
         const m = line.kind === 'narration' ? narratorMember() : memberFor(line.speaker);
@@ -20923,7 +19526,7 @@ export function setup(ctx, overrides) {
         const parts = [];
         const weights = [];
         const sizes = [];
-        // A word with a pronunciation is timed by the words the voice says.
+        // Timed by the words the voice says.
         const say = sayListsFor(m);
         for (const p of String(line.text || '').split(/(\[[^\]]*\])/g)) {
             if (!p)
@@ -20932,7 +19535,7 @@ export function setup(ctx, overrides) {
                 const inner = p.slice(1, -1);
                 const isSound = /^sounds? of\b/i.test(inner);
                 const kept = eng.tags === 'free' ? (isSound ? eng.inVoiceSounds : true) : eng.tags === 'list' && !isSound && !!fitTag(inner, eng.list);
-                // A tag on how a line is said is heard in the words, not as a sound.
+                // A tag on manner is heard in the words, not as a sound.
                 const heard = kept && (isSound || (!!tagSound(inner) && !TAG_MANNER.has(tagSound(inner))));
                 parts.push({ kind: isSound ? 'sound' : 'tag', text: inner });
                 weights.push(heard ? (isSound ? 4 : 2) : 0);
@@ -20953,8 +19556,8 @@ export function setup(ctx, overrides) {
         const groups = faceGroups(parts, line.faces);
         if (!groups.length)
             return { parts, weights, ends, sizes };
-        // The words put in for one of your own faces become one part showing
-        // the face, timed by the words, and ending a phrase as its last word does.
+        // The words put in for one of your own faces become one part showing the
+        // face.
         const out = { parts: [], weights: [], ends: [], sizes: [] };
         let g = 0;
         for (let k = 0; k < parts.length; k++) {
@@ -20983,7 +19586,7 @@ export function setup(ctx, overrides) {
         const lineBox = q('line');
         const cue = q('cue');
         const sh = show;
-        // A line held on for Light words later stays shown until its delay ends.
+        // A held line stays until its delay ends.
         const held = sh ? heldLine() : null;
         const index = held ? held.item : sh ? sh.index : 0;
         const it = sh ? sh.items[Math.min(index, sh.items.length - 1)] : null;
@@ -20994,8 +19597,8 @@ export function setup(ctx, overrides) {
         const was = carried ? carried.key : stageRefs.theaterItem;
         stageRefs.theaterItem = key;
         const th = q('theater');
-        // A performance starting or ending changes the box smoothly. A change
-        // between two parts while one runs is put in when it lands.
+        // A change between parts during the start or end animation applies when it
+        // lands.
         const paint = () => paintTheaterNow(it);
         const playing = /^\d+:/.test(String(was));
         if ((was === 'none' && key !== 'none') || (playing && key === 'none') || th._afSwap) {
@@ -21027,8 +19630,6 @@ export function setup(ctx, overrides) {
             return;
         }
         if (it.kind === 'sound' || it.kind === 'applause') {
-            // The name of the sound fades in under the last line, and the box grows
-            // to hold it.
             const box = q('theater');
             const was = box.offsetHeight;
             cue.innerHTML = '<span class="af-cue">' + ICON_SOUND + '<span>' + esc(it.kind === 'applause' ? 'The audience cheers' : it.sound || '') + '</span></span>' + (it.credit ? creditHtml(it.credit) : '');
@@ -21041,11 +19642,9 @@ export function setup(ctx, overrides) {
             return;
         }
         const line = it.line;
-        // The box fits each line. Its height before the change is read here, so
-        // it can move from it to the new line's height over several frames.
+        // Height before the change, to animate from.
         const th = q('theater');
         const from = th.offsetHeight;
-        // A line read as written says why, under it, while it plays.
         cue.innerHTML = line.note ? '<span class="af-note">' + esc(line.note) + '</span>' : '';
         const name = speakerName(line);
         const m = line.kind === 'narration' ? narratorMember() : memberFor(line.speaker);
@@ -21057,8 +19656,6 @@ export function setup(ctx, overrides) {
         fitLine(th, from);
         void weights;
     }
-    // Changes what a part says and moves it to its new height. One still
-    // opening or moving goes on to the new height from where it is.
     function growWith(box, change) {
         const from = box.hidden ? 0 : box.offsetHeight;
         change();
@@ -21069,12 +19666,9 @@ export function setup(ctx, overrides) {
         else if (!box._afClosing)
             fitLine(box, from);
     }
-    // Moves a line's box, on the Stage or in the floating player, from the
-    // height it had to the one its new line needs, one frame at a time, as a
-    // part opens: 300 ms to grow, 220 ms to shrink. While a performance starts
-    // or ends, swapIn moves it instead. offsetHeight is in CSS pixels, so UI
-    // Scale does not change it, and the box is moved as border-box so its
-    // padding counts inside the height.
+    // Animates a line box to its new height, 300 ms growing and 220 ms shrinking;
+    // swapIn handles start and end. Set as border-box so padding counts;
+    // offsetHeight ignores UI Scale.
     function fitLine(th, from) {
         const any = th;
         if (any._afSwap)
@@ -21097,20 +19691,15 @@ export function setup(ctx, overrides) {
             th.style.transform = '';
         });
     }
-    // Where the voice is in the line playing: the part being spoken and the
-    // line's parts. Null while no voice plays. The
-    // start of each part is worked out once the clip's sound has been read, and
-    // again if it is read after the line began.
+    // The part being spoken and the line's parts, or null. Starts are computed
+    // once the clip is decoded, even if that is after playback began.
     let syncCache = null;
-    // Where the clip playing is, in seconds, read every frame. Some devices
-    // move the audio's clock on only every few frames, so the lit word would
-    // jump several words at once. While it stands still between frames, the
-    // time it has been playing since it last moved is added, up to 0.3
-    // seconds, at the clip's own speed.
+    // Clip time in seconds, every frame. Some devices advance the audio clock
+    // only every few frames, so add elapsed time while it stands, up to 0.3 s, at
+    // the clip's speed.
     let clockAt = { el: null, ct: -1, wall: 0 };
-    // How much later than the audio's clock a word is lit, in milliseconds.
-    // Kept in this browser only, since the right value depends on the device:
-    // a phone can play its sound later than its clock says.
+    // How much later than the audio clock a word lights, in ms. Per browser,
+    // since devices differ in audio latency.
     const WORD_DELAY_KEY = 'lv-auto-foley:wordDelay';
     const WORD_DELAY_MAX = 1000;
     function wordDelayMs() {
@@ -21123,20 +19712,18 @@ export function setup(ctx, overrides) {
         }
     }
     let wordDelay = wordDelayMs();
-    // A line whose sound ended on its own stays shown a little longer, so its
-    // last word is seen lit: for the delay set above, since its last words
-    // light that much after they are said, and long enough that the last
-    // word is lit for LAST_WORD_MS. The next line's sound starts on time.
-    // voiceEnded is the clip that ended and when; lastVoice is what was
-    // worked out for the line it played.
+    // A line that ended on its own stays for the set delay, and long enough that
+    // the last word is lit for LAST_WORD_MS; the next sound is not delayed.
+    // voiceEnded is the ended clip and when; lastVoice is what was computed for
+    // its line.
     const LAST_WORD_MS = 500;
     let voiceEnded = null;
     let lastVoice = null;
     function heldLine() {
         if (!show || !voiceEnded || !lastVoice || voiceEnded.el !== lastVoice.el || lastVoice.started !== show.startedAt)
             return null;
-        // A sound or the cheer that comes next has a subtitle of its own, and a
-        // short one would be over before a held line let it show.
+        // A following sound or cheer has its own subtitle, which holding the line
+        // could swallow.
         const next = show.items[show.index];
         if (next && next.kind !== 'voice')
             return null;
@@ -21165,10 +19752,8 @@ export function setup(ctx, overrides) {
         const rate = Number(el2.playbackRate) || 1;
         return ct + Math.min(0.3, ((now - clockAt.wall) / 1000) * rate);
     }
-    // The time last used for the lit words, by line. Within a line it never
-    // steps back by less than 0.4 seconds, so a lit word does not go dark
-    // again when the clock catches up. A larger step back is a jump, such as
-    // Back, and is followed.
+    // Within a line the lit time never steps back by less than 0.4 s; a larger
+    // step back is a jump, such as Back.
     let litAt = { item: '', t: -1 };
     function voiceNow() {
         const held = heldLine();
@@ -21183,8 +19768,8 @@ export function setup(ctx, overrides) {
         const dur = Number(el2.duration);
         if (!(dur > 0) || !Number.isFinite(dur))
             return null;
-        // Until the clip's sound has been read, no word is lit, so the first
-        // word does not light while the clip is still quiet.
+        // No word lights until the clip is decoded, so none lights while it is
+        // still quiet.
         if (!show.voiced.has(show.index))
             return { k: -1, parts: lineParts(it.line).parts, item: show.index };
         const voiced = show.voiced.get(show.index);
@@ -21193,9 +19778,8 @@ export function setup(ctx, overrides) {
             const lp = lineParts(it.line);
             syncCache = { mark, parts: lp.parts, starts: partTimes(lp.weights, voiced || [], dur, lp.ends, show.syllables.get(show.index), lp.sizes) };
         }
-        // A word is lit when it is heard. The browser's clock for the audio
-        // allows for the time the device takes to play it on most devices, so
-        // it is used as it is, less the delay the reader set on this device.
+        // Most browsers' audio clock already allows for output latency, so subtract
+        // only the reader's delay.
         const raw = audioClock(el2) - wordDelay / 1000;
         const item = show.startedAt + ':' + show.index;
         const now = litAt.item === item && raw < litAt.t && raw > litAt.t - 0.4 ? litAt.t : raw;
@@ -21208,9 +19792,7 @@ export function setup(ctx, overrides) {
                 k = j;
         return { k, parts: syncCache.parts, item: show.index };
     }
-    // Moves the spoken words along with the audio, on every frame while a
-    // message plays. A word is lit once the voice reaches it, and stays lit.
-    // Only words that changed are written.
+    // Lights words as the voice reaches them, writing only changes.
     function theaterTick() {
         theaterRaf = 0;
         if (!alive)
@@ -21219,8 +19801,7 @@ export function setup(ctx, overrides) {
         if (stageRefs && tab === 'stage') {
             paintTheater();
             const box = stageRefs.q('line');
-            // While the box fades out at the start or end of a performance, its
-            // words keep how they look, so a line fades out as it was.
+            // While fading out, words keep how they look.
             if (box && !stageRefs.q('theater')._afSwapOut)
                 box.querySelectorAll('.af-w').forEach((w) => {
                     const n = Number(w.dataset.afPart);
@@ -21240,9 +19821,8 @@ export function setup(ctx, overrides) {
         if (show)
             theaterRaf = requestAnimationFrame(theaterTick);
     }
-    // The word being spoken is lit in the floating player's line too, with the
-    // same timing and color as in the chat, and kept in view if the line
-    // scrolls. Light up spoken words turns both off.
+    // Same timing and color as in the chat, scrolled into view. Light up spoken
+    // words turns both off.
     function paintFloatWords(v) {
         if (!floatBox || !playerOpen)
             return;
@@ -21263,10 +19843,9 @@ export function setup(ctx, overrides) {
             if (w.hasAttribute('data-lit') !== on)
                 w.toggleAttribute('data-lit', on);
         });
-        // Only the line's own box scrolls, never the page.
         const w = first;
         if (w && text.dataset.hand !== text.dataset.line && said.scrollHeight > said.clientHeight + 1) {
-            // The box is the words' offset parent, so offsetTop is from its top.
+            // The box is the words' offset parent.
             const top = w.offsetTop;
             const pad = 8;
             if (top < said.scrollTop + pad)
@@ -21276,14 +19855,11 @@ export function setup(ctx, overrides) {
         }
     }
     // ---- Words lit in the chat ----
-    // The word being spoken is lit in the message itself, in the chat. It uses
-    // the browser's highlight feature, which paints over text and changes
-    // nothing on the page, so Lumiverse's own message is never altered. A browser
-    // without the feature lights nothing.
+    // Uses the CSS highlight API, so Lumiverse's message is never altered;
+    // unsupported browsers light nothing.
     const HIGHLIGHT_NAME = 'auto-foley-word';
     const highlights = globalThis.CSS && globalThis.CSS.highlights ? globalThis.CSS.highlights : null;
     const HighlightCtor = typeof Highlight !== 'undefined' ? Highlight : null;
-    // The words of the line being read, found in the message.
     let chatWords = null;
     function clearChatWords() {
         chatWords = null;
@@ -21294,9 +19870,8 @@ export function setup(ctx, overrides) {
         catch (_) { }
     }
     disposers.push(clearChatWords);
-    // The visible text of a message, as one string, and the text node each part
-    // of it comes from. Buttons, edit boxes, folded blocks such as thinking, and
-    // other extensions' parts are left out.
+    // The message's visible text and each piece's text node, skipping controls,
+    // folded blocks such as thinking, and other extensions' parts.
     const NOT_READ = 'button, textarea, input, select, script, style, details, summary, [contenteditable="true"], [data-af-slot], .af-slot-row, [data-af-player]';
     function messageText(msg) {
         const at = [];
@@ -21339,16 +19914,13 @@ export function setup(ctx, overrides) {
         }
     }
     const wordCore = (w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase();
-    // Each word of a line in the message text, from a place on: where it
-    // starts and ends, or null when it is not found close enough. The first
-    // word may come after narration that is not read, and the words after it
-    // follow closely.
+    // Each word's start and end in the text, or null if not found close enough.
+    // The first may follow unread narration; the rest follow closely.
     function locateWords(parts, low, from) {
         const at = [];
         let cursor = from;
         let first = true;
         for (const p of parts) {
-            // One of your own faces is found as the face itself.
             const core = p.kind === 'word' ? (p.face ? p.text.toLowerCase() : wordCore(p.text)) : '';
             const i = core ? low.indexOf(core, cursor) : -1;
             if (i < 0 || i - cursor > (first ? 4000 : 80)) {
@@ -21361,12 +19933,9 @@ export function setup(ctx, overrides) {
         }
         return { at, end: cursor };
     }
-    // Where each voice part of the show is in the message text, worked out
-    // once for each show and text, in order from the first. A quote split by a
-    // speech tag is one line, read before the tag, so its second piece is
-    // found after the tag's words, and the tag's words between its two pieces.
+    // Each voice part's start in the message text. A quote split by a speech tag
+    // is one line, so its second piece is found after the tag's words.
     let lineStarts = null;
-    // The next voice line after `item`. A sound can be played between two.
     function nextVoice(item) {
         if (!show)
             return -1;
@@ -21399,7 +19968,6 @@ export function setup(ctx, overrides) {
         if (!lineStarts || lineStarts.mark !== mark) {
             const starts = [];
             let cursor = 0;
-            // Where the tag inside a split quote starts, and where the quote ends.
             let held = null;
             for (let j = 0; j < show.items.length; j++) {
                 const it = show.items[j];
@@ -21435,8 +20003,7 @@ export function setup(ctx, overrides) {
         if (!chatWords || chatWords.key !== key) {
             const ranges = [];
             let msg = null;
-            // The first one outside another extension's part of the page, which
-            // can draw its own copy of the chat with the same ids.
+            // Skip other extensions' copies of the chat, which can use the same ids.
             try {
                 const all = document.querySelectorAll('[data-message-id="' + String(show.messageId).replace(/["\\]/g, '') + '"]');
                 for (const one of Array.from(all)) {
@@ -21447,31 +20014,23 @@ export function setup(ctx, overrides) {
                 }
             }
             catch (_) { }
-            // Only the message text, which Lumiverse marks in both chat modes. The
-            // rest of the row holds the name and the time, and a name that starts
-            // the text too would be lit in the wrong place.
+            // Search only the message text: the row's name and time could match a
+            // name in the text.
             const body = msg ? msg.querySelector('[data-component="MessageContent"]') || msg : null;
             const flat = body ? messageText(body) : null;
             const low = flat ? flat.text.toLowerCase() : '';
-            // Where this line starts in the text, found by walking the lines before
-            // it in order, so Back, Next and a tap on the line land in the right
-            // place. Each part is found after the one before it, and a word that
-            // comes earlier in the message is never taken for it.
+            // Found by walking earlier lines in order, so seeking lands right and an
+            // earlier occurrence of a word is not taken.
             const from = flat ? lineStartIn(low, v.item) : 0;
             const hits = placeLine(low, v.item, from);
             for (const h of hits.at)
                 ranges.push(flat && h ? rangeAt(flat.at, h[0], h[1]) : null);
             chatWords = { key, ranges, lit: -2 };
         }
-        // Lumiverse can draw the message again while it is read, such as just
-        // after a reply finishes, which is when Autoplay starts. The words found
-        // before are then no longer on the page, and the light would go out
-        // until the next line. They are found again in the new copy, from where
-        // this line started.
+        // Lumiverse can redraw a message mid-read, such as just as Autoplay starts,
+        // so find the words again in the new copy.
         const was = v.k >= 0 ? chatWords.ranges[v.k] : null;
-        // A word's place shrinks to nothing when its text is taken off the page,
-        // since the browser moves it to the box the text was in. A copy just
-        // found has every word in place, so this happens once each time.
+        // A range collapses when its text is removed from the page.
         if (was && (was.collapsed || !was.startContainer.isConnected)) {
             chatWords = null;
             paintChatWords(v);
@@ -21492,13 +20051,10 @@ export function setup(ctx, overrides) {
             followWord(r);
     }
     // ---- Following the spoken word ----
-    // With Follow the spoken word on, the chat scrolls so the lit word stays in
-    // view. A scroll by hand stops it for the rest of that message: a wheel, a
-    // finger on the chat, a key that scrolls, or a press on its scroll bar.
-    // Only the box the message scrolls in moves, and never a box inside
-    // another extension's part of the page.
+    // The chat scrolls to keep the lit word in view until the reader scrolls by
+    // hand (wheel, touch, scroll key or scroll bar) for the rest of that message.
+    // Only the message's scroll box moves, never one inside another extension.
     let followBox = null;
-    // The message played when the reader last scrolled by hand.
     let followOff = '';
     function chatScrollBox(node) {
         let e = node.nodeType === 1 ? node : node.parentElement;
@@ -21534,13 +20090,12 @@ export function setup(ctx, overrides) {
         const area = page ? { top: 0, height: window.innerHeight || 0 } : box.getBoundingClientRect();
         if (!(area.height > 0))
             return;
-        // The word stays between a fifth of the way down and a fifth from the
-        // bottom, where the input bar and the top bar do not cover it.
+        // Keeps the word clear of the input and top bars.
         const edge = Math.min(120, area.height * 0.2);
         if (word.top >= area.top + edge && word.bottom <= area.top + area.height - edge)
             return;
-        // Lumiverse's UI Scale zooms the page. A size read from the screen is in
-        // zoomed pixels, and scrolling is in the box's own pixels.
+        // Screen sizes are zoomed by UI Scale; scrolling is in the box's own
+        // pixels.
         const per = page || !box.clientHeight ? 1 : box.clientHeight / area.height;
         const by = (word.top - (area.top + area.height * 0.35)) * per;
         try {
@@ -21568,7 +20123,7 @@ export function setup(ctx, overrides) {
             }
             else if (t && t !== followBox && !followBox.contains(t))
                 return;
-            // A press only counts on the scroll bar, which is the box itself.
+            // A press counts only on the scroll bar, which targets the box itself.
             if (e.type === 'pointerdown' && t !== followBox)
                 return;
             followOff = String(show.startedAt);
@@ -21581,9 +20136,8 @@ export function setup(ctx, overrides) {
                 document.removeEventListener(k, byHand, { capture: true });
         });
     }
-    // A tab left in the background draws no frames, and the browser slows its
-    // timers. Coming back, the words are worked out again from where the audio
-    // really is, at once.
+    // Background tabs draw no frames and throttle timers, so resync at once on
+    // return.
     try {
         const onShown = () => {
             if (document.visibilityState !== 'visible')
@@ -21611,10 +20165,7 @@ export function setup(ctx, overrides) {
             cancelAnimationFrame(theaterRaf);
         theaterRaf = 0;
     });
-    // Each line keeps its node while it is shown. A new line opens in, and a
-    // line that goes, from Clear the log, a kind switched off or the oldest
-    // dropped, closes out, the same way as a row under a switch. The first
-    // paint of the Log draws it as it is, with no motion.
+    // New lines open and removed ones close, except on the first paint.
     function paintLog() {
         if (!stageRefs)
             return;
@@ -21623,11 +20174,9 @@ export function setup(ctx, overrides) {
         const lines = logLines.filter(shows).slice(-60);
         const first = !box.hasAttribute('data-af-drawn');
         box.setAttribute('data-af-drawn', '');
-        // Below the screen, a new line is put in at once. Lines come as a message
-        // starts, when the page is busiest. Above the screen it still moves, or
-        // the switches under the Log would jump.
+        // Below the screen a new line is put in at once, since the page is busiest
+        // then; above it still animates, or the switches under the Log would jump.
         const still = first || calm() || box.getBoundingClientRect().top > window.innerHeight;
-        // Kept at the newest line when it was there, or when the Log is new.
         const atEnd = first || box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
         const rows = lines.map((l) => ({
             key: 'n' + l.n,
@@ -21674,9 +20223,8 @@ export function setup(ctx, overrides) {
         if (!atEnd)
             return;
         box.scrollTop = 1e6;
-        // Held at the newest line while the new one opens. A new line slides in
-        // from 4 pixels below its place, which is past the end of a Log that
-        // fits, so the scroll bar is off until a Log that fits is still.
+        // Stay at the newest line while it slides in, with the scroll bar off so a
+        // Log that fits does not flash one.
         if (still)
             return;
         const most = parseFloat(getComputedStyle(box).maxHeight) || 0;
@@ -21696,13 +20244,9 @@ export function setup(ctx, overrides) {
     const KIND_LABEL = { narrator: 'Narrator', character: 'Character', persona: 'Persona', npc: 'NPC' };
     const ADDED_LABEL = { ai: 'Added by AI', found: 'Found in the text' };
     const groups = () => (Array.isArray(S.groups) ? S.groups : []);
-    // The group being made or changed, while its editor is open: its id, or
-    // 'new', with the name and the people as they stand in the editor. Nothing
-    // is saved until Save.
+    // The open group editor: id or 'new', unsaved until Save.
     let groupDraft = null;
-    // The editor for a group: its name, and a switch for each person in the
-    // cast. Nothing in it is focused when it opens, so a phone does not raise
-    // its keyboard until a box is tapped.
+    // Nothing is focused on open, so a phone does not raise its keyboard.
     function groupEditor() {
         const d = groupDraft;
         const isNew = d.id === 'new';
@@ -21737,9 +20281,6 @@ export function setup(ctx, overrides) {
             const nm = d.name.trim().slice(0, 60);
             if (!nm)
                 return alreadyLine(name, 'Type a name for the group first.', false);
-            // A new group's editor goes the way it came, and the group arrives
-            // in the list. An existing group's editor fades out, and the group
-            // fades in where it was.
             if (isNew)
                 await leave(c);
             let id = d.id;
@@ -21794,18 +20335,14 @@ export function setup(ctx, overrides) {
             renderTab();
             return page.querySelector('[data-af-group-edit="' + CSS.escape(f ? f.id : 'new') + '"]');
         };
-        // A new group's editor opens its space. An existing group's editor
-        // takes the group's place: the group fades out and the editor fades in.
         if (!f)
             arrive(draw());
         else
             swapPlace(page.querySelector('.af-group[data-group="' + CSS.escape(f.id) + '"]'), draw);
     }
-    // Picking several people at once, to put them in a group or remove them.
     // The narrator cannot be picked, since it cannot be removed.
     let castSelecting = false;
-    // Set for the one redraw after Select is pressed, so the bar opens with
-    // motion rather than appearing at once.
+    // Set for the one redraw after Select, so the bar opens with motion.
     let pickOpening = false;
     const castPicked = new Set();
     let paintPicked = () => { };
@@ -21848,7 +20385,6 @@ export function setup(ctx, overrides) {
         remove.setAttribute('data-af-pickremove', '');
         row.appendChild(remove);
         bar.appendChild(row);
-        // Put the picked people in a group, or take them out of any group.
         let moveTo = null;
         let move = null;
         if (groups().length) {
@@ -21899,8 +20435,7 @@ export function setup(ctx, overrides) {
             arrive(page.querySelector('.af-person[data-person="' + CSS.escape(m.id) + '"]'));
         }, 'af-primary'));
         row.appendChild(button('New group', () => editGroup(null)));
-        // Pictures for everyone who has none, from their character or persona
-        // in Lumiverse. A picture already chosen is kept.
+        // Only for those without a picture.
         const lvAll = button('Use pictures from Lumiverse', async () => {
             lvAll.disabled = true;
             const need = S.cast.filter((m) => m.kind !== 'narrator' && !m.picture);
@@ -21922,12 +20457,11 @@ export function setup(ctx, overrides) {
             renderTab();
         });
         lvAll.setAttribute('data-af-lvpics', '');
-        // Turns picking on and off. Leaving it clears what was picked.
         const selectBtn = button(castSelecting ? 'Done' : 'Select', () => {
             castPicked.clear();
             const bar = page.querySelector('[data-af-pickbar]');
             if (castSelecting && bar && !calm()) {
-                // The bar closes with motion first, then the tab is drawn again.
+                // Close the bar with motion, then redraw.
                 castSelecting = false;
                 reveal(bar, false);
                 const t = setTimeout(() => {
@@ -21947,8 +20481,7 @@ export function setup(ctx, overrides) {
         row.appendChild(lvAll);
         top.appendChild(row);
         if (lvPicSaid) {
-            // Said for a few seconds when every picture came, and otherwise until
-            // the next press here.
+            // Shown briefly when every picture came, otherwise until the next press.
             const line = el('<p class="af-note" data-af-lvpicsaid role="status"></p>');
             top.appendChild(line);
             sayLine(line, lvPicSaid, !/ of \d+\. /.test(lvPicSaid), { area: top });
@@ -21963,9 +20496,7 @@ export function setup(ctx, overrides) {
             }
             pickOpening = false;
         }
-        // How the people are listed on this tab and in the floating player. Only
-        // the list on screen is sorted: the cast's own order is kept, and My own
-        // order shows it again.
+        // Sorts only the displayed list; the cast's own order is kept.
         const sortPick = select('Sort the cast', CAST_SORTS, String(S.castSort || 'kind'), (v) => {
             S.castSort = v;
             save();
@@ -21974,9 +20505,8 @@ export function setup(ctx, overrides) {
         sortPick.setAttribute('data-af-castsort', '');
         top.appendChild(hint('Groups sort the cast, such as one for each story. Drag the dots beside a person or a group to move it.'));
         top.appendChild(sortPick);
-        // Find someone: typing lists only the people whose name, display name or
-        // other names hold the words, with no groups. Moving people is left out
-        // while it lists them, since it shows only some of the cast.
+        // Matches name, display name or other names, without groups. Moving is off,
+        // since not everyone is shown.
         const findId = rid('cf');
         const find = el('<input type="search" class="af-field" autocomplete="off" spellcheck="false" placeholder="Search names">');
         find.id = findId;
@@ -21990,7 +20520,7 @@ export function setup(ctx, overrides) {
                 timers.delete(findTimer);
                 castFind = find.value;
                 renderTab();
-                // The box is drawn again, so the typing goes on where it was.
+                // Restore focus to the redrawn box.
                 const again = page.querySelector('[data-af-castfind]');
                 if (again) {
                     again.focus();
@@ -22030,20 +20560,13 @@ export function setup(ctx, overrides) {
             if (!m.group || !known.has(m.group))
                 page.appendChild(personCard(m));
     }
-    // What Find someone holds, for this page only.
     let castFind = '';
-    // What Use pictures from Lumiverse found, said once under the buttons.
     let lvPicSaid = '';
-    // The cast in the order the tab shows it, as Sort the cast says.
     function castInOrder() {
         return sortCast(S.cast, String(S.castSort || 'kind'));
     }
-    // Picks a row up by its grip and moves it in its own list. The row follows
-    // the finger or the pointer, the rows it passes slide out of its way, and
-    // the new order is kept when it is let go. Near the top or the bottom of
-    // the drawer, the drawer scrolls. The up and down arrow keys move it one
-    // place. Sizes read from the screen are turned into CSS pixels, so a moved
-    // row lines up under Lumiverse's UI Scale.
+    // Drag by the grip to reorder, with edge auto-scroll and up/down arrow keys.
+    // Screen sizes are converted to CSS pixels for UI Scale.
     function sortable(grip, item, siblings, commit) {
         const place = (order) => {
             const marks = siblings().map((n) => {
@@ -22083,12 +20606,12 @@ export function setup(ctx, overrides) {
             const box = scrollBoxOf(item);
             const scale = item.offsetHeight ? item.getBoundingClientRect().height / item.offsetHeight || 1 : 1;
             const rects = list.map((n) => n.getBoundingClientRect());
-            // How far the rows it passes move: its own height and the gap after it.
+            // The row's height plus the gap after it.
             const room = from + 1 < rects.length ? rects[from + 1].top - rects[from].top : rects[from].bottom - rects[from - 1].bottom;
             const startY = e.clientY;
             const startScroll = box ? box.scrollTop : 0;
-            // The lifted row makes the drawer taller as it moves, so the scroll
-            // stops where the drawer ended when the row was picked up.
+            // The lifted row grows the drawer, so cap the scroll at its height at
+            // pickup.
             const most = box ? Math.max(0, box.scrollHeight - box.clientHeight) : 0;
             let lastY = startY;
             let target = from;
@@ -22117,7 +20640,6 @@ export function setup(ctx, overrides) {
                     n.style.transform = shift ? 'translateY(' + shift / scale + 'px)' : '';
                 });
             };
-            // Scrolls the drawer while the row is held near its top or bottom.
             const edge = () => {
                 frame = 0;
                 if (!box)
@@ -22150,8 +20672,8 @@ export function setup(ctx, overrides) {
                 if (frame)
                     cancelAnimationFrame(frame);
                 frame = 0;
-                // The rows are put in their new places in the same frame as their
-                // slides are taken off, so nothing moves on screen.
+                // New order and slide removal in the same frame, so nothing moves on
+                // screen.
                 for (const n of list) {
                     n.style.transition = 'none';
                     n.style.transform = '';
@@ -22233,9 +20755,8 @@ export function setup(ctx, overrides) {
             fillGroup();
         return sec;
     }
-    // A person moved to another group fades out where they were, and fades and
-    // slides in where they are now, still open, with the panel scrolled to
-    // them. With reduce motion, they are simply in their new place.
+    // Fades out at the old place and in at the new, open and scrolled to; instant
+    // with reduce motion.
     function movePerson(id) {
         const find = () => page.querySelector('.af-person[data-person="' + CSS.escape(id) + '"]');
         const land = () => {
@@ -22269,8 +20790,7 @@ export function setup(ctx, overrides) {
         const body = c.querySelector('.af-person-body');
         const inner = c.querySelector('.af-person-inner');
         const grip = c.querySelector('.af-grip');
-        // While picking, a tick box stands where the dots are. The narrator gets
-        // none, since it cannot be removed.
+        // The narrator cannot be removed, so it gets no tick box.
         if (castSelecting) {
             if (m.kind !== 'narrator') {
                 const pick = document.createElement('input');
@@ -22311,15 +20831,14 @@ export function setup(ctx, overrides) {
             if (pick)
                 pick.value = 'own';
         });
-        // typed is the name field while it is being changed. Empty, the header
-        // says so, rather than showing the name that was there before.
+        // typed is the name field while being edited; empty shows as empty, not the
+        // old name.
         const paintName = (typed) => {
             const name = String(m.display || '').trim() || (typed === undefined ? m.name : typed.trim());
             c.querySelector('.af-person-name b').textContent = name || 'No name yet';
             c.querySelector('.af-person-head .af-avatar').innerHTML = faceHtml(m, name);
             const pick = pickOf(m, connOf(m));
             c.querySelector('.af-person-name span').textContent = m.muted ? 'Not voiced' : pick.voiceName || pick.voice || noVoiceLabel(m);
-            // The label beside the name follows Who they are as it changes.
             c.setAttribute('data-kind', m.kind);
             const badgeNow = c.querySelector('.af-person-head .af-badge');
             if (badgeNow && !ADDED_LABEL[m.addedBy])
@@ -22354,15 +20873,10 @@ export function setup(ctx, overrides) {
         });
         return c;
     }
-    // A picture is made small on this device before it is saved, so the cast
-    // stays light: 96 pixels square, cut from the middle.
-    // A square crop of a picture. Drag the picture to move it, and use Zoom, or
-    // the mouse wheel, to zoom in. The circle shows what a round picture shows.
     // ---- pictures from Lumiverse ----
-    // A person's own picture in Lumiverse: the character or persona with the
-    // same name, display name or other name. Read as the reader, through
-    // Lumiverse's own pages, so no permission is asked for. Cut to a square
-    // from the middle, at the size the Cast tab keeps. Null when there is none.
+    // A person's character or persona picture, matched by any of their names and
+    // read through Lumiverse's own pages, so no permission is needed. Null when
+    // there is none.
     async function lumiversePicture(m) {
         const names = [m.name, m.display, ...(m.aliases || [])].map((n) => String(n || '').trim().toLowerCase()).filter(Boolean);
         if (!names.length)
@@ -22381,8 +20895,7 @@ export function setup(ctx, overrides) {
             }
         };
         let src = '';
-        // A persona is looked for among personas first, anyone else among
-        // characters first, and then the other list.
+        // Personas look among personas first, others among characters first.
         const personas = async () => {
             const hit = pick(await read('/personas?limit=200'));
             return hit ? '/personas/' + encodeURIComponent(hit.id) + '/avatar' : '';
@@ -22417,18 +20930,17 @@ export function setup(ctx, overrides) {
             return null;
         }
     }
-    // done gets the crop as a square picture, or null when it is canceled.
+    // done gets the square crop, or null when canceled.
     function cropPicture(src, w, h, done) {
         const wrap = el('<div class="af-crop" data-af-crop><div class="af-crop-frame" role="img" aria-label="Drag to move the picture"><img alt=""><span class="af-crop-ring"></span></div></div>');
         const frame = wrap.firstElementChild;
         const pic = frame.querySelector('img');
         pic.src = src;
         let zoom = 1;
-        // The point of the picture at the middle of the frame, from 0 to 1.
+        // The picture point at the frame's middle, 0 to 1.
         let cx = 0.5;
         let cy = 0.5;
         const side = () => frame.clientWidth || 220;
-        // The scale at which the picture just covers the frame.
         const scale = () => (side() / Math.min(w, h)) * zoom;
         const clamp = () => {
             const k = scale();
@@ -22444,8 +20956,7 @@ export function setup(ctx, overrides) {
             pic.style.height = h * k + 'px';
             pic.style.transform = 'translate(' + (side() / 2 - cx * w * k) + 'px,' + (side() / 2 - cy * h * k) + 'px)';
         };
-        // Lumiverse's UI Scale: a pointer moves in screen pixels, the frame is
-        // laid out in CSS pixels.
+        // UI Scale: pointer moves are in screen pixels, the frame in CSS pixels.
         const uiScale = () => {
             const r = frame.getBoundingClientRect();
             return frame.offsetWidth ? r.width / frame.offsetWidth || 1 : 1;
@@ -22577,7 +21088,6 @@ export function setup(ctx, overrides) {
                 said.dataset.kind = 'bad';
                 return;
             }
-            // Pressed again with nothing new in Lumiverse: the same picture.
             if (pic === m.picture) {
                 sayLine(said, m.name + ' already has their Lumiverse picture, so nothing changed.', true);
                 said.dataset.kind = '';
@@ -22599,12 +21109,11 @@ export function setup(ctx, overrides) {
         paint();
         return row;
     }
-    // The moods in use: the reader's own list, or the built-in one.
     function moodsNow() {
         return Array.isArray(S.moodList) && S.moodList.length ? S.moodList : BUILT_IN_MOODS;
     }
-    // Takes the pictures of these moods off one person, and out of the
-    // account. Answers whether every file was taken out.
+    // Removes these moods' pictures from one person and the account. Returns
+    // whether every file was removed.
     async function dropPersonMoods(m, ids) {
         const gone = (m.moodPics || []).filter((x) => ids.indexOf(x) >= 0);
         m.moodPics = (m.moodPics || []).filter((x) => ids.indexOf(x) < 0);
@@ -22621,8 +21130,6 @@ export function setup(ctx, overrides) {
         }
         return ok;
     }
-    // Takes out every picture of these moods, from every person and from the
-    // account, so a mood that goes leaves nothing behind.
     async function dropMoodPictures(ids) {
         let ok = true;
         for (const m of (S.cast || []))
@@ -22631,8 +21138,7 @@ export function setup(ctx, overrides) {
     }
     const MOOD_DROP_FAILED = 'Some of the pictures for it could not be taken out of your account. Choose them again and take them out, or try again later.';
     const picturesOf = (id) => (S.cast || []).filter((m) => (m.moodPics || []).indexOf(id) >= 0).length;
-    // One list of moods for the whole cast, on the Cast tab, since the moods
-    // belong to the people and their pictures, not to one video.
+    // On the Cast tab, since moods belong to people, not to one video.
     function moodListFold() {
         return fold('Moods for pictures', (body) => {
             const draw = () => {
@@ -22773,9 +21279,8 @@ export function setup(ctx, overrides) {
             draw();
         });
     }
-    // The scene moods, on the Sounds tab under Scene music, since scene music
-    // and backgrounds are both picked by them. The Director is sent each
-    // mood's name and what it is for.
+    // Scene moods pick both scene music and backgrounds. The Director gets each
+    // name and purpose.
     let soundsRedraw = null;
     function sceneMoodFold() {
         return fold('Scene moods', (body) => {
@@ -22829,7 +21334,7 @@ export function setup(ctx, overrides) {
                     });
                     box.appendChild(name);
                     const aboutId = rid('sa');
-                    // Each field is a row of its own, so its ? opens next to it.
+                    // Each field is its own row, so its ? opens next to it.
                     const aboutRow = el('<div class="af-col"></div>');
                     aboutRow.setAttribute('data-af-row', aboutId);
                     aboutRow.appendChild(labelRow('What it is for', 'The Director reads this.', aboutId));
@@ -22940,8 +21445,7 @@ export function setup(ctx, overrides) {
             draw();
         });
     }
-    // What uses these moods, said in a sentence for a question that asks
-    // first: the backgrounds picked for them and the tracks marked with them.
+    // The uses of these moods, for the confirm question.
     function sceneMoodUses(ids) {
         if (!ids.length)
             return '';
@@ -22954,7 +21458,6 @@ export function setup(ctx, overrides) {
             out.push((tracks === 1 ? 'One music track is' : tracks + ' music tracks are') + ' marked with it. ' + (tracks === 1 ? 'It stays' : 'They stay') + ' in your library, and ' + (tracks === 1 ? 'plays' : 'play') + ' for no mood until you pick another under Music for.');
         return out.length ? ' ' + out.join(' ') : '';
     }
-    // The moods taken out of every background, then the list saved.
     function dropSceneMoods(ids) {
         const backs = backList();
         let changed = false;
@@ -22969,9 +21472,8 @@ export function setup(ctx, overrides) {
             patch.videoBacks = backs.slice();
         set(patch);
     }
-    // A picture for each feeling, for the Studio's videos. Each is cropped
-    // like the main picture and kept in a file of its own on the account.
-    // Each open Pictures for moods, drawn again when the list of moods changes.
+    // A cropped picture per mood, each its own account file. moodFolds holds the
+    // open ones, to redraw when the mood list changes.
     const moodFolds = new Set();
     function moodPicsFold(m) {
         return fold('Pictures for moods', (body) => {
@@ -23079,7 +21581,6 @@ export function setup(ctx, overrides) {
             draw();
         });
     }
-    // What to write in Acting notes, for the engine a person speaks through.
     function speakHint(eng) {
         if (!eng.supported)
             return 'Pick a model that acts first. The note is used once their engine can take directions.';
@@ -23095,8 +21596,6 @@ export function setup(ctx, overrides) {
             return 'On Cartesia: describe their usual feeling in a word or two, such as calm or anxious. The Director gives a line one feeling from Cartesia\u2019s list, such as [sarcastic]. Cartesia\u2019s Emotive voices show it best.';
         return 'On Chatterbox: say when they laugh, sigh or gasp. It marks only sounds like those, so how they speak comes from the voice and the punctuation.';
     }
-    // A switch for one person's setting, built like every other switch: only
-    // the switch flips it.
     function personSwitch(label, help, on, onChange) {
         const id = rid('ps');
         const box = document.createElement('input');
@@ -23106,8 +21605,7 @@ export function setup(ctx, overrides) {
         box.setAttribute('role', 'switch');
         box.checked = on;
         const row = labelRow(label, help, undefined, box);
-        // A row of its own, so its "?" opens its description next to it rather
-        // than at the card it sits in.
+        // Its own row, so its "?" opens next to it.
         row.setAttribute('data-af-row', 'switch-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
         const lab = row.querySelector('.af-lab');
         lab.id = id + '-name';
@@ -23115,9 +21613,7 @@ export function setup(ctx, overrides) {
         box.addEventListener('change', () => onChange(box.checked));
         return row;
     }
-    // The more settings for a person's engine. Each is sent only to the engine
-    // that takes it, and the one left at its default is not sent at all, so the
-    // connection's own setting in Lumiverse applies.
+    // A setting left at its default is not sent, so the connection's own applies.
     function moreSettings(m, cn, eng, model) {
         const own = tuneOf(m, cn).params || {};
         const setP = (k, v) => {
@@ -23132,8 +21628,6 @@ export function setup(ctx, overrides) {
         const prov = String((cn && cn.provider) || '').toLowerCase();
         const out = [];
         const num = (k, label, lo, hi, step, dflt, help) => numberRow(label, typeof own[k] === 'number' ? own[k] : dflt, lo, hi, step, (v) => setP(k, v), help);
-        // An exact whole number, such as a seed, in a box rather than on a
-        // slider. Held to its range when the box is left, as every number box is.
         const wholeBox = (k, label, lo, hi, dflt, help) => {
             const id = rid('whole');
             const wrap = el('<div class="af-col"></div>');
@@ -23151,8 +21645,7 @@ export function setup(ctx, overrides) {
             return wrap;
         };
         const words = (k, label, ph, help, max) => text(label, String(own[k] || ''), (v) => setP(k, v.trim()), ph, help, max);
-        // A note on how they speak, in a box of several lines like the Sample
-        // line. It is sent as one line, so line breaks are saved as spaces.
+        // Sent as one line, so line breaks become spaces.
         const longWords = (k, label, ph, help, max) => {
             const f = area(label, String(own[k] || ''), (v) => setP(k, v.replace(/\s+/g, ' ').trim()), { max, placeholder: ph, help });
             f.setAttribute('data-af-param', k);
@@ -23210,7 +21703,7 @@ export function setup(ctx, overrides) {
     }
     function fillPerson(inner, m, paintName) {
         inner.appendChild(pictureRow(m, () => paintName()));
-        // Narration has no picture in a video, so the narrator has no switch.
+        // The narrator has no picture in a video.
         if (m.kind !== 'narrator') {
             const inVideos = personSwitch('Picture in videos', 'On by default. Off, the Studio\u2019s videos show no picture for them, and no mood picture.', m.videoPic !== false, (v) => {
                 m.videoPic = v;
@@ -23219,13 +21712,11 @@ export function setup(ctx, overrides) {
             inVideos.setAttribute('data-af-videopic', '');
             inner.appendChild(inVideos);
         }
-        // The narrator reads everything outside quotes, and the backend adds it
-        // back whenever it is missing, so it has no Remove. It never has a voice
-        // picked for it, so it has no Voice type.
+        // The backend re-adds a missing narrator, so it has no Remove; it never has
+        // a picked voice, so no Voice type.
         if (m.kind === 'narrator')
             inner.appendChild(hint('The narrator reads everything outside quotes, so it cannot be removed. To skip it, change Narration in the Settings tab.'));
-        // Only what the panel and the players show. The Director never sees it,
-        // so it can be anything without changing whose lines are whose.
+        // Display only; the Director never sees it.
         const shownRow = text('Display name', String(m.display || ''), (v) => {
             m.display = v.trim().slice(0, 60);
             save();
@@ -23240,11 +21731,8 @@ export function setup(ctx, overrides) {
         inner.appendChild(shownRow);
         if (m.kind !== 'narrator') {
             const g1 = el('<div class="af-grid2"></div>');
-            // The name is saved when the box is left, not with each letter, and
-            // an erased name stays erased until a new one is typed. The header
-            // follows the box as it is typed.
-            // The gray placeholder in Display name is the name, so it follows the
-            // box as it is typed.
+            // Saved on blur, and an erased name stays erased until a new one is
+            // typed. The header and Display name placeholder follow as it is typed.
             const nameRow = text('Name', m.name, (v) => {
                 paintName(v);
                 if (shownIn)
@@ -23278,8 +21766,8 @@ export function setup(ctx, overrides) {
                 { id: 'unknown', label: 'Any' },
                 { id: 'female', label: 'Female' },
                 { id: 'male', label: 'Male' },
-                // Saved as nonbinary, as casts have always been saved. The
-                // Director's prompt calls it neutral, the same as this row.
+                // Saved as nonbinary, as older casts were; shown and prompted as
+                // neutral.
                 { id: 'nonbinary', label: 'Neutral' },
             ], m.gender, (v) => {
                 m.gender = v;
@@ -23290,7 +21778,7 @@ export function setup(ctx, overrides) {
         if (groups().length) {
             inner.appendChild(select('Group', [{ id: '', label: 'No group' }].concat(groups().map((f) => ({ id: f.id, label: f.name }))), m.group || '', (v) => {
                 m.group = v;
-                // The group they go into opens, so their card stays in sight.
+                // Opens the group so their card stays in sight.
                 const into = groups().find((f) => f.id === v);
                 if (into)
                     into.open = true;
@@ -23298,20 +21786,16 @@ export function setup(ctx, overrides) {
                 movePerson(m.id);
             }, 'Which group they are in on this tab. It changes nothing about how they sound.'));
         }
-        // The connection, voice and model, and the voice settings that engine
-        // has. Drawn again when the connection or the model changes, since each
-        // engine has its own.
+        // Redrawn when the connection or model changes, since each engine has its
+        // own settings.
         const voiceBox = el('<div class="af-col af-voicebox"></div>');
         inner.appendChild(voiceBox);
-        // Kept from one drawing to the next, so it opens and closes smoothly as
-        // the connection or the model changes.
+        // Reused across redraws, so it animates when connection or model changes.
         const tagsArea = noticeArea();
         const drawVoice = () => {
             voiceBox.innerHTML = '';
             const cn = connOf(m);
-            // The Sample line box shows the built-in line for the engine picked
-            // now. On the first draw the box is not made yet, and it is filled in
-            // where it is made.
+            // On the first draw the box does not exist yet and is filled where made.
             const sampleTa = inner.querySelector('[data-af-sample] textarea');
             const sampleEng = engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
             if (sampleTa)
@@ -23319,7 +21803,6 @@ export function setup(ctx, overrides) {
             const sendsLine = inner.querySelector('[data-af-samplesends]');
             if (sendsLine)
                 sendsLine.textContent = sampleSends(sampleEng);
-            // Its "?" says only what holds on the engine picked now.
             const sampleQ = inner.querySelector('[data-af-sample] .af-q');
             const sampleQNew = sampleQ && sampleQ.getAttribute('data-af-for') !== sampleEng.wrap ? hintButton(sampleHelp(sampleEng), 'Sample line') : null;
             if (sampleQ && sampleQNew) {
@@ -23329,8 +21812,8 @@ export function setup(ctx, overrides) {
                 sampleQ.replaceWith(sampleQNew);
             }
             if (ttsConnections.length > 1 || m.connection) {
-                // Auto Foley's own connection is named in the first choice and never
-                // listed a second time. Picked by name, it shows as the first choice.
+                // The main connection is named in the first choice, so it is not listed
+                // twice.
                 const main = activeConnection();
                 const opts = [{ id: '', label: 'Auto Foley’s connection' + (main ? ' (' + main.name + ')' : '') }].concat(ttsConnections.filter((c) => !main || c.id !== main.id).map((c) => ({ id: String(c.id), label: String(c.name || c.id) + (engineFor(c, c.model).supported ? '' : ', no tags'), group: engineGroup(c) })));
                 if (m.connection && !connById(m.connection))
@@ -23345,10 +21828,9 @@ export function setup(ctx, overrides) {
             const vid = rid('vc');
             const voiceField = el('<div class="af-col" data-af-row="castVoice"></div>');
             voiceField.appendChild(labelRow('Voice', 'Their voice on this connection. Compare voices with Hear a sample before you pick.', vid));
-            // The box shows the voice picked from the first frame, and the rest of
-            // the list is added under it when it arrives, so what it says never
-            // changes while it loads. It says the voice's gender too, once that has
-            // been kept. Until then the gender is added as the reader opens the list.
+            // The picked voice shows from the first frame and the list is added under
+            // it, so the box never changes while loading. Gender is added once kept,
+            // or when the list is opened.
             let voicesOpened = false;
             const first = cn ? pickOf(m, cn) : { voice: '', voiceName: '', voiceGender: '', model: '' };
             let shownGender = first.voiceGender || '';
@@ -23359,11 +21841,9 @@ export function setup(ctx, overrides) {
             voiceField.appendChild(vwrap);
             const vh = el('<p class="af-note" hidden></p>');
             voiceField.appendChild(vh);
-            // Lists drawn from the same voices, such as the ones for moods, filled
-            // again when the list is read again.
             const refills = [];
-            // The list is kept until the page loads again, so a voice made since
-            // then needs it read again. OpenRouter's lists are built in.
+            // The list is cached until reload, so a new voice needs a reread.
+            // OpenRouter's lists are built in.
             if (cn && !(String(cn.provider || '').toLowerCase() === 'openrouter_tts' && openRouterVoices(String(first.model || cn.model || '')))) {
                 const said = el('<p class="af-note" role="status" hidden></p>');
                 const row = el('<div class="af-row"></div>');
@@ -23390,11 +21870,8 @@ export function setup(ctx, overrides) {
                 voiceField.appendChild(said);
             }
             voiceBox.appendChild(voiceField);
-            // A voice the list does not show, such as one made or cloned on the
-            // provider's own site, or one an engine names by a name, such as a
-            // Gemini voice or a file on a Chatterbox server. A name or ID that
-            // matches a voice in the list picks that voice. Anything else is sent
-            // as it is typed.
+            // A voice not in the list, such as a cloned one or a file on a Chatterbox
+            // server. A match on name or ID picks it; anything else is sent as typed.
             if (cn) {
                 const useTyped = (typed) => {
                     const t = typed.trim();
@@ -23414,7 +21891,7 @@ export function setup(ctx, overrides) {
                 if (box) {
                     box.setAttribute('autocomplete', 'off');
                     box.setAttribute('spellcheck', 'false');
-                    // Saved when the box is left, so a half-typed name is never used.
+                    // Saved on blur, so a half-typed name is never used.
                     box.addEventListener('change', () => {
                         useTyped(box.value);
                         drawVoice();
@@ -23443,8 +21920,7 @@ export function setup(ctx, overrides) {
                     loadVoices(cn.id, vModel).then((got) => {
                         if (vs.isConnected)
                             fillVoices(got);
-                        // Filled again once the genders are in, unless the list is open
-                        // in front of the reader.
+                        // Refill once genders are in, unless the list is open.
                         if (got.more)
                             got.more.then(() => {
                                 if (vs.isConnected && document.activeElement !== vs)
@@ -23465,8 +21941,7 @@ export function setup(ctx, overrides) {
                 shownGender = now.voiceGender || '';
                 o.textContent = pickedLabel(now);
             });
-            // Both come before the browser draws the list: a press with a mouse or a
-            // finger, and the focus the keyboard gives.
+            // pointerdown and keyboard focus both come before the list is drawn.
             const onVoicesOpen = () => {
                 if (voicesOpened || !cn)
                     return;
@@ -23497,8 +21972,7 @@ export function setup(ctx, overrides) {
             const modelField = el('<div class="af-col" data-af-row="castModel"></div>');
             modelField.appendChild(labelRow('Model', 'Empty uses the connection’s model. The model decides which acting directions work, shown under this box.', mid));
             const connModel = 'The connection’s model' + (cn.model ? ' (' + esc(cn.model) + ')' : '');
-            // The connection's own model, picked by name, shows as the first
-            // choice, since the two do the same.
+            // The connection's own model shows as the first choice.
             const shownModel = pick.model && pick.model !== cn.model ? pick.model : '';
             const mwrap = el('<div class="af-selwrap"><select class="af-field" id="' + mid + '"><option value="">' + connModel + '</option>' +
                 (shownModel ? '<option value="' + esc(shownModel) + '" selected>' + esc(shownModel) + '</option>' : '') + '</select></div>');
@@ -23506,12 +21980,11 @@ export function setup(ctx, overrides) {
             modelField.appendChild(mwrap);
             modelField.appendChild(plainNote(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
             modelField.appendChild(tagsArea.box);
-            // What the connection everyone uses gets wrong is said in Settings, so
-            // here it is said only for a connection of their own.
+            // The shared connection's warnings are in Settings, so only warn for a
+            // person's own.
             tagsArea.show(eng.supported && !m.connection ? [] : engineWarnings(eng, cn, pick.model || cn.model).map((text) => ({ kind: eng.supported ? 'warn' : 'bad', text })));
             voiceBox.appendChild(modelField);
-            // A model Lumiverse does not list, for this person alone. A Chatterbox
-            // server reached directly says its own model.
+            // A Chatterbox server reached directly reports its own model.
             const cprov = String(cn.provider || '').toLowerCase();
             if (cprov !== 'chatterbox_direct') {
                 voiceBox.appendChild(modelBox('', 'For a model Lumiverse does not list yet. It replaces the model picked above, for this person.', MODEL_EXAMPLES[cprov] || '', (v) => {
@@ -23525,12 +21998,9 @@ export function setup(ctx, overrides) {
                 if (runs)
                     voiceBox.appendChild(runs);
             }
-            // The same for the model: the pick shows at once, under the same words.
             const fillModels = (list) => {
-                // Only models that act are offered. One picked before that does not
-                // is still shown, marked, so it can be changed.
-                // The connection's own model is named in the first choice and never
-                // listed a second time.
+                // Only models that act are offered, except a picked one, shown marked
+                // so it can be changed.
                 const opts = list.filter((o) => modelActs(cn, o.id) && o.id !== cn.model).map((o) => (o.id === shownModel ? { id: o.id, label: shownModel } : o));
                 if (shownModel && !opts.some((o) => o.id === shownModel))
                     opts.push({ id: shownModel, label: shownModel + (engineFor(cn, shownModel).supported ? '' : ' (no tags)') });
@@ -23548,8 +22018,7 @@ export function setup(ctx, overrides) {
                 save();
                 drawVoice();
             });
-            // OpenRouter is sent only the text, the voice and the speed, so the
-            // settings below show only on a connection they can reach.
+            // OpenRouter gets only text, voice and speed.
             const viaOpenRouter = String(cn.provider || '').toLowerCase() === 'openrouter_tts';
             if (eng.eleven && !viaOpenRouter) {
                 const model = pick.model || cn.model || '';
@@ -23571,16 +22040,14 @@ export function setup(ctx, overrides) {
                 }
             }
             const g2 = el('<div class="af-grid2"></div>');
-            // Only the settings the model takes. Eleven v4 takes Similarity, and
-            // Eleven v3 does not.
+            // Eleven v4 takes Similarity; v3 does not.
             if (eng.eleven && !viaOpenRouter && /^eleven_v4/.test(pick.model || cn.model || '')) {
                 g2.appendChild(numberRow('Similarity', tuneOf(m, cn).similarity, 0, 1, 0.05, (v) => {
                     setTune(m, cn, { similarity: v });
                     save();
                 }, 'How closely ElevenLabs keeps to the original voice. 0.75 by default.'));
             }
-            // Speed, in the range the engine takes. Gemini, Eleven v3, Eleven v4
-            // and Fish Audio's free models have no speed.
+            // Gemini, Eleven v3 and v4 and Fish Audio's free models have no speed.
             if (!/^gemini/.test(eng.id) && !eng.eleven && !viaOpenRouter && !(eng.id === 'fish' && fishFree(pick.model || cn.model))) {
                 const lo = eng.speed ? eng.speed[0] : 0.5;
                 const hi = eng.speed ? eng.speed[1] : 2;
@@ -23592,9 +22059,7 @@ export function setup(ctx, overrides) {
             }
             if (g2.childElementCount)
                 voiceBox.appendChild(g2);
-            // A voice for each mood, on this connection. A line in a mood with a
-            // voice here is said in it. The narrator reads narration, which has
-            // no mood, so the narrator has none.
+            // The narrator has no mood, so no mood voices.
             if (m.kind !== 'narrator' && eng.supported) {
                 const moodModel = pick.model || cn.model;
                 const mf = fold('Voices for moods', (body) => {
@@ -23627,9 +22092,7 @@ export function setup(ctx, overrides) {
                         m.moodVoices = all;
                         save();
                     };
-                    // Each mood is one line, with the voice it uses, and opens to the
-                    // list and a box for a voice the list does not show, so a long
-                    // list of moods keeps the card short.
+                    // One line per mood, opening on demand, to keep the card short.
                     for (const md of moodsNow()) {
                         let head = null;
                         const paintHead = () => {
@@ -23646,9 +22109,8 @@ export function setup(ctx, overrides) {
                             inner.appendChild(row);
                             const s3 = row.querySelector('select');
                             rows.push({ id: md.id, s: s3 });
-                            // The same as the box under their voice: a name or ID that
-                            // matches a voice in the list picks it, and anything else is
-                            // sent as it is typed. Saved when the box is left.
+                            // A match on name or ID picks the voice; anything else is sent as
+                            // typed.
                             const typed = text('Or type a voice name or ID', '', () => { }, '', 'For a voice the list does not show, such as one you made or cloned. It replaces the voice picked above for this mood.');
                             typed.setAttribute('data-af-moodvoiceid', md.id);
                             const box = typed.querySelector('input');
@@ -23673,8 +22135,7 @@ export function setup(ctx, overrides) {
                         head = one.querySelector('.af-fold span:last-child');
                         body.appendChild(one);
                     }
-                    // The list of voices may still be on its way. Each open mood shows
-                    // it when it comes, keeping what it has picked.
+                    // Open moods refill when the voice list arrives, keeping their pick.
                     const refill = () => {
                         for (const r of rows)
                             if (r.s.isConnected)
@@ -23687,7 +22148,6 @@ export function setup(ctx, overrides) {
                 mf.setAttribute('data-af-moodvoices', '');
                 voiceBox.appendChild(mf);
             }
-            // More settings, only those the person's engine takes.
             const more = moreSettings(m, cn, eng, String(pick.model || cn.model || ''));
             if (more.length) {
                 const f = fold('More settings for ' + eng.label, (body) => {
@@ -23719,8 +22179,6 @@ export function setup(ctx, overrides) {
             save();
         }, { max: NOTE_MAX, placeholder: 'Gets quieter instead of louder when angry, and restarts sentences halfway.', help: 'Read only by the Director, when it decides how each of their lines is said. It is never sent to the voice. The line under the box says what helps most on their engine.' });
         speakBox.setAttribute('data-af-speak', '');
-        // What to write depends on the engine the person speaks through, since
-        // each takes different directions.
         {
             const cn = connOf(m);
             const eng = engineFor(cn, pickOf(m, cn).model || (cn && cn.model));
@@ -23743,8 +22201,6 @@ export function setup(ctx, overrides) {
         }
         inner.appendChild(mutedRow);
         // ---- Test their voice ----
-        // What it sends, the sample line and the buttons that play it, in one
-        // block apart from Remove.
         const test = el('<div class="af-col af-quick" data-af-test><h4 class="af-quickh">Test their voice</h4></div>');
         const sampleEngine = () => {
             const cn = connOf(m);
@@ -23771,10 +22227,9 @@ export function setup(ctx, overrides) {
         test.appendChild(sampleBox);
         const testRow = el('<div class="af-row"></div>');
         const status = el('<p class="af-status" data-af-samplesaid></p>');
-        // Whether the sample playing now is this person's.
         const playingMine = () => !!preview && preview._afSampleOf === m.id && !preview.paused && !preview.ended;
-        // The line under the buttons on the card shown now, which is a new one
-        // if the tab was drawn again while the sample was made.
+        // The line on the card shown now, which may have been redrawn while the
+        // sample was made.
         const liveStatus = () => {
             if (status.isConnected)
                 return status;
@@ -23788,15 +22243,14 @@ export function setup(ctx, overrides) {
             downB.disabled = !sampleClips.has(m.id) && !sampleSaved.has(m.id);
             builtB.disabled = !String(m.sample || '').trim();
         }
-        // Their own line, or the built-in one shown in gray in the box.
         const sampleLine = () => ({
             i: 0, kind: m.kind === 'narrator' ? 'narration' : 'speech', speaker: m.name,
             text: String(m.sample || '').trim() || builtInSample(sampleEngine()),
             plain: '', tags: [], big: false, before: '', after: '', note: '',
             style: '',
         });
-        // Whether saved audio holds their sample as it is set now. Only the list
-        // of kept lines is read. A failed read leaves Download as it was.
+        // Reads only the list of kept lines; a failed read leaves Download as it
+        // was.
         let savedAsk = 0;
         async function findSaved() {
             const n = ++savedAsk;
@@ -23831,7 +22285,7 @@ export function setup(ctx, overrides) {
             }
             paintTest();
         }
-        // After typing stops, so each key press does not ask.
+        // Debounce after typing.
         let savedSoon = 0;
         function findSavedSoon() {
             if (savedSoon) {
@@ -23846,8 +22300,7 @@ export function setup(ctx, overrides) {
             timers.add(savedSoon);
         }
         async function hearSample() {
-            // One request at a time, so a second press cannot pay for the same
-            // sample twice.
+            // One request at a time, so a second press cannot pay twice.
             if (sampleRuns.has(m.id))
                 return;
             const cn = connOf(m);
@@ -23855,8 +22308,6 @@ export function setup(ctx, overrides) {
             const ac = new AbortController();
             sampleRuns.set(m.id, ac);
             status.dataset.kind = '';
-            // A count of seconds while it waits, and the wait for a busy voice
-            // service, the same words as the Stage tab.
             const since = Date.now();
             let wait = null;
             const waitWords = () => wait && wait.until > Date.now()
@@ -23886,10 +22337,9 @@ export function setup(ctx, overrides) {
                     sampleRuns.delete(m.id);
             }
             const out = liveStatus();
-            // The buttons on the card shown now.
             const repaintLive = () => (samplePaints.get(m.id) || paintTest)();
             if (ac.signal.aborted) {
-                // A sample called off because the panel closed says nothing.
+                // Canceled because the panel closed.
                 if (!out.isConnected)
                     return;
                 sayLine(out, 'Stopped. Nothing was played.');
@@ -23897,14 +22347,13 @@ export function setup(ctx, overrides) {
                 return;
             }
             if (got.blob) {
-                // What the voice service was sent, after tags are fitted and
-                // pronunciations put in, so nothing about the sample is hidden.
+                // Shows exactly what was sent, after tags and pronunciations, so
+                // nothing is hidden.
                 const vp = Number(S.voicePrice) || 0;
                 const n = Array.from(String(got.sent || '')).length;
                 const first = got.saved
                     ? 'Played from saved audio, with nothing spent.'
                     : 'Sent ' + n.toLocaleString() + (n === 1 ? ' character' : ' characters') + (vp > 0 ? ', about ' + money((n / 1e6) * vp) : '') + '.';
-                // Each instruction is named, and said not to be read aloud.
                 const said = first + ' Text: “' + String(got.sent || '') + '”' +
                     (got.dir ? ' The square brackets at the start are their Fish Audio direction. Fish Audio follows it and does not read it aloud.' : '') +
                     (got.how ? ' Note sent beside the text, not read aloud: “' + got.how + '”' : '');
@@ -23913,17 +22362,14 @@ export function setup(ctx, overrides) {
                 const p = preview;
                 if (p) {
                     p._afSampleOf = m.id;
-                    // The line stays while the sample plays, so a press elsewhere does
-                    // not take it away. Once it ends or stops, it goes at the next
-                    // press, like any other line.
+                    // The line stays while the sample plays, then clears at the next
+                    // press.
                     busyLine(out, said);
                     const settle = () => {
                         const line = liveStatus();
                         if (String(line.textContent || '') === said && !saidLines.has(line))
                             sayLine(line, said);
                     };
-                    // Stop is ready only while it plays. Another player pausing it, or
-                    // its end, makes Stop gray again.
                     p.onplay = repaintLive;
                     p.onpause = () => {
                         settle();
@@ -23945,7 +22391,6 @@ export function setup(ctx, overrides) {
         }
         const hearB = button('Hear a sample', () => void hearSample(), 'af-primary', ICON_SOUND);
         hearB.setAttribute('data-af-hear', '');
-        // Stop calls off a sample still being made, or stops one playing.
         const stopB = button('Stop', () => {
             const run = sampleRuns.get(m.id);
             if (run)
@@ -23959,10 +22404,8 @@ export function setup(ctx, overrides) {
             paintTest();
         }, '', ICON_STOP);
         stopB.setAttribute('data-af-stopsample', '');
-        // Saves the sample last heard, as the voice service sent it. When this
-        // page has heard none, it is their sample as set now, from saved audio.
-        // The voice service is not asked. With Show names off, the file is not
-        // named for them.
+        // Saves the last heard sample, or the matching one in saved audio, with no
+        // voice request. With Show names off the file is not named for them.
         const downB = button('Download', async () => {
             let clip = sampleClips.get(m.id);
             const sig = sampleSaved.get(m.id);
@@ -24007,7 +22450,6 @@ export function setup(ctx, overrides) {
             }
         }, '', ICON_DOWNLOAD);
         downB.setAttribute('data-af-downsample', '');
-        // Empties the box, so the built-in line in gray is used.
         const builtB = button('Use the built-in text', () => {
             const ta = sampleBox.querySelector('textarea');
             if (ta && ta.value) {
@@ -24044,8 +22486,8 @@ export function setup(ctx, overrides) {
                 S.cast = S.cast.filter((x) => x.id !== m.id);
                 openPeople.delete(m.id);
                 save();
-                // Their mood pictures are files of their own, so they go too. The
-                // card is gone, so a file that stays is said in a notification.
+                // Mood pictures are separate files; the card is gone, so a failure is
+                // a notification.
                 void dropPersonMoods(m, (m.moodPics || []).slice()).then((done) => {
                     if (!done)
                         notify('warning', m.name + ' was taken out of the cast, but some of their mood pictures could not be taken out of your account.');
@@ -24081,9 +22523,9 @@ export function setup(ctx, overrides) {
         i.setAttribute(key === 'samplers' ? 'data-af-sampler' : 'data-af-backupsampler', f.id);
         const cur = (S[key] || {})[f.id];
         i.value = cur === '' || cur == null ? '' : String(cur);
-        // Saved when the box is left, held to the sampler's range, the same as in
-        // Auto Refine. Cleared hands it back to the connection, which is not the
-        // same as sending zero, so the key goes rather than being set to 0.
+        // Saved on blur, clamped to the sampler's range, as in Auto Refine.
+        // Clearing removes the key, since sending 0 differs from the connection's
+        // default.
         i.addEventListener('change', () => {
             const next = Object.assign({}, S[key] || {});
             const raw = String(i.value).trim();
@@ -24102,10 +22544,8 @@ export function setup(ctx, overrides) {
         wrap.appendChild(i);
         return wrap;
     }
-    // A price box, a number from 0 to 10000, the same as in Auto Retry and
-    // Auto Refine. A pasted line, such as "$0.30 / 1M input tokens", keeps its
-    // first number. It saves when the box is left, so a half-typed number is
-    // not saved.
+    // 0 to 10000, as in Auto Retry and Auto Refine. A pasted price line keeps its
+    // first number. Saved on blur.
     function priceRow(key, label, help) {
         const id = rid('price');
         const wrap = el('<div class="af-col"></div>');
@@ -24114,8 +22554,8 @@ export function setup(ctx, overrides) {
         const i = el('<input type="number" class="af-field" id="' + id + '" inputmode="decimal" step="any" min="0" max="10000" autocomplete="off">');
         i.setAttribute('data-af-price', key);
         i.value = String(Number(S[key]) > 0 ? Number(S[key]) : 0);
-        // A price is copied off a provider's own page, where it reads $5.00/M. A
-        // number box takes none of that, so the number is lifted out of the paste.
+        // A number input rejects text like $5.00/M, so take the number from the
+        // paste.
         i.addEventListener('paste', (e) => {
             const raw = e && e.clipboardData && e.clipboardData.getData('text');
             if (!raw)
@@ -24145,8 +22585,6 @@ export function setup(ctx, overrides) {
                 { id: 'natural', label: 'Natural' },
                 { id: 'dramatic', label: 'Dramatic' },
             ], S.strength, (v) => set({ strength: v }), 'At most 1, 2 or 4 voice tags in one line. Natural by default. Subtle suits quiet scenes, and Dramatic suits big ones.'));
-            // What the engine in use cannot do of what is on, painted again as
-            // the switches change.
             const warn = noticeArea();
             const warnBox = warn.box;
             warnBox.setAttribute('data-af-engine-warn', '');
@@ -24178,8 +22616,7 @@ export function setup(ctx, overrides) {
             rows.push(toggle('Breaths, sighs and laughs', 'On by default. Sounds a voice makes, such as [sighs], [laughs] or [gasps]. Off takes them out of every line.', 'breathsOn'));
             rows.push(toggle('Whispers and "barely"', 'Off by default, since voice models overuse them. On, tags such as [whispers] and [barely audible] stay in.', 'whispersOn'));
             rows.push(toggle('Add sounds', 'On by default. Sounds of what happens in the scene: a door, footsteps, a glass breaking.', 'soundsOn', paintWarn, () => [
-                // Only an engine that makes sounds inside a line has a choice to
-                // make. Every other engine plays each sound as a sound effect.
+                // Only engines that make sounds inside a line have this choice.
                 ...(mainEngine().inVoiceSounds ? [soundStyleRow()] : []),
                 toggle('Intimate sounds', 'Off by default. Lets the Director add the sounds of sex scenes between adults, such as kissing, skin, wet sounds or a bed creaking.', 'intimateOn'),
                 toggle('Only sounds the text shows', 'On by default. A sound is left out when no word of it is in its line or the lines beside it. The Log says how many.', 'soundCheck'),
@@ -24196,10 +22633,7 @@ export function setup(ctx, overrides) {
         const drawConn = () => {
             connBox.innerHTML = '';
             const list = llmConnections || [];
-            // Empty asks with no connection named, and Lumiverse then uses your
-            // default one. It is named in the first choice and never listed a
-            // second time. Picked by name, it shows as the first choice, since the
-            // two do the same.
+            // Empty lets Lumiverse use the default, which the first choice names.
             const def = list.find((c) => c.isDefault) || (list.length === 1 ? list[0] : null);
             const twin = def;
             const opts = [{ id: '', label: 'Your default connection' + (def ? ' (' + (def.name || def.model) + ')' : '') }].concat(list.filter((c) => c !== twin).map((c) => ({ id: c.id, label: c.name + (c.model ? ' (' + c.model + ')' : ''), group: c.provider ? providerName(c.provider) : undefined })));
@@ -24207,8 +22641,8 @@ export function setup(ctx, overrides) {
             connBox.appendChild(select('Which connection', withGone(S.directorConnection), def && S.directorConnection === def.id ? '' : S.directorConnection, (v) => set({ directorConnection: v }), 'Any connection you set up in Lumiverse. The first choice is your default connection. A fast, low-cost model is enough, and costs less on every message. ' + (llmWhy || '')));
             backBox.innerHTML = '';
             backBox.appendChild(select('Second Director’s connection', withGone(S.backupConnection), def && S.backupConnection === def.id ? '' : S.backupConnection, (v) => set({ backupConnection: v }), 'Pick a different connection from the first, such as another provider. The same one is not asked twice.'));
-            // Off, the second Director is sent the Director's samplers. On, its
-            // own, since a provider can refuse a sampler another one takes.
+            // Off, the second Director gets the Director's samplers; on, its own,
+            // since providers differ in which they refuse.
             backBox.appendChild(toggle('Its own samplers', 'Off by default, so it gets the Director\u2019s samplers. On, it gets these, and a blank one is left to its connection.', 'backupOwnSamplers', undefined, () => {
                 const rows = el('<div class="af-col"></div>');
                 for (const f of SAMPLER_FIELDS)
@@ -24241,8 +22675,7 @@ export function setup(ctx, overrides) {
             set({ thinkingMode: v });
             showUnder(thinkUnder, v === 'custom');
         }, 'Off by default, since directing rarely needs thinking and thinking costs more and takes longer.'));
-        // Only with Yes, and I will say how much. Built either way, so it opens
-        // and closes smoothly.
+        // Built either way, so it opens and closes smoothly.
         const thinkUnder = el('<div class="af-sub"><div class="af-under"></div></div>');
         {
             const under = thinkUnder;
@@ -24329,8 +22762,8 @@ export function setup(ctx, overrides) {
             const draw = () => {
                 box.innerHTML = '';
                 const dl = decisionList || [];
-                // The default is named in the first choice and never listed a
-                // second time. Picked by name, it shows as the first choice.
+                // The default is named in the first choice, so it is not listed
+                // twice.
                 const def = dl.find((c) => c.isDefault) || (dl.length === 1 ? dl[0] : null);
                 const twin = def;
                 const opts = [{ id: '', label: 'Your default Decision connection' + (def ? ' (' + (def.name || def.model) + ')' : '') }].concat(dl.filter((c) => c !== twin).map((c) => ({ id: c.id, label: c.name + (c.model ? ' (' + c.model + ')' : '') + (c.hasKey ? '' : ', no key'), group: c.provider ? providerName(c.provider) : undefined })));
@@ -24433,8 +22866,7 @@ export function setup(ctx, overrides) {
         page.appendChild(directorPresetsCard());
     }
     const BUILT_IN_PRESET = '__builtin';
-    // The built-in prompt's name in the picker. It is written as a director
-    // running a recording session.
+    // The built-in prompt's name in the picker.
     const BUILT_IN_NAME = 'A director';
     function directorBodyNow() {
         return { prompt: S.prompt || '', promptRole: S.promptRole || 'system', promptPlace: S.promptPlace || 'first' };
@@ -24443,29 +22875,24 @@ export function setup(ctx, overrides) {
         return { prompt: '', promptRole: 'system', promptPlace: 'first' };
     }
     const sameBody = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    // The preset in use: one of the reader's own, the built-in one, or none.
     function directorPicked() {
         const mine = Array.isArray(S.directorPresets) ? S.directorPresets : [];
         if (S.directorPreset && (S.directorPreset === BUILT_IN_PRESET || mine.some((p) => p.name === S.directorPreset)))
             return S.directorPreset;
         return sameBody(directorBodyNow(), builtInBody()) ? BUILT_IN_PRESET : '';
     }
-    // The built-in prompt is read-only, as Auto Refine's are, so a change is
-    // always made in a copy of the reader's own.
+    // The built-in prompt is read-only, as Auto Refine's are.
     function directorLocked() {
         return directorPicked() === BUILT_IN_PRESET;
     }
-    // Marks a part a preset holds, and locks it while the built-in prompt is
-    // in use: its text can be read and opened, but not changed.
+    // Marks a part a preset holds; read-only while the built-in prompt is in use.
     function dirPart(n) {
         n.setAttribute('data-af-dirpart', '');
         if (!directorLocked())
             return n;
         const all = [n].concat(Array.from(n.querySelectorAll('*')));
         for (const x of all) {
-            // Readable rather than disabled, so a line can still be selected and
-            // copied, and dimmed with a title saying why, as Auto Refine's
-            // built-in prompts are.
+            // readOnly rather than disabled, so text can still be copied.
             if (x instanceof HTMLTextAreaElement || (x instanceof HTMLInputElement && x.type === 'text')) {
                 x.readOnly = true;
                 x.style.opacity = '0.75';
@@ -24482,9 +22909,8 @@ export function setup(ctx, overrides) {
         }
         return n;
     }
-    // An own prompt that is in no preset of the reader's own is kept as one
-    // and picked, since the built-in prompt is read-only. Run once the
-    // account has answered, and after an import.
+    // An own prompt in no preset is kept as one and picked, since the built-in is
+    // read-only. Run once the account answers, and after import.
     function keepOwnDirector() {
         const mine = Array.isArray(S.directorPresets) ? S.directorPresets : [];
         if (mine.some((p) => p.name === S.directorPreset))
@@ -24498,19 +22924,14 @@ export function setup(ctx, overrides) {
         set({ directorPresets: mine.concat([{ name, connection: '', connectionName: '', body: now }]), directorPreset: name });
         log('Your own Director prompt was saved as the preset ' + name + '.', '', 'setting');
     }
-    // What was in use before a preset was loaded over it, for Put it back.
+    // For Put it back.
     let presetBefore = null;
     let presetSaid = '';
     let presetWrong = false;
     let presetAt = 0;
-    // The name typed in the box, and the connection picked to load with a
-    // preset, kept while the tab is drawn again. The connection is saved in a
-    // preset by Save as new and Update selected, as Auto Refine's model setup
-    // is.
-    //
-    // Both are filled when the preset picked changes, or the connection saved in
-    // it does, as when the account's settings arrive after the page has loaded.
-    // Left empty then, Update selected took the connection off the preset.
+    // Name and connection boxes, kept across redraws; both refill when the picked
+    // preset or its saved connection changes, such as when account settings
+    // arrive late, or Update selected would drop the connection.
     let presetTyped = '';
     let presetConn = '';
     let presetFor = null;
@@ -24550,14 +22971,13 @@ export function setup(ctx, overrides) {
                     words = 'The connection list could not be read, so Which connection was left as it is.';
             }
             set(next);
-            // Loaded again, the preset's own connection comes back to its box.
             presetFor = null;
             presetSay(words, !!words);
             log(p ? 'Loaded the Director preset ' + p.name + '.' : 'Loaded ' + BUILT_IN_NAME + ', the built-in Director prompt.', '', 'setting');
             redraw();
         };
-        // Under a heading each, as Auto Retry's preset lists are, so the
-        // built-in prompt is never taken for one of yours.
+        // Headings, as in Auto Retry, so the built-in is not taken for one of
+        // yours.
         const opts = (picked ? [] : [{ id: '', label: 'None picked' }]).concat([{ id: BUILT_IN_PRESET, label: BUILT_IN_NAME, group: 'Comes with it' }], mine.map((p) => ({ id: p.name, label: p.name, group: 'Yours' })));
         c.appendChild(select('Preset', opts, picked, (v) => { if (v)
             load(v); }, 'Picking one loads it. Put it back undoes the load.'));
@@ -24565,9 +22985,7 @@ export function setup(ctx, overrides) {
         nameBox.value = presetTyped;
         nameBox.addEventListener('input', () => (presetTyped = nameBox.value));
         c.appendChild(nameBox);
-        // The connection to load with it, under the name.
         const list = llmConnections || [];
-        // Grouped by provider, as under Which connection.
         const copts = [{ id: '', label: 'None' }].concat(list.map((x) => ({ id: x.id, label: x.name + (x.model ? ' (' + x.model + ')' : ''), group: x.provider ? providerName(x.provider) : undefined })));
         if (presetConn && !list.some((x) => x.id === presetConn))
             copts.push({ id: presetConn, label: ((own && own.connectionName) || 'A connection') + ' (gone)' });
@@ -24580,8 +22998,6 @@ export function setup(ctx, overrides) {
             const x = list.find((y) => y.id === id);
             return x ? x.name || x.model || '' : (own && own.connection === id && own.connectionName) || '';
         };
-        // Changed since it was loaded: say how to keep it. Painted again as the
-        // prompt, notes or questions change, and it comes and goes smoothly.
         const drift = noticeArea();
         drift.box.setAttribute('data-af-presetdrift', '');
         presetDriftPaint = () => {
@@ -24673,7 +23089,7 @@ export function setup(ctx, overrides) {
             else {
                 const drifted = !sameBody(own.body, directorBodyNow());
                 set({ directorPresets: mine.map((x) => (x.name === own.name ? Object.assign({}, x, { name: n }) : x)), directorPreset: n });
-                // A connection picked and not saved yet stays in its box.
+                // An unsaved connection pick stays in its box.
                 presetFor = JSON.stringify([n, own.connection]);
                 presetSay(drifted ? 'Renamed. Only the name changed, so your changes are not saved in it yet.' : 'Renamed.');
             }
@@ -24698,8 +23114,6 @@ export function setup(ctx, overrides) {
     let keyText = '';
     let fsKeyText = '';
     const keyWrong = { eleven: false, freesound: false };
-    // A saved key that could not be read is said on its card, in place of
-    // "No key is saved".
     function keyNotes(r) {
         if (r && typeof r.keyNote === 'string' && r.keyNote) {
             keyText = r.keyNote;
@@ -24710,8 +23124,7 @@ export function setup(ctx, overrides) {
             keyWrong.freesound = true;
         }
     }
-    // A key card for one of the two places a new sound comes from. The key is
-    // saved and tested in the backend, and never comes back to the panel.
+    // The key is saved and tested in the backend and never returns to the panel.
     function keyCard(which) {
         const fs = which === 'freesound';
         const service = fs ? 'Freesound' : 'ElevenLabs';
@@ -24732,8 +23145,6 @@ export function setup(ctx, overrides) {
         k.appendChild(kf);
         const kst = el('<p class="af-status"></p>');
         const said = fs ? fsKeyText : keyText;
-        // What a test or a save said goes at the next press or edit in the card,
-        // and the line then says whether a key is saved.
         const keyHow = {
             area: k,
             rest: () => {
@@ -24770,8 +23181,7 @@ export function setup(ctx, overrides) {
                 kin.placeholder = has() ? 'A key is saved' : 'Paste your ' + service + ' key';
                 forget.disabled = !has();
                 testB.disabled = !has();
-                // A key test says how it went in a Lumiverse notification too, since
-                // it can take a few seconds and the reader may have moved on.
+                // A key test can take seconds, so also notify.
                 if (msg.type !== 'key_forget' && r && typeof r.ok === 'boolean')
                     notify(r.ok ? 'success' : 'warning', r.ok ? 'Your ' + service + ' key works.' : 'The ' + service + ' key did not work: ' + ((r && r.text) || ''));
             }
@@ -24885,8 +23295,7 @@ export function setup(ctx, overrides) {
         search.value = soundFilter;
         urow.appendChild(search);
         lib.appendChild(urow);
-        // A sound by link: the browser plays it from that address, so a big
-        // file costs nothing to keep.
+        // The browser plays it from the address, so nothing is stored.
         const linkRow = el('<div class="af-col" data-af-link data-af-row="soundLink"></div>');
         const lid = rid('ln');
         linkRow.appendChild(labelRow('Add a sound by link', 'A link to an MP3, WAV or OGG file, starting with https://. It is played from that address. Name it so the Director’s descriptions can find it.', lid));
@@ -24957,17 +23366,12 @@ export function setup(ctx, overrides) {
         const again = r.querySelector('[data-again]');
         if (again)
             again.addEventListener('click', () => soundAgain(s.name, s.id, s.source === 'found'));
-        // A sound with a mood is a music track for that mood, never a sound
-        // effect.
-        // '#loop' marks a background sound for a scene, played under it on a
-        // loop. A mood id never holds "#".
+        // A sound with a mood is that mood's music, not an effect. '#loop' marks a
+        // looping background sound; a mood id never holds "#".
         const moodOpts = [{ id: '', label: 'Not music, a sound effect' }, { id: '#loop', label: 'Not music, a background sound' }].concat(sceneMoodsNow().map((m) => ({ id: m.id, label: m.name })));
-        // A track marked with a mood since deleted stays marked, and is not
-        // played as a sound effect, until another is picked.
+        // A track with a deleted mood stays marked, and is not played as an effect.
         if (s.mood && !moodOpts.some((o) => o.id === s.mood))
             moodOpts.push({ id: s.mood, label: 'A deleted mood' });
-        // A change that was not saved is said in the Log and a warning, and
-        // the row shows what is still saved.
         const notSaved = (why, putBack) => {
             log(why, 'bad');
             notify('warning', why);
@@ -25027,8 +23431,8 @@ export function setup(ctx, overrides) {
         r.querySelector('.af-danger').addEventListener('click', async () => {
             if (!(await askSure('Delete this sound', '“' + s.name + '” is deleted from your library. ' + (s.source === 'upload' ? 'Upload it again to get it back.' : s.source === 'link' ? 'Add the link again to get it back.' : s.source === 'found' ? 'If it is needed again, Freesound is searched again.' : 'If it is needed again, a new one is made, which costs ElevenLabs credits.'), 'Delete', true)))
                 return;
-            // It leaves first, since the new list arrives with the answer and is
-            // drawn at once. If the delete fails, the list is drawn again with it.
+            // It leaves first, since the answer redraws the list at once; a failed
+            // delete redraws it back.
             await leave(r);
             try {
                 const res = await rpc({ type: 'sound_delete', id: s.id }, 15000);
@@ -25046,28 +23450,19 @@ export function setup(ctx, overrides) {
         return r;
     }
     // ---------- Studio ----------
-    // Keeping a performance: which parts go in, the audio, a video with every
-    // choice of how it looks, and words to hide. A preview draws the video
-    // with the choices made, and can be played.
     let studioRefs = null;
-    // What the preview draws: the last performance, or a made-up line when
-    // there is none.
-    // example is true while the preview shows the example clip, which has no
-    // sound and no performance behind it.
+    // The preview's content; example is true for the example clip, which has no
+    // sound or performance.
     let studioView = { sh: null, mix: null, parts: [], st: null, title: '', total: 0, length: 0, at: 0 };
-    // Whether the example is picked while a performance is there, by the
-    // reader or by the Studio's tour while it is open.
+    // Whether the example is picked over a real performance, by the reader or the
+    // tour.
     let studioExample = false;
-    // After the lessons, the performance comes back at the place it was shown
-    // at.
+    // Where the performance returns to after the lessons.
     let tourBack = null;
     let studioAsk = 0;
     let previewRun = null;
-    // Repaints the trim's line, while the Trim fold is open.
     let trimSaid = () => { };
-    // Draws Which parts go in again, while it is open.
     let studioPartsRefill = () => { };
-    // Draws the Scenes fold again, while it is on screen.
     let scenesRefill = null;
     function stopPreview() {
         const r = previewRun;
@@ -25076,17 +23471,11 @@ export function setup(ctx, overrides) {
             r.stop();
     }
     disposers.push(() => stopPreview());
-    // A made-up line, said by someone in the cast with a picture where there is
-    // one, so the picture and name choices can be seen before anything plays.
     // ---- the example clip ----
-    // A short silent clip, so the look can be seen and changed with nothing
-    // played. Two made-up people take turns, so Two speakers on screen shows,
-    // one line has a voice tag, so a mood picture can show, and a sound
-    // caption, narration and two scenes come in between. The people's
-    // pictures are drawn here, so the example never borrows a picture from
-    // the cast: a clearly darker tint of their kind's color with a light
-    // initial, so the ring, in the full kind's color, stands out around it,
-    // and a less dark tint for a mood.
+    // A silent made-up clip that shows the look before anything plays: two
+    // speakers, a voice tag, a sound caption, narration and two scenes. Its
+    // pictures are drawn here, never taken from the cast: a darker tint with a
+    // light initial, so the ring stands out, and a lighter tint for a mood.
     const EXAMPLE_PEOPLE = { a: { name: 'Juniper', kind: 'character' }, b: { name: 'Ansel', kind: 'npc' }, c: { name: 'Bram', kind: 'persona' } };
     const examplePics = new Map();
     function examplePicture(kind, initial, light) {
@@ -25115,12 +23504,10 @@ export function setup(ctx, overrides) {
     }
     function exampleClip() {
         const list = hiddenList();
-        // With words to hide, one of them is in the first line, so its cover
-        // shows from the start.
+        // One hidden word goes in the first line, so its cover shows from the
+        // start.
         const hide = list.length && list[0].length ? ' ' + list[0].join(' ') : '';
-        // Every kind of change happens once: narration to a caption, caption to
-        // caption, caption to line, the same person twice, one person to two,
-        // two to two, two to one when a third speaks, and a new scene.
+        // Covers every kind of change once.
         const lines = [
             { who: 'n', text: 'Rain tapped on the window of the little shop' + hide + '.', len: 2.6 },
             { who: 's', text: 'thunder rolling', len: 1.4 },
@@ -25137,7 +23524,7 @@ export function setup(ctx, overrides) {
         let at = 0;
         lines.forEach((l, k) => {
             const words = l.text.split(/\s+/).filter(Boolean);
-            // Each word is said a little after the last, so the words effects show.
+            // Spaces the words so word effects show.
             const step = (l.len - 0.6) / Math.max(1, words.length);
             const times = words.map((_, n) => Math.round((0.2 + n * step) * 100) / 100);
             if (l.who === 's') {
@@ -25156,16 +23543,13 @@ export function setup(ctx, overrides) {
             }
             at += l.len;
         });
-        // A second scene, a calm morning in the shop. It takes a background the
-        // same way a real scene does: one whose Use it for matches it, or else
-        // the one for every other scene.
+        // A second scene, matched to a background as a real one would be.
         const morning = parts.find((p) => p.k === 8);
         const scenes = [{ t: 0, id: sceneBack('the lantern shop at night', '') }, { t: morning.start, id: sceneBack('the lantern shop in the morning', 'calm') }];
         const title = S.videoTitleOn === false ? '' : String(S.videoTitleText || '').trim() || 'The Lantern Shop';
         return { parts, title, total: at, scenes };
     }
-    // Builds what the preview draws. `sound` is true when a choice changed the
-    // audio, such as a part left out, so the mix is made again too.
+    // sound is true when a choice changed the audio, so the mix is rebuilt.
     async function studioBuild(sound) {
         const ask = ++studioAsk;
         stopPreview();
@@ -25183,18 +23567,17 @@ export function setup(ctx, overrides) {
         }
         if (ask !== studioAsk)
             return;
-        // A performance the browser could not read is said, rather than the
-        // example shown with nothing said.
+        // An unreadable performance is reported, not silently replaced by the
+        // example.
         if (sh && !mix && !studioExample)
             keepWrong(partsLeftOut(sh).size ? 'Every part is left out, so the example is shown.' : 'Your performance could not be read by this browser, so the example is shown.');
-        // The example clip, with no performance, or when it is picked.
         if (!sh || !mix || studioExample) {
             const ex = exampleClip();
             const st = await videoStage(ex.parts, null, previewBack, ex.scenes, previewScale());
             if (ask !== studioAsk)
                 return;
             const length = titleSecs(ex.title) + ex.total + Math.min(5, Math.max(0, numOr(S.videoFadeOut, 1.5)));
-            // The same moment in the clip, so a change is seen where it was made.
+            // Keep the same moment, so a change is seen where made.
             const at = studioView.example ? Math.min(studioView.at, length) : titleSecs(ex.title) + 0.8;
             studioView = { sh: null, mix: null, parts: ex.parts, st, title: ex.title, total: ex.total, length, at, example: true };
             paintPreview();
@@ -25212,8 +23595,8 @@ export function setup(ctx, overrides) {
             return;
         const intro = titleSecs(title);
         const length = intro + total + Math.min(5, Math.max(0, numOr(S.videoFadeOut, 1.5)));
-        // The preview stays where it was for the same performance, and starts
-        // just after the title for a new one or after a trim.
+        // Keep the position for the same performance; a new one or a trim starts
+        // just after the title.
         const at = Math.min(back && back.sh === sh ? back.at : studioView.sh === sh && studioView.at > 0 ? studioView.at : intro + 0.8, length);
         studioView = { sh, mix, parts, st, title, total, length, at };
         paintPreview();
@@ -25223,12 +23606,9 @@ export function setup(ctx, overrides) {
         trimSaid();
     }
     // ---- Full screen ----
-    // The preview fills the page, for watching it with nothing else in view.
-    // The same canvas moves into a layer over the whole page, with its own
-    // Back one part, Play, Next part and Stop buttons, bar and close button,
-    // and moves back on close. The layer
-    // fades in and out. The browser's own full screen is not asked for: a
-    // phone switches to it in one step, which shows as a cut to black.
+    // The same canvas moves into a layer over the page and back on close. The
+    // browser's full screen is not used, since a phone switches in one step
+    // through black.
     let theater = null;
     function fitTheater() {
         const t = theater;
@@ -25247,8 +23627,7 @@ export function setup(ctx, overrides) {
         if (theater || !r || !r.canvas.parentNode)
             return;
         const canvas = r.canvas;
-        // A box of the same size holds the preview's place, so the page does
-        // not get shorter and scroll somewhere else while it is away.
+        // Holds the preview's place so the page does not shrink and scroll.
         const slot = document.createElement('div');
         slot.setAttribute('aria-hidden', 'true');
         slot.style.height = canvas.offsetHeight + 'px';
@@ -25264,8 +23643,6 @@ export function setup(ctx, overrides) {
             '</div>');
         root.querySelector('.af-th-stage').appendChild(canvas);
         const play = root.querySelector('[data-th="play"]');
-        // Back one part, Next part and Stop, either side of Play, the same as
-        // in the Studio.
         const tr = trButtons('af-th-btn', 'data-th');
         play.before(tr[0]);
         play.after(tr[1], tr[2]);
@@ -25278,9 +23655,8 @@ export function setup(ctx, overrides) {
             paintPreview();
             paintStudio();
         });
-        // Keys pressed in full screen: Escape closes it, and Space and F act
-        // as in the Studio. Read on its own root, so no key outside it is
-        // taken.
+        // Escape closes; Space and F act as in the Studio. Bound to its own root,
+        // so no outside key is taken.
         const onKey = (e) => {
             if (e.defaultPrevented || e.isComposing)
                 return;
@@ -25308,7 +23684,7 @@ export function setup(ctx, overrides) {
                 e.stopPropagation();
             }
         };
-        // Fitted once a frame at most while the window changes size.
+        // At most once a frame.
         let fitAsked = 0;
         const onResize = () => {
             if (!fitAsked)
@@ -25334,7 +23710,7 @@ export function setup(ctx, overrides) {
             },
         };
         paintStudio();
-        // Fitted once, then faded in at that size, so nothing moves under it.
+        // Fit before fading in, so nothing moves.
         fitTheater();
         const t = theater;
         requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -25346,8 +23722,6 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // The layer fades out, then the preview goes back into the box that held
-    // its place.
     function closeTheater(now) {
         const t = theater;
         if (!t)
@@ -25371,17 +23745,14 @@ export function setup(ctx, overrides) {
         t.root.removeAttribute('data-af-open');
         setTimeout(back, 230);
     }
-    // Teardown takes the layer away at once, with no fade left running.
+    // Teardown removes it at once, with no fade.
     disposers.push(() => closeTheater(true));
-    // The list of backgrounds: which one the boxes below change, its name,
-    // which scenes it is for, and adding, copying and deleting one. redraw
-    // builds the Background fold again for the one picked.
+    // redraw rebuilds the Background fold for the one picked.
     function backManager(redraw) {
         const wrap = el('<div class="af-col" data-af-row="backList"></div>');
         const list = backList();
         const bk = backNow();
-        // fresh is set after something is added, copied or deleted: the boxes for the
-        // background now picked fade in where the last one's were.
+        // fresh is set after add, copy or delete, so the new boxes fade in.
         const after = (fresh) => {
             designSel = '';
             previewBack = backNow().id;
@@ -25431,9 +23802,9 @@ export function setup(ctx, overrides) {
             nb.id = fresh();
             nb.name = (bk.name + ' copy').slice(0, 40);
             list.splice(list.indexOf(bk) + 1, 0, nb);
-            // Saved first, so the copy is in the list when its picture is kept.
+            // Saved first, so the copy is listed when its picture is kept.
             set({ videoBacks: list.slice() });
-            // A picture is a file of its own, so the copy gets a file of its own.
+            // The copy gets its own picture file.
             if (bk.kind === 'picture') {
                 await loadVideoBg(bk.id).catch(() => { });
                 const pic = videoBgs.get(bk.id) || '';
@@ -25469,11 +23840,11 @@ export function setup(ctx, overrides) {
                 patch.videoBackPick = list[0].id;
             backEditId = '';
             set(patch);
-            // In the Studio, its picture is kept until the Studio closes, so Undo
-            // can bring it back. The save after that deletes it.
+            // In the Studio the picture is kept until close, so Undo works; the next
+            // save deletes it.
             if (ws)
                 return after(true);
-            // Its picture file goes with it, whatever kind it was last set to.
+            // Its picture file goes too, whatever kind it is now.
             let r = null;
             try {
                 r = await rpc({ type: 'video_bg_put', id: bk.id, picture: '' }, 15000);
@@ -25492,7 +23863,6 @@ export function setup(ctx, overrides) {
         tools.appendChild(del);
         wrap.appendChild(tools);
         wrap.appendChild(said);
-        // The name, as it is shown in the lists.
         const nameId = rid('bn');
         const nameRow = el('<div class="af-col" data-af-row="backName"></div>');
         nameRow.appendChild(labelRow('Name', 'Shown in the lists of backgrounds.', nameId));
@@ -25580,7 +23950,7 @@ export function setup(ctx, overrides) {
                     set({ videoBackPick: bk.id });
                 else {
                     bk.use = v === 'hand' ? 'hand' : 'match';
-                    // One background is always the one for every other scene.
+                    // One background is always the default.
                     if (bk.id === backDefault().id)
                         set({ videoBacks: list.slice(), videoBackPick: list.find((x) => x.id !== bk.id).id });
                     else
@@ -25680,8 +24050,8 @@ export function setup(ctx, overrides) {
         wrap.appendChild(sub);
         return wrap;
     }
-    // A fill kept in three settings, such as videoWordFill, videoWordStops
-    // and videoWordDir.
+    // A fill in three settings, such as videoWordFill, videoWordStops and
+    // videoWordDir.
     const settingFill = (which) => ({
         kind: () => String(S['video' + which + 'Fill'] || 'solid'),
         setKind: (v) => set({ ['video' + which + 'Fill']: v }),
@@ -25694,8 +24064,6 @@ export function setup(ctx, overrides) {
         dir: () => String(S['video' + which + 'Dir'] || 'down'),
         setDir: (v) => set({ ['video' + which + 'Dir']: v }),
     });
-    // A shadow's switch, with its color and the three sliders under it, set
-    // by eye on the preview.
     function shadowRows(which, label, onChange) {
         const k = 'video' + which + 'Shadow';
         const bye = (row) => {
@@ -25718,12 +24086,10 @@ export function setup(ctx, overrides) {
             }, '2 by default.')),
         ]);
     }
-    // A font choice for the video: the built-in fonts, then your own, with a
-    // way to add one and to take the picked one out. sameOk adds The same as
-    // the words, for the names.
+    // sameOk adds The same as the words, for names.
     const fontPickers = new Set();
-    // bind, when given, reads and writes the choice somewhere other than the
-    // setting named key, such as a watermark. key then only names the row.
+    // bind reads and writes somewhere other than setting key, such as a
+    // watermark; key then only names the row.
     function fontPicker(key, label, help, sameOk, onChange, bind) {
         const read = () => (bind ? bind.get() : S[key]);
         const write = (v) => (bind ? bind.set(v) : set({ [key]: v }));
@@ -25740,7 +24106,6 @@ export function setup(ctx, overrides) {
         const tools = el('<div class="af-row"></div>');
         const said = el('<p class="af-status" role="status"></p>');
         const upload = button('Add a font', async () => {
-            // Whether the words in the font were shown when Add a font was pressed.
             const hid = sample.hidden;
             let files = [];
             try {
@@ -25786,8 +24151,7 @@ export function setup(ctx, overrides) {
                 f2();
             setSaid('Added ' + ((r.font && r.font.name) || 'the font') + '. The words above are drawn in it.', false, 'brief');
             onChange();
-            // The words in the new font come in: their space opens when they were
-            // not shown, and they fade in where they are when they were.
+            // Open its space if hidden, else fade in place.
             arrive(sample, !hid);
         });
         upload.setAttribute('data-af-font-add', key);
@@ -25818,7 +24182,7 @@ export function setup(ctx, overrides) {
                 patch.videoNameFont = '';
             if (String(S.videoBylineFont) === 'own:' + id)
                 patch.videoBylineFont = '';
-            // A watermark in it goes back to the words' font.
+            // A watermark using it goes back to the words' font.
             const marks = marksNow();
             if (marks.some((m) => m.font === 'own:' + id))
                 patch.videoMarks = marks.map((m) => (m.font === 'own:' + id ? { ...m, font: '' } : m));
@@ -25833,13 +24197,12 @@ export function setup(ctx, overrides) {
         tools.appendChild(drop);
         wrap.appendChild(tools);
         wrap.appendChild(hint('A TTF, OTF, WOFF or WOFF2 file, up to 3 MB: one you own, or a free one whose license lets you post videos with it. <a href="https://github.com/starlitcode/Lumiverse-Auto-Foley/blob/stable/docs/studio.md#your-own-fonts" target="_blank" rel="noopener">More on fonts</a>.'));
-        // A few words in the font picked, so a font that loaded can be seen.
+        // Shows that the picked font loaded.
         const sample = el('<p class="af-fontsample" data-af-fontsample hidden></p>');
         sample.textContent = 'Wren packed the lantern and left at dawn.';
         wrap.appendChild(sample);
         wrap.appendChild(said);
-        // how is brief for a short word that something was done, and busy for
-        // a line that stays while the work runs.
+        // how: brief for a done note, busy while work runs.
         function setSaid(text, bad, how) {
             if (text || bad)
                 said.dataset.kind = bad ? 'bad' : '';
@@ -25891,10 +24254,8 @@ export function setup(ctx, overrides) {
         return wrap;
     }
     // ---- a design of your own ----
-    // Shapes that stay put, drawn as the background. Each is picked in the
-    // list, changed in the boxes under it, or dragged on the preview: the
-    // shape itself moves it, the dot at its corner changes its size, and the
-    // dot above it turns it.
+    // Fixed shapes drawn as the background. On the preview, drag a shape to move
+    // it, its corner dot to size it, and the dot above to turn it.
     const SHAPE_KINDS = [
         { id: 'rect', label: 'Rectangle' },
         { id: 'round', label: 'Rounded rectangle' },
@@ -25969,14 +24330,11 @@ export function setup(ctx, overrides) {
         { id: 'torii', label: 'Torii gate' },
         { id: 'wolf', label: 'Howling wolf' },
     ];
-    // Whether the Background is set to a design while the Studio is drawn, so
-    // presses on the preview change shapes.
     let designing = false;
     let designSel = '';
     let designRefs = null;
-    // What the preview's handles move: the shapes of a design, or the
-    // stickers while Stickers is open. Both have the same place, size and
-    // turn, so one editor moves both.
+    // The preview handles move design shapes, or stickers while Stickers is open;
+    // both share one editor.
     let editKind = 'shapes';
     function shapesNow() {
         if (editKind === 'stickers')
@@ -25992,8 +24350,7 @@ export function setup(ctx, overrides) {
         const words = sh.kind === 'text' && String(sh.text || '').trim() ? ': ' + String(sh.text).trim().slice(0, 24) : '';
         return n + 1 + '. ' + kind + words + (sh.lock ? ', locked' : '');
     };
-    // The background drawn again with the shapes as they are now, then the
-    // preview. Once a frame at most, since a drag moves many times a frame.
+    // At most once a frame, since drags move many times a frame.
     let designFrame = 0;
     function redrawDesign() {
         if (designFrame)
@@ -26015,8 +24372,7 @@ export function setup(ctx, overrides) {
             cancelAnimationFrame(designFrame);
         designFrame = 0;
     });
-    // Saved a moment after the last change, so typing a number or dragging
-    // is one save.
+    // Debounced, so a drag or typing saves once.
     let designSave = null;
     function saveDesignSoon(now) {
         if (designSave)
@@ -26047,8 +24403,7 @@ export function setup(ctx, overrides) {
             catch (_) { }
         }
     });
-    // The width and the height each kind is added with, in pixels of a
-    // 1080-pixel frame. Back to its own shape puts these back.
+    // Width and height each kind is added with, in pixels of a 1080px frame.
     const SHAPE_SIZE = { rect: [520, 300], round: [520, 300], ellipse: [360, 360], tri: [420, 360], line: [640, 14], text: [760, 120], heart: [340, 320], star: [360, 360], poly: [360, 360], diamond: [300, 380], arrow: [480, 220], bubble: [520, 340], ring: [360, 360], moon: [300, 300], cloud: [520, 300], sparkle: [260, 260], cat: [300, 300], dog: [320, 300], bunny: [280, 340], paw: [240, 240], bone: [300, 120], fish: [300, 180], carrot: [160, 320], bat: [420, 220], rose: [260, 260], checker: [900, 80], broken: [320, 300], stripes: [900, 120], snowflake: [260, 260], ornament: [220, 260], holly: [300, 200], pumpkin: [300, 260], ghost: [240, 300], leaf: [220, 280], firework: [320, 320], lantern: [220, 300], diya: [300, 200], menorah: [420, 300], shamrock: [240, 280], egg: [200, 260], flower: [260, 260], balloon: [200, 300], cake: [300, 280], gift: [260, 260], confetti: [360, 360], note: [240, 260], disco: [260, 260], mic: [160, 320], mask: [320, 180], mushroom: [240, 240], butterfly: [300, 240], bow: [320, 200], book: [300, 240], candle: [120, 300], palm: [300, 420], umbrella: [340, 300], shell: [220, 200], waves: [1200, 200], column: [160, 700], laurel: [300, 300], castle: [520, 360], fan: [420, 220], planet: [360, 280], skyline: [1400, 360], gear: [260, 260], flame: [200, 300], horns: [360, 240], eyes: [300, 120], claws: [300, 360], katana: [600, 120], torii: [420, 360], wolf: [280, 320] };
     function newShape(kind) {
         const n = shapesNow().length;
@@ -26072,8 +24427,6 @@ export function setup(ctx, overrides) {
     function buildDesigner(box) {
         box.appendChild(el('<p class="af-note">Add shapes, then drag them on the preview. The dot at a corner changes the size. The dot above turns it.</p>'));
         let addKind = 'rect';
-        // The shapes as a grid of small pictures with their names. A press
-        // picks the one Add the shape adds.
         const pickRow = el('<div class="af-col" data-af-row="shapeKind"></div>');
         pickRow.appendChild(labelRow('Shape to add', 'Press one, then Add the shape.'));
         const kinds = el('<div class="af-shape-kinds" role="group" aria-label="Shape to add"></div>');
@@ -26143,9 +24496,8 @@ export function setup(ctx, overrides) {
         designRefs = { list, editor, said, add, paste };
         drawDesign();
     }
-    // A list and the boxes under it are drawn again after each change. A
-    // button that had the keyboard gets it back in the new drawing, or the
-    // workspace gets it, so the keys go on working after a press.
+    // Keeps keyboard focus across the redraw, or moves it to the workspace, so
+    // keys keep working.
     function holdFocus(boxes, redraw) {
         const a = document.activeElement;
         const inside = !!a && boxes.some((b) => b.contains(a));
@@ -26169,7 +24521,6 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // The list of shapes, and the boxes for the one picked.
     function drawDesign() {
         if (editKind === 'stickers')
             return drawStickerEditor();
@@ -26251,7 +24602,6 @@ export function setup(ctx, overrides) {
         clear.setAttribute('data-af-byeye', '');
         clear.setAttribute('data-af-shape-clear', '');
         r.editor.appendChild(clear);
-        // What only some shapes have.
         const own = (label, key, dflt, min, max, help) => {
             const row = numberRow(label, numOr(sh[key], dflt), min, max, 1, (v) => {
                 sh[key] = v;
@@ -26384,26 +24734,20 @@ export function setup(ctx, overrides) {
         r.editor.appendChild(toggle('Snap while moving', 'On by default. A shape snaps to the middle, the edges, the thirds and other shapes, with a thin line. Hold Alt, or Option on a Mac, to move it freely.', 'studioSnap'));
         r.editor.appendChild(keepShapeRow());
     }
-    // What the buttons under a picked shape do, and the keys that do the
-    // same. Each gives back whether it acted.
-    // A locked shape, or every shape while Lock all is on, cannot be moved,
-    // sized, turned, nudged or deleted. It can still be picked.
+    // Buttons and keys for a picked shape; each returns whether it acted. A
+    // locked shape, or all under Lock all, can be picked but not changed or
+    // deleted.
     const shapeLocked = (sh) => !!sh && (!!sh.lock || !!S.studioLockAll);
-    // Said on the line under the preview when a locked shape or sticker is
-    // moved, sized, turned or put back, once for each try.
+    // Once per try.
     function lockedSay(what) {
         keepWrong(S.studioLockAll ? 'Lock all is on. Turn it off to move shapes and stickers.' : 'This ' + (editKind === 'stickers' ? 'sticker' : 'shape') + ' is locked. Unlock it to ' + what + '.');
     }
-    // A key's name in a button's hover text, with a mouse, while the keys
-    // are on.
     function keyedTitle(b, keys) {
         if (S.studioKeys === false || !keys)
             return;
         if (fromMouse())
             b.title = b.textContent + ' (' + keys + ')';
     }
-    // The buttons under a picked shape or sticker: copies, then its place
-    // among the others, front to back.
     function itemActs(box, attr, list, it) {
         const at = list.indexOf(it);
         const row = (acts) => {
@@ -26423,8 +24767,8 @@ export function setup(ctx, overrides) {
             ['Cut', 'cut', MOD + '+X', false],
             ['Delete', 'delete', 'Delete', false],
         ]);
-        // Cmd, Shift and a bracket change the browser's tab on a Mac, so
-        // there the front and the back have no key.
+        // Cmd+Shift+bracket switches browser tabs on a Mac, so front and back have
+        // no key there.
         row([
             ['Bring forward', 'forward', MOD + '+]', at === list.length - 1],
             ['Send back', 'back', MOD + '+[', at === 0],
@@ -26432,16 +24776,15 @@ export function setup(ctx, overrides) {
             ['Send to back', 'bottom', IS_MAC ? '' : MOD + '+Shift+[', at === 0],
         ]);
     }
-    // A shape or sticker copied or cut, kept while Lumiverse stays open, so
-    // it can be pasted into another design or after the Studio is closed. A
-    // sticker keeps its picture, since a cut one's file is taken out of the
-    // account. n counts the pastes, and each lands a little further along.
+    // Copy or cut buffer, kept while Lumiverse stays open. A sticker keeps its
+    // picture, since a cut one's file is removed. Each paste lands a little
+    // further on.
     let itemClip = null;
     disposers.push(() => {
         itemClip = null;
     });
     const clipFits = () => !!itemClip && itemClip.kind === (editKind === 'stickers' ? 'sticker' : 'shape');
-    // Paste, beside Add, is on while what was copied fits the list open.
+    // On when what was copied fits the open list.
     function paintPaste() {
         const sr = stickerRefs;
         const dr = designRefs;
@@ -26451,9 +24794,7 @@ export function setup(ctx, overrides) {
         if (dr)
             dr.paste.disabled = kind !== 'shape';
     }
-    // A shape or a sticker just added or copied comes into the list, and the
-    // boxes for it open under the list when none were open, the way a delete
-    // takes both out.
+    // Brings the new item into the list and opens its boxes if none were open.
     function pickArrive() {
         const refs = editKind === 'stickers' ? stickerRefs : designRefs;
         const had = !!(refs && refs.editor.childElementCount);
@@ -26466,14 +24807,12 @@ export function setup(ctx, overrides) {
                 arrive(now.editor);
         };
     }
-    // Back to its own shape, beside the Center buttons.
     function resetButton(attr, locked) {
         const b = button('Back to its own shape', () => shapeAct('reset'));
         b.setAttribute(attr, 'reset');
         b.disabled = locked;
         return b;
     }
-    // Keep the shape while sizing, under Snap while moving.
     const keepShapeRow = () => toggle('Keep the shape while sizing', 'On by default. The corner dot changes the width and the height together. Off, or with Shift held, it stretches.', 'studioKeepShape');
     function shapeAct(what) {
         if (what === 'paste')
@@ -26491,9 +24830,8 @@ export function setup(ctx, overrides) {
                 lockedSay('change it');
                 return true;
             }
-            // A change still waiting to be saved is saved first, and the next
-            // change starts an Undo step of its own, so Undo takes back only
-            // this.
+            // Save any pending change first and start a new Undo step, so Undo takes
+            // back only this.
             if (designSave)
                 saveDesignSoon(true);
             const last = undoStack[undoStack.length - 1];
@@ -26565,9 +24903,8 @@ export function setup(ctx, overrides) {
         redrawDesign();
         return true;
     }
-    // Copy keeps the shape or sticker. Cut keeps it and takes it out of the
-    // list, with no question, since Paste puts it back. A sticker's picture
-    // is read from the account first, and nothing is cut if it cannot be.
+    // Cut asks nothing, since Paste restores it. A sticker's picture is read
+    // first, and nothing is cut if that fails.
     async function copyItem(it, cut) {
         const sticker = editKind === 'stickers';
         let picture = '';
@@ -26599,9 +24936,8 @@ export function setup(ctx, overrides) {
         }
         paintPaste();
     }
-    // Paste adds what was copied to the list open, in front of the rest and
-    // a little lower and to the right each time, and picks it. A shape goes
-    // into any design, and a sticker into the stickers.
+    // Pastes into the open list, in front and offset a little more each time, and
+    // picks it.
     function pasteItem() {
         const c = itemClip;
         if (!c || !designing || !clipFits())
@@ -26658,8 +24994,6 @@ export function setup(ctx, overrides) {
         return true;
     }
     // ---- the stickers' editor ----
-    // The same handles as the shapes move a sticker on the preview. These are
-    // the list and the boxes for the one picked.
     let stickerRefs = null;
     const stickerName = (k, n) => n + 1 + '. Sticker' + (k.cover ? ', fills the frame' : '') + (k.layer === 'back' ? ', behind the words' : '') + (k.lock ? ', locked' : '');
     const newStickerId = () => {
@@ -26669,8 +25003,8 @@ export function setup(ctx, overrides) {
         while (stickersNow().some((x) => x.id === id));
         return id;
     };
-    // A picture kept for a sticker: its see-through parts stay, at most 1600
-    // pixels on its long side. A GIF is drawn once, so its first frame is kept.
+    // Keeps transparency, at most 1600px on the long side; a GIF keeps its first
+    // frame.
     async function stickerPicture(im) {
         let side = 1600;
         for (let n = 0; n < 4; n++) {
@@ -26682,8 +25016,8 @@ export function setup(ctx, overrides) {
             g.imageSmoothingQuality = 'high';
             g.drawImage(im, 0, 0, cv.width, cv.height);
             let data = cv.toDataURL('image/webp', 0.92);
-            // A browser that cannot write WebP gives a PNG, which keeps the
-            // see-through parts too.
+            // A browser that cannot write WebP gets PNG, which also keeps
+            // transparency.
             if (!/^data:image\/webp/.test(data))
                 data = cv.toDataURL('image/png');
             if (data.length <= 2900000)
@@ -26744,8 +25078,7 @@ export function setup(ctx, overrides) {
         stickerAsked.set(id, Promise.resolve());
         const gif = /gif/i.test(String(f.mimeType || '')) || /\.gif$/i.test(String(f.name || ''));
         say(gif ? 'Added. A GIF does not move in the video: its first frame is used.' : 'Added. Drag it on the preview.');
-        // Its long side is 400 pixels of a 1080-pixel frame, in the shape of the
-        // picture.
+        // Long side 400px of a 1080px frame.
         const long = 400;
         const wide = im.width >= im.height;
         const list = stickersNow();
@@ -26799,8 +25132,7 @@ export function setup(ctx, overrides) {
                 now.splice(i, 1);
             if (designSel === k.id)
                 designSel = '';
-            // The backend takes the picture out once the list is saved, if
-            // nothing else uses it.
+            // The backend deletes the picture after the save if nothing else uses it.
             saveDesignSoon(true);
             drawDesign();
             redrawDesign();
@@ -26994,7 +25326,7 @@ export function setup(ctx, overrides) {
             r.editor.appendChild(centers);
             r.editor.appendChild(hint('Back to its own shape puts back the picture’s own shape at this width, and no turn. Flips stay.'));
         }
-        // When it shows: the same choices as a watermark.
+        // Same choices as a watermark.
         const whenOpts = [
             { id: 'all', label: 'The whole video' },
             { id: 'start', label: 'At the start' },
@@ -27061,8 +25393,8 @@ export function setup(ctx, overrides) {
         if (!k.cover)
             r.editor.appendChild(keepShapeRow());
     }
-    // The preview takes presses for shapes only while a design is shown, and
-    // only then stops a finger on it from scrolling the page.
+    // The preview takes presses, and blocks touch scrolling, only while a design
+    // is shown.
     function paintDesignMode() {
         const r = studioRefs;
         if (!r)
@@ -27072,9 +25404,8 @@ export function setup(ctx, overrides) {
         else
             r.canvas.removeAttribute('data-af-designing');
     }
-    // The outline and the two dots of the picked shape, over the preview.
-    // The lines a shape snapped to in this drag, drawn thin over the
-    // preview only, never in full screen or a saved video.
+    // snapGuides are the lines snapped to in this drag, drawn on the preview
+    // only, never in full screen or saved video.
     let snapGuides = [];
     function drawHandles(g, st, k) {
         const sh = shapeNow();
@@ -27109,8 +25440,7 @@ export function setup(ctx, overrides) {
         g.strokeStyle = 'rgba(255,255,255,0.9)';
         g.strokeRect(-w / 2, -h / 2, w, h);
         g.setLineDash([]);
-        // Locked: a padlock on its top right corner in place of the dots,
-        // upright whatever the turn.
+        // Locked: an upright padlock instead of the dots.
         if (shapeLocked(sh)) {
             g.translate(w / 2, -h / 2);
             g.rotate((-sh.rot * Math.PI) / 180);
@@ -27144,26 +25474,23 @@ export function setup(ctx, overrides) {
         }
         g.restore();
     }
-    // How far above a shape its turn dot is, and how near a press must be to
-    // a dot to take it, in screen pixels. 18 each way is a 36-pixel target.
+    // In screen pixels; 18 each way makes a 36px target.
     const TURN_GAP = 34;
     const DOT_REACH = 18;
-    // The shape or sticker being moved, sized or turned on the preview, by
-    // its id, while the press lasts. Empty the rest of the time.
+    // The id of the item being dragged on the preview, else empty.
     let dragging = '';
-    // Preview pixels to a screen pixel, read when the drag starts, so the
-    // handles are drawn with no layout read while it goes on.
+    // Preview pixels per screen pixel, read at drag start so the drag reads no
+    // layout.
     let dragK = 1;
-    // The preview is drawn in full again, as when a drag ends. Called when
-    // the workspace is drawn again or closed during a drag, whose canvas is
-    // then gone with its last press.
+    // Also called when the workspace is redrawn or closed mid-drag, since its
+    // canvas and last press are gone.
     function dragDone() {
         dragging = '';
         backSplit = null;
         holdBackOn = false;
         snapGuides = [];
     }
-    // A turn in degrees, held from -180 to 180, with 180 kept as 180.
+    // Degrees from -180 to 180, keeping 180 as 180.
     const levelTurn = (deg) => {
         let d = deg % 360;
         if (d > 180)
@@ -27172,12 +25499,10 @@ export function setup(ctx, overrides) {
             d += 360;
         return d;
     };
-    // How far an angle went from one reading to the next, the short way
-    // round, so a turn past 180 goes on to 181 and never jumps back.
+    // The short way round, so a turn past 180 continues instead of jumping back.
     const turnStep = (from, to) => levelTurn(to - from);
-    // The turn a drag or two fingers give: the turn at the start and how far
-    // the pointer has gone round since. It rests on 0, 45, 90, 135 and 180
-    // within 4 degrees while snapping is on.
+    // Start turn plus pointer travel; with snap, rests within 4 degrees of each
+    // multiple of 45.
     function turnOf(start, turned, snap) {
         let deg = levelTurn(start + turned);
         if (snap) {
@@ -27190,15 +25515,14 @@ export function setup(ctx, overrides) {
         const r = Math.round(deg);
         return r === -180 ? 180 : r;
     }
-    // The middle of a shape or sticker, and a point turned into its own
-    // frame, in the preview's pixels.
+    // In preview pixels, in the item's own frame.
     function localOf(sh, x, y, st) {
         const dx = x - sh.x * st.w;
         const dy = y - sh.y * st.h;
         const a = (-(Number(sh.rot) || 0) * Math.PI) / 180;
         return { lx: dx * Math.cos(a) - dy * Math.sin(a), ly: dx * Math.sin(a) + dy * Math.cos(a) };
     }
-    // The front one of a list under a point, with a margin of pad.
+    // The front item under a point, with margin pad.
     function itemAt(list, x, y, st, pad, skip) {
         const u = Math.min(st.w, st.h) / 1080;
         for (let i = list.length - 1; i >= 0; i--) {
@@ -27247,8 +25571,6 @@ export function setup(ctx, overrides) {
         }
         return null;
     }
-    // Opens the part a shape or sticker pressed on the preview belongs to,
-    // with it picked, and brings its row into view in the settings.
     function editFromPreview(it) {
         stopPreview();
         if (it.kind === 'shape') {
@@ -27265,7 +25587,6 @@ export function setup(ctx, overrides) {
         const d = wsDraw;
         const row = d && d.panel.querySelector(it.kind === 'shape' ? '[data-af-shape="' + it.id + '"]' : '[data-af-sticker="' + it.id + '"]');
         if (d && row) {
-            // Screen pixels to the panel's own, with UI Scale on.
             const pr = d.panel.getBoundingClientRect();
             const z = pr.height / Math.max(1, d.panel.offsetHeight) || 1;
             const top = (row.getBoundingClientRect().top - pr.top) / z + d.panel.scrollTop;
@@ -27273,20 +25594,16 @@ export function setup(ctx, overrides) {
         }
     }
     function hookDesign(canvas) {
-        // One finger or the mouse on a shape or sticker. The preview's place
-        // on screen is read once when the press starts, so a move reads no
-        // layout. turned is how far the pointer has gone round the middle
-        // since the press, and was its last angle.
+        // The preview's screen position is read once at press start, so moves read
+        // no layout. turned accumulates travel round the middle.
         let drag = null;
-        // Two fingers on the picked one: their distance sizes it and their
-        // turn turns it, around its middle.
+        // Two fingers: distance sizes, rotation turns, around the middle.
         let pinch = null;
-        // Each finger on the preview, in screen pixels.
+        // In screen pixels.
         const fingers = new Map();
-        // A press that becomes a tap when it is let go where it started: it
-        // opens what it is on, or full screen when it is on nothing.
+        // A press released where it started is a tap: opens what it is on, else
+        // full screen.
         let press = null;
-        // A press on a locked shape or sticker, until it moves or ends.
         let lockTry = null;
         const at = (e, rc) => {
             const k = canvas.width / Math.max(1, rc.width);
@@ -27331,11 +25648,9 @@ export function setup(ctx, overrides) {
             const u = Math.min(st.w, st.h) / 1080;
             const k = canvas.width / Math.max(1, g.rc.width);
             snapGuides = [];
-            // Sized in proportion, so the shape keeps its look.
             const lowH = editKind === 'stickers' ? 4 : 2;
             let f = Math.hypot(q.x - p.x, q.y - p.y) / g.d0;
             f = Math.min(Math.min(4000 / g.w0, 4000 / g.h0), Math.max(Math.max(4 / g.w0, lowH / g.h0), f));
-            // A width that matches another one's, within 12 screen pixels.
             if (snap) {
                 for (const o of shapesNow()) {
                     if (o.id === sh.id)
@@ -27358,7 +25673,6 @@ export function setup(ctx, overrides) {
                 return;
             if (e.pointerType === 'touch')
                 fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-            // A second finger: the picked one is sized and turned by both.
             if (fingers.size >= 2) {
                 press = null;
                 if (pinch || fingers.size > 2 || !designing)
@@ -27387,8 +25701,7 @@ export function setup(ctx, overrides) {
                 return;
             const rc = canvas.getBoundingClientRect();
             const p = at(e, rc);
-            // While no part that edits shapes or stickers is open, a press is
-            // read when it is let go.
+            // With no editing part open, a press is read on release.
             if (!designing) {
                 designHit = false;
                 press = { pid: e.pointerId, x: e.clientX, y: e.clientY, hit: shownItemAt(p.x, p.y, 8 * p.k), drop: false };
@@ -27399,7 +25712,7 @@ export function setup(ctx, overrides) {
             const sel = shapeNow();
             let mode = null;
             let hit = null;
-            // A locked one has no dots, and a press there is on its body.
+            // A locked item has no dots, so a press there is on its body.
             if (sel && !sel.cover && !shapeLocked(sel)) {
                 const { lx, ly } = localOf(sel, p.x, p.y, st);
                 const w = sel.w * u;
@@ -27419,9 +25732,8 @@ export function setup(ctx, overrides) {
             stopPreview();
             designHit = !!(hit && mode);
             if (!hit || !mode) {
-                // On nothing of the part open: a tap there lets go of the one
-                // picked, opens a shape or sticker of the other kind, or opens
-                // full screen.
+                // On nothing in the open part: a tap deselects, opens an item of the
+                // other kind, or opens full screen.
                 press = { pid: e.pointerId, x: e.clientX, y: e.clientY, hit: shownItemAt(p.x, p.y, 8 * p.k, editKind), drop: !!designSel };
                 return;
             }
@@ -27431,8 +25743,7 @@ export function setup(ctx, overrides) {
                 designSel = hit.id;
                 drawDesign();
             }
-            // A locked shape is picked, so it can be unlocked, and never moved.
-            // Once the press moves, the line under the preview says why.
+            // A locked shape can be picked, to unlock it, but not moved.
             if (shapeLocked(hit)) {
                 lockTry = { pid: e.pointerId, x: e.clientX, y: e.clientY };
                 redrawDesign();
@@ -27461,7 +25772,7 @@ export function setup(ctx, overrides) {
                 lockTry = null;
                 lockedSay('move it');
             }
-            // A press that wanders is a drag or a scroll, not a tap.
+            // Movement past this is a drag or scroll, not a tap.
             if (press && press.pid === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10)
                 press = null;
             const st = studioView.st;
@@ -27470,9 +25781,7 @@ export function setup(ctx, overrides) {
                 return;
             const p = at(e, drag.rc);
             const u = Math.min(st.w, st.h) / 1080;
-            // Snapping is on with Snap while moving, and off for a drag with Alt
-            // (Option) held. It reaches 6 screen pixels, so it helps without
-            // holding on.
+            // Off with Alt (Option) held. Reaches 6 screen pixels.
             const snap = S.studioSnap !== false && !e.altKey;
             const reach = 6 * p.k;
             snapGuides = [];
@@ -27484,9 +25793,8 @@ export function setup(ctx, overrides) {
                     const hw = sh.rot ? 0 : (sh.w * u) / 2;
                     const hh = sh.rot ? 0 : (sh.h * u) / 2;
                     const margin = Math.min(st.w, st.h) * 0.05;
-                    // Lines the middle or an edge can rest on: the frame's middle,
-                    // edges, safe margin and thirds, and the other shapes' edges and
-                    // middles.
+                    // Snap lines: frame middle, edges, safe margin, thirds, and other
+                    // shapes.
                     const xs = [st.w / 2, 0, st.w, margin, st.w - margin, st.w / 3, (st.w * 2) / 3];
                     const ys = [st.h / 2, 0, st.h, margin, st.h - margin, st.h / 3, (st.h * 2) / 3];
                     for (const o of others) {
@@ -27519,15 +25827,14 @@ export function setup(ctx, overrides) {
                 sh.y = Math.round(Math.min(1.5, Math.max(-0.5, y / st.h)) * 10000) / 10000;
             }
             else if (drag.mode === 'size' && S.studioKeepShape !== false && !e.shiftKey) {
-                // Width and height change together, from the middle, by how far
-                // the pointer is along the line from the middle to the corner.
+                // Both sides scale together from the middle, by pointer distance along
+                // the middle-to-corner line.
                 const { lx, ly } = localOf(sh, p.x, p.y, st);
                 const cw = (drag.w0 * u) / 2;
                 const ch = (drag.h0 * u) / 2;
                 let f = Math.abs(lx * cw + ly * ch) / Math.max(1e-6, cw * cw + ch * ch);
                 f = Math.min(Math.min(4000 / drag.w0, 4000 / drag.h0), Math.max(Math.max(4 / drag.w0, 2 / drag.h0), f));
-                // The width, or else the height, of another one, and the other
-                // side follows.
+                // Snap to another's width, else height, and the other side follows.
                 if (snap) {
                     for (const o of shapesNow()) {
                         if (o.id === sh.id)
@@ -27548,12 +25855,11 @@ export function setup(ctx, overrides) {
                 sh.h = Math.round(Math.min(4000, Math.max(2, drag.h0 * f)));
             }
             else if (drag.mode === 'size') {
-                // Stretched: Keep the shape while sizing is off, or Shift is held.
+                // Stretched when Keep the shape while sizing is off or Shift is held.
                 const { lx, ly } = localOf(sh, p.x, p.y, st);
                 let w = (2 * Math.abs(lx)) / u;
                 let h = (2 * Math.abs(ly)) / u;
                 if (snap) {
-                    // A size that matches another shape's.
                     for (const o of shapesNow()) {
                         if (o.id === sh.id)
                             continue;
@@ -27571,16 +25877,15 @@ export function setup(ctx, overrides) {
                 sh.h = Math.round(Math.min(4000, Math.max(2, h)));
             }
             else {
-                // Turned by how far the pointer goes round the middle, from the
-                // turn it had, so the press itself never moves it. Each reading
-                // the browser merged into this move is counted, so a fast turn
-                // is followed the right way round.
+                // Turns by pointer travel from the current turn, so the press never
+                // moves it. Coalesced events are counted so a fast turn goes the right
+                // way round.
                 const cx = sh.x * st.w;
                 const cy = sh.y * st.h;
                 const merged = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
                 for (const m of merged.length ? merged : [e]) {
                     const q = at(m, drag.rc);
-                    // Right on the middle, the angle means nothing.
+                    // At the middle the angle means nothing.
                     if (Math.hypot(q.x - cx, q.y - cy) < 2 * q.k)
                         continue;
                     const ang = (Math.atan2(q.y - cy, q.x - cx) * 180) / Math.PI;
@@ -27616,10 +25921,9 @@ export function setup(ctx, overrides) {
             }
             if (!pr || e.type !== 'pointerup' || fingers.size)
                 return;
-            // A tap: on a shape or sticker, its part opens with it picked. On
-            // nothing, it lets go of the one picked, or with none picked opens
-            // full screen. In focus mode it only lets go of the one picked, and
-            // on a phone the tap shows or hides the controls.
+            // A tap opens an item's part; on nothing it deselects, or opens full
+            // screen if none. In focus mode it only deselects, and on a phone toggles
+            // the controls.
             if (pr.hit && !wsFocus)
                 editFromPreview(pr.hit);
             else if (pr.drop) {
@@ -27633,8 +25937,7 @@ export function setup(ctx, overrides) {
         canvas.addEventListener('pointerup', end);
         canvas.addEventListener('pointercancel', end);
     }
-    // How many frames the preview has drawn, so the workspace shows only
-    // once its first frame is there.
+    // Lets the workspace show only after the first frame.
     let previewPaints = 0;
     function paintPreview() {
         const r = studioRefs;
@@ -27652,13 +25955,11 @@ export function setup(ctx, overrides) {
         const g = r.canvas.getContext('2d');
         if (g)
             videoFrame(g, v.at, v.parts, v.total, v.st, v.title);
-        // The picked shape's outline and dots, on the preview only. Never in
-        // full screen, and never in a saved video, which draws its own frames.
+        // Preview only, never full screen or saved video.
         if (g && designing && !previewRun && !(theater && theater.canvas === r.canvas)) {
             drawHandles(g, v.st, dragging ? dragK : r.canvas.width / Math.max(1, r.canvas.getBoundingClientRect().width));
         }
-        // A tab drawn again while full screen is open makes a new canvas, so
-        // the one in the full-screen layer is drawn too.
+        // A redraw makes a new canvas, so draw the full-screen one too.
         if (theater && theater.canvas !== r.canvas) {
             const c = theater.canvas;
             if (c.width !== v.st.w || c.height !== v.st.h) {
@@ -27671,13 +25972,11 @@ export function setup(ctx, overrides) {
                 videoFrame(g2, v.at, v.parts, v.total, v.st, v.title);
         }
     }
-    // The buttons and lines of the Studio, kept in step with what there is.
-    // The performance the Studio was last built for, so a new one played
-    // while the tab is open is picked up once, not on every paint.
+    // The performance the Studio was last built for, so a new one is picked up
+    // once.
     let studioFor;
-    // How many parts it had then, and how often one was replaced. A
-    // performance still playing grows, and each new part heard, or a part
-    // heard again, is added to the preview and the downloads.
+    // Part count and replace count, so a still-growing performance is added to
+    // the preview and downloads.
     let studioForN = '';
     const playedMark = (sh) => (sh ? sh.played.length + ':' + (sh.playedRev || 0) : '');
     function paintStudio() {
@@ -27689,7 +25988,7 @@ export function setup(ctx, overrides) {
         if (now !== studioFor && !videoRun) {
             studioFor = now;
             studioForN = playedMark(now);
-            // Drawn again, since its list of parts belongs to that performance.
+            // Its list of parts belongs to that performance.
             renderWorkspace();
             return;
         }
@@ -27708,12 +26007,9 @@ export function setup(ctx, overrides) {
         const mText = r.make.querySelector('span:last-child') || r.make;
         if (mText.textContent !== mWords)
             mText.textContent = mWords;
-        // While a video waits to go on, this button carries it on.
         const shown = !!v.sh || !!v.example;
         r.play.disabled = goOnNow ? false : !shown || !!videoRun || videoPreparing;
         paintTr(r.tr, !shown || !!videoRun || videoPreparing);
-        // While it plays, the button pauses it, and the next press goes on from
-        // the same place, so it shows the pause symbol.
         const pWords = goOnNow ? 'Go on with the video' : previewRun ? 'Pause the preview' : 'Play the preview';
         const pText = r.play.querySelector('span:last-child') || r.play;
         if (pText.textContent !== pWords) {
@@ -27763,8 +26059,7 @@ export function setup(ctx, overrides) {
         }
         compareWatch();
     }
-    // Plays the example from where the bar is, with no sound, and from the
-    // start again at the end, until it is stopped.
+    // Silent, looping until stopped.
     function playExample() {
         const v = studioView;
         hush('studio');
@@ -27806,7 +26101,6 @@ export function setup(ctx, overrides) {
         raf = requestAnimationFrame(tick);
         paintStudio();
     }
-    // Plays the preview from where the bar is, with its sound.
     function playPreview() {
         const v = studioView;
         if (v.example && v.st)
@@ -27865,8 +26159,7 @@ export function setup(ctx, overrides) {
         };
         const run = { stop: end };
         previewRun = run;
-        // Away from the tab, the preview stops where it is, and Play the preview
-        // goes on from there. A phone may not start its sound again by itself.
+        // Pause when the tab is away; a phone may not restart the sound by itself.
         const away = () => {
             if (document.visibilityState === 'hidden')
                 end();
@@ -27885,8 +26178,7 @@ export function setup(ctx, overrides) {
         };
         tick();
         paintStudio();
-        // A sound the browser holds back ends the preview and says so, rather
-        // than running the picture with no sound.
+        // A blocked sound stops the preview rather than playing silently.
         let resumed = null;
         try {
             resumed = actx.resume();
@@ -27901,8 +26193,7 @@ export function setup(ctx, overrides) {
         });
     }
     // ---- saved looks ----
-    // The settings a look holds: how a video looks, not what it says or who it
-    // names. Names, pictures and notes stay as they are when a look is used.
+    // How a video looks, not what it says or who it names.
     const LOOK_KEYS = [
         'videoShape', 'videoFont', 'videoSize', 'videoInk', 'videoCaptionInk', 'videoWords', 'videoPlace', 'videoQuotes', 'videoPicShape', 'videoPicSize',
         'videoNameColor', 'videoNameFont', 'videoNameSize', 'videoPicRing', 'videoPicRingWidth', 'videoPicMove', 'videoTwo', 'videoMoodPics',
@@ -27915,8 +26206,7 @@ export function setup(ctx, overrides) {
         'videoNameShadow', 'videoNameShadowInk', 'videoNameShadowDark', 'videoNameShadowSoft', 'videoNameShadowFar', 'videoEdges', 'videoEdgeColor', 'videoMove', 'videoMoveSecs',
         'videoAnims', 'videoTitleOn', 'videoFadeIn', 'videoFadeOut', 'videoOpenFrom', 'videoEndTo', 'videoCaptions',
     ];
-    // A look holds one background: the one in use, with its design and
-    // settings. The rest of the list is not part of a look.
+    // Only the background in use is part of a look.
     function lookNow() {
         const out = {};
         for (const k of LOOK_KEYS)
@@ -27924,8 +26214,8 @@ export function setup(ctx, overrides) {
         out.videoBack1 = JSON.parse(JSON.stringify(backDefault()));
         return out;
     }
-    // A look's background. A look saved before looks held one reads its
-    // background from its four settings of their own.
+    // Looks saved before they held one background keep it in four settings of
+    // their own.
     function backOfLook(look) {
         if (look.videoBack1 && typeof look.videoBack1 === 'object')
             return look.videoBack1;
@@ -27937,9 +26227,7 @@ export function setup(ctx, overrides) {
             shapes: [], use: 'match', moods: [], places: [],
         };
     }
-    // The background list with this one in it, in place of the one with the
-    // same id or added at the end, and picked for every scene nothing else is
-    // for. Every other background stays.
+    // Replaces the same id or appends, and picks it as the default. Others stay.
     function withBack(entry) {
         const copy = JSON.parse(JSON.stringify(entry));
         const list = backList().slice();
@@ -27951,9 +26239,7 @@ export function setup(ctx, overrides) {
         return { videoBacks: list, videoBackPick: copy.id };
     }
     const sameBack = (a) => !a || JSON.stringify(backDefault()) === JSON.stringify(a);
-    // The watermarks, each with its own rows, and Add a watermark.
-    // Colors of their own in the video: a color for each kind, and for a
-    // person, used only in videos. The general colors stay as they are.
+    // Kind and person colors used only in videos.
     function videoColorRows(look) {
         const kinds = KIND_COLORS.filter((k) => ['narrator', 'character', 'persona', 'npc'].indexOf(k.kind) >= 0);
         const people = el('<div class="af-col" data-af-videopeople></div>');
@@ -28013,7 +26299,6 @@ export function setup(ctx, overrides) {
                 return;
             }
             let pick = String(left[0].id);
-            // Sorted under their cast groups, as on the Cast tab.
             const groupName = (m) => (m.group ? (groups().find((g) => g.id === m.group) || { name: '' }).name : '') || undefined;
             const sel = select('A color for one person', left.map((m) => ({ id: String(m.id), label: m.name, group: groupName(m) })), pick, (v) => (pick = v), 'Their ring and name in the video, in place of their kind\u2019s.');
             sel.setAttribute('data-af-videoperson-pick', '');
@@ -28104,7 +26389,6 @@ export function setup(ctx, overrides) {
                     set({ videoMarks: list.slice() });
                 },
             }, () => look()));
-            // Its shadow: a switch, and its color and three sliders under it.
             const shadowSub = el('<div class="af-sub"><div class="af-under"></div></div>');
             const shadowIn = shadowSub.firstElementChild;
             shadowIn.appendChild(colorRow('markShadowInk' + m.id, 'Color of the shadow', 'Black by default.', '--af-none', '#000000', 'Use the built-in color', () => save(), {
@@ -28174,8 +26458,7 @@ export function setup(ctx, overrides) {
                     picSaid.dataset.kind = 'bad';
                     return;
                 }
-                // Kept as a PNG, so a logo keeps its see-through parts, at most 512
-                // pixels on its long side.
+                // PNG keeps transparency; at most 512px on the long side.
                 const sc = Math.min(1, 512 / Math.max(im.width, im.height));
                 const cv = canvasOf(Math.max(1, Math.round(im.width * sc)), Math.max(1, Math.round(im.height * sc)));
                 const g = cv.getContext('2d');
@@ -28265,8 +26548,7 @@ export function setup(ctx, overrides) {
                 if (at >= 0)
                     list.splice(at, 1);
                 save(true);
-                // In the Studio, its picture is kept until the Studio closes, so
-                // Undo can bring it back.
+                // In the Studio the picture is kept until close, so Undo works.
                 if (m.pic && !ws) {
                     let r = null;
                     try {
@@ -28279,8 +26561,7 @@ export function setup(ctx, overrides) {
                 }
             });
             del.setAttribute('data-af-markdel', m.id);
-            // Duplicate puts a copy right after this one. A picture is saved
-            // again under the copy's own id, so each can change on its own.
+            // The picture is saved under the copy's id, so each changes on its own.
             const dup = button('Duplicate', async () => {
                 let id = '';
                 do
@@ -28328,21 +26609,16 @@ export function setup(ctx, overrides) {
         r.appendChild(add);
         box.appendChild(r);
     }
-    // The places an animation is used, each with a dropdown: its default,
-    // and the built-in animations.
     function drawAnimPlaces(outer, changed) {
         outer.replaceChildren();
         const box = el('<div class="af-col" data-af-animplaces></div>');
         outer.appendChild(box);
         paintAnimPlaces(box, changed);
     }
-    // Whether the video uses an effect that flashes, while they are shown.
     const flashUsed = () => !!S.videoFlashOn && ANIM_PLACES.some((p) => {
         const u = animFor(p.id);
         return !!(u && u.def.flash);
     });
-    // It fades and slides in or out, and its space opens or closes, as the
-    // warning beside the switch does.
     function paintFlashNote() {
         const n = ws ? ws.box.querySelector('[data-af-flashnote]') : null;
         if (!n)
@@ -28351,7 +26627,7 @@ export function setup(ctx, overrides) {
         if (shown && !flashUsed()) {
             void leave(n).then(() => {
                 n.removeAttribute('style');
-                // Picked again while it went: it stays.
+                // Picked again during the fade, so it stays.
                 if (flashUsed())
                     return;
                 n.hidden = true;
@@ -28364,11 +26640,8 @@ export function setup(ctx, overrides) {
     }
     function paintAnimPlaces(box, changed) {
         box.replaceChildren();
-        // The rows under the switch. A turn of the switch draws these again,
-        // and leaves the switch in place, so it moves the way every switch
-        // does.
+        // The switch stays in place while these rows redraw, so it animates.
         const rest = el('<div class="af-col"></div>');
-        // Effects that flash: off by default, and asked about before they show.
         const flashRow = personSwitch('Show effects that flash', 'Off by default. Adds effects such as Strobe and Lightning, each marked with a warning sign.', !!S.videoFlashOn, async (on) => {
             const input = flashRow.querySelector('input');
             if (on) {
@@ -28395,14 +26668,12 @@ export function setup(ctx, overrides) {
         warn.hidden = !flashUsed();
         box.appendChild(warn);
         box.appendChild(rest);
-        // The warning that the video uses one fades and slides out, or in, and
-        // its space closes or opens.
         const paintWarn = () => {
             const shown = !warn.hidden;
             if (shown && !flashUsed()) {
                 void leave(warn).then(() => {
                     warn.removeAttribute('style');
-                    // Picked again while it went: it stays.
+                    // Picked again during the fade, so it stays.
                     if (flashUsed())
                         return;
                     warn.hidden = true;
@@ -28422,8 +26693,7 @@ export function setup(ctx, overrides) {
         };
         fillRest();
     }
-    // The rows for each place, under the switch. again draws them again, with
-    // the warning above them, once a place's choice has changed.
+    // again redraws the rows and warning after a choice changes.
     function fillAnimRows(box, changed, again) {
         box.appendChild(hint('How each part of the video comes in and goes out. Each one is Default until you pick another.'));
         const now = () => Object.assign({}, S.videoAnims || {});
@@ -28503,7 +26773,6 @@ export function setup(ctx, overrides) {
                 }, pl.help);
                 row.querySelector('select').setAttribute('data-af-animplace', pl.id);
                 box.appendChild(row);
-                // The same choices as small moving pictures, to choose by look.
                 const lookHead = el('<button type="button" class="af-fold" aria-expanded="false"><span class="af-caret">▶</span><span>Pick by look</span></button>');
                 lookHead.setAttribute('data-af-animlook', pl.id);
                 const lookBody = el('<div class="af-sub"><div class="af-foldbody"></div></div>');
@@ -28551,8 +26820,7 @@ export function setup(ctx, overrides) {
             }
         }
     }
-    // Which places show their choices by look, and the small moving pictures
-    // on those cards, drawn by one loop: in, a moment at rest, then out.
+    // Moving thumbnails, all driven by one loop: in, rest, out.
     const animLookOpen = new Set();
     const lookCards = new Set();
     let lookFrame = 0;
@@ -28615,7 +26883,6 @@ export function setup(ctx, overrides) {
         lookFrame = 0;
         lookCards.clear();
     });
-    // The groups the templates are listed in, each picked with a chip.
     const TEMPLATE_CATS = [
         { id: 'all', label: 'All' },
         { id: 'moods', label: 'Moods' },
@@ -28632,7 +26899,7 @@ export function setup(ctx, overrides) {
         { id: 'supernatural', label: 'Supernatural' },
     ];
     let tplCat = 'all';
-    // The words searched for over the templates, kept while the Studio is open.
+    // Kept while the Studio is open.
     let tplFind = '';
     const shape = (kind, x, y, w, h, fill, more = {}) => Object.assign({ id: 'tp' + kind + Math.round(x * 100) + Math.round(y * 100) + w, kind, x, y, w, h, rot: 0, fill, grad: 'none', stops: [], dir: 'down', clear: 0, text: '' }, more);
     const backOf = (name, more) => Object.assign({ id: 'main', name, kind: 'color', color: '#141218', fill: 'solid', stops: [], dir: 'down', dim: 40, blur: 0, shapes: [], use: 'match', moods: [], places: [] }, more);
@@ -32277,11 +30544,9 @@ export function setup(ctx, overrides) {
             added: '1.25.0',
         },
     ];
-    // Every setting that changes the drawn frame, and music on or off. The
-    // reader's own content stays: the words of the line under the title and
-    // the watermarks. The shape of the video is the reader's choice for where
-    // it goes, so a template keeps it too. Each template gives a value for
-    // every one of these, so nothing is left from the look before.
+    // Every setting that changes the frame, and music on or off; not the reader's
+    // content or the video shape. Each template sets all of them, so nothing
+    // carries over.
     const TEMPLATE_KEYS = LOOK_KEYS.filter((k) => k !== 'videoByline' && k !== 'videoMarks' && k !== 'videoStickers' && k !== 'videoShape').concat(['studioMusic']);
     const TEMPLATES_MARK = markOfTemplates(TEMPLATES);
     const TEMPLATES_MARKS_BEFORE = templateMarksBefore(TEMPLATES);
@@ -32292,7 +30557,6 @@ export function setup(ctx, overrides) {
         Object.assign(patch, JSON.parse(JSON.stringify(t.look)));
         return Object.assign(patch, withBack(t.back));
     }
-    // The look as it is now, for going back from a template being tried.
     function lookSnapshot() {
         const out = {};
         for (const k of TEMPLATE_KEYS)
@@ -32310,9 +30574,8 @@ export function setup(ctx, overrides) {
             undoing = false;
         }
     }
-    // A template change fades the frame before it into the new one over
-    // 200 ms: a copy of the frame on screen lies over the preview and fades
-    // once the new frame is drawn under it. Reduce motion leaves it out.
+    // Cross-fades a copy of the old frame over the new one in 200 ms, except with
+    // reduce motion.
     let fadeLayer = null;
     let fadeWanted = false;
     function previewFadeStart() {
@@ -32325,7 +30588,7 @@ export function setup(ctx, overrides) {
         const c = canvasOf(r.canvas.width, r.canvas.height);
         const g = c.getContext('2d');
         g.drawImage(r.canvas, 0, 0);
-        // A change while one still fades starts from what shows now.
+        // Start from what shows now.
         if (fadeLayer) {
             g.globalAlpha = Math.max(0, Math.min(1, Number(getComputedStyle(fadeLayer).opacity) || 0));
             g.drawImage(fadeLayer, 0, 0);
@@ -32339,7 +30602,7 @@ export function setup(ctx, overrides) {
         parent.appendChild(c);
         fadeLayer = c;
         fadeWanted = true;
-        // Taken away in any case, if no new frame is drawn.
+        // Removed even if no new frame is drawn.
         const mine = c;
         const gone = setTimeout(() => {
             timers.delete(gone);
@@ -32379,17 +30642,15 @@ export function setup(ctx, overrides) {
         quietSet(templateLook(t));
         studioBuild(false);
     }
-    // Leaving the Studio in any way while a template is tried puts the look
-    // from before it back. Nothing tried was kept anywhere, so nothing is
-    // saved.
+    // Leaving the Studio while trying a template restores the old look; nothing
+    // tried was saved.
     function leaveTrying() {
         if (!trying)
             return;
         const was = trying.before;
         trying = null;
         Object.assign(S, JSON.parse(JSON.stringify(was)));
-        // Undo's record of the settings follows the look put back, so the steps
-        // still fit when the Studio opens again.
+        // Update Undo's baseline to the restored look, so its steps still fit.
         for (const k of Object.keys(was))
             if (studioKey(k))
                 undoBase[k] = JSON.stringify(S[k] === undefined ? DEFAULTS[k] : S[k]);
@@ -32403,7 +30664,7 @@ export function setup(ctx, overrides) {
         quietSet(was);
         studioBuild(false);
     }
-    // Use this template: one Undo step from the look before it.
+    // One Undo step.
     async function useTemplate(box) {
         if (!trying)
             return;
@@ -32434,9 +30695,8 @@ export function setup(ctx, overrides) {
         refreshSection();
         void box;
     }
-    // Back to the built-in look: the built-in look's template, used the same
-    // way as any template, so the reader's own content stays and one Undo
-    // takes it back. A look that is not saved is offered to be saved first.
+    // Applies the built-in look's template, keeping the reader's content; an
+    // unsaved look is offered to be saved first.
     async function backToBuiltIn(box) {
         const t = TEMPLATES.find((x) => x.id === 'calm');
         if (!t)
@@ -32444,8 +30704,7 @@ export function setup(ctx, overrides) {
         const before = trying ? trying.before : lookSnapshot();
         const saved = (Array.isArray(S.videoLooks) ? S.videoLooks : []).some((l) => TEMPLATE_KEYS.every((k) => !(k in l.look) || JSON.stringify(l.look[k]) === JSON.stringify(before[k])));
         const plain = TEMPLATE_KEYS.every((k) => JSON.stringify(before[k]) === JSON.stringify(DEFAULTS[k]));
-        // A look that is saved, or plain, is asked about here. One that is not
-        // saved is asked about by Use this template, with a way to save it.
+        // An unsaved look is instead asked about by Use this template.
         if ((saved || plain) && !(await askSure('Back to the built-in look', 'Put the whole look back to Auto Foley\u2019s built-in look? Your look is saved under Saved looks, so you can use it again.', 'Put it back', 'warning')))
             return;
         if (!trying)
@@ -32453,11 +30712,9 @@ export function setup(ctx, overrides) {
         else
             trying.id = t.id;
         await useTemplate(box);
-        // Canceled: the look from before comes back.
         if (trying)
             stopTrying();
     }
-    // Each template drawn as a frame of the example clip, kept once drawn.
     const templateThumbs = new Map();
     let realS = null;
     async function templateThumb(t) {
@@ -32466,10 +30723,8 @@ export function setup(ctx, overrides) {
         if (had)
             return had;
         let url = '';
-        // What has to be read is read first, with the reader's own settings in
-        // place. The template's settings are then put in place only while the
-        // frame is drawn, with nothing to wait for, so nothing else can run in
-        // between and see them.
+        // Load what is needed with the reader's settings, then apply the template's
+        // only while drawing, with no await, so nothing else sees them.
         const look = templateLook(t);
         const ex = exampleClip();
         await fontsReady([look.videoFont, look.videoNameFont, look.videoBylineFont || look.videoFont]);
@@ -32478,12 +30733,11 @@ export function setup(ctx, overrides) {
         realS = real;
         S = Object.assign({}, real, look, { videoShape: 'wide' });
         try {
-            // The scenes' backgrounds, worked out with the template in place.
             const scenes = exampleClip().scenes;
             const st = stageNow(ex.parts, null, '', scenes, 0.25, held);
             const c = canvasOf(st.w, st.h);
             const g = c.getContext('2d');
-            // Late in a line, when all its words show.
+            // Late in a line, when all words show.
             const at = ex.parts[3] ? titleSecs(ex.title) + ex.parts[3].start + Math.min(1.8, ex.parts[3].len * 0.8) : titleSecs(ex.title) + 1;
             videoFrame(g, at, ex.parts, ex.total, st, ex.title);
             const small = canvasOf(384, 216);
@@ -32510,8 +30764,8 @@ export function setup(ctx, overrides) {
         homeRow.appendChild(home);
         box.appendChild(homeRow);
         box.appendChild(hint('Each one sets the whole look. Your line under the title, watermarks, pictures and fonts stay. Press one to try it on the preview.'));
-        // Said only to someone who used a template before. Got it keeps it away,
-        // on the account.
+        // Only for someone who used a template before; dismissal is saved on the
+        // account.
         if (S.templatesSeen && S.templatesSeen !== TEMPLATES_MARK && TEMPLATES_MARKS_BEFORE.indexOf(S.templatesSeen) < 0) {
             const row = el('<div class="af-row"></div>');
             const n = noticeWithButtons('warn', 'The built-in templates changed in this update. A template you used before may look a little different if you use it again.', row);
@@ -32524,11 +30778,9 @@ export function setup(ctx, overrides) {
             }));
             box.appendChild(wrap);
         }
-        // A chip for each group, All first, so the grid is never one long list.
         const chips = el('<div class="af-row af-wrap af-tpl-cats" role="group" aria-label="Groups of templates" data-af-tplcats></div>');
         const grid = el('<div class="af-tpl-grid" data-af-templates></div>');
-        // A search over the names and what each suits. Every word typed has to
-        // be in one of them, in the group picked above.
+        // Every typed word must match a name or what it suits, within the group.
         const find = el('<input type="search" class="af-field" autocomplete="off" spellcheck="false" placeholder="Search templates" aria-label="Search templates">');
         find.value = tplFind;
         find.setAttribute('data-af-tplfind', '');
@@ -32579,9 +30831,7 @@ export function setup(ctx, overrides) {
         back.setAttribute('data-af-tplback', '');
         acts.appendChild(use);
         acts.appendChild(back);
-        // Compare side by side has its own Use this template and Go back to my
-        // look, under its pictures, since the ones under the list can be far
-        // below them.
+        // Its own buttons, since the ones under the list can be far below.
         const cmpActs = el('<div class="af-row af-wrap" data-af-cmpacts></div>');
         const cmpUse = button('Use this template', () => void useTemplate(box), 'af-primary');
         cmpUse.setAttribute('data-af-cmpuse', '');
@@ -32613,7 +30863,6 @@ export function setup(ctx, overrides) {
                 paint();
             },
         }, cmpActs);
-        // Above the groups, which belong to the list under them.
         box.insertBefore(cmp.el, chips);
         const paint = () => {
             const t = trying ? TEMPLATES.find((x) => x.id === trying.id) : null;
@@ -32645,7 +30894,7 @@ export function setup(ctx, overrides) {
         box.appendChild(acts);
         filter();
         paint();
-        // Drawn one after another, so the preview is not held up.
+        // One at a time, so the preview is not held up.
         void (async () => {
             for (const t of TEMPLATES) {
                 const url = await templateThumb(t);
@@ -32658,8 +30907,7 @@ export function setup(ctx, overrides) {
             }
         })();
     }
-    // The template the look in use matches, or none. A template being tried
-    // is the one on the preview.
+    // A template being tried counts as in use.
     function templateInUse() {
         if (trying)
             return trying.id;
@@ -32670,12 +30918,10 @@ export function setup(ctx, overrides) {
         }
         return '';
     }
-    // For each kind, whether it is open, how many show, and which. Kept for
-    // the visit only, since it changes nothing in the video.
+    // Per kind, kept for the visit only.
     const cmpState = new Map();
-    // Each picture drawn, by the choice and what it was drawn over, and the
-    // last picture of each choice, so a part drawn again shows it at once.
-    // The oldest go first past 48.
+    // Cached by choice and base, plus each choice's last picture; oldest dropped
+    // past 48.
     const cmpPics = new Map();
     const cmpLast = new Map();
     const cmpLive = new Set();
@@ -32686,9 +30932,8 @@ export function setup(ctx, overrides) {
         cmpTimer = null;
         cmpLive.clear();
     });
-    // Called each time the Studio's state is drawn. The pictures follow the
-    // preview a moment after it stops changing, such as after a scrub, and
-    // not while it plays.
+    // Pictures redraw shortly after the preview stops changing, not while it
+    // plays.
     function compareWatch() {
         if (!cmpLive.size)
             return;
@@ -32702,19 +30947,14 @@ export function setup(ctx, overrides) {
                 f();
         }, 300);
     }
-    // What a picture is drawn over: the kept settings and the moment the
-    // preview shows.
     function cmpBase() {
         const src = keptS();
         const v = studioView;
         const keys = Object.keys(src).filter(studioKey).sort();
         return JSON.stringify(keys.map((k) => [k, src[k]])) + '|' + v.at.toFixed(2) + '|' + (v.sh && v.mix && !v.example ? v.parts.length + ':' + v.total.toFixed(2) : 'example') + '|' + ownFonts.length;
     }
-    // The frame the preview shows, with a change put over the settings, as a
-    // picture. What has to be read is read with the reader's own settings in
-    // place. The changed settings are in place only while something is worked
-    // out or drawn, with nothing to wait for, so nothing else can run in
-    // between and see or save them.
+    // Changed settings are applied only during synchronous work, so nothing else
+    // can see or save them.
     async function choiceFrame(patchOf, onlyOf) {
         const v = studioView;
         const put = () => {
@@ -32762,8 +31002,7 @@ export function setup(ctx, overrides) {
         }
         await fontsReady(fonts);
         const held = await stageAssets(parts, sh, '', fixed);
-        // A background of the choice that is not in your list, such as a saved
-        // look's, has its picture read too.
+        // A background not in your list needs its picture read too.
         for (const id of walls) {
             await loadVideoBg(id).catch(() => { });
             const src = videoBgs.get(id) || '';
@@ -32821,8 +31060,8 @@ export function setup(ctx, overrides) {
         let listKey = '';
         let countMax = 0;
         const labelOf = (id) => (list.find((x) => x.id === id) || { label: id }).label;
-        // Which choices show: none twice, none gone from the list, and the
-        // one in use first when there is room.
+        // No duplicates or deleted choices, with the one in use first if there is
+        // room.
         const tidy = () => {
             list = k.choices();
             const ids = list.map((x) => x.id);
@@ -32937,7 +31176,6 @@ export function setup(ctx, overrides) {
                 root.classList.add('af-cmp-in');
             return s;
         };
-        // How many show: 2, 3 or 4, as many as there are choices.
         const drawCount = () => {
             const max = Math.min(4, list.length);
             if (max === countMax)
@@ -32967,7 +31205,6 @@ export function setup(ctx, overrides) {
                 slots.push(s);
                 grid.appendChild(s.root);
             }
-            // Where there is room for all of them, they sit in one row.
             grid.style.setProperty('--af-cmp-n', String(state.picks.length));
             slots.forEach((s, i) => {
                 if (s.sel.value !== state.picks[i])
@@ -32981,7 +31218,6 @@ export function setup(ctx, overrides) {
             sync(true);
             paint();
         };
-        // The picture in use is marked, and says so.
         function paint() {
             const now = k.now();
             slots.forEach((s, i) => {
@@ -33030,8 +31266,7 @@ export function setup(ctx, overrides) {
                 showUnder(box, false);
         }
         cmpLive.add(refresh);
-        // Open from before, such as after a tap drew the part again: drawn at
-        // once, before it is on the page.
+        // Already open, so draw before it is on the page.
         if (state.open) {
             fill();
             if (k.ready)
@@ -33039,8 +31274,7 @@ export function setup(ctx, overrides) {
         }
         return { el: wrap, paint };
     }
-    // The settings a saved look changes: its own, and its background, put
-    // into your list.
+    // The look's own settings, with its background put into your list.
     function lookPatch(l) {
         const patch = {};
         for (const k of LOOK_KEYS)
@@ -33054,7 +31288,7 @@ export function setup(ctx, overrides) {
     function lookIsNow(l) {
         return LOOK_KEYS.every((k) => !(k in l.look) || JSON.stringify(S[k]) === JSON.stringify(l.look[k])) && sameBack(backOfLook(l.look));
     }
-    // A saved look used: one Undo step.
+    // One Undo step.
     function useLook(l, said) {
         if (lookIsNow(l)) {
             sayLine(said, 'This look is already the one in use. Nothing changed.', true);
@@ -33146,8 +31380,7 @@ export function setup(ctx, overrides) {
         box.appendChild(addRow);
         box.appendChild(said);
     }
-    // The notes, each with its words, when it shows and where. Saved to the
-    // account, so a note can be used again on the next video.
+    // Saved to the account for reuse.
     function drawNoteEditors(box, changed) {
         box.replaceChildren();
         const notes = (Array.isArray(S.videoNotes) ? S.videoNotes : []).map((n) => Object.assign({ text: '', when: 'all', from: 0, secs: 4, place: 'bottom' }, n));
@@ -33198,8 +31431,6 @@ export function setup(ctx, overrides) {
                 keep();
             }));
             const row = el('<div class="af-row af-wrap"></div>');
-            // Duplicate puts a copy of the note, with its words and times, right
-            // after it.
             const dupNote = button('Duplicate', () => {
                 notes.splice(i + 1, 0, { ...n });
                 keep();
@@ -33240,25 +31471,21 @@ export function setup(ctx, overrides) {
     let projectList = null;
     let projectListWhy = '';
     let openProject = null;
-    // Where the open project's saving is: saving, saved or failed.
+    // 'saving', 'saved' or 'failed'.
     let projectState = '';
     let projectTimer = null;
     let projectApplying = false;
     let projectWarned = false;
-    // The open project's saved performance is gone, with why.
     let projectGone = '';
     let projectQueue = Promise.resolve();
     let projectDraw = () => { };
     function projectFolders() {
         return Array.isArray(S.projectFolders) ? S.projectFolders : [];
     }
-    // What the open project holds now.
     function projectBody(keptKey) {
         return recipeOf(keptS(), keptShow(), keptKey);
     }
-    // A recipe, as a project and a video made keep it: every Studio setting
-    // in src, the saved performance by its key, and that performance's trim
-    // and hand changes.
+    // Kept by projects and videos made.
     function recipeOf(src, sh, keptKey) {
         const look = {};
         for (const k of Object.keys(DEFAULTS).concat(Object.keys(src)))
@@ -33272,13 +31499,12 @@ export function setup(ctx, overrides) {
             hand: mine ? JSON.parse(JSON.stringify(sh.sceneHand || null)) : null,
         };
     }
-    // One request to the account at a time, so two saves never cross.
+    // One account request at a time, so saves never cross.
     function projectAsk(msg, ms = 15000) {
         const run = projectQueue.then(() => rpc(msg, ms).catch(() => null));
         projectQueue = run.catch(() => null);
         return run;
     }
-    // Called after anything a project holds changes.
     function projectTouch() {
         if (!openProject || projectApplying)
             return;
@@ -33311,8 +31537,7 @@ export function setup(ctx, overrides) {
                 projectState = 'failed';
             paintProjectName();
             log(why, 'bad', 'setting');
-            // Said once until a save works again: nothing else on screen says
-            // that the account did not get it.
+            // Warn once until a save works again.
             if (!projectWarned) {
                 projectWarned = true;
                 notify('warning', why);
@@ -33328,7 +31553,6 @@ export function setup(ctx, overrides) {
         projectDraw();
         return '';
     }
-    // The project's name at the top of the Studio, and how its saving is.
     function paintProjectName() {
         if (!ws)
             return;
@@ -33358,7 +31582,6 @@ export function setup(ctx, overrides) {
         projectList = r.list;
         return '';
     }
-    // The saved performances, to link a project to.
     async function savedEntries() {
         try {
             const r = await rpc({ type: 'kept_list' }, 15000);
@@ -33368,7 +31591,6 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return savedList;
     }
-    // A new project, from what the Studio shows now.
     async function newProject() {
         if (openProject)
             await projectSave();
@@ -33385,8 +31607,7 @@ export function setup(ctx, overrides) {
         projectState = 'saved';
         return '';
     }
-    // Opens a project: every setting it holds, its performance, trim and hand
-    // changes, as they were saved. A project open now is saved first.
+    // Saves any open project first.
     async function openProjectId(id) {
         if (openProject && openProject.id !== id)
             await projectSave();
@@ -33398,12 +31619,9 @@ export function setup(ctx, overrides) {
         await applyRecipe(pj, { id, name: entry ? entry.name : String(pj.name || 'A project') });
         return '';
     }
-    // Puts a kept recipe on the Studio, from a project or a video made: every
-    // Studio setting it holds, its saved performance, then its trim and hand
-    // changes. A project opens as a new start for Undo. A video's look is
-    // one Undo step from the look before it. Says why the performance did
-    // not open, or nothing when it did. A picture the look before used is
-    // kept until the Studio closes, so Undo brings that look back whole.
+    // For a project or video made. A project starts Undo fresh; a video's look is
+    // one Undo step. Returns why the performance did not open, or ''. The
+    // previous look's pictures are kept until the Studio closes, for Undo.
     async function applyRecipe(pj, project) {
         stopTrying();
         const before = {};
@@ -33439,8 +31657,8 @@ export function setup(ctx, overrides) {
             if (why) {
                 if (project)
                     projectGone = why;
-                // A project is linked to its performance, so another one is not
-                // left showing under its name. A video's look stays on what shows.
+                // So another performance is not left showing under a project's name; a
+                // video's look applies to what shows.
                 if (project && lastShow && String(lastShow.script.key || '') !== key)
                     lastShow = null;
             }
@@ -33458,7 +31676,6 @@ export function setup(ctx, overrides) {
             undoAdd(before, patch);
         return why;
     }
-    // Links the open project to another saved performance.
     async function linkProject(e) {
         if (!openProject)
             return '';
@@ -33485,8 +31702,6 @@ export function setup(ctx, overrides) {
         projectGone = '';
         projectState = '';
     }
-    // A plain notice that the open project has no performance, with a way to
-    // link it to another.
     function projectGoneBox() {
         const box = el('<div class="af-col" data-af-projectgone></div>');
         box.appendChild(notice('warn', projectGone + ' The video cannot be made until the project is linked to a saved performance. Everything else in it is open.'));
@@ -33501,7 +31716,6 @@ export function setup(ctx, overrides) {
             }
             else {
                 let pick = String(list[0].key);
-                // Sorted under their folders, as in Saved audio.
                 const folderName = (id) => (savedFolders().find((f) => f.id === id) || { name: '' }).name;
                 pickBox.appendChild(select('Saved performance', list.map((x) => ({ id: String(x.key), label: savedTitle(x), group: x.folder && folderName(x.folder) ? folderName(x.folder) : undefined })), pick, (v) => (pick = v)));
                 const said = el('<div class="af-status" aria-live="polite"></div>');
@@ -33549,7 +31763,6 @@ export function setup(ctx, overrides) {
         const c = card('Projects', 'A project saves how a video is made: its saved performance, trim, scenes and every Studio setting. Changes save on their own while it is open.');
         c.setAttribute('data-af-projects', '');
         const said = el('<div class="af-status" data-af="projectsaid" aria-live="polite"></div>');
-        // How many projects there are, which the line says when nothing else.
         const counted = () => {
             if (!projectList)
                 return sayState(said, projectListWhy || 'Reading your projects', !!projectListWhy);
@@ -33639,8 +31852,7 @@ export function setup(ctx, overrides) {
                 drawList();
         };
         drawList();
-        // Drawn again only when the list read is not the one drawn, so a tile
-        // arriving is not drawn over. One made elsewhere arrives.
+        // Redraw only if the list changed, so an arriving tile is not drawn over.
         const was = JSON.stringify(projectList);
         const had = !!projectList;
         readProjects().then((why) => {
@@ -33661,8 +31873,7 @@ export function setup(ctx, overrides) {
         const when = e.at ? new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
         setText(head.lastElementChild, [openProject && openProject.id === e.id ? 'Open now' : '', when ? 'Saved ' + when : ''].filter(Boolean).join(' · '));
         row.appendChild(head);
-        // Opening counts as work under way. A line with nothing to say gives
-        // the line back to the count.
+        // "Opening" is work under way; an empty line gives way to the count.
         const say = (t) => (/^Opening /.test(t) ? busyLine(said, t) : t ? sayWrong(said, t) : saidGone(said));
         const btns = el('<div class="af-row"></div>');
         const isOpen = !!openProject && openProject.id === e.id;
@@ -33776,14 +31987,14 @@ export function setup(ctx, overrides) {
     let videoReadWarned = false;
     let videoKeepWarned = false;
     let videoDraw = () => { };
-    // Rows already drawn, so only a new row fades and slides in.
+    // So only a new row fades in.
     const videoSeen = new Set();
     async function readVideos() {
         const r = await projectAsk({ type: 'video_list' });
         if (!r || r.type === 'failed' || !Array.isArray(r.list)) {
             videoListWhy = r && r.error ? String(r.error) : 'The list of videos you made could not be read: the backend did not answer.';
             log(videoListWhy, 'bad', 'setting');
-            // Said once: the list says it too, but only while Projects is open.
+            // Warn once; the list shows it only while Projects is open.
             if (!videoReadWarned) {
                 videoReadWarned = true;
                 notify('warning', videoListWhy);
@@ -33795,14 +32006,13 @@ export function setup(ctx, overrides) {
         videoList = r.list;
         return '';
     }
-    // Called once a video is saved. The backend reads the list before it
-    // writes, and a read that fails writes nothing.
+    // The backend reads the list before writing, and a failed read writes
+    // nothing.
     async function keepVideoMade(file, recipe) {
         const r = await projectAsk({ type: 'video_put', file, video: recipe });
         if (!r || !r.ok || !Array.isArray(r.list)) {
             const why = 'The video is saved, but it could not be added to Videos you made: ' + String((r && r.error) || 'the backend did not answer.');
             log(why, 'bad', 'setting');
-            // Nothing else on screen says the record was not kept.
             if (!videoKeepWarned) {
                 videoKeepWarned = true;
                 notify('warning', why);
@@ -33814,8 +32024,8 @@ export function setup(ctx, overrides) {
         videoListWhy = '';
         videoDraw();
     }
-    // Opens a video's look and performance in the Studio. A project open now
-    // is saved and closed first, so the video's look is not saved into it.
+    // Save and close any open project first, so the video's look is not saved
+    // into it.
     async function openVideoId(id) {
         const r = await projectAsk({ type: 'video_get', id });
         if (!r || !r.ok || !r.video)
@@ -33829,7 +32039,6 @@ export function setup(ctx, overrides) {
         const c = card('Videos you made', 'The videos made in the Studio, with the look each used. The video files are not kept.');
         c.setAttribute('data-af-videosmade', '');
         const said = el('<div class="af-status" data-af="videosaid" aria-live="polite"></div>');
-        // How many videos there are, which the line says when nothing else.
         const counted = () => {
             if (videoListWhy)
                 return sayState(said, videoListWhy + ' It is read again in 10 seconds.', true);
@@ -33850,14 +32059,12 @@ export function setup(ctx, overrides) {
                 for (const e of videoList.slice().sort((a, b) => b.at - a.at))
                     list.appendChild(videoRow(e, said, drawList));
             }
-            // A read that failed is said in place of the count, over the list
-            // as it was last read.
+            // Shown over the last list read.
             if (videoListWhy)
                 sayState(said, videoListWhy + ' It is read again in 10 seconds.', true);
             else if (!videoList)
                 sayState(said, 'Reading the videos you made');
         };
-        // A read that failed is tried again while the list is on screen.
         const read = () => readVideos().then((why) => {
             if (!c.isConnected)
                 return;
@@ -33890,8 +32097,7 @@ export function setup(ctx, overrides) {
         const when = e.at ? new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
         setText(head.lastElementChild, when ? 'Made ' + when : '');
         row.appendChild(head);
-        // Opening counts as work under way. A line with nothing to say gives
-        // the line back to the count.
+        // "Opening" is work under way; an empty line gives way to the count.
         const say = (t) => (/^Opening /.test(t) ? busyLine(said, t) : t ? sayWrong(said, t) : saidGone(said));
         const btns = el('<div class="af-row af-wrap"></div>');
         const open = button('Open in the Studio', async () => {
@@ -33923,10 +32129,9 @@ export function setup(ctx, overrides) {
         return row;
     }
     // ---------- The Studio's workspace ----------
-    // The Studio opens over Lumiverse in a workspace of its own. With App
-    // manipulation it covers the whole screen, through ctx.ui.mountApp. Without
-    // it, it opens in Lumiverse's extension window at the largest size
-    // Lumiverse allows. The drawer's Studio tab keeps a short summary.
+    // With App manipulation it covers the screen through ctx.ui.mountApp;
+    // without, it opens in Lumiverse's extension window at the largest allowed
+    // size.
     const WS_SECTIONS = [
         { id: 'projects', title: 'Projects' },
         { id: 'saved', title: 'Saved audio' },
@@ -33973,18 +32178,14 @@ export function setup(ctx, overrides) {
         }
     })();
     const MOD = IS_MAC ? 'Cmd' : 'Ctrl';
-    // Opens the workspace, on one section when given. Open already, it shows
-    // that section.
-    // Lumiverse's drawer is drawn above the Studio, so it is closed whenever
-    // the Studio opens or is brought to the front. No answer in 3 seconds is
-    // taken as no.
+    // Shows the section if already open. closeDrawer closes Lumiverse's drawer,
+    // which draws above the Studio; no answer in 3 s counts as no.
     function closeDrawer() {
         rpc({ type: 'close_drawer' }, 3000).then((r) => {
             if (!r || !r.ok)
                 log('Lumiverse did not close its drawer, so the Studio may be under it. Close the drawer to see the Studio.', 'bad');
         }, () => log('Lumiverse did not close its drawer, so the Studio may be under it. Close the drawer to see the Studio.', 'bad'));
     }
-    // The drawer's Studio tab says whether the Studio is open.
     function paintStudioTab() {
         if (tab === 'studio')
             renderTab();
@@ -33993,7 +32194,7 @@ export function setup(ctx, overrides) {
         if (section)
             wsSection = section;
         closeDrawer();
-        // Read again, so a notice about a permission is right in the Studio.
+        // So a permission notice is right in the Studio.
         void readGranted();
         if (ws && ws.box.isConnected && !ws.closing) {
             if (section)
@@ -34031,15 +32232,15 @@ export function setup(ctx, overrides) {
             }
         }
         catch (_) {
-            // Without App manipulation, Lumiverse refuses the mount, and the
-            // workspace opens in the extension window instead.
+            // Without App manipulation the mount is refused; use the extension
+            // window.
             handle = null;
         }
         if (how !== 'app') {
             try {
                 handle = ctx.ui.showModal({ title: 'Auto Foley Studio', width: 100000, maxHeight: 100000, persistent: true });
-                // The window is made as tall as it may be, and its own title row
-                // is hidden, since the workspace has a bar of its own with Close.
+                // Full height, with the window's title row hidden, since the workspace
+                // has its own bar.
                 const body = handle.root.parentElement;
                 const shell = body ? body.parentElement : null;
                 if (body) {
@@ -34068,9 +32269,8 @@ export function setup(ctx, overrides) {
         }
         box.setAttribute('data-af-how', how);
         box.addEventListener('keydown', wsKey);
-        // App manipulation can be taken away while the workspace is open, and
-        // Lumiverse then takes its place away. The workspace opens again in the
-        // extension window, on the same section.
+        // If App manipulation is revoked while open, Lumiverse removes the mount;
+        // reopen in the extension window on the same section.
         const watch = setInterval(() => {
             if (ws && ws.box === box && !box.isConnected && !ws.closing) {
                 const at = wsSection;
@@ -34081,18 +32281,15 @@ export function setup(ctx, overrides) {
         ws = { box, how, handle, closing: false, watch };
         paintStudioTab();
         undoOpen();
-        // Built in full, and its first preview frame drawn, before it shows,
-        // so it never shows half laid out. Then it fades in and slides up a
-        // few pixels while the page behind dims. A preview that takes longer
-        // than 700 ms is not waited for.
+        // Shown only after layout and the first preview frame, waiting at most 700
+        // ms.
         const shell = wsShell(box);
         if (shell && !calm()) {
-            // Not quite 0, so its contents are drawn while it waits, and its
-            // first frame of fading has nothing left to draw.
+            // Not quite 0, so contents are painted before the fade.
             shell.style.opacity = '0.001';
             shell.style.transition = 'none';
-            // Drawn as a layer of its own before it shows, so its first frame of
-            // fading is not held up making that layer.
+            // Promoted to its own layer before fading, so the first frame is not
+            // late.
             shell.style.willChange = 'opacity';
             box.style.willChange = 'opacity, transform';
         }
@@ -34100,7 +32297,6 @@ export function setup(ctx, overrides) {
             renderWorkspace();
         }
         catch (e) {
-            // Nothing is left over the app: the workspace and its dim layer go.
             dropWs();
             notify('warning', 'The Studio could not be opened: ' + String((e && e.message) || e) + '.');
             return;
@@ -34118,8 +32314,8 @@ export function setup(ctx, overrides) {
                 void box.offsetWidth;
                 box.setAttribute('data-af-open', '');
                 if (shell) {
-                    // Run as an animation of its own, so it is timed by the browser
-                    // and never skipped by a style change in the same frame.
+                    // Its own animation, so a style change in the same frame cannot skip
+                    // it.
                     shell.style.transition = 'none';
                     shell.style.opacity = '1';
                     if (!calm() && typeof shell.animate === 'function')
@@ -34152,8 +32348,7 @@ export function setup(ctx, overrides) {
         else
             requestAnimationFrame(show);
     }
-    // What dims the page behind the workspace: Auto Foley's own layer over a
-    // full-screen workspace, or the back of Lumiverse's window.
+    // Auto Foley's dim layer, or the back of Lumiverse's window.
     function wsShell(box) {
         if (box.getAttribute('data-af-how') === 'app')
             return box.previousElementSibling && box.previousElementSibling.hasAttribute('data-af-ws-dim') ? box.previousElementSibling : null;
@@ -34169,16 +32364,14 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // Takes the workspace away at once, with nothing saved to do: every
-    // change is saved as it is made.
-    // again: the Studio is opened again at once, such as in the extension
-    // window when App manipulation is taken away, so Undo keeps its pictures.
+    // Removes it at once; changes are already saved. again means it reopens at
+    // once, so Undo keeps its pictures.
     function dropWs(again = false) {
         const w = ws;
         if (!w)
             return;
         leaveTrying();
-        // A shape change still waiting is saved while it can still be undone.
+        // Save a pending shape change while it can still be undone.
         if (designSave)
             saveDesignSoon(true);
         ws = null;
@@ -34223,7 +32416,6 @@ export function setup(ctx, overrides) {
             if (videoRun)
                 videoRun.cancel();
         }
-        // A change still waiting to be saved to the open project is saved now.
         if (projectTimer)
             void projectSave();
         if (ws !== w)
@@ -34264,10 +32456,8 @@ export function setup(ctx, overrides) {
             timers.add(t);
         }
     }
-    // Draws the workspace again, on the section that was open, with the list
-    // of settings scrolled where it was.
-    // A thin bar over a scroll area's right edge, shown while it scrolls and
-    // for a moment after, where it would show its own bar.
+    // Redraws the workspace keeping section and scroll. overlayBar is a thin
+    // scroll bar over the right edge, shown while scrolling and briefly after.
     function overlayBar(main, box) {
         const bar = el('<div class="af-ws-ob" aria-hidden="true" data-af-ws-ob></div>');
         main.appendChild(bar);
@@ -34296,14 +32486,11 @@ export function setup(ctx, overrides) {
         };
         box.addEventListener('scroll', paint, { passive: true });
     }
-    // Focus: the parts list, the settings and the timeline fade away, and the
-    // preview takes the space, still editable. Its few controls stay, and on
-    // a laptop they fade after a few seconds without the mouse moving.
+    // Focus mode: only the preview, still editable, with a few controls that fade
+    // on a laptop when the mouse is still.
     let wsFocus = false;
     let focusIdle = null;
-    // Where the settings were scrolled when focus mode began.
     let focusScroll = 0;
-    // Whether the last press on the preview picked a shape.
     let designHit = false;
     function setFocus(on) {
         const w = ws;
@@ -34332,8 +32519,7 @@ export function setup(ctx, overrides) {
         };
         if (!main || calm())
             return swap();
-        // Fade out, change the layout, fade in with a short slide, so the
-        // preview never jumps to its new size in view.
+        // Fade around the layout change, so the preview never visibly jumps.
         try {
             const out = main.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-in', fill: 'forwards' });
             out.onfinish = () => {
@@ -34346,8 +32532,8 @@ export function setup(ctx, overrides) {
             swap();
         }
     }
-    // The controls show, then fade after three seconds with no mouse move.
-    // A tap on the preview shows or hides them on a phone.
+    // Controls fade after 3 s without mouse movement; a tap toggles them on a
+    // phone.
     function focusAwake() {
         const w = ws;
         if (!w)
@@ -34371,9 +32557,8 @@ export function setup(ctx, overrides) {
         const w = ws;
         if (!w || w.closing)
             return;
-        // The Studio drawn again on another part than Templates, such as from
-        // the drawer's Pick another from Saved audio, does not close Templates
-        // first, so a template being tried is put back here.
+        // A redraw on another section does not close Templates first, so restore a
+        // tried template here.
         if (trying && wsSection !== 'templates') {
             const was = trying.before;
             trying = null;
@@ -34420,10 +32605,8 @@ export function setup(ctx, overrides) {
                 b.appendChild(videosCard());
             },
         });
-        // Leaving Templates while one is being tried puts the look back.
         secs.set('templates', { title: 'Templates', build: (b) => drawTemplates(b), toggle: (open) => { if (!open)
                 stopTrying(); } });
-        // The top bar's own buttons, after Make a video and Download audio.
         const undoBtn = button('Undo', () => undoStep(true), 'af-ws-undo', ICON_UNDO);
         undoBtn.setAttribute('data-af-ws', 'undo');
         const redoBtn = button('Redo', () => undoStep(false), 'af-ws-undo', ICON_STEP_AGAIN);
@@ -34433,8 +32616,6 @@ export function setup(ctx, overrides) {
         redoBtn.setAttribute('aria-label', 'Redo');
         acts.appendChild(undoBtn);
         acts.appendChild(redoBtn);
-        // Lock all shows a closed padlock while it is on and an open one while
-        // it is off.
         const paintLockAll = () => {
             const on = !!S.studioLockAll;
             const icon = lockAll.querySelector('svg');
@@ -34472,8 +32653,7 @@ export function setup(ctx, overrides) {
         tourBtn.setAttribute('aria-label', 'Studio lessons');
         tourBtn.title = 'Studio lessons';
         acts.appendChild(tourBtn);
-        // On a phone, the bar keeps Make a video, Download audio, Undo and
-        // Close. The rest are in this menu, so the name has room.
+        // On a phone the other buttons go in a menu, so the name has room.
         const moreBtn = button('More', () => (morePop ? hideMore() : showMore(moreBtn)), 'af-ws-morebtn', ICON_MORE);
         moreBtn.setAttribute('data-af-ws', 'more');
         moreBtn.setAttribute('aria-label', 'More');
@@ -34486,7 +32666,6 @@ export function setup(ctx, overrides) {
         close.setAttribute('aria-label', 'Close');
         close.title = 'Close the Studio (Escape)';
         acts.appendChild(close);
-        // The list of sections, on a laptop, with a button to fold it away.
         const fold = button(wsRail ? 'Hide the list' : 'Show the list', () => {
             wsRail = !wsRail;
             main.setAttribute('data-rail', wsRail ? 'open' : 'closed');
@@ -34504,7 +32683,6 @@ export function setup(ctx, overrides) {
             b.addEventListener('click', () => showSection(x.id));
             rail.appendChild(b);
         }
-        // On a phone and in a narrow window, a dropdown in place of the list.
         const pickRow = select('Part of the Studio', order.map((x) => ({ id: x.id, label: x.title })), secs.has(wsSection) ? wsSection : 'show', (v) => showSection(v));
         pickRow.classList.add('af-ws-picker');
         w.box.appendChild(top);
@@ -34514,15 +32692,13 @@ export function setup(ctx, overrides) {
             overlayBar(main, region);
         if (wsFocus)
             w.box.setAttribute('data-af-focus', '');
-        // Listened for once on the workspace, which stays while it is drawn
-        // again.
+        // Added once; the workspace survives redraws.
         if (!w.box.hasAttribute('data-af-focuswatch')) {
             w.box.setAttribute('data-af-focuswatch', '');
             w.box.addEventListener('pointermove', (e) => {
                 if (wsFocus && e.pointerType === 'mouse')
                     focusAwake();
             });
-            // A press outside the More menu closes it.
             w.box.addEventListener('pointerdown', (e) => {
                 const t = e.target;
                 if (morePop && t && !morePop.contains(t) && !t.closest('[data-af-ws="more"]'))
@@ -34532,7 +32708,6 @@ export function setup(ctx, overrides) {
         paintPermissionNotes();
         wsDraw = { panel, rail, picker: pickRow.querySelector('select'), secs, undo: undoBtn, redo: redoBtn };
         paintUndo();
-        // Each button's key, in its hover text, on a computer with a mouse.
         if (fromMouse() && S.studioKeys !== false) {
             const say = (b, k) => {
                 if (b)
@@ -34540,7 +32715,7 @@ export function setup(ctx, overrides) {
             };
             say(undoBtn, MOD + '+Z');
             say(redoBtn, MOD + '+Shift+Z');
-            // Set again by renderStudio above, which TypeScript does not follow.
+            // renderStudio set it, which TypeScript does not follow.
             const refs = studioRefs;
             if (refs) {
                 say(refs.play, 'Space');
@@ -34552,7 +32727,6 @@ export function setup(ctx, overrides) {
         panel.appendChild(pickRow);
         showSection(secs.has(wsSection) ? wsSection : 'show', true);
         panel.scrollTop = was;
-        // The lessons stay open while the workspace is drawn again.
         if (tour)
             paintTour(false);
     }
@@ -34568,8 +32742,7 @@ export function setup(ctx, overrides) {
         hideHint();
         const old = d.panel.querySelector('[data-af-section]');
         if (old) {
-            // A part that does something while it shows, such as Background
-            // letting the preview take presses for shapes, is told it is gone.
+            // Tell a section it is gone, such as Background with its preview presses.
             const was = d.secs.get(String(old.getAttribute('data-af-section')));
             old.remove();
             if (was && was.toggle) {
@@ -34618,13 +32791,11 @@ export function setup(ctx, overrides) {
             d.panel.scrollTop = 0;
     }
     // ---- the timeline under the preview ----
-    // One block for each part, as long as the part, so a press goes to it.
+    // One block per part, as long as the part.
     let lineKey = '';
-    // The parts picked on the timeline, by their place in the script, and a
-    // range set with Range starts here and Range ends here.
+    // Picked parts by script index.
     const lineSel = new Set();
-    // The performance the parts in lineSel were picked on. A pick never
-    // carries over to another one, where the same number is another part.
+    // The performance lineSel belongs to; picks never carry to another.
     let lineSelSh = null;
     function picksFit() {
         if (lineSelSh !== studioView.sh) {
@@ -34656,9 +32827,8 @@ export function setup(ctx, overrides) {
                 const what = p.kind === 'sound' ? 'Sound: ' + (p.caption || 'a sound') : (p.name ? p.name + ': ' : '') + p.words.join(' ');
                 b.setAttribute('aria-label', 'Part ' + (n + 1) + '. ' + what.slice(0, 80));
                 b.title = what.slice(0, 120);
-                // A tap picks the part and goes to its start, a little inside it,
-                // so the part before it, which ends at the same moment, is not the
-                // one shown as current.
+                // Seek a little inside, so the previous part, ending at the same
+                // moment, is not current.
                 b.addEventListener('click', () => {
                     lineSel.clear();
                     if (lineSelSh !== studioView.sh)
@@ -34670,19 +32840,15 @@ export function setup(ctx, overrides) {
                 });
                 r.line.appendChild(b);
             });
-            // A handle at each end of a performance: drag the start one to cut
-            // the beginning, the end one to cut the end. The preview shows the
-            // frame at the handle while it moves.
-            // Locked, the timeline shows no handles, so nothing is trimmed by
-            // accident.
+            // Trim handles at both ends, previewing the frame while dragged. Hidden
+            // when locked, against accidents.
             if (sh && v.mix && !S.studioLockLine) {
                 for (const end of [false, true]) {
                     const h = el('<button type="button" class="af-ws-trimh"></button>');
                     h.setAttribute('data-af-trimh', end ? 'end' : 'start');
                     h.setAttribute('aria-label', end ? 'Drag to cut the end' : 'Drag to cut the start');
                     h.title = end ? 'Drag to cut the end' : 'Drag to cut the start';
-                    // At the start and the end of the sound, inside the title and the
-                    // fade at the end.
+                    // Inside the title and end fade, at the sound's start and end.
                     const home = end ? intro + v.total : intro;
                     h.style.left = (home / Math.max(0.1, v.length)) * 100 + '%';
                     h.addEventListener('pointerdown', (e) => {
@@ -34725,7 +32891,6 @@ export function setup(ctx, overrides) {
                     r.line.appendChild(h);
                 }
             }
-            // A part cut out shows as a thin mark where it was, which puts it back.
             if (sh) {
                 const order = sh.played.map((x) => x.k);
                 for (const k of Array.from(cut)) {
@@ -34767,8 +32932,7 @@ export function setup(ctx, overrides) {
                 setText(said, lineSel.size ? lineSel.size + (lineSel.size === 1 ? ' part picked.' : ' parts picked.') : rangeFrom >= 0 ? 'Range starts at ' + mmss(rangeFrom) + '. Go to its end, then press Range ends here.' : 'Pick a part on the timeline to cut it out.');
         }
     }
-    // Range starts here, and Range ends here: every part that starts in the
-    // range is picked.
+    // Picks every part starting in the range.
     function rangeMark(end) {
         const v = studioView;
         if (!v.sh)
@@ -34790,8 +32954,7 @@ export function setup(ctx, overrides) {
         }
         paintStudio();
     }
-    // Cut it out: the parts picked leave the video and the audio, and what
-    // follows closes the gap. The saved audio itself is not changed.
+    // The saved audio is not changed.
     async function cutPicked() {
         const v = studioView;
         const sh = v.sh;
@@ -34836,12 +32999,8 @@ export function setup(ctx, overrides) {
         paintPreview();
         paintStudio();
     }
-    // The part before or after the one at the bar, by its start: Back one
-    // part, Next part, and Shift with Left or Right. A part is one line or
-    // sound caption of the video. Back goes to the start of the part at the
-    // bar, or to the part before when the bar is less than a second and a
-    // half into it, the same as Back one part in a message. A preview playing
-    // goes on playing from there.
+    // Back goes to the previous part when less than 1.5 s into this one, as in a
+    // message.
     function wsPart(dir) {
         const v = studioView;
         if (!v.sh && !v.example)
@@ -34863,7 +33022,6 @@ export function setup(ctx, overrides) {
         if (was && to < v.length - 0.05)
             playPreview();
     }
-    // Stop: the preview stops and goes back to 0:00.
     function wsStop() {
         const v = studioView;
         if (!v.sh && !v.example)
@@ -34873,8 +33031,7 @@ export function setup(ctx, overrides) {
         paintPreview();
         paintStudio();
     }
-    // Back one part, Next part and Stop for the preview, in the Studio and in
-    // full screen, with the same symbols as every other player.
+    // Same symbols as every other player.
     function trButtons(cls, attr) {
         return [
             ['back', 'Back one part', ICON_BACK, () => wsPart(-1)],
@@ -34886,8 +33043,6 @@ export function setup(ctx, overrides) {
             return b;
         });
     }
-    // Whether each of them can be pressed now. Stop has nothing to do at
-    // 0:00 with nothing playing.
     function paintTr(btns, off) {
         const v = studioView;
         for (const b of btns) {
@@ -34898,23 +33053,18 @@ export function setup(ctx, overrides) {
         }
     }
     // ---- undo ----
-    // Each change to a Studio setting made while the workspace is open can be
-    // taken back and done again. Changes within 600 ms of each other, such as
-    // a color dragged, are one step. The steps are kept in this browser, so
-    // they are still there after the Studio closes or the page reloads, as
-    // long as the look was not changed elsewhere in between. A picture taken
-    // away in the Studio is kept until the Studio closes, so Undo can bring
-    // it back until then.
+    // Undo and Redo of Studio settings; changes within 600 ms are one step. Kept
+    // in this browser while the look is not changed elsewhere. Removed pictures
+    // are kept until the Studio closes.
     const UNDO_MAX = 60;
     let undoStack = [];
     let redoStack = [];
     let undoing = false;
-    // The lessons' seen mark starts with studio too, but it belongs to the account,
-    // not to a look, a project or Undo.
+    // The lessons' seen mark starts with studio but is an account setting, not
+    // part of looks, projects or Undo.
     const studioKey = (k) => /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap' && k !== 'studioKeepShape' && k !== 'studioTourSeen';
-    // What each Studio setting was after the last change, as text. Shapes
-    // and watermarks are changed in place before they are saved, so the
-    // value before a change is read from here, not from the settings.
+    // Each setting as text after its last change, since shapes and watermarks are
+    // mutated before saving.
     let undoBase = {};
     function undoStart() {
         undoBase = {};
@@ -34961,8 +33111,7 @@ export function setup(ctx, overrides) {
         keep();
         paintUndo();
     }
-    // One Undo step for a change made in one go, such as a video's look
-    // opened again. Nothing is deleted with it, so nothing before it is lost.
+    // One step for a bulk change. Nothing is deleted with it.
     function undoAdd(before, after) {
         const b = {};
         const a = {};
@@ -34975,7 +33124,7 @@ export function setup(ctx, overrides) {
             a[k] = JSON.parse(now);
         }
         if (Object.keys(a).length) {
-            // Time 0, so a change made just after it is a step of its own.
+            // Time 0, so the next change is its own step.
             undoStack.push({ before: b, after: a, at: 0 });
             if (undoStack.length > UNDO_MAX)
                 undoStack.shift();
@@ -35005,9 +33154,7 @@ export function setup(ctx, overrides) {
         return true;
     }
     // ---- Undo kept after the Studio closes ----
-    // The steps, and what each setting was after the last change, are kept in
-    // this browser. They belong to this screen, not to the account. The
-    // oldest steps go first if they grow past UNDO_STORE_MAX characters.
+    // Per browser. The oldest steps are dropped past UNDO_STORE_MAX characters.
     const UNDO_STORE = 'lv-auto-foley:undo:v1';
     const UNDO_STORE_MAX = 2000000;
     let historyRead = false;
@@ -35065,9 +33212,7 @@ export function setup(ctx, overrides) {
         undoStack = steps(v.undo);
         redoStack = steps(v.redo);
     }
-    // Whether the settings are still as the last step left them. A change
-    // made outside the Studio, on another device or in the drawer, means the
-    // steps no longer fit, and they are dropped.
+    // Steps are dropped if settings changed outside the Studio.
     function historyFits() {
         if (!Object.keys(undoBase).length)
             return false;
@@ -35080,7 +33225,6 @@ export function setup(ctx, overrides) {
         }
         return true;
     }
-    // A picture background, a sticker, or a watermark with a picture.
     const PIC_LISTS = [['videoBacks', 'backs'], ['videoStickers', 'stickers'], ['videoMarks', 'marks']];
     const hasPic = (k, x) => !!x && !!x.id && (k === 'videoBacks' ? x.kind === 'picture' : k === 'videoStickers' ? true : !!x.pic);
     function stepPics(t, out) {
@@ -35098,10 +33242,8 @@ export function setup(ctx, overrides) {
             stepPics(t, out);
         return out;
     };
-    // Takes out the steps that need a picture the settings no longer have.
-    // Its file is deleted once the Studio is closed, so Undo can go back no
-    // further than the newest such step, and Redo no further either.
-    // Gives back whether a step needed one.
+    // A deleted picture's file goes when the Studio closes, so drop steps needing
+    // it, and all beyond them. Returns whether any did.
     function dropPictureSteps() {
         const have = { backs: [], marks: [], stickers: [] };
         for (const [k, to] of PIC_LISTS)
@@ -35127,13 +33269,12 @@ export function setup(ctx, overrides) {
         }
         return any;
     }
-    // When the Studio opens: the steps from before, if the settings are still
-    // as they left them.
+    // Restore the stored steps only if settings still match.
     function undoOpen() {
         if (!historyRead) {
             historyRead = true;
-            // Steps read back after a reload: the Studio was left, so the
-            // pictures only they used are deleted, as when it closes.
+            // After a reload the Studio counts as closed, so delete pictures only
+            // those steps used.
             if (!undoStack.length && !redoStack.length) {
                 readHistory();
                 dropPictureSteps();
@@ -35144,8 +33285,8 @@ export function setup(ctx, overrides) {
         else
             paintUndo();
     }
-    // When the Studio closes: the pictures only Undo or Redo still used are
-    // given up, and a save lets the backend delete their files.
+    // Releases pictures only Undo or Redo used; a save lets the backend delete
+    // them.
     function undoClose() {
         const held = ['backs', 'marks', 'stickers'].some((to) => {
             const o = { backs: [], marks: [], stickers: [] };
@@ -35158,7 +33299,6 @@ export function setup(ctx, overrides) {
         if (held)
             save();
     }
-    // Everything still waiting to be saved goes out now.
     function flushAll() {
         if (designSave)
             saveDesignSoon(true);
@@ -35176,9 +33316,7 @@ export function setup(ctx, overrides) {
         document.removeEventListener('visibilitychange', onHide);
         window.removeEventListener('pagehide', flushAll);
     });
-    // Draws the part on screen again in place, with the values as they are
-    // now: the folds open as they were, the scroll where it was, and the
-    // preview drawn once. Nothing else in the workspace is rebuilt.
+    // Redraws only the current section, keeping folds and scroll.
     function refreshSection() {
         const d = wsDraw;
         if (!d)
@@ -35203,13 +33341,9 @@ export function setup(ctx, overrides) {
         studioBuild(false);
     }
     // ---- letting go of the picked shape or sticker ----
-    // While one is picked, a press anywhere but on its own controls lets go
-    // of it, as in most editors. Its own controls are the preview, which
-    // reads its own presses, the list it is in, and the boxes and buttons
-    // under it. A pop-up over the Studio, such as a question or a
-    // description, is left alone, and so is another extension's part of the
-    // page. The press is read when it ends, so one that scrolls more than 10
-    // pixels lets go of nothing. Letting go saves nothing.
+    // A press outside its controls deselects, except on pop-ups or other
+    // extensions' UI. Read on release, so a scroll over 10px does nothing. Saves
+    // nothing.
     function letGo() {
         if (!designing || !designSel)
             return false;
@@ -35236,7 +33370,6 @@ export function setup(ctx, overrides) {
     }
     const awayDown = (e) => {
         awayPress = null;
-        // A press in the Studio clears an old line under the preview.
         try {
             const t = e.target;
             if (ws && t && ws.box.contains(t))
@@ -35310,8 +33443,7 @@ export function setup(ctx, overrides) {
         return t;
     }
     let keyPop = null;
-    // The More menu of the top bar, on a phone: the buttons the bar has no
-    // room for. Each item presses the button it stands for.
+    // The phone's More menu; each item presses the bar button it stands for.
     let morePop = null;
     function showMore(from) {
         const w = ws;
@@ -35338,7 +33470,7 @@ export function setup(ctx, overrides) {
         item('redo', 'Redo', ICON_STEP_AGAIN);
         item('lockall', S.studioLockAll ? 'Locked' : 'Lock all', S.studioLockAll ? ICON_LOCK : ICON_UNLOCK, !!S.studioLockAll);
         item('focus', wsFocus ? 'Exit focus' : 'Focus', ICON_FOCUS);
-        // A phone has no keyboard, so its list of keys is left out there.
+        // A phone has no keyboard.
         if (fromMouse())
             item('keys', 'Keyboard shortcuts', ICON_KEYS);
         item('tour', 'Studio lessons', ICON_TOUR);
@@ -35425,9 +33557,7 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // Every control of a part, under its heading.
     const PART = ['[data-af-section] > :not(.af-ws-h)'];
-    // The list of parts on a laptop, or the dropdown on a phone.
     const partPicker = (id) => ['[data-af-ws-sec="' + id + '"]', '.af-ws-picker'];
     const onPicker = (at) => !!at && at.classList.contains('af-ws-picker');
     const LESSONS = [
@@ -35603,12 +33733,9 @@ export function setup(ctx, overrides) {
     const lessonQuiz = (l) => l.steps.map((s, i) => (s.kind === 'quiz' ? i : -1)).filter((i) => i >= 0);
     const marks = () => (S.lessonMarks && typeof S.lessonMarks === 'object' ? S.lessonMarks : {});
     const lessonRemark = (right, of) => (right >= of ? 'Full marks. Fine. I am impressed.' : right * 2 >= of ? 'You passed. Read the steps you got wrong again.' : 'No. That is not good enough. Take this lesson again, and read this time.');
-    // Where the performance was shown before the lessons, to show it there
-    // again after.
+    // To show the performance there again afterwards.
     let tourWas = null;
-    // Whether the example was picked before the lessons.
     let tourHad = false;
-    // Shows which of Your performance and Example is picked.
     function paintExamplePick() {
         const w = ws;
         if (!w)
@@ -35617,13 +33744,11 @@ export function setup(ctx, overrides) {
             b.setAttribute('aria-pressed', (b.getAttribute('data-v') === 'example') === studioExample ? 'true' : 'false');
     }
     let tour = null;
-    // The lessons open by themselves once, as a list, on an account that has
-    // answered and has not closed them before.
+    // Once, for an account that has answered and not closed them.
     function firstTour() {
         if (!tour && ws && !ws.closing && accountAnswered && !S.studioTourSeen)
             startTour();
     }
-    // Opens the list of lessons.
     function startTour() {
         const w = ws;
         if (!w || w.closing)
@@ -35645,8 +33770,6 @@ export function setup(ctx, overrides) {
             '<div class="af-row" data-af-tourrow></div>' +
             '</div>');
         const ring = el('<div class="af-ws-tourring" aria-hidden="true" data-af-tourring></div>');
-        // The card and the ring follow their part when a list scrolls or the
-        // layout changes.
         const follow = () => placeTour();
         w.box.addEventListener('scroll', follow, true);
         let ro = null;
@@ -35674,12 +33797,10 @@ export function setup(ctx, overrides) {
             },
             secWas: wsSection, panelWas: panel ? panel.scrollTop : 0, stageWas: stage ? stage.scrollTop : 0, secNow: '',
         };
-        // On a phone the preview's column gets shorter while the card is open,
-        // so the settings a lesson opens show above the card.
+        // Shortens the preview column on a phone, so settings show above the card.
         box.setAttribute('data-af-touring', '');
         if (!calm())
             box.setAttribute('data-af-tourshort', '');
-        // The example is picked while the card is open, unless it already was.
         tourHad = studioExample;
         if (!studioExample) {
             studioExample = true;
@@ -35691,11 +33812,9 @@ export function setup(ctx, overrides) {
                 studioBuild(false);
             }
         }
-        // The first card waits for the preview's column to finish getting
-        // shorter, so it is placed where it ends up.
+        // Wait for the preview column to finish shrinking.
         paintTour(true, calm() ? 0 : 260);
     }
-    // Stops watching a task, and puts back a template a lesson tried.
     function lessonLeave(t) {
         if (t.watch) {
             clearInterval(t.watch);
@@ -35720,8 +33839,7 @@ export function setup(ctx, overrides) {
         enterStep(t);
         paintTour(true);
     }
-    // Gets the step on screen ready: its task is not done yet, and a
-    // question's options are put in a new order.
+    // Resets the task and shuffles quiz options.
     function enterStep(t) {
         lessonLeave(t);
         t.did = false;
@@ -35750,8 +33868,7 @@ export function setup(ctx, overrides) {
         enterStep(t);
         paintTour(true);
     }
-    // The end of a lesson: its mark, kept on the account when it is the best
-    // one yet.
+    // The mark is saved only if it is the best yet.
     function finishLesson() {
         const t = tour;
         if (!t)
@@ -35766,8 +33883,7 @@ export function setup(ctx, overrides) {
         t.mode = 'done';
         paintTour(true);
     }
-    // The control the step on screen points at: the first of its controls
-    // that is on screen.
+    // The step's first control that is on screen.
     function tourTarget() {
         const w = ws;
         const t = tour;
@@ -35786,11 +33902,9 @@ export function setup(ctx, overrides) {
         }
         return null;
     }
-    // Whether the workspace is laid out for a phone: the preview over the
-    // settings. The card then sits at the bottom.
+    // Phone layout; the card goes at the bottom.
     const tourNarrow = (box) => box.clientWidth < 640;
-    // Scrolls each list that holds the control, so the control's top shows,
-    // and as much of it as fits, above `bottom`, a place on screen.
+    // bottom is a screen position.
     function tourScroll(at, bottom) {
         const w = ws;
         if (!w)
@@ -35813,8 +33927,8 @@ export function setup(ctx, overrides) {
                 p.scrollTop += d / k;
         }
     }
-    // The part of a control that can be seen: inside every list that holds
-    // it, and inside the workspace. On screen, in zoomed pixels.
+    // The visible part within every scrolling ancestor and the workspace, in
+    // zoomed screen pixels.
     function seenRect(at, box) {
         const a = at.getBoundingClientRect();
         const r = { l: a.left, t: a.top, r: a.right, b: a.bottom };
@@ -35833,10 +33947,8 @@ export function setup(ctx, overrides) {
         return r.r > r.l && r.b > r.t ? r : null;
     }
     const lessonWords = (x, at) => (typeof x === 'function' ? x(at) : x);
-    // Fills the card for what it shows: the list, a step, the end of a
-    // lesson or the pass. A step opens its part of the Studio and brings its
-    // control into view. A new card fades the old one out first, then in
-    // again at its new place.
+    // Opens the step's section and scrolls to its control; a new card
+    // cross-fades.
     function paintTour(fade, wait = 180) {
         const t = tour;
         const w = ws;
@@ -35858,9 +33970,7 @@ export function setup(ctx, overrides) {
                 showSection(sec);
             if (sec)
                 t.secNow = sec;
-            // A part just opened fades in and slides a few pixels. The card and
-            // the ring wait for it to settle, so the ring is drawn where its
-            // control ends up.
+            // Wait for a just-opened section to settle, so the ring lands right.
             const part = box.querySelector('[data-af-section]');
             let moving = [];
             try {
@@ -35885,7 +33995,6 @@ export function setup(ctx, overrides) {
                         t.ro.observe(x);
             }
             if (at) {
-                // On a phone the control shows above the card at the bottom.
                 const br = box.getBoundingClientRect();
                 const k = box.offsetHeight ? br.height / box.offsetHeight : 1;
                 const bottom = tourNarrow(box) ? br.top + (box.clientHeight - t.pop.offsetHeight - 18) * k : Infinity;
@@ -35899,7 +34008,6 @@ export function setup(ctx, overrides) {
                 t.ring.setAttribute('data-af-open', '');
             else
                 t.ring.removeAttribute('data-af-open');
-            // A task is watched until it is done.
             const s = step();
             if (s && s.kind === 'do' && !t.did) {
                 if (s.begin && t.begun === null)
@@ -35927,8 +34035,7 @@ export function setup(ctx, overrides) {
             }
             try {
                 if (!t.pop.contains(document.activeElement)) {
-                    // With a mouse, the main button holds the keyboard, so Enter goes
-                    // on.
+                    // So Enter goes on.
                     const main = t.pop.querySelector('.af-primary:not(:disabled)');
                     if (fromMouse() && main)
                         main.focus({ preventScroll: true });
@@ -35958,8 +34065,7 @@ export function setup(ctx, overrides) {
         timers.delete(t.watch);
         t.watch = null;
     }
-    // The words and buttons of the card. Drawn again in place when a task is
-    // done or a question is answered, so nothing moves but the new line.
+    // Redrawn in place, so only the new line moves.
     function fillCard(t, at) {
         const body = t.body;
         const row = t.row;
@@ -36071,7 +34177,6 @@ export function setup(ctx, overrides) {
             closeBtn();
             return;
         }
-        // A step of a lesson.
         const L = LESSONS[t.lesson];
         const s = L.steps[t.step];
         const qs = lessonQuiz(L);
@@ -36163,12 +34268,9 @@ export function setup(ctx, overrides) {
         }
         closeBtn();
     }
-    // Puts the card beside its control, inside the workspace, and never over
-    // the part of the control that can be seen. On a phone the card sits at
-    // the bottom, and the ring stops above it. With no control, such as for
-    // the list of lessons or a question, the card is in the middle on a
-    // laptop. Sizes read from the screen are in zoomed pixels under UI Scale,
-    // so they are turned into the workspace's own pixels.
+    // Beside the control, never over its visible part; at the bottom on a phone,
+    // centered with no control. Screen sizes are zoomed by UI Scale and
+    // converted.
     function placeTour() {
         const t = tour;
         const w = ws;
@@ -36195,8 +34297,6 @@ export function setup(ctx, overrides) {
             best = { x: clampX((W - pw) / 2), y: clampY((H - ph) / 2) };
         else if (tourNarrow(box) || !r) {
             const low = { x: clampX((W - pw) / 2), y: clampY(H - ph - M) };
-            // A control that is all under the card's place has the card at the
-            // top instead.
             if (r && r.t > low.y - 24)
                 best = { x: low.x, y: M };
             else {
@@ -36207,8 +34307,7 @@ export function setup(ctx, overrides) {
         }
         else {
             const spots = [];
-            // A button in the top bar gets the card under it, so the card does
-            // not cover the buttons beside it. Anything else gets it at its side.
+            // A top bar button gets the card under it; others get it at the side.
             if (r.t < 80)
                 spots.push({ x: clampX((r.l + r.r) / 2 > W / 2 ? r.r - pw : r.l), y: r.b + G });
             spots.push({ x: r.r + G, y: clampY(r.t) });
@@ -36224,7 +34323,7 @@ export function setup(ctx, overrides) {
             if (free)
                 best = free;
             else {
-                // Nowhere is clear: the spot that covers least of the control.
+                // If nowhere is clear, cover the least.
                 const held = spots.map((p) => ({ x: clampX(p.x), y: clampY(p.y) }));
                 best = held.reduce((a, b) => (cover(b) < cover(a) ? b : a), held[0]);
             }
@@ -36241,10 +34340,8 @@ export function setup(ctx, overrides) {
         else
             t.ring.hidden = true;
     }
-    // Closes the lessons and marks the list seen. The part of the Studio
-    // that was open before comes back, unless the reader picked another while
-    // they were open. quiet is for the Studio closing: the card goes at once,
-    // and the performance comes back the next time the preview is drawn.
+    // Restores the previous section unless the reader picked another. quiet is
+    // for Studio close: no animation, performance restored at next draw.
     function endTour(quiet = false) {
         const t = tour;
         if (!t)
@@ -36253,8 +34350,7 @@ export function setup(ctx, overrides) {
         tour = null;
         t.ask++;
         t.drop();
-        // The choice before the lessons comes back, unless the reader picked
-        // one while they were open.
+        // Restore the earlier choice unless the reader picked one meanwhile.
         const back = studioExample && !tourHad;
         if (back) {
             studioExample = false;
@@ -36262,7 +34358,7 @@ export function setup(ctx, overrides) {
         }
         tourBack = back ? tourWas : null;
         tourWas = null;
-        // Not while Auto Foley is being turned off, when nothing more is saved.
+        // Not during teardown, when nothing more is saved.
         if (!S.studioTourSeen && alive)
             set({ studioTourSeen: true });
         t.pop.removeAttribute('data-af-open');
@@ -36303,15 +34399,14 @@ export function setup(ctx, overrides) {
         }
         if (back)
             studioBuild(false);
-        // The keyboard goes back to the workspace, so its keys still work.
+        // So workspace keys keep working.
         try {
             if (t.pop.contains(document.activeElement))
                 w.box.focus({ preventScroll: true });
         }
         catch (_) { }
     }
-    // A key pressed in the workspace. Only keys it acts on are stopped; every
-    // other key, and every key while typing in a box, goes on as normal.
+    // Only keys acted on are stopped.
     function wsKey(e) {
         const w = ws;
         if (!w || w.closing || e.defaultPrevented || e.isComposing)
@@ -36319,20 +34414,17 @@ export function setup(ctx, overrides) {
         const t = e.target;
         if (!t || !w.box.contains(t))
             return;
-        // Another extension's part of the page, even one drawn inside.
         const other = t.closest ? t.closest(OTHER_UI) : null;
         if (other && !other.contains(w.box))
             return;
-        // A key in the Studio clears an old line under the preview.
         if (['Shift', 'Control', 'Alt', 'Meta'].indexOf(e.key) < 0)
             staleSaid();
         const mod = IS_MAC ? e.metaKey : e.ctrlKey;
         const extra = IS_MAC ? e.ctrlKey : e.metaKey;
         const key = e.key;
         const act = () => {
-            // Escape in any text box, text area or number box only leaves the
-            // box. With a mouse the box loses focus. On a touch screen
-            // nothing else happens, so the keyboard is left as it is.
+            // Escape in a text or number box only leaves it (mouse); on touch nothing
+            // happens.
             if (key === 'Escape') {
                 const box = t.closest('textarea, [contenteditable=""], [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"]):not([type="file"])');
                 if (box) {
@@ -36341,8 +34433,7 @@ export function setup(ctx, overrides) {
                     return true;
                 }
             }
-            // Escape closes the newest thing first. It works with the
-            // shortcuts off, since it is how the Studio is closed.
+            // Escape closes the newest thing first, even with shortcuts off.
             if (key === 'Escape') {
                 if (hintPop)
                     hideHint();
@@ -36353,7 +34444,6 @@ export function setup(ctx, overrides) {
                 else if (tour)
                     endTour();
                 else if (letGo()) {
-                    // The picked shape or sticker is let go.
                 }
                 else if (wsFocus)
                     setFocus(false);
@@ -36363,7 +34453,6 @@ export function setup(ctx, overrides) {
             }
             if (S.studioKeys === false || extra || e.altKey)
                 return false;
-            // Space and Enter on the lesson card's buttons press them.
             if (tour && tour.pop.contains(t))
                 return false;
             const typing = !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
@@ -36386,7 +34475,6 @@ export function setup(ctx, overrides) {
                     return shapeAct('paste');
                 if (!shapeNow())
                     return false;
-                // Text picked on the page is copied as normal.
                 if ((lower === 'c' || lower === 'x') && !e.shiftKey) {
                     const pick = window.getSelection ? window.getSelection() : null;
                     if (pick && !pick.isCollapsed && String(pick).trim())
@@ -36395,8 +34483,8 @@ export function setup(ctx, overrides) {
                 }
                 if (lower === 'd' && !e.shiftKey)
                     return shapeAct('dup');
-                // With Shift, the bracket keys give a brace on most keyboards, so
-                // the key's place is read. On a Mac these keys change the tab.
+                // Shift+bracket gives a brace on most keyboards, so read e.code; on a
+                // Mac these switch tabs.
                 if (e.shiftKey && !IS_MAC && (e.code === 'BracketRight' || key === '}'))
                     return shapeAct('front');
                 if (e.shiftKey && !IS_MAC && (e.code === 'BracketLeft' || key === '{'))
@@ -36473,7 +34561,7 @@ export function setup(ctx, overrides) {
             e.stopPropagation();
         }
     }
-    // Moves the shape picked by pixels of a 1080-pixel frame.
+    // In pixels of a 1080px frame.
     function nudgeShape(dx, dy) {
         const sh = shapeNow();
         const st = studioView.st;
@@ -36491,14 +34579,10 @@ export function setup(ctx, overrides) {
         redrawDesign();
         return true;
     }
-    // Teardown takes the workspace away at once.
     disposers.push(() => dropWs());
-    // The drawer's Studio tab: what is loaded, the way into the workspace,
-    // and Quick shortcuts, which make a file in one tap with the look as it
-    // is now.
+    // Quick shortcuts make a file in one tap with the current look.
     let quickRefs = null;
-    // The newest saved performance in the open chat, used when nothing is
-    // loaded.
+    // Used when nothing is loaded.
     let quickSaved = null;
     let quickBusy = false;
     function agoText(at) {
@@ -36535,7 +34619,6 @@ export function setup(ctx, overrides) {
             vText.textContent = vWords;
         paintKeep(q.said);
     }
-    // Loads the newest saved performance when nothing is loaded, then runs.
     async function quickRun(run) {
         if (quickBusy)
             return;
@@ -36568,7 +34651,6 @@ export function setup(ctx, overrides) {
             c.appendChild(notice('warn', appWarning()));
         const row = el('<div class="af-row"></div>');
         if (ws && !ws.closing) {
-            // While the Studio is open, this brings it to the front.
             c.appendChild(el('<p class="af-status" data-af-studio-isopen>The Studio is open.</p>'));
             const go = button('Go to the Studio', () => openStudio(), 'af-primary', ICON_VIDEO);
             go.setAttribute('data-af-studio-goto', '');
@@ -36580,16 +34662,13 @@ export function setup(ctx, overrides) {
             row.appendChild(open);
         }
         c.appendChild(row);
-        // Always shown, help or not, so the guide is easy to find before anyone
-        // asks for help.
+        // Shown even with Show help off.
         c.appendChild(plainNote('New to the Studio? Take the lessons, or read the <a href="https://github.com/starlitcode/Lumiverse-Auto-Foley/blob/stable/docs/studio-tour.md" target="_blank" rel="noopener" data-af-tourlink>Studio guide</a> on GitHub. Most questions are answered there.'));
-        // The lessons inside the Studio, from the list.
         const again = button('Studio lessons', () => openStudio(undefined, () => startTour()), '', ICON_TOUR);
         again.setAttribute('data-af-tourgo', '');
         const againRow = el('<div class="af-row"></div>');
         againRow.appendChild(again);
         c.appendChild(againRow);
-        // Quick shortcuts.
         const box = el('<div class="af-col af-quick" data-af-quick><h4 class="af-quickh">Quick shortcuts</h4></div>');
         box.appendChild(hint('Make a video uses the look you set up in the Studio. Download audio saves the whole performance in one file, with any cuts you made in the Studio.'));
         const forLine = el('<p class="af-status" data-af-quickfor></p>');
@@ -36615,15 +34694,11 @@ export function setup(ctx, overrides) {
         box.appendChild(said);
         c.appendChild(box);
         page.appendChild(c);
-        // Saved audio, the same as in the Studio, so a saved script can be
-        // played, renamed, downloaded or deleted without opening it. While the
-        // Studio is open it has the list, and this tab is drawn again when the
-        // Studio opens and closes, so there is one list at a time.
+        // Only one Saved audio list at a time: the Studio's while open.
         if (!(ws && !ws.closing))
             page.appendChild(savedCard());
         quickRefs = { box, forLine, pick, audio, video, said };
         paintQuick();
-        // With nothing loaded, the newest saved performance in this chat.
         if (!sh) {
             const chat = chatInfo.kind !== 'none' ? chatInfo.id : '';
             const pickNewest = (list) => {
@@ -36642,26 +34717,22 @@ export function setup(ctx, overrides) {
             });
         }
     }
-    // The Studio, drawn into the workspace: each part of it is a section with
-    // a name, built when it is picked; the preview and its controls go in
-    // stage; Make a video and Download audio go in the top bar.
+    // Each part is a section built when picked; preview and controls go in stage,
+    // Make a video and Download audio in the top bar.
     function renderStudio(sec, stage, topActs) {
         const sh = keptShow();
         studioFor = sh;
         studioForN = playedMark(sh);
-        // The gallery of saved scripts: each one can be opened here.
         sec('saved', 'Saved audio', (b) => b.appendChild(savedCard()));
         // ---- the performance ----
         const pc = card('The performance', sh ? 'The last message played. Choose what goes into the audio and the video.' : undefined);
         pc.setAttribute('data-af-card', 'studio-show');
-        // With nothing played yet, this line says why the part is empty, so it
-        // stays when Show help is off.
+        // Explains the empty part, so it stays with Show help off.
         if (!sh)
             pc.appendChild(plainNote('Play a message first. Its audio and a video of it can then be kept here.'));
         pc.appendChild(hint('Make a video, at the top, uses the look the preview shows and the cuts you made on the timeline.'));
         if (sh) {
             pc.appendChild(fold('Which parts go in', (body) => {
-                // Drawn again as each part is heard, while the message still plays.
                 const fill = () => {
                     body.replaceChildren();
                     const out = partsLeftOut(sh);
@@ -36703,8 +34774,7 @@ export function setup(ctx, overrides) {
                         fill();
                 };
             }));
-            // The scenes, and the background of each. Only with more than one
-            // background, since with one every scene looks the same.
+            // With one background every scene looks the same.
             if (backList().length > 1)
                 pc.appendChild(fold('Scenes', (body) => {
                     const fill = () => {
@@ -36758,7 +34828,6 @@ export function setup(ctx, overrides) {
                             }
                             body.appendChild(box);
                         });
-                        // A new scene from any line that does not start one yet.
                         const starts = new Set(scenes.map((x) => x.i));
                         const lines = [];
                         sh.items.forEach((it, k) => {
@@ -36796,8 +34865,7 @@ export function setup(ctx, overrides) {
                             fill();
                     };
                 }));
-            // The trim, in seconds of the whole performance. Start here and End
-            // here, under the preview, set it from where the preview is.
+            // In seconds of the whole performance.
             pc.appendChild(fold('Trim', (body) => {
                 const tr = sh.trim || { from: 0, to: 0 };
                 const long = el('<p class="af-note" data-af-trimsaid></p>');
@@ -36843,9 +34911,8 @@ export function setup(ctx, overrides) {
             { id: 'one', label: 'One file' },
             { id: 'parts', label: 'A file for each part' },
         ], S.audioSplit === 'parts' ? 'parts' : 'one', (v) => set({ audioSplit: v }), 'One file by default. A file for each part comes in a ZIP, numbered in order, for editing in another program.'));
-        // A WAV keeps the sound exactly. The ways to turn it into an MP3 are in
-        // the docs, since a converter page opened inside an app on a phone may
-        // not be able to pick a file.
+        // MP3 conversion is in the docs, since a converter page inside a phone app
+        // may not be able to pick a file.
         const mp3 = hint('For an MP3, see <a href="https://github.com/starlitcode/Lumiverse-Auto-Foley/blob/stable/docs/studio.md#getting-an-mp3" target="_blank" rel="noopener" data-af-mp3help>Getting an MP3</a> on GitHub.');
         ac.appendChild(mp3);
         const aRow = el('<div class="af-row"></div>');
@@ -36858,9 +34925,7 @@ export function setup(ctx, overrides) {
         aRow.appendChild(dlpart);
         ac.appendChild(aRow);
         sec('audio', 'Audio', (b) => b.appendChild(ac));
-        // ---- video ----
-        // The preview and its controls are the stage. The folds of the look
-        // become sections of their own.
+        // The look's folds become sections.
         const vc = stage;
         foldSink = (title, build, onToggle) => sec(sectionId(title), title, build, onToggle);
         const canvas = document.createElement('canvas');
@@ -36868,8 +34933,7 @@ export function setup(ctx, overrides) {
         canvas.setAttribute('role', 'img');
         canvas.setAttribute('aria-label', 'A preview of the video');
         canvas.setAttribute('data-af-videopreview', '');
-        // The preview can hold the keyboard, so the arrow keys move the shape
-        // picked once the preview has been pressed.
+        // So arrow keys move the picked shape after a press.
         canvas.tabIndex = 0;
         canvas.addEventListener('pointerdown', () => {
             try {
@@ -36878,7 +34942,6 @@ export function setup(ctx, overrides) {
             catch (_) { }
         });
         hookDesign(canvas);
-        // With a performance there, a choice between it and the example.
         if (keptShow()) {
             const pick = segmented('Show in the preview', [
                 { id: 'mine', label: 'Your performance' },
@@ -36893,8 +34956,8 @@ export function setup(ctx, overrides) {
         }
         vc.appendChild(canvas);
         canvas.setAttribute('data-af-focuskeep', '');
-        // In focus mode on a phone, a tap on the preview shows or hides its
-        // controls. A tap that picks a shape keeps them as they are.
+        // In focus mode on a phone, a tap toggles the controls, unless it picks a
+        // shape.
         canvas.addEventListener('pointerup', (e) => {
             if (!wsFocus || !ws || e.pointerType === 'mouse' || (designing && designHit))
                 return;
@@ -36905,8 +34968,8 @@ export function setup(ctx, overrides) {
         });
         const exampleNote = el('<p class="af-note" data-af-example role="status" hidden></p>');
         vc.appendChild(exampleNote);
-        // Where in the video the preview is. Its length changes with the
-        // choices made, so it is built here rather than with slider().
+        // Built here rather than with slider(), since the video length changes with
+        // the choices.
         const scrubRow = el('<div class="af-col" data-af-scrub data-af-byeye></div>');
         const scrubId = rid('rg');
         const scrubOut = document.createElement('output');
@@ -36923,10 +34986,8 @@ export function setup(ctx, overrides) {
         scrubRow.appendChild(scrub);
         scrubRow.setAttribute('data-af-focuskeep', '');
         vc.appendChild(scrubRow);
-        // The parts as blocks along the video. A press on one goes to it.
         const line = el('<div class="af-ws-line" role="group" aria-label="The parts, in order" data-af-timeline hidden></div>');
         vc.appendChild(line);
-        // Cutting parts out: pick one by a tap, or a range, then Cut it out.
         const cutRow = el('<div class="af-col" data-af-cutrow hidden><div class="af-row af-wrap"></div><p class="af-note" role="status" data-af-cutsaid></p></div>');
         const cutBtns = cutRow.firstElementChild;
         const cutBtn = button('Cut it out', () => void cutPicked());
@@ -36948,8 +35009,8 @@ export function setup(ctx, overrides) {
         if (S.studioLockLine)
             cutBtn.disabled = true;
         vc.appendChild(cutRow);
-        // Trims from where the preview is. The preview shows the trimmed video,
-        // so its place is counted from the trim's start.
+        // The preview shows the trimmed video, so its position counts from the
+        // trim's start.
         const trimRow = el('<div class="af-row"></div>');
         const trimAt = (end) => {
             const v = studioView;
@@ -36960,7 +35021,7 @@ export function setup(ctx, overrides) {
             v.sh.trim = end ? { from: was.from, to: Math.max(here, (was.from || 0) + 0.5) } : { from: here, to: was.to && was.to > here + 0.5 ? was.to : 0 };
             projectTouch();
             v.at = 0;
-            // The mix is made again with the new trim when the tab is drawn.
+            // The mix is rebuilt with the new trim at the next draw.
             v.mix = null;
             renderWorkspace();
         };
@@ -36986,9 +35047,7 @@ export function setup(ctx, overrides) {
         const vRow = el('<div class="af-row af-ws-trrow"></div>');
         const play = button('Play the preview', () => (videoRun && videoRun.paused ? videoRun.goOn() : previewRun ? stopPreview() : playPreview()), '', ICON_PLAY);
         play.setAttribute('data-af-studio', 'play');
-        // Back one part, Next part, Stop and Full screen, as symbols, so the
-        // row fits on a phone. Their names are in the hover text and for screen
-        // readers.
+        // Symbols, so the row fits a phone.
         const tr = trButtons('af-round', 'data-af-studio');
         const make = button('Make a video', () => (videoRun ? videoRun.cancel() : makeVideo()), 'af-primary', ICON_VIDEO);
         make.setAttribute('data-af-studio', 'video');
@@ -37010,10 +35069,8 @@ export function setup(ctx, overrides) {
         vc.appendChild(flashNote);
         const said = el('<p class="af-note" data-af-studio="said" role="status"></p>');
         vc.appendChild(said);
-        // Play, Full screen and the line that says what is happening, such as
-        // the seconds a video has taken, go straight under Where. On a phone the
-        // preview's part is only so tall, and below the timeline they would be
-        // out of sight.
+        // Directly under Where, since below the timeline they would be out of sight
+        // on a phone.
         scrubRow.after(trWrap, flashNote, said);
         const look = () => studioBuild(false);
         vc.appendChild(fold('Shape and words', (b) => {
@@ -37230,8 +35287,7 @@ export function setup(ctx, overrides) {
                         status.dataset.kind = 'bad';
                         return;
                     }
-                    // Kept at most 1920 pixels on its long side, so it is sharp in any
-                    // shape of video and never larger than it needs to be.
+                    // At most 1920px on the long side.
                     const sc = Math.min(1, 1920 / Math.max(im.width, im.height));
                     const cv = canvasOf(Math.round(im.width * sc), Math.round(im.height * sc));
                     const g = cv.getContext('2d');
@@ -37239,7 +35295,7 @@ export function setup(ctx, overrides) {
                         return;
                     g.imageSmoothingQuality = 'high';
                     g.drawImage(im, 0, 0, cv.width, cv.height);
-                    // The backend keeps one of up to 3,000,000 characters.
+                    // The backend keeps up to 3,000,000 characters.
                     await keep(pictureData(cv, 2900000) || cv.toDataURL('image/jpeg', 0.6));
                 });
                 choose.setAttribute('data-af-videobg', 'choose');
@@ -37250,8 +35306,6 @@ export function setup(ctx, overrides) {
                 picRow.appendChild(drop);
                 picIn.appendChild(picRow);
                 picIn.appendChild(status);
-                // Sliders, since how dark and how soft a picture looks is set by
-                // eye, watching the preview.
                 const dim = slider('Dim the picture', numOr(bk.dim, 40), 0, 80, 5, (v) => v + '%', (v) => {
                     putBack({ dim: v });
                     look();
@@ -37562,9 +35616,8 @@ export function setup(ctx, overrides) {
         if (tab === 'stage')
             renderTab();
     }
-    // This chat: one button that switches Auto Foley off or on in the chat on
-    // screen, the same as Auto Retry and Auto Refine. The line under it says
-    // what that does.
+    // One button switches Auto Foley off or on in this chat, as in Auto Retry and
+    // Auto Refine.
     function chatSwitchRow() {
         const wrap = el('<div class="af-col" data-af-row="thisChat"></div>');
         const top = el('<div class="af-between"><span class="af-lab af-grow"></span></div>');
@@ -37591,9 +35644,7 @@ export function setup(ctx, overrides) {
         wrap.appendChild(top);
         wrap.appendChild(note);
         wrap.appendChild(many);
-        // The first paint is how the row is built, so it is drawn as it is.
-        // After that the count opens and closes, and new words fade in, as on
-        // Auto Retry's line at the top.
+        // Drawn as is on the first paint, animated after.
         let painted = false;
         const paint = () => {
             const id = activeChatId();
@@ -37619,7 +35670,6 @@ export function setup(ctx, overrides) {
                 catch (_) { }
             }
             const n = (Array.isArray(S.chatsOff) ? S.chatsOff.length : 0) + tempOff.size;
-            // Closing, the count keeps the number it last said.
             if (n || !painted)
                 count.textContent = n + (n === 1 ? ' chat switched off' : ' chats switched off');
             if (!painted || !wrap.isConnected)
@@ -37646,16 +35696,14 @@ export function setup(ctx, overrides) {
         }));
         a.appendChild(chatSwitchRow());
         const connBox = el('<div></div>');
-        // The warnings are kept from one drawing to the next, so a warning that
-        // comes or goes with a pick opens or closes smoothly.
+        // Kept across redraws, so warnings open and close smoothly.
         const whyArea = noticeArea();
         const oldArea = noticeArea();
         const engArea = noticeArea();
         const drawConn = () => {
             connBox.innerHTML = '';
-            // The first choice follows Lumiverse's Voice settings. It names the
-            // connection that means, and that one is never listed a second time.
-            // Picked by name, it shows as the first choice.
+            // The first choice follows Lumiverse's Voice settings, and that
+            // connection is not listed twice.
             const hostPick = hostVoice && hostVoice.ttsConnectionId ? ttsConnections.find((c) => c.id === hostVoice.ttsConnectionId) : null;
             const named = hostPick || ttsConnections.find((c) => c.is_default) || ttsConnections[0] || null;
             const twin = named;
@@ -37672,7 +35720,7 @@ export function setup(ctx, overrides) {
             let oldCbx = false;
             if (conn) {
                 // An OpenAI-style connection may be a Chatterbox or OmniVoice server
-                // whose name does not say so.
+                // with an unrevealing name.
                 if (String(conn.provider || '').toLowerCase() === 'openai_tts') {
                     const found = engineOf(conn, conn.model);
                     const chosen = S.engines && S.engines[conn.id] ? S.engines[conn.id] : '';
@@ -37692,8 +35740,8 @@ export function setup(ctx, overrides) {
                     oldCbx = maybeOldChatterbox(conn, conn.model, chosen);
                 }
                 connBox.appendChild(oldArea.box);
-                // A model Lumiverse does not list, typed in for everyone on this
-                // connection. A Chatterbox server reached directly says its own model.
+                // For everyone on this connection. A Chatterbox server reached directly
+                // reports its own model.
                 const prov = String(conn.provider || '').toLowerCase();
                 if (prov !== 'chatterbox_direct') {
                     const typed = S.connModels && typeof S.connModels[conn.id] === 'string' ? S.connModels[conn.id] : '';
@@ -37713,8 +35761,8 @@ export function setup(ctx, overrides) {
                 }
                 const eng = engineFor(conn, conn.model);
                 connBox.appendChild(plainNote(esc((eng.supported ? 'Engine: ' + eng.label + '. ' : '') + engineAbility(eng))));
-                // Lumiverse's OpenRouter connection sends no format, so this is for
-                // an ElevenLabs connection only.
+                // Lumiverse's OpenRouter connection sends no format, so only for
+                // ElevenLabs.
                 if (prov === 'elevenlabs') {
                     const fmt = select('ElevenLabs audio format', ELEVEN_FORMATS, elevenFormatFor(conn), (v) => {
                         const next = Object.assign({}, S.elevenFormats || {});
@@ -37744,8 +35792,7 @@ export function setup(ctx, overrides) {
             oldArea.show(oldCbx ? [{ kind: 'hint', mark: 'data-af-oldcbx', text: 'The name does not say Turbo. Only Chatterbox-Turbo reads tags. If the server runs another Chatterbox model, its tags are read aloud, so load Chatterbox-Turbo on it.' }] : []);
         };
         drawConn();
-        // Drawn from what is already known, and drawn again only if the fresh
-        // list differs, so the tab does not change in front of the reader.
+        // Redrawn only if the fresh list differs.
         const connSig = () => JSON.stringify([ttsConnections.map((c) => [c.id, c.name, c.model, c.provider, c.metadata && c.metadata.vertex_region]), hostVoice && hostVoice.ttsConnectionId, ttsWhy]);
         const drawnWith = connSig();
         Promise.all([loadTtsConnections(), loadHostVoice()]).then(() => {
@@ -37754,7 +35801,6 @@ export function setup(ctx, overrides) {
         });
         a.appendChild(connBox);
         a.appendChild(priceRow('voicePrice', 'Voice price, per million characters', 'Your voice service\u2019s price per million characters. Now playing then gives the cost of the new audio. Saved audio costs nothing.'));
-        // A Chatterbox-TTS-Server Auto Foley talks to itself.
         a.appendChild(fold('A Chatterbox server, without a Lumiverse connection', (body) => {
             body.appendChild(hint('Auto Foley talks to the server itself, so its own settings, such as temperature and seed, can be set for each person in the Cast tab. It needs the CORS proxy permission.'));
             const field = text('Chatterbox server address', S.chatterboxUrl || '', () => { }, 'http://localhost:8004', 'The address of a Chatterbox-TTS-Server, the same one its web page opens at. Run Chatterbox-Turbo on it for tags.');
@@ -37792,7 +35838,7 @@ export function setup(ctx, overrides) {
                 catch (_) {
                     r = { ok: false, model: '', voices: [], why: 'The backend did not answer.' };
                 }
-                // The address is kept only once it answers, or when it is cleared.
+                // Saved only once it answers, or when cleared.
                 if (!url || r.model) {
                     set({ chatterboxUrl: url ? url.replace(/\/+$/, '').replace(/\/v1$/i, '') : '' });
                     cbxInfo = url ? r : null;
@@ -37800,8 +35846,7 @@ export function setup(ctx, overrides) {
                     withChatterbox();
                 }
                 say();
-                // A server that did not answer is said until the next press or
-                // edit here, and the line then says what is saved.
+                // Shown until the next press or edit here.
                 if (r && !r.model && url) {
                     st.dataset.kind = 'bad';
                     sayLine(st, r.why || 'The server could not be read.', false, { area: body, rest: say });
@@ -37819,7 +35864,6 @@ export function setup(ctx, overrides) {
         page.appendChild(a);
         const btns = card('Buttons', 'Where the Auto Foley button appears.');
         btns.appendChild(toggle('A player under each message', 'On by default. A message Auto Foley has performed gets a small player under its text, in your theme. It plays the saved audio again, and spends nothing.', 'messagePlayer', () => syncSlots(), () => {
-            // A still copy of the player, so a color can be seen as it is picked.
             const sample = el('<div class="af-mp af-mpsample" data-open aria-hidden="true"><div class="af-mp-in"><div class="af-mp-box">' +
                 '<span class="af-mp-ic">' + ICON_BACK + '</span><span class="af-mp-play">' + ICON_PAUSE + '</span><span class="af-mp-ic">' + ICON_SKIP + '</span><span class="af-mp-ic">' + ICON_STOP + '</span>' +
                 '<span class="af-mp-run"><span class="af-mp-seek"><span class="af-mp-bar"><i style="width:40%"></i></span></span><span class="af-mp-text">Part 2 of 5</span></span>' +
@@ -37885,8 +35929,7 @@ export function setup(ctx, overrides) {
             { id: 'auto', label: 'Quote marks (Auto)' },
             { id: 'single', label: 'Quote marks, single quotes too' },
         ], S.speechMarks === 'single' ? 'single' : 'auto', (v) => set({ speechMarks: v }), 'Which marks count as quote marks. Auto reads "double", “curly”, «guillemet», „low” and 「corner」 quotes, and a line that starts with a dash.'));
-        // The same three kinds of text, with the same choices, as Lumiverse's
-        // own Speech detection, set here for Auto Foley alone.
+        // The same choices as Lumiverse's Speech detection, for Auto Foley only.
         r.appendChild(select('Asterisked text', [
             { id: 'skip', label: 'Skip' },
             { id: 'narration', label: 'Read as narration' },
@@ -37912,7 +35955,6 @@ export function setup(ctx, overrides) {
             { id: 'speech', label: 'Read as speech (character voice)' },
             { id: 'skip', label: 'Skip' },
         ], S.boxRead || 'narration', (v) => set({ boxRead: v }), 'A note, letter or sign drawn in a box. As speech, the Director picks which character reads it.'));
-        // Only while quoted text is speech and undecorated text is narration.
         // Built either way, so it opens and closes smoothly.
         const wordsUnder = el('<div class="af-sub"><div class="af-under"></div></div>');
         const wordsOpen = () => (S.quotedText || 'speech') === 'speech' && (S.plainText || 'narration') === 'narration';
@@ -37944,7 +35986,7 @@ export function setup(ctx, overrides) {
             set({ narration: v });
             showUnder(joinUnder, v === 'read');
         }, 'How text read as narration is played. Read aloud uses the Narrator’s voice, and is the default. Sounds only plays the sounds of what happens with no narrator. Skip leaves narration out.'));
-        // Only matters while narration is read aloud, so it shows only then.
+        // Shown only while narration is read aloud.
         const joinUnder = el('<div class="af-sub" data-af-joinnarration></div>');
         joinUnder.appendChild(toggle('Read narration paragraphs as one take', 'On by default. Paragraphs in a row are read together, so the voice stays the same. A message already directed keeps its lines until you press Direct again.', 'joinNarration'));
         joinUnder.hidden = S.narration !== 'read';
@@ -38000,9 +36042,7 @@ export function setup(ctx, overrides) {
         page.appendChild(r);
         const c = card('Check my setup', 'Checks your TTS connection, the Director, the Decision model and the sound keys. It speaks nothing, so it spends no voice credits.');
         const list = el('<ul class="af-checks"></ul>');
-        // The answers are gathered first and shown together, so the list and
-        // the cards under it change once, not once for every check. The last
-        // answers stay on screen until then.
+        // Answers are shown together, so the list changes once.
         const run = button('Check my setup', async () => {
             run.disabled = true;
             run.lastElementChild.textContent = 'Checking…';
@@ -38027,7 +36067,6 @@ export function setup(ctx, overrides) {
                 const v = await loadVoices(conn.id, conn.model);
                 add(!!v.voices.length, v.voices.length ? v.voices.length + (v.voices.length === 1 ? ' voice is available.' : ' voices are available.') : v.why || 'No voices came back from ' + serviceName(conn) + '.');
             }
-            // People who speak through a connection of their own.
             const own = S.cast.filter((x) => x.connection && x.connection !== (conn && conn.id));
             for (const x of own) {
                 const cn = connById(x.connection);
@@ -38066,8 +36105,7 @@ export function setup(ctx, overrides) {
             else
                 add(null, 'The Decision model is off.');
             if (S.soundsOn && S.soundStyle !== 'voice' && S.makeSounds) {
-                // Each place new sounds come from is checked. With both, a missing
-                // key is not a fault while the other one works.
+                // With both sources, a missing key is no fault while the other works.
                 const wants = S.soundFrom === 'freesound' ? ['freesound'] : S.soundFrom === 'eleven' ? ['eleven'] : ['freesound', 'eleven'];
                 for (const which of wants) {
                     const service = which === 'freesound' ? 'Freesound' : 'ElevenLabs';
@@ -38109,10 +36147,8 @@ export function setup(ctx, overrides) {
         page.appendChild(debugCard());
     }
     // ---------- Your whole setup ----------
-    // One file with your settings, your Director prompt and your cast. Not the
-    // sound library, which is audio files, and never the key, which belongs in
-    // Lumiverse's secure storage. Start again is in the same card, since it is
-    // the other half of the same subject.
+    // One file with settings, Director prompt and cast; never the sound library
+    // or the key, which stays in Lumiverse's secure storage.
     const TRANSFER = [
         { id: 'settings', label: 'Settings' },
         { id: 'prompt', label: 'The Director’s prompt and notes' },
@@ -38125,17 +36161,16 @@ export function setup(ctx, overrides) {
         { id: 'audio', label: 'Kept audio and scripts' },
         { id: 'key', label: 'The sound keys, for Freesound and ElevenLabs' },
     ]);
-    // The setting keys each part covers. Which parts are ticked are settings
-    // too, but they are never carried in a file or put back by a reset.
+    // Which parts are ticked are settings too, but are never exported or reset.
     const NOT_SETTINGS = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'directorPresets', 'directorPreset', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'stagingSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
     const settingKeys = () => Object.keys(DEFAULTS).filter((k) => NOT_SETTINGS.indexOf(k) < 0);
     let transferSaid = '';
     let transferKind = '';
-    // When each was said, so a line drawn again goes on time.
+    // So a redrawn line clears on time.
     let transferAt = 0;
     let resetAt = 0;
     let resetSaid = '';
-    // True when the last reset changed nothing, so its line is not shown as done.
+    // So its line is not shown as done.
     let resetNothing = false;
     let resetArmed = false;
     function partsPicker(key, parts) {
@@ -38197,8 +36232,8 @@ export function setup(ctx, overrides) {
             }
             if (parts.indexOf('chats') >= 0)
                 body.chatsOff = (S.chatsOff || []).slice();
-            // A full backup also holds the pictures, fonts and projects, which
-            // live in files of their own on the account.
+            // A full backup also has pictures, fonts and projects, which are
+            // separate account files.
             if (parts.indexOf('files') >= 0) {
                 let r = null;
                 try {
@@ -38265,8 +36300,8 @@ export function setup(ctx, overrides) {
         row.appendChild(picker);
         c.appendChild(row);
         if (transferSaid) {
-            // An export that worked is said for a few seconds. Anything else goes
-            // at the next press or edit in this card.
+            // Success shows briefly; anything else clears at the next press or edit
+            // in the card.
             const st = el('<p class="af-status"></p>');
             st.dataset.kind = transferKind;
             c.appendChild(st);
@@ -38299,9 +36334,8 @@ export function setup(ctx, overrides) {
             st.dataset.kind = resetArmed ? 'bad' : resetNothing ? '' : 'good';
             st.setAttribute('role', 'status');
             c.appendChild(st);
-            // Press it again waits on its own timer. Put back and Nothing changed
-            // are said for a few seconds, and anything else goes at the next press
-            // or edit in this card.
+            // The confirm has its own timer; results show briefly, and anything else
+            // clears at the next press or edit.
             if (resetArmed)
                 st.textContent = resetSaid;
             else
@@ -38313,9 +36347,8 @@ export function setup(ctx, overrides) {
         }));
         return c;
     }
-    // Reads a file back. Every value is checked again by the backend when it is
-    // saved, and the checked values are then used here, so a hand-edited file
-    // cannot leave the panel in a broken state.
+    // The backend checks every value on save, so a hand-edited file cannot break
+    // the panel.
     function applyImport(raw) {
         let body = null;
         try {
@@ -38358,8 +36391,7 @@ export function setup(ctx, overrides) {
                 S.engineNotePlace = body.engineNotePlace;
             if (typeof body.askNotePlace === 'string')
                 S.askNotePlace = body.askNotePlace;
-            // Presets in the file are added to yours. One with the same name as
-            // one of yours takes its place.
+            // A preset with the same name is replaced.
             if (Array.isArray(body.directorPresets)) {
                 const mine = (S.directorPresets || []).slice();
                 for (const x of body.directorPresets) {
@@ -38374,9 +36406,8 @@ export function setup(ctx, overrides) {
                 S.directorPresets = mine;
             }
             took.push('the Director’s prompt and notes');
-            // The preset the file had picked is picked again. A file with none
-            // has its prompt kept as a preset of its own, so it is not left as an
-            // unsaved change to the preset picked before.
+            // Pick the file's preset. A file with none has its prompt saved as a
+            // preset, so it is not an unsaved change to the old one.
             S.directorPreset = typeof body.directorPreset === 'string' ? body.directorPreset : '';
             keepOwnDirector();
         }
@@ -38387,8 +36418,7 @@ export function setup(ctx, overrides) {
                 S.moodList = body.moodList;
             took.push('the cast');
         }
-        // Added to the chats already switched off, never put in their place, so
-        // a file from another device cannot switch one back on.
+        // Merged, so a file from another device cannot switch a chat back on.
         if (want.indexOf('chats') >= 0 && Array.isArray(body.chatsOff)) {
             const list = (S.chatsOff || []).slice();
             for (const x of body.chatsOff) {
@@ -38399,8 +36429,7 @@ export function setup(ctx, overrides) {
             S.chatsOff = list;
             took.push('the chats switched off');
         }
-        // Pictures, fonts and projects are put back by the backend, which never
-        // replaces one already on the account, and says what it did.
+        // The backend restores these and never replaces one already on the account.
         const files = want.indexOf('files') >= 0 && body.files && typeof body.files === 'object' ? body.files : null;
         if (!took.length && !files) {
             transferKind = 'bad';
@@ -38437,9 +36466,8 @@ export function setup(ctx, overrides) {
             parts.push('Left out ' + unread.join(', ') + ': the one already on your account could not be read, so it was not written over. Try again in a moment.');
         if (!r || !r.ok)
             parts.push((r && r.error) || 'The pictures, fonts and projects could not be put back: the backend did not answer.');
-        // The project folders in the file, added to the ones here. A folder that
-        // is already here, by its id, is left as it is. They are settings of the
-        // panel's own, so the panel keeps them, not the backend.
+        // Merged by id. Project folders are panel settings, so the panel restores
+        // them.
         let folders = 0;
         if (r && r.ok && files && Array.isArray(files.folders)) {
             const here = projectFolders().slice();
@@ -38463,7 +36491,6 @@ export function setup(ctx, overrides) {
         transferKind = r && r.ok && !unread.length ? 'good' : 'bad';
         log(transferSaid, r && r.ok && !unread.length ? '' : 'bad', 'setting');
         if (r && r.ok) {
-            // The new pictures and projects are read again where they are shown.
             for (const id of Object.keys((files && files.stickers) || {}))
                 stickerAsked.delete(id);
             for (const id of Object.keys((files && files.marks) || {}))
@@ -38473,9 +36500,7 @@ export function setup(ctx, overrides) {
         }
         renderTab();
     }
-    // How much made audio is kept, as last read, so the row is drawn with it.
     let keptState = null;
-    // Keep saved audio: how much, how much is kept now, and a way to clear it.
     function keptAudioBox() {
         const box = el('<div class="af-col" data-af-row="keepAudio"></div>');
         box.appendChild(select('Keep saved audio', [
@@ -38491,7 +36516,6 @@ export function setup(ctx, overrides) {
         const row = el('<div class="af-row"></div>');
         const said = el('<span class="af-note af-grow" data-af="kept"></span>');
         const clear = button('Clear saved audio', async () => {
-            // How many entries in Saved audio go with it, read first if needed.
             let n = savedList ? savedList.length : -1;
             if (n < 0) {
                 try {
@@ -38509,16 +36533,14 @@ export function setup(ctx, overrides) {
                 const r = await rpc({ type: 'clips_clear' }, 60000);
                 if (r && r.error)
                     log(r.error, 'bad');
-                // With nothing saved, no entry stays in Saved audio and no message
-                // has a player to play it. A message playing or paused is stopped,
-                // so its player goes too.
+                // Stop a playing or paused message, since nothing is left for its
+                // player.
                 if (show && show.messageId && !show.outside)
                     stop('Stopped');
                 savedForget('all');
                 keptState = r;
                 showKept(r);
-                // Some could not be cleared: what is kept is read again, so the
-                // button stays usable for what is left.
+                // Reread what is left, so the button stays usable.
                 if (r && r.error)
                     paintKept();
             }
@@ -38549,8 +36571,7 @@ export function setup(ctx, overrides) {
         paintKept();
         return box;
     }
-    // The note sent with each engine, saying how it reads tags. The one for the
-    // engine in use is open, and the rest sit in a fold.
+    // The note for each engine on how it reads tags.
     function engineNotesCard() {
         const c = card('Notes for each voice engine', 'Each engine reads acting directions its own way. The Director gets the note for the engine it writes for. Change a note here if your engine needs something else.');
         const now = mainEngine();
@@ -38587,8 +36608,7 @@ export function setup(ctx, overrides) {
             set({ engineNoteRole: v });
             showUnder(notePlace, v !== 'rules');
         }, 'In the rules is the default: the note goes with the rules sent beside each message. System, User and Assistant send it as a message of its own.'));
-        // Only for a note sent as a message of its own, so it opens and closes
-        // with that choice.
+        // Only for a note sent as its own message.
         const notePlace = el('<div class="af-col"></div>');
         notePlace.appendChild(select('Where the engine notes go', [
             { id: 'after_prompt', label: 'After the prompt' },
@@ -38597,9 +36617,8 @@ export function setup(ctx, overrides) {
         ], S.engineNotePlace || 'after_prompt', (v) => set({ engineNotePlace: v }), 'After the prompt by default.'));
         notePlace.hidden = (S.engineNoteRole || 'rules') === 'rules';
         c.appendChild(notePlace);
-        // The engine Auto Foley's connection runs is shown first and open, so its
-        // note is the one in view. Every other engine has a fold of its own, in
-        // the order of the engine table.
+        // The current engine first and open; the others fold, in engine table
+        // order.
         if (now.supported) {
             const head = el('<div class="af-col" data-af-engine-now></div>');
             head.appendChild(el('<span class="af-lab">In use now: ' + esc(now.label) + '</span>'));
@@ -38607,9 +36626,7 @@ export function setup(ctx, overrides) {
             head.appendChild(noteField(now));
             c.appendChild(head);
         }
-        // Only the note for the engine in use is sent, so the others are kept
-        // together in one fold, each with a fold of its own, in the order of the
-        // engine table. With no engine in use, each is listed on its own.
+        // Only the current engine's note is sent, so the others share one fold.
         const engineFold = (e) => fold(e.label, (body) => {
             body.appendChild(plainNote(esc(engineAbility(e))));
             body.appendChild(noteField(e));
@@ -38629,7 +36646,6 @@ export function setup(ctx, overrides) {
                 c.appendChild(engineFold(e));
         return c;
     }
-    // Says which lines of the pattern box cannot be used.
     let skipAsk = 0;
     const skipAreas = new WeakMap();
     function checkSkips(text, box) {
@@ -38637,7 +36653,6 @@ export function setup(ctx, overrides) {
         rpc({ type: 'skip_check', text }, 15000).then((r) => {
             if (ask !== skipAsk || !box.isConnected)
                 return;
-            // The warnings open and close smoothly as the patterns are typed.
             let area = skipAreas.get(box);
             if (!area) {
                 area = noticeArea();
@@ -38649,9 +36664,8 @@ export function setup(ctx, overrides) {
         }, () => { });
     }
     // ---- Permissions ----
-    // Which of Auto Foley's permissions Lumiverse has granted, read when the
-    // panel opens. A refused one that something switched on needs is said at
-    // the top of every tab, with what it stops.
+    // Read when the panel opens; a refused one that something needs is shown on
+    // every tab.
     let granted = null;
     async function readGranted() {
         let got = null;
@@ -38672,14 +36686,12 @@ export function setup(ctx, overrides) {
                 paintPermissionNotes();
         }
     }
-    // A mark of every built-in text the panel can show: the prompt, the notes,
-    // the Decision questions and the patterns to leave out.
+    // A mark over every built-in text the panel shows, to detect changes.
     function builtInMark() {
         const flat = (o) => JSON.stringify(Object.keys(o || {}).sort().map((k) => [k, o[k]]));
         return markText([builtInPrompt, flat(builtInNotes), flat(builtInEngineNotes), flat(builtInQuestions), builtInSkips, JSON.stringify(BUILT_IN_MOODS), JSON.stringify(builtInSceneMoods)].join('\u0003'));
     }
-    // The built-in texts this reader has their own version of. Someone on the
-    // built-in text already has any new wording, so is not told.
+    // Only readers with their own version are told of new built-in wording.
     function ownBuiltIns() {
         const out = [];
         const some = (o) => !!o && Object.keys(o).length > 0;
@@ -38699,9 +36711,7 @@ export function setup(ctx, overrides) {
             out.push('the scene moods');
         return out;
     }
-    // A notice with buttons. The buttons sit under the words, inside the
-    // notice, so on a narrow screen they wrap there instead of running off the
-    // side.
+    // Buttons sit inside the notice, so they wrap on narrow screens.
     function noticeWithButtons(kind, text, row) {
         const n = notice(kind, text);
         const words = n.lastElementChild;
@@ -38711,8 +36721,8 @@ export function setup(ctx, overrides) {
         body.appendChild(row);
         return n;
     }
-    // Said on every tab: a default that changed while this reader was on it,
-    // and built-in text that changed while they have their own version.
+    // For a changed default the reader was on, or built-in text they have
+    // overridden.
     function changeNotices() {
         const out = [];
         if (!accountAnswered)
@@ -38757,7 +36767,6 @@ export function setup(ctx, overrides) {
         }
         return out;
     }
-    // The notices in the workspace, drawn again when a permission changes.
     function paintPermissionNotes() {
         const box = ws && ws.box.querySelector('[data-af-ws-perms]');
         if (!box)
@@ -38769,8 +36778,7 @@ export function setup(ctx, overrides) {
             box.appendChild(notice('warn', appWarning()));
         box.hidden = !box.childElementCount;
     }
-    // Without App manipulation the Studio opens in Lumiverse's window. Said on
-    // the drawer's Studio tab and in the window, where it shows.
+    // Without App manipulation the Studio opens in Lumiverse's window.
     function appWarning() {
         if (!granted || granted.indexOf('app_manipulation') >= 0)
             return '';
@@ -38797,10 +36805,8 @@ export function setup(ctx, overrides) {
             out.push('The ' + said + ' permission' + (fill.length > 1 ? 's are' : ' is') + ' refused, so macros in a message other than {{user}} and {{char}} are read as written.' + where);
         return out;
     }
-    // Says, under a button, that pressing it changed nothing because the text
-    // is already the built-in one. The line goes after a few seconds, or when
-    // the text is changed or anything in the field is pressed. A line that is
-    // not brief, such as a name that is missing, stays until then.
+    // Says a press changed nothing, since the text is already built in. A brief
+    // line clears after a few seconds or on edit or press; others stay.
     function alreadyLine(field, words, brief = true) {
         let line = field.querySelector('[data-af-already]');
         if (!line) {
@@ -38813,26 +36819,11 @@ export function setup(ctx, overrides) {
             sayWrong(line, words, { area: field, hides: true });
     }
     const sameText = (a, b) => String(a || '').trim() === String(b || '').trim();
-    // Asks before something is put back or deleted. Lumiverse's own dialog is
-    // used, and the browser's when that is missing.
-    // A question asked first, in Lumiverse's own dialog. The variant says what
-    // it is: danger for deleting or losing something, warning for a caution,
-    // and info for a plain question. true is danger, for short calls.
     // ---- the notice for a Lumiverse on main ----
-    // The extension is built and tested on Lumiverse's staging version. On a
-    // server running main it still starts, and the server owner is told once,
-    // in a window, how to switch. The window is shared with other extensions
-    // that mark theirs with data-lv-staging-guide: whichever asks first opens
-    // it, in an open shadow root, and the rest add their names to its .others
-    // line. Its "Got it", its X and a tap outside all count as read, and the
-    // mark follows the account. The Android app with its own server, and
-    // Lumiverse Desktop, cannot switch branch, so they are not told.
-    //
-    // The window shows the steps for a phone or for a computer, picked by the
-    // screen, with a switch for the other one, since the server owner may use
-    // a different device. A small drawn screen acts out each step while the
-    // step is lit in the list. It moves one step at a time, with Back and Next,
-    // and with Reduce motion on it waits for Next.
+    // Tells the server owner once how to switch to staging. The window is shared
+    // with other extensions through data-lv-staging-guide: the first opens it,
+    // others add their names to .others. Not shown in the Android app with its
+    // own server or in Lumiverse Desktop, which cannot switch.
     const STAGING_STEPS = {
         phone: [
             "Tap the sparkle tab at the edge of the screen to open the drawer.",
@@ -38853,14 +36844,12 @@ export function setup(ctx, overrides) {
             "Once Lumiverse is back, <b>Branch</b> says <b>staging</b>.",
         ],
     };
-    // The same steps in a few words, for the line under the drawing. On a phone
-    // the list is below the screen while the drawing plays.
+    // Short forms for under the drawing, since on a phone the list is off screen.
     const STAGING_SHORT = ["Open the drawer", "Open Settings", "Open Operator", "Check the branch", "Switch to staging", "Confirm it", "Done"];
-    // How long each step is shown while it plays, in milliseconds.
+    // Milliseconds.
     const STAGING_STEP_MS = 2800;
     const STAGING_CSS = 
-    // The font is the page's own, so one set by a theme or by custom CSS is
-    // used here too, and the text follows Lumiverse's font size setting.
+    // Inherit the page font and Lumiverse's font scale.
     ":host{display:block;color:var(--lumiverse-text,#ebebf5);font-size:calc(14px * var(--lumiverse-font-scale,1));line-height:1.55}" +
         "*{box-sizing:border-box}" +
         "p{margin:0 0 10px}" +
@@ -38872,19 +36861,11 @@ export function setup(ctx, overrides) {
         ".seg{position:relative;display:flex;gap:4px;margin:0 0 10px;padding:3px;border-radius:999px;background:var(--lumiverse-fill-subtle,rgba(255,255,255,.06));width:max-content;max-width:100%}" +
         ".seg button{position:relative;min-height:30px;padding:4px 14px;border-radius:999px;border:0;background:transparent;box-shadow:none;font-weight:500;color:var(--lumiverse-text-muted,rgba(235,235,245,.7))}" +
         ".seg button[aria-pressed=true]{background:var(--lumiverse-primary-020,rgba(147,112,219,.2));color:var(--lumiverse-text,#ebebf5)}" +
-        // The mark while it flows from one to the other. The buttons draw none of
-        // their own until it is there.
+        // Buttons draw no mark of their own until this flowing one exists.
         ".seg i{position:absolute;display:none;border-radius:999px;background:var(--lumiverse-primary-020,rgba(147,112,219,.2))}" +
         ".seg[data-flow] i{display:block}.seg[data-flow] button{background:none}" +
-        // The drawn screen, laid out as Lumiverse is: the drawer opens from its
-        // tab at the edge, its gear opens Settings as a window of its own, with
-        // its tabs down the left on a computer and along the top on a phone, and
-        // Operator near the end of them. Everything in it is a box, moved by the
-        // step the screen is on: on1 to on7 says the step, and at1 to at7 every
-        // step reached.
-        // It takes the theme's own colors, so in a light or a dark theme it
-        // looks like the reader's own Lumiverse. Every color in it comes from
-        // the --d- values set on the film.
+        // The drawn screen mimics Lumiverse; on1 to on7 is the current step and at1
+        // to at7 the steps reached. All colors come from the --d- theme values.
         ".film{position:relative;margin:0 auto 10px;border-radius:12px;overflow:hidden;--d-bg:var(--lumiverse-bg-deep,#0d0f1c);--d-panel:var(--lumiverse-bg,#171a2c);--d-win:var(--lumiverse-bg-elevated,#1b1d30);--d-ink:var(--lumiverse-text,#e4e4ef);--d-muted:var(--lumiverse-text-muted,rgba(235,235,245,.6));--d-fill:color-mix(in srgb,var(--d-ink) 8%,transparent);--d-line:color-mix(in srgb,var(--d-ink) 13%,transparent);--d-warn:color-mix(in srgb,var(--lumiverse-warning,#f59e0b) 45%,var(--d-ink));--d-ok:color-mix(in srgb,var(--lumiverse-success,#22c55e) 45%,var(--d-ink));background:var(--d-bg);color:var(--d-ink);border:1px solid var(--lumiverse-border,rgba(255,255,255,.12));user-select:none;font-size:clamp(7px,1.5vw,11px)}" +
         ".film.computer{width:100%;aspect-ratio:16/10}" +
         ".film.phone{width:min(200px,62%);aspect-ratio:9/16;font-size:8.5px}" +
@@ -38893,9 +36874,7 @@ export function setup(ctx, overrides) {
         ".chat{position:absolute;inset:8% 10% 8% 6%;display:flex;flex-direction:column;gap:7%}" +
         ".chat i{display:block;height:5%;border-radius:4px;background:var(--d-fill)}" +
         ".chat i:nth-child(2){width:70%}.chat i:nth-child(3){width:85%}.chat i:nth-child(4){width:50%}" +
-        // The sparkle tab hangs off the drawer's outer edge, as in Lumiverse, so
-        // it slides out with the drawer and stays in sight once it is open. On a
-        // phone the open drawer leaves the tab's width of the screen free.
+        // The tab sits on the drawer's outer edge, so it stays visible once open.
         ".drawer{position:absolute;top:0;right:0;bottom:0;width:36%;display:flex;background:var(--d-panel);border-left:1px solid var(--d-line);transform:translateX(calc(100% + 1px))}" +
         ".phone .drawer{width:94%;flex-direction:column}" +
         ".edge{position:absolute;right:100%;top:44%;width:13%;height:12%;border-radius:6px 0 0 6px;background:var(--lumiverse-primary,#9b87f3);opacity:.85}" +
@@ -38928,32 +36907,24 @@ export function setup(ctx, overrides) {
         ".btns span{padding:3px 6px;border-radius:5px;background:color-mix(in srgb,var(--d-ink) 10%,transparent);white-space:nowrap}" +
         ".btns .sw{background:var(--lumiverse-primary-020,rgba(147,112,219,.25));border:1px solid var(--lumiverse-primary-050,rgba(147,112,219,.5))}" +
         ".restart{position:absolute;left:50%;bottom:4%;transform:translate(-50%,8px);display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:linear-gradient(var(--d-win),var(--d-win)),var(--d-bg);border:1px solid var(--d-line);white-space:nowrap;opacity:0}" +
-        // Small line icons on what each step ends on: the restart, and the
-        // branch once it says staging.
         ".restart svg,.row .vs svg{width:1.3em;height:1.3em;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;flex:none}" +
         ".row .vs svg{vertical-align:-.3em;margin-right:3px}" +
-        // Lumiverse asks before it switches, in a window of its own.
         ".ask{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.4);opacity:0}" +
         ".ask>div{display:flex;flex-direction:column;gap:5px;max-width:88%;padding:8px 10px;border-radius:7px;background:linear-gradient(var(--d-win),var(--d-win)),var(--d-bg);border:1px solid var(--d-line);box-shadow:0 8px 24px rgba(0,0,0,.35);transform:translateY(4px)}" +
         ".ask .btns{justify-content:flex-end;margin-top:2px}" +
-        // The finger, on a phone. Sized by the drawn screen, so it stays small
-        // beside the buttons, and see-through, so their words read under it.
+        // The phone's finger, see-through so words under it read.
         ".dot{position:absolute;width:clamp(11px,6.5%,14px);aspect-ratio:1;translate:-50% -50%;border-radius:50%;background:rgba(255,255,255,.6);box-shadow:0 0 0 2px rgba(0,0,0,.45);left:70%;top:70%;opacity:0;pointer-events:none;z-index:2}" +
-        // The mouse pointer, on a computer. Its tip is its top left corner, and
-        // that is what is placed on the target.
+        // The computer's pointer, placed by its top left tip.
         ".computer .dot{width:clamp(9px,2.6%,12px);aspect-ratio:12/19;translate:none;border-radius:0;background:none;box-shadow:none;transform-origin:0 0;filter:drop-shadow(0 0 1px var(--d-win)) drop-shadow(0 1px 2px rgba(0,0,0,.5))}" +
         ".computer .dot::before{content:'';position:absolute;inset:0;background:var(--d-ink);clip-path:polygon(0 0,0 89%,33% 69%,55% 100%,75% 95%,54% 65%,100% 65%)}" +
         ".dot.tap::after{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;box-sizing:border-box;border-radius:50%;border:2px solid color-mix(in srgb,var(--d-ink) 85%,transparent);animation:lvsg-tap .6s ease-out both}" +
         ".computer .dot.tap::after{left:0;top:0}" +
-        // A press: the pointer dips and springs back, and what it presses goes
-        // down and up with it.
         ".dot.tap{animation:lvsg-press .38s ease-out}" +
         ".hit{animation:lvsg-down .38s ease-out}" +
         "@keyframes lvsg-press{35%{scale:.72}72%{scale:1.08}}" +
         "@keyframes lvsg-down{35%{translate:0 2px}72%{translate:0 -1px}}" +
         "@keyframes lvsg-tap{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(1.3)}}" +
-        // Where things are at each step. What a tap does comes once the pointer
-        // has reached it.
+        // A tap's effect waits for the pointer to arrive.
         ".film.at1 .drawer{transform:none}" +
         ".film.at2 .win{opacity:1;transform:none}" +
         ".film.at3 .rows{opacity:1;transform:none}" +
@@ -38969,7 +36940,7 @@ export function setup(ctx, overrides) {
         ".film.at6 .restart{opacity:1;transform:translate(-50%,0)}" +
         ".film.at7 .restart{opacity:0}" +
         ".film.at7 .row em.val{color:var(--d-ok)}" +
-        // On step 3 the tabs scroll first, then Operator is tapped.
+        // On step 3 the tabs scroll before Operator is tapped.
         ".film.on1 .drawer,.film.on2 .win,.film.on5 .ask,.film.on5 .ask>div,.film.on6 .ask{transition-delay:.95s}" +
         ".film.on6 .restart{transition-delay:1.25s}" +
         ".film.on3 .rows,.film.on3 .tabtrack .op{transition-delay:1.55s}" +
@@ -38994,10 +36965,8 @@ export function setup(ctx, overrides) {
         "[hidden]{display:none!important}" +
         "@media (pointer:coarse){button{min-height:40px}.seg button{min-height:36px}}" +
         ":host([data-still]) .film *{transition:none!important;animation:none!important}" +
-        // A button goes down 2 pixels when pressed, with its bottom edge as it
-        // is, and springs back, like the panel's keys. A touch marks it with
-        // data-down, since a phone can draw :active late or not at all. Reduce
-        // motion stops the movement.
+        // Press movement; data-down because a phone can draw :active late or not at
+        // all.
         "@media (prefers-reduced-motion:no-preference){:host(:not([data-still])) button{transition:transform 180ms cubic-bezier(.3,1.5,.5,1)}" +
         ":host(:not([data-still])) button:not(:disabled):is(:active,[data-down]){transform:translateY(2px);transition:transform 60ms cubic-bezier(0,0,.58,1)}}";
     function stagingNotice(o) {
@@ -39007,8 +36976,7 @@ export function setup(ctx, overrides) {
         let watch = null;
         let tick = null;
         let close = null;
-        // Desktop runs a server built into the app, which updates from its tray
-        // menu and has no branch to switch.
+        // Desktop's built-in server updates from the tray and has no branch.
         const desktop = async () => {
             try {
                 const ac = typeof AbortController === "function" ? new AbortController() : null;
@@ -39024,7 +36992,6 @@ export function setup(ctx, overrides) {
                 return false;
             }
         };
-        // Once the window it joined or opened is gone, it counts as read.
         const readOnClose = (box) => {
             watch = setInterval(() => {
                 if (box.isConnected)
@@ -39055,8 +37022,7 @@ export function setup(ctx, overrides) {
             if (!root || typeof root.attachShadow !== "function")
                 return;
             root.setAttribute("data-lv-staging-guide", o.name);
-            // Clonable, so the copy that fades out when Lumiverse closes the window
-            // has its words in it.
+            // Clonable, so the fade-out copy keeps its text.
             const pane = root.attachShadow({ mode: "open", clonable: true });
             pane.innerHTML =
                 "<style>" + STAGING_CSS + "</style>" +
@@ -39077,8 +37043,7 @@ export function setup(ctx, overrides) {
                     '<div class="row2"><a target="_blank" rel="noopener noreferrer">Why staging?</a><button type="button" class="main" data-go="ok">Got it</button></div>';
             if (o.still())
                 root.setAttribute("data-still", "");
-            // Marked for at least 90 ms, so a short tap is seen going down. A touch
-            // that turns into a scroll is let go at once.
+            // Held at least 90 ms so a short tap shows; released on scroll.
             pane.addEventListener("pointerdown", (e) => {
                 const b = e.target && e.target.closest ? e.target.closest("button") : null;
                 if (!b || b.disabled || e.pointerType === "mouse")
@@ -39107,7 +37072,6 @@ export function setup(ctx, overrides) {
             catch (_) { }
             let step = 0;
             let playing = false;
-            // What the pointer goes to on each step.
             const AIM = { 1: ".edge", 2: ".gear", 3: ".op", 4: ".row", 5: ".rows .sw", 6: ".ask .sw" };
             const aim = () => {
                 const t = film.querySelector(AIM[step] || "");
@@ -39115,25 +37079,21 @@ export function setup(ctx, overrides) {
                     return;
                 const fr = film.getBoundingClientRect();
                 const r = t.getBoundingClientRect();
-                // Measured on the screen, which Lumiverse's UI Scale zooms, and
-                // written in the film's own pixels.
+                // Measured in zoomed screen pixels, written in the film's own.
                 const z = fr.width / (film.offsetWidth || fr.width) || 1;
                 const w = film.offsetWidth || fr.width / z;
                 const x = (r.left + r.width / 2 - fr.left) / z;
-                // The pointer stays whole inside the screen. The finger is placed by
-                // its middle, and the mouse pointer by its left side.
+                // Keeps the pointer inside: the finger is placed by its middle, the
+                // mouse by its left.
                 dot.style.left = (dev === "phone" ? Math.min(Math.max(x, 9), w - 9) : Math.min(x, w - dot.offsetWidth - 1)) + "px";
                 dot.style.top = (r.top + r.height / 2 - fr.top) / z + "px";
             };
-            // The step and device the drawing last showed.
             let drawn = -1;
             let drawnDev = "";
             const draw = () => {
                 const steps = STAGING_STEPS[dev];
-                // Going back, jumping ahead or changing device puts the drawing at
-                // once where it was before this step, so the step plays from its
-                // start: going back to step 1 closes the drawer, then the tap opens
-                // it again. Going on one step keeps moving smoothly.
+                // Unless moving one step on, first jump to the previous step's state so
+                // this step plays from its start.
                 if (step !== drawn + 1 || dev !== drawnDev) {
                     film.className = "film " + dev + " snap";
                     for (let i = 1; i < step; i++)
@@ -39156,21 +37116,20 @@ export function setup(ctx, overrides) {
                 dot.classList.remove("tap");
                 film.querySelectorAll(".hit").forEach((n) => n.classList.remove("hit"));
                 if (AIM[step]) {
-                    // Aimed once what it goes to has stopped moving: on step 3, once the
-                    // tabs have scrolled. Then the tap ring, once it has arrived.
+                    // Aim after the target stops moving (step 3 scrolls first), then show
+                    // the tap ring.
                     const at = step;
                     const late = at === 3 && !o.still() ? 550 : 0;
                     setTimeout(() => {
                         if (!done && film.classList.contains("on" + at))
                             aim();
                     }, late);
-                    // Step 4 is only read, so nothing is pressed.
+                    // Step 4 is only read.
                     if (!o.still() && at !== 4)
                         setTimeout(() => {
                             if (done || !film.classList.contains("on" + at))
                                 return;
-                            // On a page that was busy the tabs stop later than the timer
-                            // allows for, so step 3 is aimed again.
+                            // On a busy page the tabs stop late, so aim step 3 again.
                             if (at === 3)
                                 aim();
                             dot.classList.add("tap");
@@ -39179,7 +37138,7 @@ export function setup(ctx, overrides) {
                                 to.classList.add("hit");
                         }, late + 750);
                 }
-                // The list is drawn again, so a step that had the keyboard keeps it.
+                // Keep keyboard focus across the redraw.
                 const had = pane.activeElement && pane.activeElement.dataset ? pane.activeElement.dataset.i : undefined;
                 list.innerHTML = steps.map((s, i) => '<li tabindex="0" data-i="' + (i + 1) + '"' + (i + 1 === step ? ' class="now" aria-current="step"' : "") + ">" + s + "</li>").join("");
                 if (had) {
@@ -39192,9 +37151,7 @@ export function setup(ctx, overrides) {
                 play.textContent = playing ? "Pause" : step >= steps.length ? "Play again" : "Play";
                 pane.querySelectorAll("[data-dev]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dev === dev)));
             };
-            // The mark on the device picked flows to the other one, as the open
-            // tab's mark does on the panels: the side nearest goes first and the far
-            // side follows. Moved by the frame, so a busy page only slows it.
+            // The device mark flows like a tab mark, animated by frame.
             const seg = pane.querySelector(".seg");
             const mark = seg.querySelector("i");
             let flowing = 0;
@@ -39292,8 +37249,7 @@ export function setup(ctx, overrides) {
             }));
             const shut = o.ease(modal);
             pane.querySelector('[data-go="ok"]').addEventListener("click", shut);
-            // It plays on its own once, from an empty screen, so the first step is
-            // seen happening. With Reduce motion on, it waits on step 1 for Next.
+            // Plays once by itself; with Reduce motion it waits on step 1.
             if (o.still()) {
                 step = 1;
                 draw();
@@ -39304,16 +37260,13 @@ export function setup(ctx, overrides) {
                 draw();
                 tick = setTimeout(run, 400);
             }
-            // Turned or resized, the pointer is aimed again.
             const again = () => {
                 if (step)
                     aim();
             };
             window.addEventListener("resize", again);
-            // Lumiverse closes this window with its X or a tap outside, and leaves
-            // Escape to the extension. The key stops here, so closing the window
-            // does not also stop a reply that is being written. With another window
-            // over this one, the key is left to that window.
+            // Lumiverse leaves Escape to the extension. Stop it here so it does not
+            // also stop a reply; a window above this one gets it.
             const onKey = (e) => {
                 if (e.key !== "Escape" || e.isComposing)
                     return;
@@ -39343,7 +37296,7 @@ export function setup(ctx, overrides) {
                 });
             }
             catch (_) { }
-            // Gone from the page by any way, it counts as read too.
+            // Removed any way, it counts as read.
             readOnClose(root);
             close = () => {
                 closed();
@@ -39357,8 +37310,7 @@ export function setup(ctx, overrides) {
             if (done)
                 return;
             if (!o.ready()) {
-                // The read marks are not in yet. Asked again a little later, for a
-                // minute at most.
+                // Read marks not in yet; retry for up to a minute.
                 if (++tries < 30)
                     wait = setTimeout(check, 2000);
                 return;
@@ -39395,23 +37347,17 @@ export function setup(ctx, overrides) {
                 close();
         };
     }
-    // Lumiverse draws a pop-up's frame and shade with no motion. This fades
-    // them in with a 12 pixel slide, since 4 pixels cannot be seen on something
-    // this large. Closed with the function this returns, they
-    // fade out before they go. Closed by Lumiverse, with its X or a tap outside,
-    // they are already gone, so a copy that cannot be pressed fades out in their
-    // place.
-    //
-    // Both are moved one frame at a time, as stepFold moves a part, and start
-    // once the window has been drawn. On the clock, a phone still busy drawing
-    // it for the first time showed the end of the fade and nothing before it.
+    // Lumiverse pop-ups have no motion, so frame and shade fade in with a 12px
+    // slide. When Lumiverse closes one it is already gone, so an unpressable copy
+    // fades out. Moved by frame after first draw, or a busy phone shows only the
+    // end.
     const modalGhosts = new Set();
     function easeModal(modal) {
         const IN_MS = 300;
         const OUT_MS = 220;
         let frame = null;
         let shade = null;
-        // Where the window's words were scrolled to, for the copy.
+        // The scroll position, for the copy.
         let scrolled = 0;
         try {
             const body = modal.root.parentElement;
@@ -39419,7 +37365,7 @@ export function setup(ctx, overrides) {
                 body.addEventListener("scroll", () => (scrolled = body.scrollTop), { passive: true });
             frame = body ? body.parentElement : null;
             shade = frame ? frame.parentElement : null;
-            // Only Lumiverse's own shade, laid over the whole page, is moved.
+            // Only Lumiverse's full page shade is moved.
             if (!shade || shade.parentElement !== document.body || getComputedStyle(shade).position !== "fixed")
                 frame = shade = null;
         }
@@ -39456,10 +37402,8 @@ export function setup(ctx, overrides) {
         };
         const IN = [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }];
         const OUT = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(12px)" }];
-        // The shade fades its color, and its blur grows from nothing, at the
-        // same pace, as the big editor's does. Faded as one layer, a blur in the
-        // window, such as its glass with Liquid glass on, would see only the
-        // shade and come on all at once at the end.
+        // Fade color and grow blur together: as one faded layer, a blur inside the
+        // window would pop in at the end.
         const dim = (box, out) => {
             try {
                 const cs = getComputedStyle(box);
@@ -39504,7 +37448,7 @@ export function setup(ctx, overrides) {
                     copy.remove();
                 };
                 step([dim(copy, true), play(copy.firstElementChild, OUT, OUT_MS)], OUT_MS, gone);
-                // A tab in the background draws no frames.
+                // A background tab draws no frames.
                 setTimeout(gone, 3000);
             }
             catch (_) { }
@@ -39553,16 +37497,15 @@ export function setup(ctx, overrides) {
         let chosen = S.resetParts || [];
         if (!chosen.length)
             return;
-        // Parts already at their defaults are left out, and said so, rather than
-        // asked about and reset to what they already are.
+        // Parts already at defaults are skipped and reported.
         let already = [];
         try {
             const c = await rpc({ type: 'reset_check', parts: chosen }, 15000);
             already = c && Array.isArray(c.already) ? c.already : [];
         }
         catch (_) { }
-        // Only the first letter is made small, so names such as Freesound keep
-        // their capital.
+        // Lowercase only the first letter, so names such as Freesound keep their
+        // capital.
         const nameOf = (ids) => RESETS.filter((p) => ids.indexOf(p.id) >= 0).map((p) => p.label.charAt(0).toLowerCase() + p.label.slice(1)).join(', ');
         const sameNote = already.length ? ' Already at their defaults, so not changed: ' + nameOf(already) + '.' : '';
         chosen = chosen.filter((x) => already.indexOf(x) < 0);
@@ -39590,7 +37533,7 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
         if (yes === null) {
-            // No confirm dialog: the button is pressed twice instead.
+            // Press twice instead of a confirm dialog.
             if (!resetArmed) {
                 resetArmed = true;
                 resetSaid = 'Press it again to confirm. There is no undo.';
@@ -39624,10 +37567,8 @@ export function setup(ctx, overrides) {
             if (r && typeof r.hasFsKey === 'boolean')
                 hasFsKey = r.hasFsKey;
             keyNotes(r);
-            // Kept audio and scripts gone: Saved audio and the players go too.
             if (r && r.ok && chosen.indexOf('audio') >= 0)
                 savedForget('all');
-            // The picture behind videos goes with the settings.
             if (r && r.ok && chosen.indexOf('settings') >= 0) {
                 videoBgs.clear();
                 videoBgAsked.clear();
@@ -39647,10 +37588,8 @@ export function setup(ctx, overrides) {
         renderTab();
     }
     // ---------- Debug info ----------
-    // A snapshot anyone can paste into a bug report without opening developer
-    // tools. People in the cast are named by their role, never by name, and no
-    // message text is included. The box is editable, so anything private can be
-    // taken out before copying.
+    // A report to paste into a bug report: people appear by role, never name,
+    // with no message text, and the box is editable before copying.
     const DEBUG_PARTS = [
         { id: 'settings', label: 'Your settings' },
         { id: 'cast', label: 'Your cast and voices, by role only' },
@@ -39658,8 +37597,7 @@ export function setup(ctx, overrides) {
         { id: 'activity', label: 'The last script and recent activity' },
     ];
     const debugPicked = { settings: true, cast: true, environment: true, activity: true };
-    // The reader's own time, with the zone, so a report read later or by
-    // someone else says when it was taken.
+    // Local time with zone.
     function stamp(d) {
         const p = (n) => String(n).padStart(2, '0');
         const off = -d.getTimezoneOffset();
@@ -39671,8 +37609,7 @@ export function setup(ctx, overrides) {
             return 'empty';
         return JSON.stringify(v);
     }
-    // Each cast name, and each other name, mapped to the role the report calls
-    // that person, so a Log line that names someone is written with the role.
+    // Maps cast names to roles, so Log lines name roles.
     function roleNames() {
         const counts = {};
         return (S.cast || []).map((m) => {
@@ -39686,7 +37623,7 @@ export function setup(ctx, overrides) {
         for (const r of roles)
             for (const n of r.names)
                 all.push({ name: n, role: '[' + r.role + ']' });
-        // Longest first, so a full name is replaced before the first name inside it.
+        // Longest first, so a full name is replaced before its first name.
         all.sort((a, b) => b.name.length - a.name.length);
         for (const a of all) {
             const safe = a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -39722,10 +37659,7 @@ export function setup(ctx, overrides) {
             lines.push('settings changed from the default (' + changed.length + ' of ' + keys.length + '):');
             if (!changed.length)
                 lines.push('  (none)');
-            // Words the reader wrote, which can hold names, are counted, never
-            // shown: the words to hide, how names are said, their own faces and
-            // patterns, the notes and questions they changed, a video's own title,
-            // its notes, the names of groups and the ids of chats.
+            // Reader-written text can hold names, so it is only counted, never shown.
             const lines_ = (v) => { const n = String(v || '').split(/\n/).filter((x) => x.trim()).length; return n + (n === 1 ? ' entry' : ' entries'); };
             const changedOf = (v) => { const n = v && typeof v === 'object' ? Object.keys(v).length : 0; return 'your own for ' + n + (n === 1 ? ' entry' : ' entries'); };
             const PRIVATE = {
@@ -39753,10 +37687,8 @@ export function setup(ctx, overrides) {
         if (debugPicked.cast) {
             lines.push('');
             const conn = activeConnection();
-            // Whether the picked voice reads as female or male, from the voice list
-            // or from its own name and description, so a voice that does not match
-            // the person's Voice type shows. The voice's name is left out, since a
-            // voice of one's own can be named after somebody.
+            // Whether the voice reads as female or male, to spot a Voice type
+            // mismatch. The voice name is left out, since it can be a person's.
             const voiceReads = (m) => {
                 const c = connOf(m);
                 const got = c ? voiceCache[voiceKey(c.id, pickOf(m, c).model || c.model)] || voiceCache[c.id] : null;
@@ -39794,7 +37726,7 @@ export function setup(ctx, overrides) {
                 for (const p of ['generation', 'decisions', 'cors_proxy', 'ui_panels', 'app_manipulation'])
                     lines.push('  ' + p + ' = ' + (granted.indexOf(p) >= 0 ? 'granted' : 'MISSING'));
             }
-            // Each TTS connection by its service and model only, not its name.
+            // Service and model only, never the connection name.
             lines.push('tts connections: ' + (ttsListed < 0 ? 'not read' : ttsListed + ' listed by Lumiverse, ' + ttsConnections.filter((c) => c.id !== CBX_ID).length + ' usable'));
             for (const c of ttsSeen)
                 lines.push('  ' + (c.provider || 'no provider') + (c.model ? ', ' + c.model : '') + ' = ' + (USABLE_PROVIDERS.indexOf(c.provider.toLowerCase()) >= 0 ? 'usable' : 'not usable'));
@@ -39829,11 +37761,8 @@ export function setup(ctx, overrides) {
         }
         return lines.join('\n');
     }
-    // Debug info is laid out the same in all three extensions: a control for
-    // each part, then Build preview, Expand and Copy, then the report in a box
-    // that can be edited, then a line that says how a press went. Each part
-    // here is a switch, as on the rest of this panel. The report is kept
-    // here, so drawing the tab again keeps an edit.
+    // Same layout in all three extensions. The report is kept here, so a redraw
+    // keeps an edit.
     let debugDraft = '';
     function debugCard() {
         const c = card('Debug info');
@@ -39863,8 +37792,7 @@ export function setup(ctx, overrides) {
             await fill();
             sayLine(status, 'Built. Edit anything you want to remove, then Copy.');
         }));
-        // The same report at the size of the screen, to read and edit. It opens
-        // what the box holds, empty or not: only Build preview builds a report.
+        // Opens what the box holds; only Build preview builds a report.
         const big = button('Expand', () => {
             openBig('Debug info', area.value, (v) => {
                 debugDraft = v;
@@ -39884,8 +37812,8 @@ export function setup(ctx, overrides) {
                 ok = true;
             }
             catch (_) {
-                // A hidden copy, read-only, so copying does not focus the box on
-                // screen and raise a phone's keyboard.
+                // A hidden read-only copy, so copying does not focus the box and
+                // raise a phone keyboard.
                 try {
                     const ta = document.createElement('textarea');
                     ta.value = area.value;
@@ -39909,7 +37837,6 @@ export function setup(ctx, overrides) {
         return c;
     }
     // ---------------------------------------------------------------------------
-    // ---------------------------------------------------------------------------
     // Start
     // ---------------------------------------------------------------------------
     renderTab();
@@ -39918,8 +37845,7 @@ export function setup(ctx, overrides) {
     syncExtras();
     readChat();
     lastChat = activeChatId();
-    // The lists the tabs draw are read once at the start, so a tab is drawn
-    // whole the first time it opens rather than filled in a moment later.
+    // Read at startup, so a tab draws whole the first time.
     const startSig = () => JSON.stringify([ttsConnections.map((c) => c.id), hostVoice && hostVoice.ttsConnectionId]);
     const startedWith = startSig();
     Promise.all([loadTtsConnections(), loadHostVoice()]).then(() => {
@@ -39959,13 +37885,10 @@ export function setup(ctx, overrides) {
         ease: easeModal,
         link: 'https://github.com/starlitcode/Lumiverse-Auto-Foley/blob/stable/README.md#install',
     }));
-    // The account's settings, asked again after 10 seconds until they come.
-    // Until the account answers, nothing is saved to it, so a failed read
-    // never costs what is there. Lumiverse drops the question with no error
-    // while the backend restarts for an update, while the page has no
-    // connection and while the page is put away, so a missing answer is only
-    // a warning after LOAD_QUIET_MISSES in a row. A read the account says
-    // failed is a warning at once. Each is said once.
+    // Retried every 10 s; nothing is saved until the account answers, so a failed
+    // read loses nothing. Lumiverse drops the request silently during backend
+    // restarts, offline or a hidden page, so only LOAD_QUIET_MISSES misses warn;
+    // a reported failure warns at once. Each once.
     const LOAD_QUIET_MISSES = 3;
     const LOAD_FAILED = 'Auto Foley could not read your settings from your account. Changes are kept in this browser only for now, and your account is asked again every 10 seconds.';
     let loadWarned = false;
@@ -39993,15 +37916,14 @@ export function setup(ctx, overrides) {
         if (r.type !== 'state')
             return;
         accountAnswered = true;
-        // A change made here that never reached the account, over the copy
-        // that is still there, is kept and sent up. Otherwise the account's
-        // copy replaces this browser's.
+        // A local change that never reached an otherwise unchanged account copy
+        // is sent up; else the account's copy wins.
         const ours = unsentBase !== null && copyMark(r.settings) === unsentBase;
         if (!ours) {
             S = Object.assign({}, DEFAULTS, r.settings || {});
             sawOnAccount(r.settings);
         }
-        // Undo steps made before the account answered may not fit its copy.
+        // Undo steps made before the account answered may not fit.
         if (ws && !historyFits()) {
             undoStart();
             paintUndo();
@@ -40022,23 +37944,21 @@ export function setup(ctx, overrides) {
             builtInSceneMoods = r.builtInSceneMoods;
         hostHasDecisions = r.decisions !== false;
         backendVersion = String(r.version || '');
-        // A new account starts on every default and every built-in text as they
-        // are now, so nothing has changed for it. Someone with no text of their
-        // own already has any new wording, so is marked as told too.
+        // A new account, or one with no own text, is marked as already told of
+        // new wording.
         const told = {};
         if (r.fresh && !S.movedSeen && MOVED_DEFAULTS.length)
             told.movedSeen = MOVED_DEFAULTS.map(movedRowMark).join(' ');
         const mark = builtInMark();
-        // Pictures for a mood that is no longer built in, with no list of
-        // their own: the moods they had are kept as their own list.
+        // Moods no longer built in that have pictures are kept as the reader's
+        // own list.
         if (!(Array.isArray(S.moodList) && S.moodList.length)) {
             const gone = (id) => !BUILT_IN_MOODS.some((b) => b.id === id) && MOODS_BEFORE.some((b) => b.id === id);
             const kept = (S.cast || []).some((m) => (m.moodPics || []).some(gone) || Object.values(m.moodVoices || {}).some((byMood) => Object.keys(byMood || {}).some(gone)));
             if (kept)
                 told.moodList = JSON.parse(JSON.stringify(MOODS_BEFORE));
         }
-        // Someone whose old moods were just kept as their own is told the
-        // built-in ones changed, so they are not marked as told here.
+        // Those whose moods were just kept are not marked told.
         if (S.builtInSeen !== mark && !told.moodList && (!S.builtInSeen || !ownBuiltIns().length))
             told.builtInSeen = mark;
         if (Object.keys(told).length)
@@ -40056,7 +37976,7 @@ export function setup(ctx, overrides) {
     }, () => loadAgain(LOAD_FAILED, false));
     loadAccount();
     return () => {
-        // Changes still waiting are saved while the backend can still be asked.
+        // Save pending changes while the backend can still be reached.
         try {
             flushAll();
         }
@@ -40100,17 +38020,14 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
 }
-// A number with its unit as a whole word, one or more: 1 decibel, 2 decibels.
+// With the unit pluralized: 1 decibel, 2 decibels.
 function inUnits(n, unit) {
     return n + ' ' + unit + (Math.abs(Number(n)) === 1 ? '' : 's');
 }
-// The names in a message, filled in as Lumiverse shows them in the chat
-// (resolveDisplayMacros in its frontend): {{user}}, {{char}}, {{charName}},
-// {{notChar}}, {{not_char}} and the older <USER>, <BOT> and <CHAR>. A
-// {{setvar}}, {{setgvar}} or {{setchatvar}} is taken out, and a <json>
-// block is left as it is. Lumiverse leaves these in the message and fills
-// them in only on screen, so a greeting such as "{{user}} wakes" was read
-// with the macro in it.
+// Fills macros as Lumiverse's frontend does (resolveDisplayMacros), including
+// old <USER>, <BOT> and <CHAR>: setvar macros are removed and <json> blocks
+// left. Lumiverse fills these only on screen, so the stored message still has
+// them.
 const SHOWN_OLD = [['<USER>', '{{user}}'], ['<BOT>', '{{char}}'], ['<CHAR>', '{{char}}']];
 const SHOWN_SETTER = /\{\{\s*(?:setvar|setgvar|setchatvar)\b(?:(?!\}\}).)*\}\}/gis;
 function fillShownNames(text, user, char) {

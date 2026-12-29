@@ -1,17 +1,7 @@
-// Panel checks that need a real browser.
-//
-// The drawer is drawn with the reader's theme, which this repository has
-// never seen, and on screens from a phone to a laptop. Whether a label is
-// readable, and whether the panel fits, are measurements. These drive the
-// built dist/frontend.js in headless Chromium against a stub of Lumiverse and
-// measure what was painted.
-//
-//   bun run test:ui
-//
-// Playwright is not a dependency of this project: the install path is
-// "Lumiverse clones the repo", and Playwright pulls a few hundred megabytes of
-// browsers. When it is missing, this skips and exits cleanly. CI adds it for
-// this run only, and turns a skip into a failure.
+// Panel checks in headless Chromium against a Lumiverse stub, measuring what is
+// painted: bun run test:ui. Playwright is not a dependency, since Lumiverse
+// clones the repo; without it this skips, and CI installs it and fails on a
+// skip.
 
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -1623,18 +1613,9 @@ if (section("no pressed button is cut off")) {
 }
 
 if (section("buttons and the open tab are raised like keys")) {
-  // A button has a raised edge along its bottom, read from what is drawn.
-  // Held down, it goes down 2 pixels with its edge as it is. Let go, it comes back.
-  // The press is let go off the button, so it changes nothing. The open tab
-  // has its own raised edge and the other tabs have none. With Reduce motion
-  // on, from the panel or the device, a held button stays where it is. Read
-  // on Lumiverse's own dark and light theme colors, at a phone width and a
-  // laptop width.
-  //
-  // What a shadow draws is read by drawing the element once as it is and
-  // once with no shadow, and counting the rows that differ in its middle
-  // half, away from its sides and corners. Rows in its lower half count as
-  // the bottom and the rest as the top.
+  // Buttons have a raised bottom edge, go down 2px while held (not with Reduce
+  // motion), and only the open tab is raised. Shadows are read by diffing
+  // renders with and without them; the lower half counts as bottom.
   const drawnEdge = async (page, loc) => {
     const box = await loc.boundingBox();
     const x0 = Math.floor(box.x), y0 = Math.floor(box.y);
@@ -2172,12 +2153,8 @@ if (section("a press is drawn on a busy page")) {
 }
 
 if (section("glass tabs held at the top")) {
-  // With Lumiverse's Glass effects on, the drawer is its glass color over a
-  // blur of the page. Held at the top, the band above the strip and the strip
-  // blur the rows under them, so they look like the drawer and not like a
-  // solid block. Read from what is drawn: the band is near its own color at
-  // rest, and both are far from the solid color used without glass. The blur
-  // is on a layer under the tabs and in the band, never on the strip itself.
+  // Glass: the held strip and band blur the rows under them like the drawer,
+  // with the blur never on the strip itself.
   const avg = (buf) => {
     const px = decodePixels(buf);
     const n = px.length;
@@ -2301,17 +2278,9 @@ if (section("no sharp words under the tabs")) {
 }
 
 if (section("glass pop-ups")) {
-  // The "?" description and the big editor follow how Lumiverse draws its
-  // own pop-ups. With Glass effects on, a pop-up stays solid and the dim
-  // shade behind the big editor blurs the page. With Liquid glass on, a
-  // pop-up is drawn in the liquid tint over a blur of what is behind it.
-  // Read from what is drawn: a spot in the pop-up's padding, with glass off
-  // and on, and the same spot with the page in a second color. A pop-up the
-  // page shows through changes color with the page. Everything else on the
-  // page is hidden, so what is behind is one strong flat color and the blur
-  // changes nothing. The rest is made see-through rather than hidden, since
-  // hiding the ? counts as the pointer and the focus leaving it, which
-  // closes its description.
+  // Pop-ups under Glass stay solid; under Liquid glass they are tinted and
+  // blurred. Sampled with the page in two colors; other elements are made
+  // see-through, not hidden, since hiding the ? closes its description.
   const PAGE = "rgb(30,190,80)";
   const PAGE2 = "rgb(220,40,60)";
   const KINDS = [
@@ -2845,12 +2814,8 @@ if (section("tall rows open where they can be seen")) {
   }
 }
 
-// A height moved by a CSS transition follows the clock. When the page is
-// busy for a moment just after a tap, the next frame shows where the clock
-// says it should be, often the end, and the rows under it jump there. Each
-// frame moves the rows a little instead, so a busy moment only pauses them.
-// Read every frame: where the row under them starts, while they close and
-// open with the page held busy just after the tap.
+// Rows move frame by frame when the page is busy just after the tap, instead of
+// jumping as with a CSS transition.
 if (section("keep moving after a busy moment")) {
   console.log("The rows under a switch keep moving after a busy moment");
   for (const [busy, after] of [[300, 20], [150, 20], [300, 60]]) {
@@ -5462,9 +5427,7 @@ if (section("groups")) {
     await ed2.locator(".af-btn", { hasText: "Cancel" }).click();
     await page.waitForTimeout(300);
     check((await page.locator(".af-group-count").textContent()).includes("1 person"), where + ": Cancel changes nothing");
-    // Edit and Cancel swap the group and its editor smoothly: the old one
-    // fades out, then the new one fades in while the space eases from one
-    // height to the other.
+    // Edit and Cancel cross-fade the group and editor while the height eases.
     await page.waitForTimeout(400);
     for (const step of [{ text: "Edit", sel: ".af-group-head .af-btn", from: ".af-group[data-group]", to: "[data-af-group-edit]" }, { text: "Cancel", sel: "[data-af-group-edit] .af-btn", from: "[data-af-group-edit]", to: ".af-group[data-group]" }]) {
       const r = await page.evaluate(GROUP_SWAP, step);
@@ -9471,13 +9434,9 @@ if (section("new person")) {
 }
 
 if (section("big editor blur")) {
-  // With Glass effects on, the page behind the big editor is blurred. The
-  // blur has to grow while the dim fades in, and shrink while it fades out.
-  // Read from what is drawn: a row of black and white stripes behind it,
-  // whose spread of brightness falls as the dim and the blur take it over.
-  // Each frame is read with Glass effects on and off. Halfway in, the blur
-  // has to have done far more than the dim alone, and the first frame of
-  // closing has to be as blurred as the open box was.
+  // With Glass effects on, the blur behind the big editor grows and shrinks
+  // with the dim. Read as the brightness spread of stripes, with Glass on and
+  // off.
   console.log("The big editor's blur comes and goes with its dim");
   const spread = async (page) => {
     const lum = decodePixels(await page.screenshot({ clip: { x: 1100, y: 400, width: 120, height: 1 } })).map((p) => p.r * 0.3 + p.g * 0.59 + p.b * 0.11);
@@ -9656,12 +9615,8 @@ if (section("staging notice")) {
 }
 
 if (section("cast groups move smoothly")) {
-  // A group of the Cast tab opens and closes over frames wherever it sits:
-  // near the top of the drawer, in the middle, or near the bottom with most
-  // of it out of sight. A phone's browser can also move the drawer's scroll
-  // while a group opens, to hold the row below it in place. Then the rows
-  // rise with it, and none of it jumps at the end. Read every frame: no row
-  // in sight moves further than a step of the move in one frame.
+  // Groups open smoothly anywhere in the drawer, even when the browser moves
+  // the scroll to hold a row: no row jumps in one frame.
   console.log("Cast groups open and close smoothly, wherever they sit and whatever moves the scroll");
   for (const where of ["near the top", "in the middle", "near the bottom"]) {
     for (const holds of [false, true]) {
@@ -10922,7 +10877,7 @@ if (section("player shadow")) {
     await page.evaluate(() => window.__widget.querySelector(".af-float").click());
     await page.waitForTimeout(700);
     const shadow = await page.evaluate(() => getComputedStyle(window.__widget.querySelector(".af-pl")).boxShadow);
-    // 1.9.0's rule: the theme's large shadow.
+    // The theme's large shadow.
     check(shadow === "rgba(1, 2, 3, 0.4) 0px 7px 21px 0px", size.name + ": the player's shadow is the theme's large shadow, as in 1.9.0 (" + shadow + ")");
     check(!(await page.$('[data-af-row^="playerShadow"]')), size.name + ": there are no shadow settings for the floating player");
     check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
@@ -11163,8 +11118,8 @@ if (section("ring width")) {
 
 if (section("review fixes")) {
   console.log("Looks keep the other backgrounds, fonts are let go, failed deletes are said, and a reply settles before it is directed");
-  // A look holds one background. Using it, or a look from 1.9.0, puts that
-  // one in the list, and the others stay.
+  // A look holds one background. Using it, or an old look from 1.9.0, adds that
+  // one and keeps the others.
   for (const size of SIZES) {
     const { context, page, errors } = await open(THEMES[0], size, 1, () => {
       const one = (id, name, kind, color) => ({ id, name, kind, color, fill: "solid", stops: ["#2a1f3d"], dir: "down", dim: 40, blur: 0, shapes: [], use: "match", moods: [], places: [] });
@@ -12575,7 +12530,6 @@ if (section("account does not answer")) {
 
 if (section("error handling")) {
   console.log("A failure is said plainly, nothing is left over the page, and every wait shows a number that moves");
-  // Audio the browser cannot read counts as a part that did not play.
   {
     const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => { window.__badAudio = true; window.__settings = { ...(window.__settings || {}), widgetOn: true }; });
     await pressMessage(page);
@@ -13492,7 +13446,6 @@ if (section("written again while it plays")) {
   await page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1", generationId: "g1" }));
   await page.waitForFunction(() => (window.__played || 0) > 0, null, { timeout: 8000 }).catch(() => {});
   const first = await directs();
-  // A regenerate of the same reply, while its old version still plays.
   await page.evaluate(() => window.__emit("GENERATION_STARTED", { chatId: "chat1", generationId: "g2", targetMessageId: "m1" }));
   await page.waitForTimeout(300);
   await page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1", generationId: "g2" }));
@@ -13606,7 +13559,6 @@ if (section("undo kept")) {
     check(await undoOn(), say + ": after a reload, Undo is still there");
     await press("undo");
     check((await look()) === look0, say + ": and it takes back the template");
-    // A look changed somewhere else: the steps no longer fit, so they go.
     await closeIt();
     await page.evaluate(() => {
       window.__teardown();
@@ -14420,9 +14372,8 @@ if (section("templates notice")) {
     check(!(await r.page.$("[data-af-tplmoved]")), size.name + ": and after a reload");
     check(!errors.length && !r.errors.length, size.name + ": no page errors. " + errors.concat(r.errors).slice(0, 2).join(" | "));
     await r.context.close();
-    // The mark 1.11.0 saved. Terminal and Emo have changed since, so the
-    // notice shows. That a mark from before templates were only added shows
-    // none is checked on templateMarksBefore, in the unit tests.
+    // The templates mark 1.11.0 saved, with templates changed since, so the
+    // notice shows.
     const o = await open(THEMES[0], size, 1, `window.__settings.templatesSeen = "141sdi9";`);
     await openWs(o.page);
     await wsSec(o.page, "Templates");
@@ -16852,8 +16803,6 @@ if (section("editing on the preview")) {
     const { context, page, errors } = await open(THEMES[0], size, 1, ONE(`window.__settings.videoStickers = [{ id: "k1", x: 0.3, y: 0.5, w: 200, h: 100, rot: 0, clear: 0, blend: "normal", layer: "top", when: "all", from: 0, secs: 4, backs: [] }]; window.__stickers = { k1: "${STICK}" };`));
     await openWs(page);
     await wsSec(page, "Background");
-    // A button pressed through the page, so one left off by a fault is
-    // reported by the check after it.
     const hit = (sel) => page.evaluate((sel) => { const b = document.querySelector(sel); if (b) b.click(); }, sel);
     const shapes = (id = "main") => page.evaluate((id) => window.__settings.videoBacks.find((b) => b.id === id).shapes.map((x) => x.id + ":" + x.kind + ":" + x.x.toFixed(2)), id);
     check(await page.locator('[data-af-shape-act="paste"]').isDisabled(), say + ": Paste is off while nothing is copied");
@@ -17202,12 +17151,9 @@ if (section("transition sweep")) {
     { name: "two backgrounds", size: SIZES[0], set: { two: true }, quick: true },
     { name: "still pictures, no moods", size: SIZES[0], set: { videoPicMove: false, videoMoodPics: false }, quick: true },
   ];
-  // Each template's own transition, its time, its pictures, its fonts and
-  // where its words sit, with the colors kept that the sweep measures by.
-  // The words show all at once here too, since a template's words that
-  // come in as they are said are not part of the transition: the template
-  // switching checks look at those. The names take the words' color, so
-  // larger names are not counted as pictures.
+  // Each template's transition, timing, pictures, fonts and word positions,
+  // with the measured colors, all words shown at once and names in the word
+  // color.
   for (const t of TEMPLATE_LOOKS) {
     const l = t.look;
     VARIANTS.push({ name: "template " + t.id, size: SIZES[0], move: l.videoMove, set: { videoMoveSecs: l.videoMoveSecs, videoPlace: l.videoPlace, videoPicShape: l.videoPicShape, videoPicSize: l.videoPicSize, videoPicRing: l.videoPicRing, videoPicRingWidth: l.videoPicRingWidth, videoFont: l.videoFont, videoNameFont: l.videoNameFont, videoSize: l.videoSize, videoNameSize: l.videoNameSize, videoNameColor: "words" }, templ: true });
@@ -17289,12 +17235,8 @@ if (section("transition sweep")) {
               if (m < 25 || m > 185) return false;
               return (B > R + 8 && B > G + 14) || (R > G + 14 && R > B && B > G) || (G > R + 20 && B > R + 14 && Math.abs(G - B) < 30);
             };
-            // Each picture is one connected patch of its tint: the tint runs
-            // around the letter on it, so the letter does not split it. A
-            // name under a picture is in the same tints but is a short line
-            // of small letters, so a patch counts only when it is as tall and
-            // as full as a picture. This reads the same in any font, and
-            // whatever text passes over the pictures.
+            // A picture is one connected tinted patch; a name in the same tint
+            // is too short and sparse to count.
             const minH = Math.max(8, Math.round(w * 0.025));
             const mask = new Uint8Array(w * h);
             for (let i = 0; i < w * h; i++) mask[i] = tint(i * 4) ? 1 : 0;
@@ -17572,9 +17514,8 @@ if (section("mood pictures")) {
     check(!errors.length, "mood pictures: no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
-  // A picture or a voice for a mood that is no longer built in, with no
-  // list of their own: the moods they had are kept as their own list. With
-  // neither, the built-in list is used.
+  // Moods no longer built in are kept as the reader's own list only if a
+  // picture or voice uses them.
   for (const [what, extra, keep] of [["a picture", '{ moodPics: ["calm"] }', true], ["a voice", '{ moodVoices: { c1: { tense: { voice: "v9", voiceName: "Nine" } } } }', true], ["nothing", "{}", false]]) {
     const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, `window.__settings.moodList = []; const fm = window.__settings.cast.find((m) => m.name === "Ferryman"); Object.assign(fm, ${extra});`);
     await page.waitForTimeout(400);
@@ -18339,12 +18280,9 @@ if (section("anything added")) {
     await wsSec(page, title);
     await page.waitForTimeout(350);
   };
-  // Each add: how to get to it, the button, and how the new item is found.
-  // attr finds it by a key the list did not hold before. last finds the
-  // last one, once there is one more. fresh finds a node drawn again in
-  // place. shown finds one that was hidden and now shows. mode is open for
-  // a space that opens, fade for a part that only fades and slides, and auto
-  // for a tile, which opens its line when it is alone on it.
+  // How to reach each add, its button and how to find the new item: attr by a
+  // new key, last by count, fresh redrawn, shown unhidden; mode is open, fade
+  // or auto (tile).
   const ADDED = [
     { name: "a person, by Add someone", go: cast, text: "Add someone", sel: ".af-person[data-person]", attr: "data-person", mode: "open" },
     { name: "a group's editor, by New group", go: cast, text: "New group", sel: "[data-af-group-edit]", attr: "data-af-group-edit", mode: "open" },

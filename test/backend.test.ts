@@ -927,7 +927,7 @@ describe("a quote split by a speech tag is read as one line", () => {
     expect(join('"Wait!" she said, "the boat is gone."').length).toBe(3);
     // Trailing off is not the end of the sentence.
     expect(join('"I thought..." she said, "the boat was ours."').length).toBe(2);
-    expect(join('"I thought—" she said, "the boat was ours."').length).toBe(2);
+    expect(join('"I thought\u2014" she said, "the boat was ours."').length).toBe(2);
   });
 
   test("a quote that goes on after a dash stays in order, with what cut in between", () => {
@@ -2741,7 +2741,7 @@ describe("a message is directed once", () => {
   test("a script kept under an older key is found after a restart", async () => {
     const h = host({ answers: [answer, answer] });
     await h.ask(msg);
-    // As an earlier version kept it: the same message and lines, another key.
+    // An older version's record: same message and lines, another key.
     const file = JSON.parse(h.files.get("u1/scripts.json"));
     for (const x of file) x.key = x.script.key = "older";
     const h2 = host({ answers: [answer], files: new Map([...h.files, ["u1/scripts.json", JSON.stringify(file)]]) });

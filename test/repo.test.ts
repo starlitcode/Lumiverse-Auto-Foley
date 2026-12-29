@@ -77,7 +77,7 @@ describe("the writing rules", () => {
   test("no em dash, and no en dash used as one", () => {
     const hits: string[] = [];
     for (const f of [...DOCS, ...CODE, "spindle.json", "package.json", ...RULES]) {
-      if (/[—–]/.test(read(f))) hits.push(f);
+      if (/[\u2014\u2013]/.test(read(f))) hits.push(f);
     }
     expect(hits).toEqual([]);
   });
@@ -196,19 +196,17 @@ describe("the paragraph about adults", () => {
   });
 });
 
-// The refusal lists: the strong patterns, the subjects, the phrases, the
-// pattern for a refusal sent as an error, and the rule for a refusal taken
-// back. The mark is worked out from their text, with comments, indentation
-// and the kind of quotation mark left out, and is the same in Auto Retry,
-// Auto Refine and Auto Foley. A list changed in one and not the others changes
-// the mark.
+// The mark is computed from the refusal lists' text, ignoring comments,
+// indentation and quote style, and must match in Auto Retry, Auto Refine and
+// Auto Foley.
 describe("the refusal lists are the same in all three extensions", () => {
   const SRC = read("src/backend.ts");
   const strip = (t: string) => t.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")).join("\n");
   const listText = (name: string) => {
     const m = new RegExp("\\nconst " + name + "[ :=]").exec(SRC);
     if (!m) throw new Error(name + " was not found");
-    return strip(SRC.slice(m.index, SRC.indexOf(";\n", SRC.indexOf("=", m.index))));
+    const rest = strip(SRC.slice(m.index, SRC.indexOf("\n\n", m.index)));
+    return rest.slice(0, (rest + "\n").indexOf(";\n"));
   };
   const fnText = (name: string) => {
     const at = SRC.indexOf("\nfunction " + name + "(");

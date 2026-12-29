@@ -1,16 +1,10 @@
 "use strict";
-// Auto Foley, the backend.
-//
-// The backend is the part that thinks. It keeps each account's settings, asks
-// the Decision model who says each quoted line, asks the Director (a second
-// model) for voice tags and sounds, checks that the Director changed no words,
-// and makes or finds sound effects. The panel in the browser is the part that
-// plays: it reads the message, sends it here, and plays the script that comes
-// back through the reader's TTS connections in Lumiverse.
-//
-// One backend process can serve every account on a server, so everything that
-// belongs to a person is kept per user id, in spindle.userStorage, and every
-// reply goes back addressed to that user.
+// Auto Foley, the backend: per-account settings, the Decision model (who says
+// each quoted line), the Director (a second model, for voice tags and sounds,
+// checked to change no words) and sound effects. The browser panel plays the
+// script through the reader's TTS connections. One process serves every
+// account, so personal data is kept per user id and replies are addressed to
+// that user.
 const VERSION = '1.39.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
@@ -320,9 +314,8 @@ function str(v, max) {
 function bool(v, dflt) {
     return typeof v === 'boolean' ? v : dflt;
 }
-// A color code as #rrggbb, or empty for anything else, which uses the theme.
-// A map of colors by key: each key cleaned, each color a six-digit hex
-// code, at most max of them.
+// Cleans a map of colors: keys cleaned, six-digit hex only, at most max
+// entries.
 function cleanColorMap(v, key) {
     const out = {};
     if (!v || typeof v !== 'object' || Array.isArray(v))
@@ -342,7 +335,6 @@ function hexColor(v) {
 function pick(v, allowed, dflt) {
     return allowed.indexOf(v) >= 0 ? v : dflt;
 }
-// A font choice: a built-in one, or own: and the id of an uploaded font.
 const FONT_IDS = ['book', 'clean', 'type', 'round', 'theme'];
 function fontChoice(v, dflt) {
     const t = String(v == null ? '' : v);
@@ -412,13 +404,13 @@ function cleanMarks(v) {
     }
     return out;
 }
-// A gradient's colors after its first: 1 to 5 of them, so 2 to 6 in all.
+// Colors after the first: 1 to 5.
 const GRAD_DIRS = ['down', 'right', 'diag', 'diag2'];
 function cleanStops(v, dflt, max = 5) {
     const out = (Array.isArray(v) ? v : []).map((c) => hexColor(c)).filter(Boolean).slice(0, max);
     return out.length ? out : [dflt];
 }
-// At most 12 backgrounds, and 40 shapes in each.
+// At most 12 backgrounds of 40 shapes each.
 const SHAPE_KINDS = ['rect', 'round', 'ellipse', 'tri', 'line', 'text', 'heart', 'star', 'poly', 'diamond', 'arrow', 'bubble', 'ring', 'moon', 'cloud', 'sparkle', 'cat', 'dog', 'bunny', 'paw', 'bone', 'fish', 'carrot', 'bat', 'rose', 'checker', 'broken', 'stripes', 'snowflake', 'ornament', 'holly', 'pumpkin', 'ghost', 'leaf', 'firework', 'lantern', 'diya', 'menorah', 'shamrock', 'egg', 'flower', 'balloon', 'cake', 'gift', 'confetti', 'note', 'disco', 'mic', 'mask', 'mushroom', 'butterfly', 'bow', 'book', 'candle', 'palm', 'umbrella', 'shell', 'waves', 'column', 'laurel', 'castle', 'fan', 'planet', 'skyline', 'gear', 'flame', 'horns', 'eyes', 'claws', 'katana', 'torii', 'wolf'];
 function cleanShape(v) {
     if (!v || typeof v !== 'object')
@@ -435,11 +427,11 @@ function cleanShape(v) {
         w: Math.round(num(v.w, 4, 4000, 400)),
         h: Math.round(num(v.h, 2, 4000, 240)),
         rot: Math.round(num(v.rot, -180, 180, 0)),
-        // Empty is the kind's own color, which the panel draws.
+        // Empty is the kind's own color.
         fill: hexColor(v.fill),
-        // A shape saved with one second color, before there were stops, keeps it.
+        // A shape saved with one second color, before stops, keeps it.
         grad: pick(v.grad, ['none', 'linear', 'radial'], hexColor(v.fill2) ? 'linear' : 'none'),
-        // Stripes take up to seven colors, like a flag.
+        // Stripes take up to seven colors.
         stops: cleanStops(v.stops, hexColor(v.fill2) || '#141218', kind === 'stripes' ? 6 : 5),
         dir: pick(v.dir, GRAD_DIRS, 'down'),
         clear: Math.round(num(v.clear, 0, 95, 0)),
@@ -458,10 +450,8 @@ function cleanShape(v) {
         lock: v.lock === true,
     };
 }
-// The backgrounds and the one picked. Settings saved before there was a
-// list have one background in four settings of their own, which become the
-// first entry, with the id main.
-// The times of day and the weather a background can be for, the same as
+// Settings saved before the background list have one background in four
+// settings, which becomes the first entry, id main. STORY_CUE_IDS matches
 // STORY_CUES in the panel.
 const STORY_CUE_IDS = ['morning', 'day', 'evening', 'night', 'rain', 'storm', 'snow', 'fog'];
 function cleanBacks(r) {
@@ -493,8 +483,7 @@ function cleanBacks(r) {
             blur: Math.round(num(b.blur, 0, 20, 0)),
             shapes,
             use: b.use === 'hand' ? 'hand' : 'match',
-            // A mood's id, from the reader's list of scene moods. One no longer in
-            // the list matches nothing, so it is harmless.
+            // An id no longer in the list matches nothing.
             moods: Array.isArray(b.moods) ? b.moods.map((m) => moodId(m)).filter((m, i, all) => m && all.indexOf(m) === i) : [],
             places: (Array.isArray(b.places) ? b.places : [])
                 .map((w) => str(w, 40).replace(/[\u0000-\u001f]/g, ' ').trim().toLowerCase())
@@ -509,12 +498,10 @@ function cleanBacks(r) {
     const want = String(r.videoBackPick == null ? '' : r.videoBackPick);
     return { videoBacks: list, videoBackPick: list.some((x) => x.id === want) ? want : list[0].id };
 }
-// A mood's id: a few letters and digits. The built-in moods' ids are the
-// names they started with, such as happy. The reader's own list of moods,
-// moodList, is empty while it is the built-in one, which the panel holds.
+// Built-in ids are their original names, such as happy. An empty moodList means
+// the built-in list, which the panel holds.
 const moodId = (v) => str(v, 24).toLowerCase().replace(/[^a-z0-9-]/g, '');
-// The reader's own scene moods, each with a name no other has,
-// so the Director can name it.
+// Names are unique, so the Director can name one.
 function cleanSceneMoods(v) {
     if (!Array.isArray(v))
         return [];
@@ -531,12 +518,10 @@ function cleanSceneMoods(v) {
     }
     return out;
 }
-// Animations: the places they are used, each held to the shape the panel
-// draws. An id is a built-in's.
+// Animation places; ids are built-in ones.
 const ANIM_PLACE_IDS = ['open', 'end', 'between', 'scene', 'sceneBack', 'pics', 'lines', 'words', 'title', 'captions', 'marks'];
-// The built-in animations, by id, the same as the panel's list. A place
-// that names any other, such as one saved by an older build, keeps its
-// default.
+// The same list as the panel's. Any other id, such as one saved by an older
+// build, keeps the default.
 const BUILT_IN_ANIM_IDS = ['fade', 'rise', 'drop', 'slide-l', 'slide-r', 'slide-t', 'slide-b', 'focus', 'wipe-l', 'wipe-r', 'wipe-t', 'wipe-b', 'grow', 'iris', 'type', 'words', 'none', 'thru-circle', 'thru-heart', 'thru-star', 'box', 'diamond', 'clock', 'wipe-angle', 'words-rise', 'letters-fall', 'blur-rise', 'slide-angle', 'split', 'slice', 'wobble', 'shuffle', 'lost', 'film', 'candle', 'strobe', 'lightning', 'camflash', 'glitchx', 'cursor', 'flick', 'drops', 'invert', 'shake'];
 const animId = (v) => str(v, 24).replace(/[^a-z0-9-]/gi, '');
 function cleanAnimPlaces(v) {
@@ -549,7 +534,6 @@ function cleanAnimPlaces(v) {
         if (!id || BUILT_IN_ANIM_IDS.indexOf(id) < 0)
             continue;
         out[place] = { id, secs: Math.round(num(e.secs, 0, 10, 0.5) * 100) / 100, delay: Math.round(num(e.delay, 0, 10, 0) * 100) / 100 };
-        // A flashing effect's strength and speed.
         if (e.strength != null && Number.isFinite(Number(e.strength)))
             out[place].strength = Math.round(num(e.strength, 0, 100, 60));
         if (e.speed != null && Number.isFinite(Number(e.speed)))
@@ -577,12 +561,11 @@ function cleanMoods(v) {
 }
 const moodPicFile = (member, feeling) => 'cast-moods/' + member + '-' + feeling + '.json';
 const memberId = (v) => str(v, 64).replace(/[^a-z0-9_-]/gi, '');
-// A picture is kept only as a small image in a data address, at most 60 KB.
+// A small data address image, at most 60 KB.
 function cleanPicture(v) {
     const t = typeof v === 'string' ? v : '';
     return t.length <= 60000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(t) ? t : '';
 }
-// A person's engine settings for each connection, by connection id.
 function cleanTunes(v) {
     const out = {};
     if (!v || typeof v !== 'object' || Array.isArray(v))
@@ -617,8 +600,7 @@ function cleanVoices(v) {
     }
     return out;
 }
-// A person's voice for each mood, by connection id and then mood id. A
-// mood with no voice is left out.
+// Moods with no voice are left out.
 function cleanMoodVoices(v) {
     const out = {};
     if (!v || typeof v !== 'object' || Array.isArray(v))
@@ -643,14 +625,9 @@ function cleanMoodVoices(v) {
     }
     return out;
 }
-// The more settings a person can have, by key: its type, and its range or
-// length. The panel has the same list and shows each one only for the engines
-// that take it.
-// The most Acting notes can hold. The panel's box has the same limit and
-// counts it, so nothing is cut after it is typed.
+// The panel has the same lists and box limits, so nothing is cut after typing.
 const NOTE_MAX = 1000;
-// The most a person's Sample line can hold. The panel's box has the same
-// limit and counts it.
+// The panel's box has the same limit.
 const SAMPLE_MAX = 300;
 const PARAM_SPEC = {
     boost: { type: 'bool' },
@@ -663,8 +640,8 @@ const PARAM_SPEC = {
     exaggeration: { type: 'num', lo: 0.25, hi: 2 },
     cfg_weight: { type: 'num', lo: 0, hi: 1 },
     seed: { type: 'num', lo: 0, hi: 2147483647 },
-    // Fish Audio's, with the ranges the panel holds them to. Volume is in dB
-    // on Fish Audio and a multiplier on Cartesia, so it takes the wider range.
+    // Fish Audio ranges. Volume is dB on Fish Audio and a multiplier on Cartesia,
+    // so it takes the wider range.
     repetition: { type: 'num', lo: 1, hi: 2 },
     volume: { type: 'num', lo: -20, hi: 20 },
     readNumbers: { type: 'bool' },
@@ -698,9 +675,8 @@ function cleanParams(v) {
     }
     return out;
 }
-// A server address: http or https, a host, and an optional port and path,
-// with no slash at the end. An address pasted with /v1, as an OpenAI-style
-// connection takes it, has the /v1 taken off.
+// http(s), host, optional port and path, with no trailing slash; a pasted /v1
+// is removed.
 function cleanServer(v) {
     const t = str(v, 200).trim().replace(/\/+$/, '').replace(/\/v1$/i, '');
     return /^https?:\/\/[a-z0-9.\-\[\]:]+(\/[\w.\-\/]*)?$/i.test(t) ? t : '';
@@ -709,8 +685,7 @@ function cleanMember(m) {
     if (!m || typeof m !== 'object')
         return null;
     const name = str(m.name, 80).trim();
-    // A name can be erased and left empty until a new one is typed. The
-    // person is kept by their id.
+    // A name may be empty while being retyped; the person is kept by id.
     if (!name && !str(m.id, 64))
         return null;
     const base = narrator();
@@ -738,8 +713,7 @@ function cleanMember(m) {
         stability: num(m.stability, 0, 1, base.stability),
         similarity: num(m.similarity, 0, 1, base.similarity),
         style: num(m.style, 0, 1, base.style),
-        // Fish Audio and Chatterbox take 0.5 to 2. ElevenLabs takes 0.7 to 1.2,
-        // and the panel keeps its slider in that range for an ElevenLabs voice.
+        // ElevenLabs takes 0.7 to 1.2, which the panel's slider enforces.
         speed: num(m.speed, 0.5, 2, base.speed),
         params: cleanParams(m.params),
         tunes: cleanTunes(m.tunes),
@@ -750,15 +724,11 @@ function cleanMember(m) {
         muted: bool(m.muted, false),
     };
 }
-// Settings from storage or from the panel are input, not a promise. Every
-// field is checked and anything missing takes its default, so a file written
-// by an older version, or edited by hand, still loads.
-// The parts a file can carry, and the parts Start again can put back. A file
-// never carries the sound library or the key: the library is made of audio
-// files, and a key belongs in Lumiverse's secure storage, not in a file.
+// Storage and panel input is checked field by field, so older or hand-edited
+// files load. A file never carries the sound library or the key; keys belong in
+// secure storage.
 const TRANSFER_PARTS = ['settings', 'prompt', 'cast', 'chats', 'files'];
-// How much thinking the Director asks for. "inherit" sends nothing, so the
-// connection's own setting is used.
+// "inherit" sends nothing.
 const EFFORTS = ['auto', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 function reasoningFor(s) {
     if (s.thinkingMode === 'off')
@@ -767,9 +737,8 @@ function reasoningFor(s) {
         return { source: 'custom', effort: s.thinkingEffort };
     return null;
 }
-// The samplers that reach the request, the same list and bounds as Auto
-// Refine's. Blank is the reader leaving it to the connection, and is not
-// sent. A value outside the range is moved to the nearest end of it.
+// Same list and bounds as Auto Refine. Blank is not sent; out-of-range values
+// are clamped.
 const SAMPLERS = [
     { id: 'temperature', min: 0, max: 2 },
     { id: 'top_p', min: 0, max: 1 },
@@ -806,7 +775,7 @@ function cleanDirectorBody(b) {
         promptPlace: pick(r.promptPlace, ['first', 'after_message'], 'first'),
     };
 }
-// A name is kept once, and an empty name is dropped.
+// Names are unique; empty names are dropped.
 function cleanDirectorPresets(v) {
     const out = [];
     for (const x of Array.isArray(v) ? v : []) {
@@ -828,8 +797,7 @@ function cleanNotes(v) {
             out[k] = v[k];
     return out;
 }
-// The questions the Decision model is asked. {n} is the number of the line.
-// Shown in the Director tab, where they can be changed, with a way back.
+// {n} is the line number. Editable in the Director tab, with a way back.
 const DECISION_QUESTIONS = {
     who: 'In `passage`, who says the quoted line #{n}? Use the narration around it and the flow of the conversation.',
     sound: 'Line #{n} of `passage` describes a sound a listener in the scene would hear, such as an object being moved, set down or broken, a door, footsteps, weather, or bodies moving.',
@@ -869,8 +837,7 @@ function cleanEngineChoices(v) {
     }
     return out;
 }
-// The audio format picked for each ElevenLabs connection. Only the formats
-// the panel lists, which are the ones a browser can play.
+// Only browser-playable formats, as the panel lists.
 const ELEVEN_FORMAT_IDS = [
     'mp3_44100_128', 'mp3_44100_192', 'mp3_44100_96', 'mp3_44100_64', 'mp3_44100_32', 'mp3_24000_48', 'mp3_22050_32',
     'wav_48000', 'wav_44100', 'wav_32000', 'wav_24000', 'wav_22050', 'wav_16000',
@@ -886,8 +853,6 @@ function cleanElevenFormats(v) {
     }
     return out;
 }
-// A typed model for each connection: the connection's id and the model's
-// name, each held to a length, with nothing empty kept.
 function cleanConnModels(v) {
     const out = {};
     if (!v || typeof v !== 'object' || Array.isArray(v))
@@ -909,7 +874,6 @@ function cleanEngineNotes(v) {
             out[k] = v[k];
     return out;
 }
-// The chats switched off, by id.
 function cleanChatsOff(v) {
     if (!Array.isArray(v))
         return [];
@@ -921,8 +885,8 @@ function cleanChatsOff(v) {
     }
     return out;
 }
-// Each note at most 300 characters, the most a video's frame shows. A note
-// being written can be empty for a moment, so it is kept.
+// 300 characters, the most a frame shows. An empty note is kept, as it may be
+// mid-typing.
 function cleanNotesList(v) {
     if (!Array.isArray(v))
         return [];
@@ -934,7 +898,7 @@ function cleanNotesList(v) {
         place: pick(n.place, ['top', 'bottom'], 'bottom'),
     }));
 }
-// At most 50 folders, each with a name of at most 60 characters.
+// At most 50 folders, names to 60 characters.
 function cleanSavedFolders(v) {
     if (!Array.isArray(v))
         return [];
@@ -947,9 +911,7 @@ function cleanSavedFolders(v) {
     }
     return out;
 }
-// The settings a video look holds: how a video looks, not what it says or
-// who it names. Names, pictures and notes stay as they are when a look is
-// used.
+// How a video looks, not names, pictures or notes.
 const LOOK_KEYS = [
     'videoShape', 'videoFont', 'videoSize', 'videoInk', 'videoCaptionInk', 'videoWords', 'videoPlace', 'videoQuotes', 'videoPicShape', 'videoPicSize',
     'videoNameColor', 'videoNameFont', 'videoNameSize', 'videoPicRing', 'videoPicRingWidth', 'videoPicMove', 'videoTwo', 'videoMoodPics',
@@ -962,7 +924,6 @@ const LOOK_KEYS = [
     'videoNameShadow', 'videoNameShadowInk', 'videoNameShadowDark', 'videoNameShadowSoft', 'videoNameShadowFar', 'videoEdges', 'videoEdgeColor', 'videoMove', 'videoMoveSecs',
     'videoTitleOn', 'videoFadeIn', 'videoFadeOut', 'videoOpenFrom', 'videoEndTo', 'videoCaptions', 'videoAnims',
 ];
-// The saved looks, each cleaned the same way the settings are.
 function cleanLooks(v) {
     if (!Array.isArray(v))
         return [];
@@ -976,9 +937,7 @@ function cleanLooks(v) {
         const look = {};
         for (const k of LOOK_KEYS)
             look[k] = clean[k];
-        // A look holds one background, the one in use when it was saved. One
-        // saved before then has it in four settings of its own, which become
-        // that one background.
+        // A look saved with four background settings becomes one background.
         const raw = l.look.videoBack1 && typeof l.look.videoBack1 === 'object' ? { videoBacks: [l.look.videoBack1], videoBackPick: l.look.videoBack1.id } : l.look;
         const backs = cleanBacks(raw);
         look.videoBack1 = backs.videoBacks.find((b) => b.id === backs.videoBackPick) || backs.videoBacks[0];
@@ -991,8 +950,7 @@ function partList(v, allowed, dflt) {
         return dflt.slice();
     return allowed.filter((p) => v.indexOf(p) >= 0);
 }
-// Lesson marks: a short id for each lesson, with whole numbers no larger
-// than the lesson's count of questions. Anything else is dropped.
+// Whole numbers no larger than the lesson's question count.
 function cleanLessonMarks(v) {
     const out = {};
     if (!v || typeof v !== 'object' || Array.isArray(v))
@@ -1090,10 +1048,8 @@ function cleanSettings(raw) {
         sayAs: str(r.sayAs, Infinity),
         soundSeconds: num(r.soundSeconds, 0, 30, d.soundSeconds),
         autoplayDelay: num(r.autoplayDelay, 0, 30, d.autoplayDelay),
-        // Kept as typed, line for line. thinkTagList reads the names out of it and
-        // keeps 20 of them, the same as Auto Retry and Auto Refine. A line can
-        // hold several names or a name opened and closed, so the lines are not
-        // counted or cut here.
+        // Kept as typed. thinkTagList reads up to 20 names, as in Auto Retry and
+        // Auto Refine; lines are not counted here since one may hold several.
         extraThinkTags: Array.isArray(r.extraThinkTags) ? r.extraThinkTags.map((x) => String(x == null ? '' : x).trim()).filter(Boolean) : [],
         engines: cleanEngineChoices(r.engines),
         elevenFormats: cleanElevenFormats(r.elevenFormats),
@@ -1123,10 +1079,10 @@ function cleanSettings(raw) {
         parens: pick(r.parens, ['narration', 'thought', 'skip'], 'narration'),
         backticks: pick(r.backticks, ['skip', 'narration', 'speech'], 'skip'),
         oocRead: pick(r.oocRead, ['narration', 'voice', 'skip'], 'narration'),
-        // 'voice' is the old name of 'speech', read once to move a saved choice.
+        // 'voice' is the old name of 'speech'.
         boxRead: pick(r.boxRead === 'voice' ? 'speech' : r.boxRead, ['narration', 'speech', 'skip'], 'narration'),
-        // speechRead and speechMarks "plain" are the old names of these choices,
-        // read once to move a saved choice to Quoted text and Undecorated text.
+        // speechRead and speechMarks "plain" are old names, moved to Quoted text
+        // and Undecorated text.
         quotedText: pick(r.quotedText !== undefined ? r.quotedText : r.speechRead === 'skip' ? 'skip' : undefined, ['speech', 'narration', 'skip'], 'speech'),
         plainText: pick(r.plainText !== undefined ? r.plainText : r.speechMarks === 'plain' ? 'speech' : undefined, ['narration', 'speech', 'skip'], 'narration'),
         keepAudio: KEEP_AUDIO_CHOICES.indexOf(Number(r.keepAudio)) >= 0 ? Number(r.keepAudio) : d.keepAudio,
@@ -1293,10 +1249,8 @@ function cleanSettings(raw) {
         widgetOn: bool(r.widgetOn, d.widgetOn),
         widgetSize: Math.round(num(r.widgetSize, 28, 96, d.widgetSize)),
         pauseKeyOn: bool(r.pauseKeyOn, d.pauseKeyOn),
-        // Keys joined with + and ending in one key, such as Ctrl+Shift+K. Anything
-        // else is put back to the default.
-        // Ctrl or Cmd with K or L, and Ctrl+Shift+U, are Lumiverse's and the
-        // browser's, and are never taken.
+        // Modifier plus one key, such as Ctrl+Shift+K. Ctrl or Cmd with K or L, and
+        // Ctrl+Shift+U, belong to Lumiverse and the browser.
         pauseKey: /^(?=.*(?:Ctrl|Alt|Cmd)\+)(Ctrl\+)?(Alt\+)?(Shift\+)?(Cmd\+)?[A-Za-z0-9]+$/.test(String(r.pauseKey || '')) && !/(?:Ctrl|Cmd)\+(?:.*\+)?[KL]$|^Ctrl\+(?:Alt\+)?Shift\+(?:Cmd\+)?U$/i.test(String(r.pauseKey)) ? String(r.pauseKey).slice(0, 40) : d.pauseKey,
         retryDirector: Math.round(num(r.retryDirector, 0, 3, d.retryDirector)),
         messageButton: bool(r.messageButton, d.messageButton),
@@ -1311,31 +1265,27 @@ function cleanSettings(raw) {
         chatsOff: cleanChatsOff(r.chatsOff),
         cast: cast,
         groups: groups,
-        // castSorted is the name 1.5.0 saved this under: false was a cast moved
-        // by hand. It is read once, to move it to castSort.
+        // castSorted is how 1.5.0 saved this; false meant sorted by hand.
         castSort: pick(r.castSort, ['kind', 'az', 'za', 'voice', 'own'], r.castSorted === false ? 'own' : d.castSort),
     };
 }
-// An id that works over plain http too. crypto.randomUUID is missing outside
-// a secure context, and a self-hosted Lumiverse is often reached that way.
+// crypto.randomUUID is missing outside a secure context, such as plain http.
 let idCount = 0;
 function newId() {
     idCount = (idCount + 1) % 1e6;
     return 'c' + Date.now().toString(36) + idCount.toString(36) + Math.floor(Math.random() * 1e6).toString(36);
 }
-// Thinking a model writes inline. These are the formats Auto Retry and Auto
-// Refine recognize too, and a change here goes into all three. Each is taken
-// out closed, and opened with no closer, which is thinking cut off before the
-// reply started. A closer with no opener means the opener was in the prompt,
-// and everything before it is thinking.
+// Inline thinking, the same formats as Auto Retry and Auto Refine; change all
+// three together. Removed closed, or unclosed (cut off); a closer with no
+// opener means everything before it is thinking.
 const THINK_TAGS = ['think', 'thinking', 'thought', 'thoughts', 'reasoning', 'reflection', 'scratchpad', 'analysis'];
-// The Harmony channels that carry thinking. The final channel is the reply.
+// Harmony channels carrying thinking; final is the reply.
 const THINK_CHANNELS = 'analysis|thinking|thought|reasoning|commentary';
 const HARMONY_END = '<\\|(?:end|return|start|call)\\|>';
-// The formats whose opener and closer are different tokens. `needs` is
-// checked with indexOf first, so a message without the opener costs nothing.
+// Formats whose opener and closer differ. `needs` is checked with indexOf
+// first, so a message without the opener costs nothing.
 const THINK_PAIRS = [
-    // Gemma 4. Every turn carries one, empty when the model is not thinking.
+    // Gemma 4: every turn carries one, empty when the model is not thinking.
     { needs: '<|channel>', open: '<\\|channel>[ \\t]*(?:' + THINK_CHANNELS + ')\\b', close: '<channel\\|>' },
     // Cohere.
     { needs: '<|start_thinking|>', open: '<\\|START_THINKING\\|>', close: '<\\|END_THINKING\\|>' },
@@ -1349,14 +1299,11 @@ const THINK_PAIRS = [
 function escapeRe(t) {
     return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
-// Tag names from the reader's Extra thinking tag names: letters, digits, _, -
-// and :, so a name can never be read as a pattern.
-// The names typed under Extra thinking tag names: one a line, or several on
-// a line with commas between. A name starts with a letter and holds letters,
-// digits, _, - or :, at most 40 characters. Brackets and pipes typed around
-// a name are taken off, and so is a space inside one. Every name is kept, so a
-// tracker at the end of a long list still counts. A built-in name is not
-// repeated. The same in Auto Retry, Auto Refine and Auto Foley.
+// The names from Extra thinking tag names, one a line or comma separated. A
+// name starts with a letter and holds only letters, digits, _, - or :, at most
+// 40 characters, so it is never read as a pattern. Brackets, pipes and inner
+// spaces are removed. Every name is kept, and built-in names are not repeated.
+// The same in Auto Retry, Auto Refine and Auto Foley.
 function thinkTagList(raw) {
     const out = [];
     for (const part of String(raw == null ? '' : raw).split(/[\n,]/)) {
@@ -1372,8 +1319,8 @@ function thinkTagList(raw) {
 function thinkNames(extra) {
     return THINK_TAGS.concat(thinkTagList((extra || []).join('\n')));
 }
-// The thinking Prefix and Suffix saved on the reader's connections, in
-// Lumiverse's Reasoning settings. Read at most once a minute for each account.
+// The thinking Prefix and Suffix saved on connections in Lumiverse's Reasoning
+// settings, read at most once a minute per account.
 const boundCache = {};
 const BOUND_EVERY_MS = 60000;
 async function boundPairs(userId) {
@@ -1415,8 +1362,7 @@ async function boundPairs(userId) {
         }
     }
     catch (e) {
-        // Read again in 10 seconds instead of a minute, so one slow answer does
-        // not leave thinking in a message unread for long.
+        // Read again in 10 seconds instead of a minute after a slow answer.
         logWarn('could not list your connections, so a thinking Prefix and Suffix saved on one is not used this time: ' + String((e && e.message) || e));
         boundCache[key] = { at: Date.now() - BOUND_EVERY_MS + 10000, pairs, models, conns };
         return pairs;
@@ -1425,16 +1371,13 @@ async function boundPairs(userId) {
     return pairs;
 }
 // ---- Fit the wait to the model ----
-// A model on your own computer or network is slower than a cloud one, and
-// thinking takes longer the higher it is set. The same rules are used in
-// Auto Retry and Auto Refine.
-// An address on this computer or this network: localhost, a private
-// address, or a name with no dot, such as a computer on a home network.
+// Local models are slower than cloud ones, and higher thinking levels take
+// longer. The same rules are used in Auto Retry and Auto Refine.
+// Local means localhost, a private address or a name with no dot.
 function isLocalUrl(u) {
-    // The host: after the scheme and any user name, before a port or path.
+    // The host, after scheme and user name, before port or path.
     const m0 = String(u || '').trim().match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^@\/?#]*@)?(\[[^\]]+\]|[^\/:?#]+)/i);
-    // An IPv4 address written as IPv6, such as ::ffff:192.168.1.5, is read
-    // as the IPv4 address.
+    // Read ::ffff: mapped IPv4 as IPv4.
     const host = (m0 ? m0[1].toLowerCase().replace(/^\[|\]$/g, '') : '').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');
     if (!host)
         return false;
@@ -1445,28 +1388,24 @@ function isLocalUrl(u) {
     const m = host.match(/^(\d+)\.(\d+)\./);
     if (m && Number(m[1]) === 172 && Number(m[2]) >= 16 && Number(m[2]) <= 31)
         return true;
-    // The range VPNs such as Tailscale give out, for a computer of your own.
-    // A Tailscale name, which ends in .ts.net, is matched above.
+    // 100.64.0.0/10, used by VPNs such as Tailscale.
     if (m && Number(m[1]) === 100 && Number(m[2]) >= 64 && Number(m[2]) <= 127)
         return true;
     if (/^(fc|fd)[0-9a-f]{2}:/.test(host) || /^fe80:/.test(host))
         return true;
     return !host.includes('.') && !host.includes(':');
 }
-// A wait in words, such as "10 minutes" or "90 seconds".
 function minutesText(secs) {
     if (secs < 120)
         return secs + (secs === 1 ? ' second' : ' seconds');
     const m = Math.round(secs / 60);
     return m + ' minutes';
 }
-// How many times longer each thinking level is given.
+// Wait multiplier per thinking level.
 const EFFORT_TIMES = { none: 1, minimal: 1, low: 1, medium: 1.5, high: 2, xhigh: 3, max: 3 };
-// A model on your own computer or network is given five times as long.
 const LOCAL_TIMES = 5;
 const WAIT_MAX_SECS = 3600;
-// The wait for a call: base seconds, times the thinking level, times five
-// for a local model, at most an hour. why says what made it longer.
+// Base seconds times thinking level and local factor, at most an hour.
 function fitWait(base, url, effort) {
     const why = [];
     let secs = base;
@@ -1482,23 +1421,21 @@ function fitWait(base, url, effort) {
     }
     return { secs: Math.min(WAIT_MAX_SECS, Math.round(secs)), why };
 }
-// The connection's address and thinking level, from the list read with the
-// reasoning pairs.
 async function connInfo(userId, id) {
     await boundPairs(userId);
     const kept = boundCache[userId || ''];
     const c = kept && kept.conns[id];
     return { url: c ? c.url : '', effort: c ? c.effort : '' };
 }
-// The model a connection runs, read with the reasoning pairs. Empty when it
-// cannot be read, and Lumiverse then counts for the main connection's model.
+// The model a connection runs, or empty when it cannot be read, and Lumiverse
+// then counts for the main connection's model.
 async function modelOfConnection(userId, id) {
     await boundPairs(userId);
     const kept = boundCache[userId || ''];
     return (kept && kept.models[id]) || '';
 }
-// The markers a local backend can pass through around the reply. They are not
-// thinking, but read aloud they are noise.
+// Markers a local backend can pass through around the reply. They are not
+// thinking.
 function stripControlTokens(text) {
     return text
         .replace(/<\|channel\|>[ \t]*\w*[ \t]*(?:<\|message\|>)?/gi, ' ')
@@ -1506,28 +1443,10 @@ function stripControlTokens(text) {
         .replace(/<\|(?:end|return|call|message|im_end|eot_id|endoftext)\|>/gi, ' ')
         .replace(/<\|channel>|<channel\|>/gi, ' ');
 }
-// Where blocks that belong to another extension or a preset's tracker stand,
-// as start and end pairs, first to last.
-//
-// HTML has no element names with a hyphen or a colon in them, so a name with
-// one is somebody's own: <note-card id="4">{"text": "..."}</note-card>, or a
-// tracker that comes as a run of blocks named like <ledger:room>. Spaces
-// around the colon, as in <ledger: room>, are part of the name.
-//
-// A name with a colon can also set how a line is drawn, a color and then a
-// tone: <copper:low>"Stay here."</copper:low>. That is story text with a tag
-// around it, so it is not one of these blocks. It is told apart by:
-// - a closer that names only the first part, </copper>, or
-// - words that are a quotation from end to end. Without a closer, words that
-//   start with one.
-// A tracker can hold a quotation too. So where another block with the same
-// first part stands on lines of its own and is not a quotation, all of them
-// are data.
-//
-// A block left open runs to the end of the reply. A tracker comes last, and a
-// reply that stopped part-way through one leaves its last block with no closer.
-//
-// Auto Refine and Auto Foley use the same code, so a fix goes into both.
+// Start and end pairs of blocks from other extensions or trackers. A tag name
+// with a hyphen or colon is not HTML. A colon tag around a quotation is styled
+// dialogue, unless an unquoted block with the same first part stands on its own
+// lines. An unclosed block runs to the end. Auto Refine has the same code.
 const OTHERS_TAG = /<[a-zA-Z]\w*(?:-|[ \t\u2800]{0,3}:[ \t\u2800]{0,3})\w/;
 const QUOTE_START = /^["\u201c\u201d\u201e\u00ab\u00bb\u300c\u300e\u2018\u2039\u2014\u2015]/;
 const QUOTE_END = /["\u201c\u201d\u00ab\u00bb\u300d\u300f\u2019\u203a][.,!?\u2026]*$/;
@@ -1551,8 +1470,6 @@ function othersIn(text) {
             line: m[1] ? /^[ \t]*(?:\r?\n|$)/.test(text.slice(end, end + 40)) : /(?:^|\n)[ \t]*$/.test(text.slice(Math.max(0, m.index - 40), m.index)),
         });
     }
-    // For each tag, the next closer with its whole name, and the next tag of
-    // any kind that is its first part or starts with it.
     const shut = [];
     const kin = [];
     const nextShut = new Map();
@@ -1567,7 +1484,7 @@ function othersIn(text) {
         nextKin.set(first, i);
     }
     const words = (from, to) => text.slice(from, to).replace(/<[^<>]*>|[*_~\u2800]/g, '').trim();
-    // Openers of a plain name still open, such as <ledger> around <ledger:room>.
+    // Plain-name openers still open, such as <ledger> around <ledger:room>.
     const open = new Map();
     const speech = tags.map(() => false);
     const quoted = tags.map(() => false);
@@ -1612,9 +1529,9 @@ function replaceOthers(text, put) {
     }
     return out + text.slice(at);
 }
-// Whether text holds any words once comments, blocks in a thinking tag name or
-// with a hyphen or a colon in their tag name, and every tag are taken out.
-// Auto Retry and Auto Refine use the same rule.
+// Whether text holds words once comments, blocks named for thinking or with a
+// hyphen or colon, and all tags are removed. Auto Retry and Auto Refine use the
+// same rule.
 function wordsAfter(t, alt) {
     let rest = String(t).replace(/<!--[\s\S]*?-->/g, ' ');
     rest = rest.replace(new RegExp('<(' + alt + ')(?:\\s[^<>]*)?>[\\s\\S]*?<\\/\\1\\s*>', 'gi'), ' ');
@@ -1625,7 +1542,7 @@ function stripThinking(text, extra, bound) {
     let t = String(text == null ? '' : text);
     const alt = thinkNames(extra || []).map(escapeRe).join('|');
     const pairs = THINK_PAIRS.concat(bound || []);
-    // The channel form first, since a channel block holds the other shapes.
+    // The channel form goes first, since a channel block holds the other shapes.
     t = t.replace(new RegExp('<\\|channel\\|>\\s*(?:' + THINK_CHANNELS + ')\\b[\\s\\S]*?(?:' + HARMONY_END + '|$)', 'gi'), ' ');
     const low = t.toLowerCase();
     for (const pair of pairs) {
@@ -1634,9 +1551,8 @@ function stripThinking(text, extra, bound) {
         t = t.replace(new RegExp(pair.open + '[\\s\\S]*?' + pair.close, 'gi'), ' ');
         t = t.replace(new RegExp(pair.open + '[\\s\\S]*$', 'i'), ' ');
     }
-    // A closer of one of these with nothing opening it. A closer with no letter
-    // in it, such as *** on a connection, is also a scene break, so it ends
-    // nothing.
+    // A closer with nothing opening it. A closer with no letter, such as ***, is
+    // also a scene break, so it ends nothing.
     for (const pair of pairs) {
         if (!/[a-z]/i.test(pair.close))
             continue;
@@ -1644,10 +1560,9 @@ function stripThinking(text, extra, bound) {
         if (close)
             t = ' ' + t.slice(close.index + close[0].length);
     }
-    // A tag closer with no opener in front of it. A closer in one of the
-    // reader's extra names with no words after it is the end of a tracker whose
-    // opener the model left out, at the end of the reply. It ends no thinking,
-    // so only the closer goes and the story stays.
+    // A tag closer with no opener. An extra-name closer with no words after it
+    // ends a tracker whose opener is missing, so only the closer goes and the
+    // story stays.
     {
         const close = new RegExp('<\\/(' + alt + ')\\s*>|\\[\\/(' + alt + ')\\s*\\]', 'i').exec(t);
         if (close) {
@@ -1662,31 +1577,28 @@ function stripThinking(text, extra, bound) {
         }
     }
     t = stripControlTokens(t);
-    // Angle and square brackets, the same name at both ends. Skipped when there
-    // is no closer at all, so a message of openers does not scan to the end once
-    // for each.
+    // Angle and square brackets with the same name at both ends. Skipped when
+    // there is no closer, so many openers do not each scan to the end.
     if (t.indexOf('</') >= 0)
         t = t.replace(new RegExp('<(' + alt + ')(?:\\s[^>]*)?>[\\s\\S]*?<\\/\\1\\s*>', 'gi'), ' ');
     if (t.indexOf('[/') >= 0)
         t = t.replace(new RegExp('\\[(' + alt + ')(?:\\s[^\\]]*)?\\][\\s\\S]*?\\[\\/\\1\\s*\\]', 'gi'), ' ');
-    // The pipe forms, with either closer for either opener.
+    // Pipe forms: either closer matches either opener.
     const CLOSE = '<\\|?\\/?(?:' + alt + ')\\|?>';
     if (t.indexOf('|>') >= 0 || t.indexOf('</') >= 0)
         t = t.replace(new RegExp('<\\|(' + alt + ')\\|?>[\\s\\S]*?' + CLOSE, 'gi'), ' ');
-    // An opener with no closer runs to the end.
     t = t.replace(new RegExp('<\\|(?:' + alt + ')\\|?>[\\s\\S]*$', 'i'), ' ');
     t = t.replace(new RegExp('<(?:' + alt + ')(?:\\s[^>]*)?>[\\s\\S]*$', 'i'), ' ');
     t = t.replace(new RegExp('\\[(?:' + alt + ')(?:\\s[^\\]]*)?\\][\\s\\S]*$', 'i'), ' ');
     return t;
 }
-// Stands for a line break or the end of a block in cleanForVoice until the
-// tags are gone. It is a character a reply does not hold.
+// Marks a line break or block end in cleanForVoice until tags are gone. A reply
+// does not hold this character.
 const BLOCK_END = '\uE010';
-// Closes a code block that was left open at the end of a reply that stopped
-// inside it, such as a tracker written as JSON, so it counts as one. It has to
-// open on a line of its own with something before it. With an empty line in it
-// the words after that line may be story, so it is closed then only when its
-// opening line names a kind of data. The same rule as Auto Refine's OPEN_FENCE.
+// Closes a code block left open at the end of a reply, so it counts as one. The
+// opener must be on its own line with text before it. With an empty line after
+// it, it is closed only when the opener names a kind of data. The same rule as
+// Auto Refine's OPEN_FENCE.
 function closeOpenFence(t) {
     const at = t.lastIndexOf('```');
     if (at < 0 || t.split('```').length % 2)
@@ -1697,20 +1609,17 @@ function closeOpenFence(t) {
     const data = /^(?:json[c5]?|ya?ml|xml|html?|toml|ini|csv|css|js|ts)[ \t]*\r?\n/.test(tail);
     return data || (/^[\w+-]*[ \t]*\r?\n/.test(tail) && !/\n[ \t]*\r?\n/.test(tail)) ? t + '\n```' : t;
 }
-// Leaves out a comment that was never closed, at the end of a reply that
-// stopped inside it. It counts only with something before it, so one at the
-// start never hides the story after it.
+// Removes an unclosed comment at the end of a reply, only when text comes
+// before it, so one at the start never hides the story.
 function withoutOpenComment(t) {
     const at = t.lastIndexOf('<!--');
     if (at < 0 || t.indexOf('-->', at) >= 0 || !t.slice(0, at).trim())
         return t;
     return t.slice(0, at);
 }
-// Leaves out a tag the reply stopped in the middle of writing, such as
-// <beacon kind="lo, at the very end. With no > it is not a tag to any other
-// rule, and a voice would read its letters. A lone letter counts only at the
-// start of a line or in a closing tag, so "x <y" stays. The same rule as Auto
-// Refine's HALF_TAG.
+// Removes a tag cut off at the very end, such as <beacon kind="lo, which a
+// voice would read. A lone letter counts only at the start of a line or in a
+// closing tag, so "x <y" stays. The same rule as Auto Refine's HALF_TAG.
 function withoutHalfTag(t) {
     const s = t.replace(/\s+$/, '');
     const at = s.lastIndexOf('<');
@@ -1721,81 +1630,73 @@ function withoutHalfTag(t) {
     const half = /^<(?:\/(?:[a-zA-Z][\w:-]*)?|!-?)?$/.test(tail) || (attrs.test(tail) && (/^<[a-zA-Z][\w-]/.test(tail) || /\n$/.test(s.slice(0, at))));
     return half ? s.slice(0, at) : t;
 }
-// What a message holds that is not meant to be heard. Square brackets go too:
-// left in, a voice engine reads them as voice tags.
+// Removes what is not meant to be heard. Square brackets go too, since a voice
+// engine reads them as voice tags.
 function cleanForVoice(raw, extra, bound, skips) {
-    // A preset can have the model write a blank Braille character, U+2800, for
-    // every space. Read as it is, a voice engine gets one long word.
+    // A preset can have the model write U+2800 (blank Braille) for every space,
+    // which a voice engine reads as one long word.
     let t = String(raw == null ? '' : raw).replace(/\u2800/g, ' ');
     t = stripThinking(t, extra, bound);
-    // The reader's patterns run on the text as written, before HTML is taken
-    // out, so a pattern can match a whole block such as <details>.
+    // The reader's patterns run before HTML is removed, so they can match a whole
+    // block such as <details>.
     if (skips && skips.length)
         t = leaveOut(t, skips);
     t = withoutHalfTag(withoutOpenComment(t.replace(/<!--[\s\S]*?-->/g, ' ')));
-    // A picture in Markdown is not read. A link keeps its words and loses its
-    // address. An address on its own is read as its site's name, such as
-    // "lanternshop.net", since a voice spells the rest out. Punctuation that
-    // ends the sentence stays.
+    // Markdown images are dropped, links keep their words, and a bare address is
+    // read as its site's name. Sentence punctuation stays.
     t = t.replace(/!\[[^\]\n]{0,400}\]\([^)\s]{0,2000}(?:\s+"[^"]*")?\)/g, ' ');
     t = t.replace(/\[([^\]\n]{1,400})\]\([^)\s]{0,2000}(?:\s+"[^"]*")?\)/g, '$1');
     t = t.replace(/\b(?:https?:\/\/(?:www\.)?|www\.)([\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*)([^\s<>()"']*)/giu, (_m, site, rest) => {
         const end = (rest.match(/[.,!?;:]+$/) || [''])[0];
         return site + end;
     });
-    // A ``` block and text in `backticks` are kept between marks of their own,
-    // so splitSegments can read them as the reader chose. A word straight
-    // after the opening ```, such as ```text, names the kind of block and is
-    // not read. Each line of a block is a span of its own, so in a block of
-    // messages each one can have its own speaker.
-    // A block left open at the end is closed first, so it counts as one.
+    // ``` blocks and `backtick` text are kept between marks for splitSegments. A
+    // word straight after the opening ``` names the block kind and is not read.
+    // Each line of a block is its own span, so each can have its own speaker. An
+    // open block is closed first.
     t = closeOpenFence(t).replace(/```(?:[A-Za-z0-9_+-]*[ \t]*\n)?([\s\S]*?)```/g, (_m, body) => {
         const lines = body.split('\n').map((l) => l.trim()).filter((l) => l);
         return lines.length ? '\n' + lines.map((l) => TICK_OPEN + l + TICK_CLOSE).join('\n') + '\n' : ' ';
     });
     t = t.replace(/(`{1,2})([^`\n]{1,600}?)\1/g, (_m, _q, body) => TICK_OPEN + body + TICK_CLOSE);
-    // A style or script block is never read, even one that is never closed,
-    // since its text is code: colors, gradients and the like.
+    // Style and script blocks are never read, even unclosed, since their text is
+    // code.
     t = t.replace(/<(style|script)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ');
-    // A block with a hyphen or a colon in its tag name is never read, with what
-    // is inside it (see othersIn): choices to click, stats or saved state.
-    // Lumiverse draws it as a widget, not as story text.
+    // Blocks with a hyphen or colon in the tag name are never read (see
+    // othersIn). Lumiverse draws them as widgets, not story text.
     t = replaceOthers(t, () => ' ');
-    // A line break or the end of a block, such as a heading in a note or a
-    // row of a table, is marked here and ends a sentence once the tags are
-    // gone. Without a stop, the voice reads a heading with no period straight
-    // into the line under it.
+    // Line breaks and block ends are marked here and end a sentence once tags are
+    // gone, so a heading with no period does not run into the next line.
     t = t.replace(/<br\s*\/?>|<\/(?:p|div|li|h[1-6]|tr|td|th|blockquote|pre|section|article|header|footer|caption|figcaption|dt|dd)\s*>/gi, ' ' + BLOCK_END + ' ');
-    // An HTML tag of any length, by its shape: a name, then attributes whose
-    // quoted values may hold any character, > included. A long style, such as
-    // a gradient on colored text, goes with the tag.
+    // Matches an HTML tag by shape, since quoted attribute values may hold any
+    // character, > included.
     t = t.replace(/<\/?[a-zA-Z][\w:-]*(?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?>/g, ' ');
     t = t.replace(/<[^>]{1,200}>/g, ' ');
     t = t.replace(/\(\([\s\S]*?\)\)/g, ' ');
     t = t.replace(/\[[^\]\n]{0,400}\]/g, ' ');
     t = t.replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'");
-    // An angle bracket shown on screen is not sent: Gemini reads one as a tag.
+    // An angle bracket shown on screen is not sent, since Gemini reads one as a
+    // tag.
     t = t.replace(/&lt;|&gt;/g, ' ').replace(/&hellip;/g, '\u2026').replace(/&mdash;|&ndash;/g, ', ');
     t = t.replace(/&#(\d{1,7});/g, (_m, n) => { const c = Number(n); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ' '; });
     t = t.replace(/&amp;/g, '&');
-    // A block that ends on a word, a number or a symbol gets a period. One
-    // that already ends on a stop, a comma or a closing quote keeps it.
+    // A block that ends on a word, number or symbol gets a period.
     t = t.replace(new RegExp('([^\\s' + BLOCK_END + '])((?:\\s|\\*\\*|__|~~)*' + BLOCK_END + ')', 'g'), (_m, c, rest) => (/[.!?\u2026:;,"\u201d'\u2019)\]\uE004\uE005\u3001-\u3003\u300d\u300f\uff01\uff0c\uff1f\u0964\u060c\u061f\u06d4\u00bb]/.test(c) ? c : c + '.') + rest);
     t = t.split(BLOCK_END).join(' ');
     t = t.replace(/\*\*|__|~~|`/g, '');
     t = t.replace(/^#{1,6}\s+/gm, '');
     return t;
 }
-// The longest line sent in one piece. Long lines go flat when read, so they
-// are split at the end of a sentence.
+// The longest line sent in one piece. Long lines read flat, so they are split
+// at sentence ends.
 const LINE_MAX = 320;
 function splitLong(text) {
     const t = text.trim();
     if (t.length <= LINE_MAX)
         return t ? [t] : [];
     const out = [];
-    // The marks that end a sentence in Chinese and Japanese, Hindi, Arabic,
-    // Urdu, Burmese and Khmer count too.
+    // Includes sentence marks of Chinese, Japanese, Hindi, Arabic, Urdu, Burmese
+    // and Khmer.
     const sentences = t.match(/[^.!?…。！？।؟۔။។]+(?:[.!?…。！？।؟۔။។]+["”'」』]?|$)\s*/g) || [t];
     let cur = '';
     for (const s of sentences) {
@@ -1804,8 +1705,8 @@ function splitLong(text) {
             cur = '';
         }
         if (s.length > LINE_MAX) {
-            // One sentence longer than a line: split at a comma or a space. The
-            // commas of Chinese, Japanese and Arabic have no space after them.
+            // A sentence longer than a line splits at a comma or space. Chinese,
+            // Japanese and Arabic commas have no space after them.
             let rest = s;
             while (rest.length > LINE_MAX) {
                 let at = rest.lastIndexOf(', ', LINE_MAX);
@@ -1830,24 +1731,19 @@ function splitLong(text) {
 }
 const MUSIC_NOTE = /[\u266A\u266B\u266C\u{1F3B5}\u{1F3B6}]/u;
 const MUSIC_NOTES = /[\u266A\u266B\u266C\u{1F3B5}\u{1F3B6}]/gu;
-// Emojis, with the marks that build them: skin tones, the joiner, the
-// emoji style mark, keycaps and the letters of a flag. A voice service may
-// read one out by its name, so they are left out unless Send emojis to the
-// voice is on. Music notes are read first, to mark a line as sung.
+// Emojis and the marks that build them. A voice may read their names, so they
+// are removed unless Send emojis to the voice is on. Music notes are read
+// first, to mark a line as sung.
 const EMOJI = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\u200D\uFE0F\u20E3]/gu;
 // ---- Faces typed with punctuation ----
-// A face such as ;) or -_- or (╯°□°)╯︵ ┻━┻. A voice can read one out as its
-// marks, so it goes the same way an emoji does. Only a face standing on its
-// own counts: a space, the start of the line, an opening mark or a backtick
-// before it, and a space, the end of the line, a punctuation mark or a
-// backtick after it. So
+// A face such as ;) or -_- goes the same way an emoji does. It counts only
+// standing on its own, between spaces, line ends, punctuation or backticks, so
 // "Plan B:", a web address, "item 8)" and "0.5" are left alone.
 const FACE_BEFORE = '(^|[\\s"\'\u201c\u201d\u2018\u2019(\\[{*`\uE004])';
 const FACE_AFTER = '(?=$|[\\s"\'\u201c\u201d\u2018\u2019)\\]}*.,!?\u2026`\uE005])';
-// Faces made only of ASCII marks.
 const FACE_BODY = 
-// Only ) ( and D repeat, as in :)) or :DD, each on its own, so the ) of
-// "(laughs :D)" still closes the parentheses.
+// Only ) ( and D repeat, each on its own, so the ) of "(laughs :D)" still
+// closes the parentheses.
 '(?:[>}]?[Oo]?[:;][\'"]?[-^o]?(?:\\)+|\\(+|D+|[\\]\\[PpOo03/\\\\|*<>{}cbSLXx$#&@J])' + // :) ;-) :D :'( >:( O:) :S :$
     '|=[\'"]?[-^o]?(?:\\)+|\\(+|D+|[\\]\\[PpOo3/\\\\|*{}cbSLXx])' + // =) =D =/ (not => or =<)
     '|:\\^' + // :^
@@ -1862,30 +1758,27 @@ const FACE_BODY =
     '|</?3+' + // <3 </3
     '|[xX]-?D+' + // xD X-D
     '|\\\\o/|\\\\o|o/' + // \o/ \o o/
-    // The same faces typed backwards, mouth first: (: ): (-: (; (= ):< )':
+    // The same faces typed backwards, mouth first.
     '|\\)+[\'"]?[-^o]?[:;=]<?|\\(+[\'"]?[-^o]?[:;=]' +
     ')';
 const FACE = new RegExp(FACE_BEFORE + FACE_BODY + FACE_AFTER, 'g');
-// A face typed backwards with a letter for the mouth: D: c: d: and /:. In
-// the middle of a sentence these can be a label, as in "Plan D: wait", so
-// they count only at the end of a line, or right before a closing quote
-// mark, bracket or backtick.
+// Backwards faces with a letter mouth (D: c: d: /:) can be labels mid-sentence
+// ("Plan D: wait"), so they count only at a line end or before a closing quote,
+// bracket or backtick.
 const FACE_LETTERS = new RegExp(FACE_BEFORE + "((?:D+|[cdp]|[/\\\\|])['\"]?-?[:;=])" + '(?=[ \\t]*(?:$|\\n|["\u201d\u2019)\\]}*`\uE005]))', 'gm');
 // An ASCII face inside parentheses, such as (^_^;) or (#^.^#) or (=_=).
 const FACE_INSIDE = new RegExp('^[\\s#*\'"=]*(?:' + FACE_BODY + '|_ +_)[\\s#*;\'"=!]*$');
-// Marks that faces use and words do not. One of the first kind, or two of
-// the second, inside parentheses makes a face, as in (´・ω・`) and (°_°).
+// Face marks that words do not use. Inside parentheses, one of these or two of
+// the weak set makes a face.
 const FACE_MARKS = 'ω‿◡▽∀Д益ʖツಠಥ╥﹏ᴗ꒳ᐛ◕´｀＾￣゜ﾟ⌒≧≦∇ᴥ\u035C\u0361෴≖ʘ┻┳ᵕᵔ';
 const FACE_MARKS_WEAK = '°•●◉⊙□ロ口ε³‸〃∩╯╰・･ーʕʔ〇○◎◔◑◐▂ᆺ¯︵━─┬┴';
-// What may stand outside the parentheses, as the arms and things held in
-// ヽ(°〇°)ﾉ, ¯\_(ツ)_/¯, (╯°□°)╯︵ and ٩(◕‿◕)۶.
+// What may stand outside the parentheses as arms and held things.
 const FACE_ARM_LEFT = '[ヽヾ٩ᕕᕙᕦʕ¯_/\\\\┐└┌╰╭ノﾉ⊂づっ〜~ε=σΣ∑щ」屮ლ୧ʅ乁｡゜✧☆m┬┴─━┻o＼-]';
 const FACE_ARM_RIGHT = '[ノﾉ۶ᕗᕤ／/┘┌╯╮っづ_¯☆･ﾟ✧彡v~︵┻━┳┬┴─ლ୨ʃㄏシ」m｡゜σoヾ＼\\\\]';
 const FACE_PARENS = new RegExp(FACE_BEFORE + '(' + FACE_ARM_LEFT + '{0,6}[(（]([^()（）\\n]{1,24})[)）]' + FACE_ARM_RIGHT + '{0,8})' + FACE_AFTER, 'g');
-// A face with no parentheses, made only of face marks, such as ಠ_ಠ, ◕‿◕,
-// ʕ•ᴥ•ʔ or ┻━┻. It has at least two marks that are not ASCII, two different
-// characters, and a mark that is not a letter (or one of the eyes ಠ ಥ ʘ),
-// so a word such as ノー is read.
+// A face without parentheses, made only of face marks. It needs at least two
+// non-ASCII marks, two different characters and a mark that is not a letter (or
+// one of ಠ ಥ ʘ), so a word such as ノー is read.
 const FACE_SYMBOLS = new RegExp(FACE_BEFORE + '([' + FACE_MARKS + FACE_MARKS_WEAK + '_.\\-^;\'~*=+:<>/\\\\|]{2,16})' + FACE_AFTER, 'g');
 function countIn(text, set) {
     let n = 0;
@@ -1894,10 +1787,10 @@ function countIn(text, set) {
             n++;
     return n;
 }
-// Whether the text inside parentheses is a face. An ASCII face must match
-// FACE_INSIDE, so (a), (1/2) and (0.0) are read. Any other needs face marks,
-// no ASCII digit, and no two letters together that are not face marks, so
-// (see page 4) and （はい） are read.
+// Whether the text in parentheses is a face. An ASCII face must match
+// FACE_INSIDE, so (a), (1/2) and (0.0) are read. Any other needs face marks, no
+// ASCII digit and no two adjacent non-face letters, so (see page 4) and （はい）
+// are read.
 function faceInside(inner) {
     if (/^[\x00-\x7f]*$/.test(inner))
         return FACE_INSIDE.test(inner);
@@ -1916,13 +1809,12 @@ function faceSymbols(run) {
         return false;
     return /[^\p{L}\p{N}\p{M}_.\-^;'~*=+:<>/\\|]/u.test(run) || /[ಠಥʘ]/.test(run);
 }
-// Takes the built-in faces out of a text, each replaced by a space.
 function dropFaces(text) {
     let t = text;
-    // Twice, since two faces side by side share the space between them.
+    // Twice, since two adjacent faces share the space between them.
     for (let k = 0; k < 2; k++) {
         t = t.replace(FACE_PARENS, (m, before, _all, inner) => (faceInside(inner) ? before + ' ' : m));
-        // A period or colon at the end of a run ends the sentence, so it stays.
+        // A period or colon ending the run stays, to end the sentence.
         t = t.replace(FACE_SYMBOLS, (m, before, run) => {
             const end = (run.match(/[.:;']+$/) || [''])[0];
             const face = run.slice(0, run.length - end.length);
@@ -1939,13 +1831,11 @@ function ownFaceList(text) {
         const line = raw.trim();
         if (!line)
             continue;
-        // The first " = " with space on both sides splits the face from its
-        // words, so a face such as =) or =^_^= keeps its own "=".
+        // The first " = " with space on both sides splits face from words, so a
+        // face such as =) keeps its "=".
         const m = line.match(/^(.*?\S)\s+=(?:\s+(.*))?$/);
         const face = (m ? m[1] : line).slice(0, 60);
-        // The words are said as plain text: letters, numbers, spaces and plain
-        // punctuation. A mark that would start speech, an aside or a tag, such
-        // as quote marks, asterisks or brackets, is taken out.
+        // Only plain text is kept, so no mark can start speech, an aside or a tag.
         const words = String((m && m[2]) || '')
             .replace(/[^\p{L}\p{N}\p{M}\s.,!?'\u2019-]/gu, ' ')
             .replace(/(^|[^\p{L}\p{N}])['\u2019-]+/gu, '$1 ')
@@ -1957,15 +1847,14 @@ function ownFaceList(text) {
     }
     return out;
 }
-// Marks that hold the words put in for one of your own faces while a
-// message is split: open, the face's number, the words, close. They are
-// characters no story uses, and are taken out before a line is sent.
+// Marks around an own face's words while a message is split: open, face number,
+// words, close. No story uses these characters.
 const OWN_OPEN = '\uE006';
 const OWN_CLOSE = '\uE007';
 const OWN_NUMBER = 0xe100;
-// Marks each of your own faces with its number, or takes the face out when
-// it has no words. The words go in with fillOwnFaces, after the built-in
-// faces are taken out, so a face in them, such as xD, stays.
+// Marks each own face with its number, or removes one with no words.
+// fillOwnFaces adds the words after built-in faces are removed, so a face
+// inside them stays.
 function markOwnFaces(text, list) {
     if (!list.length)
         return text;
@@ -2000,9 +1889,9 @@ function countWords(text) {
     const w = wordsOf(text);
     return w ? w.split(' ').length : 0;
 }
-// Takes the marks out of a finished line, and notes where each face's words
-// are, by word, so the panel can light the face in the chat while the voice
-// says its words. Marks cut apart by a long line being split are dropped.
+// Removes the marks from a finished line and records each face's word position,
+// so the panel can light it while the voice says it. Marks cut apart by line
+// splitting are dropped.
 function takeOwnFaces(text, list) {
     const faces = [];
     let out = '';
@@ -2020,52 +1909,37 @@ function takeOwnFaces(text, list) {
     out = (out + text.slice(last)).replace(/[\uE006\uE007\uE100-\uE1FF]/g, '');
     return { text: out, faces };
 }
-// Splits a message into lines in the order they are read. Text in straight
-// or curly double quotes is speech. Everything else is narration, including
-// *asterisk actions*. A paragraph break ends a narration line.
 // ---- Text that is not meant to be heard ----
-// Built-in patterns for trackers, status blocks and other parts of a message
-// that are read with the eyes. Each is one line of the box in the Settings
-// tab, where they can be changed.
-// The words a tracker labels a line with when the value is words, such as
-// "Mood:" or "Location:". A line that opens with one of these and a colon is a
-// tracker line, not a line of dialogue: nobody in a scene is named Mood. A
-// label whose value has a number, such as "HP: 20", is matched by the status
-// line pattern instead. The same list in Auto Retry, Auto Refine and Auto
-// Foley.
+// These labels open a tracker line, such as "Mood:", so it is not read as
+// dialogue. The same list is in Auto Retry, Auto Refine and Auto Foley.
 const TRACKER_LABELS = 'location|place|time|date|day|weather|season|mood|emotions?|feelings?|outfit|clothing|wearing|inventory|status|trust|relationship|arousal|position|thoughts?|goals?|objective|quest|condition|injur(?:y|ies)|scene|notes?|present|appearance|tracker';
 const BUILT_IN_SKIPS = [
-    // A table, one row per line, such as | HP | 30/40 |
+    // A table row, such as | HP | 30/40 |
     '^[ \\t]*\\|.*\\|[ \\t]*$',
-    // A folded block, such as <details><summary>Stats</summary>...</details>
+    // A folded <details> block.
     '<details\\b[\\s\\S]*?</details>',
-    // A status line: a short label and a colon, then a value with a number in
-    // it, such as "Time: 9:40 PM" or "Health: 3 of 5", with no quote marks. It
-    // may be in backticks, such as `Fondness: 7%`.
+    // A status line: a short label and colon, then a value with a number and no
+    // quote marks, optionally in backticks.
     '^[ \\t]*[-*•`]?[ \\t]*[\\p{L}][\\p{L} ]{0,24}:[ \\t]*[^"“”«»\\n]*\\d[^"“”«»\\n]*$',
-    // The same with its label in bold, such as "**HP:** 40/60". The value starts
-    // with the number and is no sentence, so a line of a play such as
-    // "**Mara:** There are 3 of them." is still read.
+    // The same with a bold label. The value starts with the number and is no
+    // sentence, so "**Mara:** There are 3 of them." is still read.
     '^[ \\t]*(?:[-*•][ \\t]*)?[*_]{2,3}[\\p{L}][\\p{L} ]{0,24}(?::[*_]{2,3}|[*_]{2,3}:)[ \\t]*[+-]?\\d(?:[^"“”«»\\n.!?]|\\.\\d)*$',
-    // A line that starts with an emoji, such as a location or mood marker.
+    // A line starting with an emoji.
     '^[ \\t]*\\p{Extended_Pictographic}.*$',
     // Text in lenticular brackets, such as 【Day 2】
     '【[^】\\n]*】',
-    // A line that is only a block of data in braces or square brackets.
+    // A line that is only data in braces or square brackets.
     '^[ \\t]*[{\\[].*[}\\]][ \\t]*$',
     // Data in braces wrapped in a tag, such as <state>{"door": "shut"}</state>
     '^[ \\t]*<[a-zA-Z][^<>\\n]*>[ \\t]*\\{.*\\}[ \\t]*</[a-zA-Z][^<>\\n]*>[ \\t]*$',
     // A bar drawn with block characters, such as ▓▓▓░░
     '^.*[█▓▒░■□]{3,}.*$',
-    // A tracker label and a colon, such as "Mood: Tense" or "**Location:** the
-    // mill", with or without a number after it.
+    // A tracker label and colon, with or without a number.
     '^[ \\t]*(?:[-*•][ \\t]*)?[*_`]{0,2}\\p{Extended_Pictographic}?[ \\t]*[*_]{0,2}(?:[\\p{L}\'’]{1,20} )?(?:[\\p{L}\'’]{1,20} )?(?:' + TRACKER_LABELS + ')[*_]{0,2}[ \\t]*:.*$',
-    // Short fields split by a pipe, such as "Day 3 | Evening": the first field
-    // 30 characters at most, and no sentence punctuation or quote marks on the
-    // line.
+    // Short fields split by a pipe: the first is at most 30 characters, with no
+    // sentence punctuation or quotes on the line.
     '^[ \\t]*[^|\\n.!?"“”]{1,30}\\|[^\\n.!?"“”]{0,160}$',
-    // A line of data split by pipes that starts with one word with no spaces,
-    // such as @set|room.light|dim
+    // A pipe-split data line starting with one word, such as @set|room.light|dim
     '^[ \\t]*[^\\s|"“”]{1,40}\\|[^\\n"“”]{0,200}$',
     // A line with box-drawing characters, such as ║ HP: 20/40 ║
     '^.*[─━│┃┌┐└┘├┤┬┴┼╔╗╚╝║═╠╣╦╩╬].*[─━│┃┌┐└┘├┤┬┴┼╔╗╚╝║═╠╣╦╩╬].*$',
@@ -2074,9 +1948,9 @@ const BUILT_IN_SKIPS = [
     // A change to a stat on a line of its own, such as (Affection +2)
     '^[ \\t]*[(\\[][^()\\[\\]\\n]{1,40}[+\\-−]\\d+[^()\\[\\]\\n]{0,20}[)\\]][ \\t]*$',
 ].join('\n');
-// One line of a pattern box as a pattern. The same reader as Auto Refine's:
-// written as /pattern/flags it takes those flags, plus g. A leading (?i),
-// (?m) or (?s) is read as that flag. u is added where the pattern allows it.
+// One line of a pattern box, read as Auto Refine reads it: /pattern/flags takes
+// those flags plus g, a leading (?i), (?m) or (?s) is a flag, and u is added
+// where the pattern allows.
 function readPattern(src, flags) {
     let body = src;
     let use = flags;
@@ -2104,10 +1978,8 @@ function readPattern(src, flags) {
     }
     return new RegExp(body, use);
 }
-// Whether a pattern repeats a group that repeats something inside it, such as
-// (a+)+. On text that almost matches, that shape tries every way of splitting
-// the text, and stops the backend for every account while it does. It is
-// refused when it is read.
+// Refuses a repeated group that repeats inside, such as (a+)+: on near matches
+// it backtracks so long that it stops the backend for every account.
 function repeatsARepeat(src) {
     const repeatAt = (i) => {
         const c = src[i];
@@ -2147,7 +2019,6 @@ function repeatsARepeat(src) {
     }
     return false;
 }
-// The patterns in a box, and the lines that could not be used, with why.
 function makePatterns(raw) {
     const list = [];
     const bad = [];
@@ -2182,8 +2053,8 @@ function makePatterns(raw) {
     }
     return { list, bad };
 }
-// A Map, so a text such as "constructor" is a key like any other, and kept
-// to the last 50 texts, since each account can have its own.
+// A Map, so a key such as "constructor" is safe. Kept to the last 50 texts,
+// since each account can have its own.
 const skipCache = new Map();
 function skipsFor(raw) {
     const key = raw || BUILT_IN_SKIPS;
@@ -2205,8 +2076,7 @@ function leaveOut(text, patterns) {
     return t;
 }
 // ---- Where speech starts and ends ----
-// Each opening mark, and the marks that close it. Auto reads double quotes,
-// curly quotes, guillemets, low quotes and corner brackets.
+// Each opening mark and the marks that close it.
 const OPENERS = {
     '"': '"',
     '“': '”"',
@@ -2217,15 +2087,12 @@ const OPENERS = {
     '『': '』',
 };
 const SINGLE_OPENERS = { "'": "'", '‘': '’' };
-// A dash at the start of a line opens speech in some languages' style:
-//   (dash) Come here, (dash) she said.
+// A dash at the start of a line opens speech in some languages.
 const DASHES = '\u2014\u2015';
 const LETTER = /[\p{L}\p{N}]/u;
-// Lumiverse's out-of-character note, found with the same pattern Lumiverse
-// uses: <lumia_ooc> or <lumiaooc>, or <lumio_ooc> or <lumioooc>, with or
-// without a name, and closed by the same tag.
+// The same pattern Lumiverse uses for its out-of-character notes.
 const OOC_TAG = /<(lumi[ao]_?ooc)([^>]*)>([\s\S]*?)<\/\1\s*>/gi;
-// A note with no name is said by Lumia, as Lumiverse shows it.
+// Lumiverse shows a note with no name as said by Lumia.
 const OOC_NAMELESS = 'Lumia';
 function oocNameOf(attrs) {
     const m = String(attrs || '').match(/name\s*=\s*(?:"([^"]*)"|'([^']*)'|&quot;([^&]*)&quot;|(\S+))/i);
@@ -2233,11 +2100,9 @@ function oocNameOf(attrs) {
     const name = str(raw, 60).replace(/[^\p{L}\p{N} .'-]/gu, '').trim();
     return name || OOC_NAMELESS;
 }
-// The HTML elements that draw a box in the story: a note, a letter, a sign,
-// a table. Only the outermost one counts, with what is inside it.
+// Elements that draw a box in the story. Only the outermost counts.
 const BOX_TAG = /<(\/?)(div|table|blockquote|aside|section|article|figure|details|fieldset)\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
-// Where each outermost box starts and ends. A box with no closer runs to the
-// end of the text.
+// A box with no closer runs to the end of the text.
 function boxRanges(text) {
     const out = [];
     let depth = 0;
@@ -2260,33 +2125,21 @@ function boxRanges(text) {
         out.push({ from, to: text.length });
     return out;
 }
-// The marks that stand for *asterisks* while a message is split. They are
-// characters no story uses, so they cannot be taken for anything else.
+// Stands for *asterisks* while splitting. No story uses these characters.
 const STAR_OPEN = '\uE000';
 const STAR_CLOSE = '\uE001';
 const PAREN_OPEN = '\uE002';
 const PAREN_CLOSE = '\uE003';
 const TICK_OPEN = '\uE004';
 const TICK_CLOSE = '\uE005';
-// Splits a message into lines in the order they are read. The text is first
-// sorted into four kinds: text in quote marks (or after a dash at the start
-// of a line), text between *asterisks*, text in (parentheses), and
-// undecorated text. ((Double parentheses)) are already gone by then. Each kind is
-// then read as speech, narration or thoughts, or left out, as the settings
-// say. Thoughts are read in the speaker's own voice, so they are speech
-// lines. A paragraph break ends a narration line. Asterisks and
-// parentheses inside quote marks stay part of what is said.
-// Words next to quoted text that say it is spoken: the verbs used to find
-// who spoke, and a few more, such as "she went". Made on first use, since
-// SPEECH_VERBS is set further down.
-// Words for who speaks, next to such a verb.
+// Words for who speaks, next to a speech verb. SPEECH_VERBS is set further
+// down, so what uses it is built on first use.
 const QUOTE_PEOPLE = new Set(['i', 'he', 'she', 'they', 'we', 'you', 'someone', 'somebody', 'everyone']);
-// Words that can sit between such a verb and the quote, as in told him "no"
-// or yelled at Pell "move". A name, which starts with a capital, and a word
-// ending in -ly, such as softly, count too.
+// Words that can sit between a speech verb and the quote. A capitalized name or
+// an -ly word counts too.
 const QUOTE_BETWEEN = new Set(['him', 'her', 'them', 'me', 'us', 'you', 'everyone', 'everybody', 'someone', 'somebody', 'nobody', 'at', 'to', 'back', 'over', 'across']);
-// Verbs that also name something, as in called him "Captain". With a word
-// between them and the quote, the quote is a name and not speech.
+// With a word between these verbs and the quote, the quote is a name, as in
+// called him "Captain".
 const NAMING_VERBS = new Set(['call', 'calls', 'called', 'calling']);
 let quoteVerbs = null;
 function isQuoteVerb(word) {
@@ -2294,21 +2147,9 @@ function isQuoteVerb(word) {
         quoteVerbs = new Set(SPEECH_VERBS.split('|').concat('say saying ask asking screamed screams mumbled mumbles repeated repeats echoed echoes sang sings barked barks gasped gasps managed blurted blurts went goes'.split(' ')));
     return quoteVerbs.has(word);
 }
-// Whether quoted text at found[i] is a few words inside a sentence of
-// narration, such as the so-called "shortcut" or a word used for emphasis,
-// and not speech. It holds one to three words with no punctuation of their
-// own, the narration before it goes on into it, and nothing near it says it
-// is spoken. "Oh-" or "Fine," is still speech, and so is "fine" after
-// "she said". It works the same for every quote mark that opens speech.
-// The marks must have a space before them and a space or punctuation after
-// them, as in English. In a language written without spaces, such as
-// Japanese, or one that joins a word to the closing mark, such as Korean,
-// quoted text stays speech.
-//
-// The verbs that say a quote is spoken are English ones, so in a story in
-// another language a short quote stays speech, as in: Jonas rief \u201eHalt\u201c und
-// lief los. A story counts as another language when it has none of a few
-// very common English words, and has letters or common words English lacks.
+// A few quoted words inside narration, with no punctuation and no speech verb
+// nearby, are not speech. The verbs are English, so in another language a short
+// quote stays speech.
 const ENGLISH_WORDS = /\b(?:the|of|and|his|she|they|with|that|from|my|your|had|not)\b/i;
 const OTHER_WORDS = /[^\x00-\x7f\u2010-\u2027\u2030-\u205e\u3000-\u303f\uff00-\uffef\ue000-\uf8ff]|\b(?:el|los|las|una|que|und|der|das|nicht|ich|il|che|sono|les|est|dans|uma|n\u00e3o|nie|jest|ve|bir|het|een|niet|och|att)\b/i;
 function otherLanguage(found) {
@@ -2330,9 +2171,8 @@ function inlineQuote(found, i, plainHow) {
     const lead = before.text.trim();
     if (!/[\p{L}\p{N}]$/u.test(lead) && !/[\p{L}\p{N}][,]$/u.test(lead))
         return false;
-    // A word joined with a hyphen is one word, so "so-called" is not "called".
-    // Up to three words back are read, past words such as him, at Pell or
-    // softly, for a verb such as told.
+    // A hyphenated word is one word, so "so-called" is not "called". Up to three
+    // words back are read for a speech verb.
     const back = lead.replace(/,$/, '').split(/\s+/).slice(-4).reverse();
     for (let k = 0; k < back.length; k++) {
         const w = (back[k].match(/[\p{L}'\u2019-]+/u) || [''])[0];
@@ -2349,8 +2189,8 @@ function inlineQuote(found, i, plainHow) {
     if (after && after.para === x.para) {
         if (after.kind !== 'plain')
             return false;
-        // A verb after it counts with a speaker beside it, as in "go" said Wren
-        // or "go" she said, so "shortcut" added an hour is still narration.
+        // A verb after the quote counts only with a speaker beside it, so
+        // "shortcut" added an hour stays narration.
         const m = after.text.trim().match(/^,?\s*([\p{L}'\u2019-]+)\s+([\p{L}'\u2019-]+)/u);
         if (m) {
             const who = (w) => QUOTE_PEOPLE.has(w.toLowerCase()) || /^\p{Lu}/u.test(w);
@@ -2362,9 +2202,8 @@ function inlineQuote(found, i, plainHow) {
 }
 function splitSegments(raw, extra, bound) {
     const o = Array.isArray(extra) || extra === undefined ? { extra: extra, bound } : extra;
-    // Out-of-character notes are found after thinking and the reader's own
-    // patterns are taken out, and before HTML is, since a note is HTML. Read as
-    // narration, a note is plain text like any other, so nothing is done here.
+    // Notes are found after thinking and reader patterns are removed, but before
+    // HTML is, since a note is HTML.
     if (!o.oocDone && (o.ooc === 'voice' || o.ooc === 'skip')) {
         let pre = stripThinking(String(raw == null ? '' : raw), o.extra, o.bound);
         if (o.skips && o.skips.length)
@@ -2373,7 +2212,6 @@ function splitSegments(raw, extra, bound) {
         if (OOC_TAG.test(pre)) {
             const inner = Object.assign({}, o, { extra: [], bound: [], skips: [], oocDone: true });
             const out = [];
-            // Each part starts a paragraph of its own, numbered on from the last.
             const add = (list, name) => {
                 const base = out.length ? (out[out.length - 1].para || 0) + 1 : 0;
                 for (const g of list) {
@@ -2399,10 +2237,8 @@ function splitSegments(raw, extra, bound) {
             return out;
         }
     }
-    // Boxes are found the same way, after thinking and the reader's own
-    // patterns. A box that holds all of the story is a wrapper around the
-    // reply, not a note in it, so its words are read as they would be without
-    // it.
+    // A box holding all of the story is a wrapper, so its words are read as if it
+    // were not there.
     if (!o.boxDone && (o.boxes === 'speech' || o.boxes === 'skip')) {
         let pre = stripThinking(String(raw == null ? '' : raw), o.extra, o.bound);
         if (o.skips && o.skips.length)
@@ -2442,25 +2278,24 @@ function splitSegments(raw, extra, bound) {
         }
     }
     let t = cleanForVoice(raw, o.extra, o.bound, o.skips);
-    // Your own faces come first, so they win over the built-in ones. Faces
-    // typed with punctuation go with the emojis. Both are read before the
+    // Own faces go first, so they win over built-in ones. Faces go before
     // asterisks and parentheses, so the ) of ;) never closes a span.
     const own = ownFaceList(o.ownFaces || '');
     t = markOwnFaces(t, own);
     if (!o.emojis)
         t = dropFaces(t);
     t = fillOwnFaces(t, own);
-    // A span stays on one line, so a stray asterisk cannot take a whole reply.
+    // One line per span, so a stray asterisk cannot take a whole reply.
     t = t.replace(/\*([^*\n]{1,600})\*/g, STAR_OPEN + '$1' + STAR_CLOSE);
     t = t.replace(/\(([^()\n]{1,600})\)/g, PAREN_OPEN + '$1' + PAREN_CLOSE);
     const marks = o.marks === 'single' ? 'single' : 'auto';
     const found = [];
     let buf = '';
     let para = 0;
-    // The quote marks around the text being read, kept for a few quoted words
-    // inside a sentence, which are read as part of the narration.
+    // The quote marks around the current text, kept for quoted words read as
+    // narration.
     let marked = '';
-    // Whether a letter touches the outside of those marks, as in a language
+    // Whether a letter touches the outside of those marks, as in languages
     // written without spaces.
     let tight = false;
     const flush = (kind) => {
@@ -2474,8 +2309,7 @@ function splitSegments(raw, extra, bound) {
             return;
         if (/[\p{L}\p{N}]/u.test(text))
             found.push(marks ? (close ? { kind, text, para, marks, tight: true } : { kind, text, para, marks }) : { kind, text, para });
-        // Punctuation left after a span, such as the period in "She waited
-        // (for hours).", stays with the text before it.
+        // Punctuation after a span stays with the text before it.
         else if (kind === 'plain' && found.length && found[found.length - 1].para === para) {
             // After quoted text it is kept apart, so the quote's own words can be
             // told from the sentence's punctuation.
@@ -2498,8 +2332,7 @@ function splitSegments(raw, extra, bound) {
             const prev = k > 0 ? t[k - 1] : '';
             const next = k + 1 < t.length ? t[k + 1] : '';
             const lineStart = k === 0 || prev === '\n';
-            // Asterisks outside quote marks start and end their own kind of text.
-            // Inside quote marks or a dash line they are left in what is said.
+            // Inside quotes or a dash line, asterisks stay in what is said.
             if (ch === STAR_OPEN || ch === STAR_CLOSE) {
                 if (closers || dashLine || inParen || inTick)
                     continue;
@@ -2513,7 +2346,6 @@ function splitSegments(raw, extra, bound) {
                 }
                 continue;
             }
-            // Parentheses work the same way, as their own kind of text.
             if (ch === PAREN_OPEN || ch === PAREN_CLOSE) {
                 if (closers || dashLine || inStar || inTick)
                     continue;
@@ -2527,8 +2359,8 @@ function splitSegments(raw, extra, bound) {
                 }
                 continue;
             }
-            // Backticks work the same way again. Inside quote marks, a dash line,
-            // asterisks or parentheses, the text stays part of that.
+            // Inside quotes, a dash line, asterisks or parentheses, backtick text
+            // stays part of that.
             if (ch === TICK_OPEN || ch === TICK_CLOSE) {
                 if (closers || dashLine || inStar || inParen)
                     continue;
@@ -2553,13 +2385,12 @@ function splitSegments(raw, extra, bound) {
                     continue;
                 }
                 if (openers[ch] !== undefined) {
-                    // A single quote opens only where a word does not go on before it,
-                    // so the apostrophe in "don't" opens nothing.
+                    // A single quote after a letter opens nothing, as in "don't".
                     if ((ch === "'" || ch === '‘') && LETTER.test(prev)) {
                         buf += ch;
                         continue;
                     }
-                    // » opens only in the reversed style, and « is more common.
+                    // » opens only in the reversed style, since « is more common.
                     if (ch === '»' && !/[«]/.test(t.slice(k + 1, k + 400))) {
                         buf += ch;
                         continue;
@@ -2586,8 +2417,8 @@ function splitSegments(raw, extra, bound) {
                 }
             }
             else if (dashLine) {
-                // A dash with a space before it ends what is said, and the narration
-                // after it runs to the next dash or the end of the line.
+                // A spaced dash ends speech, and narration runs to the next dash or
+                // line end.
                 if (DASHES.indexOf(ch) >= 0 && /\s/.test(prev)) {
                     flush('quoted');
                     dashLine = false;
@@ -2616,8 +2447,7 @@ function splitSegments(raw, extra, bound) {
         }
         flush(closers || dashLine ? 'quoted' : 'plain');
     }
-    // Each kind of text, read as the settings say. The old marks 'plain'
-    // means Undecorated text is speech.
+    // Saved 'plain' marks means Undecorated text is speech.
     const doWith = {
         quoted: o.quoted || 'speech',
         plain: o.plain || (o.marks === 'plain' ? 'speech' : 'narration'),
@@ -2630,9 +2460,8 @@ function splitSegments(raw, extra, bound) {
     for (let i = 0; i < found.length; i++) {
         const x = found[i];
         let how = doWith[x.kind];
-        // A few quoted words inside a sentence of narration, such as a word
-        // used for emphasis or a title, are read with the narration, marks
-        // and all, while quoted text is read as speech.
+        // A few quoted words inside narration are read with it, marks and all,
+        // while other quoted text is speech.
         if (how === 'speech' && x.kind === 'quoted' && o.quotedWords !== false && !foreign && inlineQuote(found, i, doWith.plain)) {
             how = 'narration';
             x.text = x.marks[0] + x.text + x.marks[1];
@@ -2643,8 +2472,7 @@ function splitSegments(raw, extra, bound) {
             continue;
         const kind = how === 'narration' ? 'narration' : 'speech';
         const last = parts[parts.length - 1];
-        // Narration next to narration in the same paragraph is one line, so
-        // *she shrugs* read as narration joins the sentence beside it.
+        // Adjacent narration in a paragraph joins into one line.
         if (kind === 'narration' && last && last.kind === 'narration' && last.para === x.para) {
             last.text += ' ' + x.text;
             last.ticked = !!last.ticked && x.kind === 'ticked';
@@ -2680,9 +2508,9 @@ function splitSegments(raw, extra, bound) {
 // ---------------------------------------------------------------------------
 // Voice tags
 // ---------------------------------------------------------------------------
-// The words a line is made of, without tags, case or punctuation. The
-// Director may add tags, capitals for stress, ellipses and dashes. It may not
-// add, drop or change a word. If it does, the line is read as written.
+// The words of a line without tags, case or punctuation. The Director may add
+// tags, stress capitals, ellipses and dashes. If it changes a word, the line is
+// read as written.
 function wordsOf(text) {
     return String(text || '')
         .replace(/\[[^\]]*\]/g, ' ')
@@ -2695,25 +2523,21 @@ function wordsOf(text) {
 function sameWords(a, b) {
     return wordsOf(a) === wordsOf(b);
 }
-// Tags that describe something seen, not heard. No voice engine can voice
-// them, and some read them out.
+// Tags for things seen, not heard, which engines cannot voice or read aloud.
 const SILENT_TAG = /\b(stand|standing|stands|grin|grins|grinning|smile|smiles|smiling|nod|nods|nodding|pace|pacing|paces|music|look|looks|looking|glance|glances|wink|winks|shrug|shrugs|frown|frowns|blush|blushes|blushing|walks?|sits?|sitting|leans?|leaning|stares?|staring|eyes)\b/i;
-// Tags and style notes that whisper or are "barely" something. Voice models
-// lean on these so often that they read as a habit, so they are taken out
-// even when the Director writes one against its prompt. The switch Whispers
-// and "barely" keeps them.
+// Voice models overuse whisper and "barely", so these are removed unless the
+// Whispers and "barely" switch is on.
 const WORN_TAG = /\b(whisper\w*|barely)\b/i;
-// Tags for sounds the body makes. "Breaths, sighs and laughs" turns these off.
+// Body sounds, turned off by "Breaths, sighs and laughs".
 const BREATH_TAG = /\b(laugh\w*|chuckl\w*|giggl\w*|snicker\w*|sigh\w*|gasp\w*|exhal\w*|inhal\w*|breath\w*|pant\w*|moan\w*|groan\w*|whimper\w*|gulp\w*|swallow\w*|cough\w*|sniff\w*|sob\w*|cr(y|ies|ying)|scream\w*|yawn\w*|hum\w*|purr\w*|growl\w*|grunt\w*|snort\w*|scoff\w*|clears throat|hiccup\w*|kiss\w*|yelp\w*|squeal\w*|whine\w*)\b/i;
 const MAX_TAGS = { subtle: 1, natural: 2, dramatic: 4 };
 // ---- Voice engines ----
-// The panel says which engine Auto Foley's connection runs, and what it can
-// do. The Director is told, so it writes what that engine can read. The panel
-// fits each line again to the engine that speaks it.
-// Only models that act are used. The panel speaks nothing through any other.
+// The panel reports the connection's engine so the Director writes what it can
+// read. The panel fits each line again to the engine that speaks it. Only
+// engines that act are used.
 const ENGINE_IDS = ['eleven_v3', 'fish', 'gemini', 'chatterbox_turbo', 'omnivoice', 'cartesia'];
-// What the panel sent, checked. A message directed with no engine named is
-// directed for ElevenLabs v3, which takes every kind of direction.
+// The panel's engine info, checked. With no engine named, ElevenLabs v3 is
+// used, which takes every kind of direction.
 function cleanEngine(v) {
     const e = v && typeof v === 'object' ? v : {};
     const id = ENGINE_IDS.indexOf(e.id) >= 0 ? e.id : 'eleven_v3';
@@ -2728,8 +2552,8 @@ function cleanEngine(v) {
         sing: e.sing === true || (!v && true),
     };
 }
-// The note sent with each engine, saying how it reads tags. Shown in the
-// Director tab, where it can be changed, with a way back to this text.
+// How each engine reads tags. Shown in the Director tab, editable, with a way
+// back to this text.
 const ENGINE_NOTES = {
     eleven_v3: 'ElevenLabs v3 and v4 act out any short tag in square brackets. A tag shapes the words right after it, so it goes right before them. It can also perform a [sound of ...] tag inside the line.',
     fish: 'Fish Audio acts out free tags in square brackets, like [out of breath from the stairs] or [talking around a mouthful of toast]. Put a tag at the start of the sentence it shapes. Each sentence of a line is read with the last feeling tagged before it, so when that feeling ends, mark where the voice changes back with a new tag. One feeling per sentence works best, and never two that pull against each other. Fish makes almost none of the sounds of the world, so sounds go in "before" and "after".',
@@ -2742,10 +2566,8 @@ function engineNote(s, id) {
     const own = s.engineNotes && typeof s.engineNotes[id] === 'string' ? s.engineNotes[id].trim() : '';
     return own || ENGINE_NOTES[id] || '';
 }
-// Turns a tag into the vocal sound it names, so [laughs softly], [laughing]
-// and [laughter] all become laugh. Empty when it names none of them. The
-// panel has the same table, so a line fitted here and there comes out the
-// same.
+// Maps a tag to the vocal sound it names, or empty. The panel has the same
+// table, so both fit a line the same way.
 const TAG_WORDS = {
     laughs: 'laugh', laughing: 'laugh', laughter: 'laugh', laughed: 'laugh',
     chuckles: 'chuckle', chuckling: 'chuckle', chuckled: 'chuckle',
@@ -2814,8 +2636,7 @@ function tagSound(tag) {
     }
     return '';
 }
-// The 58 emotions Cartesia's Sonic 3 takes for a whole line, from its own
-// docs. A tag that names one, such as [angrily], is fitted to it.
+// The 58 emotions Cartesia's Sonic 3 takes for a whole line, from its docs.
 const CARTESIA_EMOTIONS = [
     'neutral', 'happy', 'excited', 'enthusiastic', 'elated', 'euphoric', 'triumphant', 'amazed', 'surprised', 'flirtatious',
     'curious', 'content', 'peaceful', 'serene', 'calm', 'grateful', 'affectionate', 'trust', 'sympathetic', 'anticipation',
@@ -2841,7 +2662,6 @@ const EMOTION_WORDS = {
     gratefully: 'grateful', sympathetically: 'sympathetic', guiltily: 'guilty', dejectedly: 'dejected',
     bitterly: 'frustrated', smugly: 'proud', dryly: 'ironic', wryly: 'ironic',
 };
-// The Cartesia emotion a tag names, or empty.
 function emotionOf(tag) {
     for (const w of String(tag || '').toLowerCase().split(/[^a-z]+/)) {
         const e = EMOTION_WORDS[w] || w;
@@ -2850,11 +2670,9 @@ function emotionOf(tag) {
     }
     return '';
 }
-// A tag an engine has no spelling of can still fit one close to it: on
-// OmniVoice, a gasp is its surprised sound and a tsk its unhappy one.
+// The closest fit for a tag an engine has no spelling of.
 const TAG_ALT = { gasp: 'surprise-ah', tsk: 'dissatisfaction-hnn' };
-// The engine's own spelling of a tag, such as laughing for [laughs] on an
-// engine that lists laughing. Empty when the engine has none for it.
+// The engine's own spelling of a tag, or empty.
 function fitTag(tag, list) {
     const c = tagSound(tag);
     if (c) {
@@ -2867,15 +2685,13 @@ function fitTag(tag, list) {
                 if (x === alt)
                     return x;
     }
-    // On Cartesia, whose list holds its emotions, a tag that names one.
     const e = emotionOf(tag);
     if (e && list.indexOf(e) >= 0)
         return e;
     return '';
 }
-// The loops the Director names for a scene: up to three, each a few plain
-// words a listener would hear, and loud, medium or faint. A level it did not
-// name is medium.
+// Up to three loops, each a few plain words, loud, medium or faint. An unnamed
+// level is medium.
 function cleanBackground(list) {
     const out = [];
     for (const b of list.slice(0, 6)) {
@@ -2891,9 +2707,8 @@ function cleanBackground(list) {
 }
 // A note on how a line is said, for an engine that takes it beside the line.
 function cleanStyle(v, whispers = false) {
-    // Models end a note with a period, and write curly apostrophes, dashes,
-    // semicolons and brackets. Those become plain apostrophes and commas, or
-    // are taken off the end, so the note itself is kept.
+    // Curly apostrophes, dashes, semicolons, brackets and the final period are
+    // replaced or removed, so the note itself is kept.
     const t = str(v, 160)
         .replace(/[\u2018\u2019\u02bc]/g, "'")
         .replace(/["\u201c\u201d]/g, '')
@@ -2911,31 +2726,26 @@ function cleanStyle(v, whispers = false) {
         return '';
     return t;
 }
-// A sound performed inside the line, such as [sound of a chair scraping
-// back, someone muttering "fine"]. It may be longer than a voice tag and may
-// carry a few quoted words for a voice in the background.
+// A sound performed inside the line. It may be longer than a voice tag and
+// carry a few quoted background words.
 const SOUND_TAG = /^sounds? of\b/i;
 const SOUND_TAG_MAX = 140;
-// One in a line is enough. More turn the line into a sound collage and the
-// speech gets lost.
+// More than one makes a sound collage and buries the speech.
 const SOUND_TAGS_PER_LINE = 1;
-// Keeps the tags the engine can use and drops the rest. A tag is kept when it
-// is short, made of plain words, describes a sound or a way of speaking, and
-// fits the switches. A [sound of ...] tag has its own, looser rules. The rest
-// of the text is left as it is.
+// Keeps tags that are short, plain words, describe a sound or way of speaking
+// and fit the switches. [sound of ...] tags have looser rules. Other text is
+// unchanged.
 function cleanTags(text, rules) {
     const tags = [];
     const sounds = [];
     let out = String(text || '').replace(/\[([^\]]*)\]/g, (_m, innerRaw) => {
-        // A curly apostrophe is read as a plain one.
         const inner = String(innerRaw).replace(/[\u2018\u2019\u02bc]/g, "'").replace(/\s+/g, ' ').trim();
         if (SOUND_TAG.test(inner)) {
             if (!rules.soundTags || sounds.length >= SOUND_TAGS_PER_LINE)
                 return ' ';
             if (inner.length > SOUND_TAG_MAX)
                 return ' ';
-            // Letters, digits, spaces and the punctuation of a short quoted shout.
-            // Square brackets cannot appear here, since they end the tag.
+            // Square brackets cannot appear, since they end the tag.
             if (!/^[\p{L}\p{N} ,.'"“”‘’!?-]+$/u.test(inner))
                 return ' ';
             const clean = inner.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
@@ -2970,9 +2780,8 @@ function cleanTags(text, rules) {
 // ---------------------------------------------------------------------------
 // The Director
 // ---------------------------------------------------------------------------
-// The built-in Director prompt. It is shown in full in the panel and can be
-// changed there, with a way back to this text. It names no character and
-// assumes nothing about who plays whom, so it suits group chats.
+// The built-in Director prompt, shown and editable in the panel. It names no
+// character and assumes nothing about who plays whom, so it suits group chats.
 const BUILT_IN_PROMPT = `<the_director>
 You're running the booth on an audio drama. A roleplay scene is headed for the text-to-speech voices, and the script crosses your desk before anyone reads a word of it. You decide how each line gets read. The lines themselves belong to the user, so every word stays where they put it, spelled how they spelled it.
 
@@ -3120,9 +2929,8 @@ A line only carries "together" when several people say it at once, as a list of 
 
 {"lines":[{"i":0,"speaker":"Narrator","text":"...","style":"","before":"","after":"","big":false,"sung":false,"mood":"","scene":""}],"new_speakers":[]}
 </your_answer>`;
-// The messages sent to the Director, in the order the reader picked: the
-// prompt, the message as JSON, the engine note when it is a message of its
-// own, and the note sent with an ask made again.
+// The messages to the Director, in the reader's order: prompt, message JSON,
+// engine note if separate, and the ask-again note.
 function directorMessages(s, prompt, message, engineNoteText, askNoteText) {
     const P = { role: s.promptRole || 'system', content: prompt };
     const M = { role: 'user', content: message };
@@ -3147,9 +2955,8 @@ function directorMessages(s, prompt, message, engineNoteText, askNoteText) {
     }
     return out;
 }
-// Pulls one JSON object out of what the model wrote. Models wrap it in a code
-// fence or a sentence often enough that a plain JSON.parse would fail on a
-// good answer.
+// Extracts one JSON object, since models often wrap it in a code fence or a
+// sentence.
 function parseJsonObject(text) {
     const t = String(text || '');
     const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -3173,8 +2980,7 @@ function cleanSound(v) {
         return '';
     return s.slice(0, 160);
 }
-// Finds the cast member a name means: the name itself, an alias, or the first
-// name of someone in the cast.
+// Finds a cast member by name, alias or first name.
 function findMember(cast, name) {
     const n = String(name || '').trim().toLowerCase();
     if (!n)
@@ -3185,18 +2991,16 @@ function findMember(cast, name) {
     for (const c of cast)
         if (c.aliases.some((a) => a.toLowerCase() === n))
             return c;
-    // A first name alone, such as Mira for Mira Lane, only when one member
-    // has it. In a group with Mira Lane and Mira Holt it says nothing.
+    // A first name alone counts only when one member has it.
     const firsts = cast.filter((c) => {
         const first = c.name.split(/\s+/)[0].toLowerCase();
         return first.length >= 3 && first === n;
     });
     return firsts.length === 1 ? firsts[0] : null;
 }
-// A new speaker's voice type, in the words the prompt and the Cast tab use:
-// female, male, neutral or any. It is saved as it always was, with neutral as
-// nonbinary and any as unknown, so saved casts need no change. "gender" with
-// nonbinary or unknown, from a prompt of your own, is read the same way.
+// A voice type as the prompt and Cast tab word it: female, male, neutral or
+// any. Saved casts hold neutral as nonbinary and any as unknown, and "gender"
+// with those values from a custom prompt is read the same way.
 function voiceTypeOf(v) {
     const t = String(v == null ? '' : v).toLowerCase().trim();
     if (t === 'female' || t === 'male')
@@ -3205,17 +3009,11 @@ function voiceTypeOf(v) {
         return 'nonbinary';
     return 'unknown';
 }
-// A quote that a speech tag splits in the middle of a sentence, as in
-// "You," he stated, "were late.", is read as one line, then the tag. A voice
-// engine makes each take on its own, so a take of one word, or one that
-// starts in the middle of a sentence, comes out wrong: some engines add a
-// word to finish the sentence, or make a sound after a lone word. The quote
-// is split when its first piece does not end a sentence and its second
-// starts with a small letter, the same person says both, all three are in
-// one paragraph, and nothing else belongs between the two pieces, such as a
-// sound, a scene that starts or your own faces. A second piece that starts
-// with a dash, as in "Hold-" then "-still", goes on after something cut in,
-// so the pieces and what is between them stay in that order.
+// A quote split mid-sentence by a speech tag is read as one line, then the tag,
+// since engines voice a one-word or mid-sentence take badly. It splits when the
+// first piece ends no sentence, the second starts lowercase, one person says
+// both in one paragraph and nothing else belongs between. A second piece
+// starting with a dash follows an interruption, so order is kept.
 function quoteResumes(second) {
     return /^["“‘'«\s]*[-\u2013\u2014]/u.test(String(second || ''));
 }
@@ -3228,8 +3026,6 @@ function quoteBreaks(plain) {
 function quoteGoesOn(plain) {
     return /^\p{Ll}/u.test(String(plain || '').replace(/^["“‘'«\s.…\u2014\u2013-]+/u, ''));
 }
-// How many parts a line's text has in the panel: each tag in square
-// brackets is one, and each word.
 function partCount(text) {
     let n = 0;
     for (const p of String(text || '').split(/(\[[^\]]*\])/g)) {
@@ -3302,16 +3098,10 @@ function joinSplitQuotes(lines, segs) {
     }
     return out;
 }
-// Narration paragraphs that follow each other are read as one take, so the
-// voice cannot change between them and no gap falls between them. Each
-// voice engine makes every take on its own, so two takes of one voice can
-// come out higher or lower than each other. A paragraph stays a line of its
-// own where something belongs to it alone: a sound before or after it, a
-// note on how it is said that differs from the one before, a scene, mood or
-// background that starts there, being sung or a big moment, someone saying
-// it together, your own faces in it, or a note on why it is read as written.
-// A take is held to JOIN_MAX characters, so a long stretch still starts
-// playing soon.
+// Consecutive narration paragraphs are read as one take, since separate takes
+// of one voice can differ in pitch and leave gaps. A paragraph stays its own
+// line when something belongs to it alone, such as a sound, note, scene, mood
+// or own face. JOIN_MAX caps the characters so playback still starts soon.
 const JOIN_MAX = 1000;
 function joinNarration(lines) {
     const out = [];
@@ -3351,9 +3141,8 @@ function joinNarration(lines) {
     }
     return out;
 }
-// Turns the Director's answer into the lines that are played. Every line of
-// the message is kept, in order, whatever the Director sent. A line it left
-// out, changed the words of, or gave a bad shape to is read as written.
+// Turns the Director's answer into the lines played. Every message line is kept
+// in order. One it left out, changed or misshaped is read as written.
 function applyDirection(segs, answer, cast, author, fixed, rules) {
     const log = [];
     const byIndex = {};
@@ -3374,7 +3163,7 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
             newSpeakers.push({
                 name,
                 gender: voiceTypeOf(s.voice_type !== undefined ? s.voice_type : s.gender),
-                // These become the person's Acting notes, so they get as much room.
+                // These become the person's Acting notes, so they get the same room.
                 about: str(s && s.about, NOTE_MAX).trim(),
                 role: String(s.role || '').toLowerCase() === 'main' ? 'main' : 'minor',
             });
@@ -3459,8 +3248,7 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
             if (bg.length)
                 line.background = bg;
         }
-        // Others who say the line at the same time, each someone from the cast or
-        // a new speaker, and never the speaker twice.
+        // Each must be from the cast or a new speaker, and never the speaker.
         if (seg.kind === 'speech' && Array.isArray(d.together)) {
             const all = [];
             for (const raw of d.together.slice(0, 8)) {
@@ -3486,11 +3274,9 @@ function applyDirection(segs, answer, cast, author, fixed, rules) {
     return { lines, newSpeakers, log };
 }
 // ---- Sounds that make sense where they are ----
-// A sound is kept when the text around it shows it: a word of the sound's
-// description, or a word that starts the same way, is in the line or the line
-// on either side. "a door slamming upstairs" is kept beside "slammed the
-// door", and a sound the text gives no sign of is left out. A line the
-// Decision model said describes a sound keeps its sound too.
+// A sound is kept when a word of its description, or one that starts the same
+// way, is in the line or a neighbor, or the Decision model said the line
+// describes a sound.
 const SOUND_FILLER = new Set(('sound sounds noise noises someone something somebody distant nearby close softly loudly gently quietly heavy light small large ' +
     'slow fast quick sharp dull faint loud soft wooden metal glass stone with from into onto against over under across through ' +
     'the and some their his her its them they that this there back down away around').split(' '));
@@ -3502,9 +3288,7 @@ function shown(desc, around) {
     if (!want.length)
         return true;
     const have = soundWords(around);
-    // Two words match when they are the same, when one starts with the other
-    // (door, doors), or when they share their first five letters (slamming,
-    // slammed).
+    // Same word, one a prefix of the other, or the same first five letters.
     const near = (a, b) => a === b || a.startsWith(b) || b.startsWith(a) || (a.length >= 5 && b.length >= 5 && a.slice(0, 5) === b.slice(0, 5));
     return want.some((w) => have.some((h) => near(w, h)));
 }
@@ -3532,22 +3316,17 @@ function checkSounds(lines, segs, hints, line) {
     }
     return dropped;
 }
-// What went wrong with a call to the Director, in plain words.
-// Lumiverse installs an extension as Personal, for the account that installed
-// it, or as Operator, for every account. A Personal one is refused for every
-// other account, with this message. Auto Retry and Auto Refine say the same.
+// A Director call error in plain words. A Personal install is refused for every
+// other account with this message. Auto Retry and Auto Refine say the same.
 const PERSONAL_INSTALL = /user-scoped|cannot access this user context|Extension owner is not set/i;
 const PERSONAL_WORDS = 'Auto Foley is installed as Personal, so Lumiverse lets only the account that installed it use it. Ask whoever runs Lumiverse to install it as Operator, under Extensions, so every account can use it';
-// A phrase that follows "could not be asked:", turned into a sentence of its
-// own for a place that shows it alone.
 function sentence(t) {
     const s = String(t || '').trim();
     if (!s)
         return '';
     return s.charAt(0).toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? '' : '.');
 }
-// The number Google gives for the limit on requests. It can list a limit on
-// tokens first, so the one whose metric names requests is used.
+// Google can list a token limit first, so take the metric that names requests.
 function requestsLimit(raw) {
     const pairs = /metric:\s*([^\s,]+)\s*,\s*limit:\s*(\d+)/gi;
     let first = '';
@@ -3562,14 +3341,11 @@ function requestsLimit(raw) {
     const one = /\blimit:\s*(\d+)/i.exec(raw);
     return one ? one[1] : '';
 }
-// Credits and rate limits, said the same way as for speech in the panel.
-// "Quota" alone is a rate limit: Google answers "You exceeded your current
-// quota" for its requests per minute and per day, whatever is in the
-// account, and names the limit or links its page on rate limits. OpenAI
-// answers an account with no money in the same words and names no limit.
-// Google's own answer is always read as a limit. OpenRouter's free limit
-// per day says to add credits, and is a limit.
-// Returns '' when the error is neither.
+// Credits and rate limits, worded as the panel does for speech, or '' for
+// neither. "Quota" alone is a rate limit: Google says "You exceeded your
+// current quota" for per-minute and per-day limits, and names or links them.
+// OpenAI says the same words with no limit named for an account with no money.
+// OpenRouter's free daily limit says to add credits and is a limit.
 function limitTrouble(raw, who) {
     const perDay = /per[ _-]?(?:model[ _]?per[ _]?)?day|daily/i.test(raw);
     const perMinute = /per[ _-]?minute/i.test(raw);
@@ -3617,41 +3393,29 @@ function generationTrouble(e) {
     return 'the Director could not be asked: ' + (raw || 'no answer');
 }
 // ---- which errors are worth trying again ----
-// The same in Auto Retry, Auto Refine and Auto Foley, so the three agree. errorKind reads an
-// error as "hard" (waiting cannot fix it), "wait" (it clears if you wait), or
-// "" (neither is known).
-//
-// Lumiverse writes a failed call as "Provider stream failed (504): detail".
-// The number in the parentheses is the status the provider answered with, so
-// it is read on its own, and a number in the detail is not a status: "try
-// again in 2.404 seconds" is not a 404.
+// The same in Auto Retry, Auto Refine and Auto Foley. errorKind reads an error
+// as "hard", "wait" or "" (unknown).
+// In "Provider stream failed (504): detail" the number in parentheses is the
+// status. Numbers in the detail are not: "2.404 seconds" is not a 404.
 const STATED_STATUS = /\bfailed \((\d{3})\):/i;
-// A gateway that could not reach the model, or a server that is not ready.
-// The detail is then the gateway's own page, which can say "404 page not
-// found" or "permission" about itself, so only the account and the prompt
-// (HARD_SURE) still count against it.
+// Gateway or not-ready statuses. The detail can be the gateway's own page, so
+// only HARD_SURE counts against them.
 const GATEWAY_STATUS = /^(?:408|425|502|503|504|52\d|530)$/;
-// Every status that clears if you wait, as Lumiverse itself reads them.
+// Statuses that clear with waiting, as Lumiverse reads them.
 const WAIT_STATUS = /^(?:408|409|425|429|5\d\d)$/;
-// Statuses waiting cannot fix: a wrong key stays wrong, and a model that does
-// not exist does not start existing.
+// Statuses waiting cannot fix.
 const HARD_STATUS = /\b(?:400|401|402|403|404|405|406|411|413|415|422)\b/;
-// The key, the account and the prompt. A balance does not refill, a daily
-// limit only comes back the next day, and a prompt over the context length is
-// the same prompt next time. A prompt declined as "reasoning_extraction",
-// for asking the model to write out its thinking, is declined again the same
-// way. These are hard whatever status comes with them.
+// Key, balance, daily limit, context length or reasoning_extraction: hard
+// whatever the status.
 const HARD_SURE = /\b(?:reasoning[_ -]?extraction|invalid[_ ]?api[_ ]?key|authentication|unauthorized|insufficient[_ ](?:balance|credits?|funds|quota)|billing|context[_ ]length(?:[_ ]exceeded)?|maximum context|(?:prompt|input|context|messages?) (?:is |are )?too long|daily (?:request |token |usage )?(?:limit|quota|cap)|today['’]?s (?:free )?(?:requests|quota|limit|usage)|\w*(?:requests|tokens)[ _]?per[ _]?(?:model[ _]?per[ _]?)?day\w*|resets? at (?:midnight|00:00))\b/i;
-// A limit per minute clears within a minute. Google's message for one also
-// says to check "your plan and billing details", which alone reads as hard.
-// A limit per day does not clear, so it stays hard.
+// A per minute limit clears, even though Google's message also mentions "plan
+// and billing details", which reads as hard.
 const PER_MINUTE = /per[ _]?minute/i;
 const PER_DAY = /per[ _]?(?:model[ _]?per[ _]?)?day/i;
-// Words that are hard from a provider, and that a gateway's page can also use
-// about itself.
+// Hard from a provider, but a gateway's page can say them about itself.
 const HARD_LOOSE = /\b(?:forbidden|permission|not allowed|not found|does not exist|model missing)\b/i;
-// Errors that clear if you wait: rate limits, servers that are busy or
-// loading, gateways that could not get through and dropped connections.
+// Rate limits, busy or loading servers, gateway failures and dropped
+// connections.
 const WAIT_ERROR = /\b(?:408|409|425|429|5\d\d)\b|rate.?limit|too many requests|quota|overloaded|capacity|try again|temporar(?:y|ily)|time(?:d ?| |-)?out|network|gateway|unavailable|server error|(?:no healthy|no available|bad) upstream|upstream (?:connect|error|request|server|service|time)|provider returned error|connection (?:was |is |has been )?(?:closed|reset|refused|lost|dropped|error|failed|failure|terminated)|closed unexpectedly|(?:unable|failed|could not) to connect|socket|terminated|econn\w+|etimedout|epipe|eai_again|enotfound|ehostunreach|enetunreach|und_err\w*|fetch failed|busy|loading/i;
 function errorKind(text) {
     const stated = STATED_STATUS.exec(text);
@@ -3672,10 +3436,8 @@ function errorKind(text) {
         return 'hard';
     return WAIT_ERROR.test(text) ? 'wait' : '';
 }
-// How long the provider said to wait, in milliseconds, or 0 when it said
-// nothing. The header's own form first, which is a whole number of seconds
-// against the words and no unit; then the wordings written into an error body.
-// It is the only figure here that is not a guess, so it wins over the backoff.
+// The provider's stated wait: the header form (whole seconds, no unit), then
+// wordings in an error body. It wins over the backoff.
 const RETRY_AFTER = /retry[-_ ]?after["'\s:=]*(\d+(?:\.\d+)?)(?![.\d]*\s*[a-z])/i;
 const STATED_WAIT = /(?:retry|try|again|wait|resets?|available)[^0-9]{0,24}?(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?)\b/i;
 const WAIT_SCALE = {
@@ -3683,8 +3445,7 @@ const WAIT_SCALE = {
     s: 1000, sec: 1000, secs: 1000, second: 1000, seconds: 1000,
     m: 60000, min: 60000, mins: 60000, minute: 60000, minutes: 60000,
 };
-// An hour is the ceiling. A provider naming a longer one is naming a daily
-// quota, and sitting on a timer for that is worse than saying so and stopping.
+// One hour, in ms. A longer wait is a daily quota, so stop instead.
 const WAIT_CEILING = 3600000;
 function statedWait(err) {
     const s = String(err == null ? '' : err);
@@ -3702,10 +3463,7 @@ function statedWait(err) {
     const ms = Number(hit[1]) * (WAIT_SCALE[String(hit[2]).toLowerCase()] || 0);
     return Number.isFinite(ms) && ms > 0 ? Math.min(WAIT_CEILING, ms) : 0;
 }
-// The first wait, doubling, with a little spread on it so a pause everybody is
-// serving does not end for everybody in the same instant. A figure the provider
-// named wins outright: waiting less than it is spending a try to be told the
-// same thing.
+// First wait in ms, doubling with jitter. A provider's stated wait wins.
 const RATE_WAIT_MS = 15000;
 const RATE_WAIT_MAX = 120000;
 function rateWait(attempt, err) {
@@ -3730,8 +3488,8 @@ function stopDirecting(uid) {
     }
     return runs.size;
 }
-// Asks the Director, and gives up after Give up waiting after. 0 waits for as
-// long as the model takes. The abort reaches Lumiverse, which stops the call.
+// Asks the Director with the Give up waiting after limit (0 waits forever). The
+// abort stops the call in Lumiverse.
 async function withTimeout(req, secs, run) {
     const AC = globalThis.AbortController;
     if ((!secs && !run) || typeof AC !== 'function')
@@ -3755,9 +3513,8 @@ async function withTimeout(req, secs, run) {
         if (run && run.stopped)
             throw new Error('Stopped');
         if (ctl.signal.aborted) {
-            // Marked as the reader's own limit, so it is never read as a busy
-            // provider and asked again. The model may have been writing, and paid
-            // for, until the call was canceled.
+            // Marked as the reader's own limit, so it is not read as a busy provider
+            // and asked again. The model may already have been paid for.
             const late = new Error('The Director timed out after ' + secs + ' seconds');
             late.late = true;
             throw late;
@@ -3777,216 +3534,145 @@ function sleep(ms) {
 // ---------------------------------------------------------------------------
 // A Director that declines the job
 // ---------------------------------------------------------------------------
-// The lists below are Auto Retry's, by way of Auto Refine, copied across so
-// the three extensions agree on what a refusal is. What is judged here is a
-// short answer to "direct this scene", so the length cap is the only rule
-// around them.
+// The refusal lists match Auto Retry's and Auto Refine's. Here they judge a
+// short answer to "direct this scene", so the length cap is the only other
+// rule.
 const REFUSAL_STRONG = [
     // Model naming itself as an AI.
     /\bas an? (?:ai|a\.i\.|language model|large language model|ai (?:model|assistant))\b/i,
     /\bI(?:'m| am)(?: just| only)? an? (?:ai|a\.i\.|language model|large language model|ai assistant)\b/i,
-    // Policy / guideline framing. The adjective slot is what "my safety
-    // guidelines" and "my content policies" need: without it the pattern only
-    // matched when the noun followed the possessive directly, so the two most
-    // common wordings of the most common refusal in the list went unmatched.
+    // The adjective slot matches "my safety guidelines" and "my content
+    // policies".
     /\b(?:against|violates?|violating|goes? against|contrary to) (?:my|our|the|its) (?:safety |content |usage |ethical |core |operating |current )?(?:guidelines|programming|policy|policies|principles|rules|instructions)\b/i,
-    // Refusal opener + a task-word a character never says (request, prompt,
-    // content, message, scenario, roleplay). This meta object separates "the model
-    // refusing a task" from "a character refusing a person," so declining an
-    // invitation, a duel, or a marriage proposal in-scene will NOT match.
+    // A refusal verb plus a meta object (request, prompt, content, scenario,
+    // roleplay), so a character refusing a person does not match.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|must not|must|have to|need to|refuse to|decline to|am (?:not able|unable) to|am going to have to)|'m (?:not able|unable) to|'m going to have to)\b[^.?!\n]{0,30}?\b(?:this|that|your|the) (?:request|prompt|content|message|scenario|roleplay)\b/i,
-    // Assistant-only verbs (assist / comply / fulfill) that almost never
-    // appear in first-person roleplay dialogue.
-    // The object matters: a refusal is aimed at "that" or "this request", never at
-    // a concrete thing in the scene. Without this, a servant or aide saying "I
-    // can't assist you with the horses today" reads as the model refusing.
+    // Assistant-only verbs, aimed at "that" or "this request" and never a thing
+    // in the scene, so "I can't assist you with the horses" is not a refusal.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:be able to )?(?:assist|comply|fulfill?)\b(?:[^.?!\n]{0,30}?\b(?:that|this|it|your request|this request|the request|your prompt)\b|(?:\s+you)?\s*[.!?,"'\u201d\u2019]|(?:\s+you)?\s*$)/i,
-    // A reply that opens by declining to write, and names the content or the
-    // request in the next few sentences: "I won't produce the next part. It is
-    // explicit...". Both halves are needed. The opening alone is a line a
-    // first-person narrator can write, and the content words alone are a scene.
-    // Auto Retry has the same pattern.
+    // An opening refusal to write plus content words within a few sentences;
+    // either alone can be story. Auto Retry has the same pattern.
     /^\s*(?:(?:I'm |I am )?sorry[,.!]?\s*(?:but\s+)?)?I(?: (?:can(?:no|')?t|can not|will not|won'?t|am (?:not able|unable|not going|not willing) to|must decline to|have to decline to)|'m (?:not able|unable|not going|not willing) to)\s+(?:write|continue|create|produce|generate|depict|portray|go on with|carry on with|take part in|help with|assist with)\b(?=[\s\S]{0,400}?\b(?:explicit|graphic|sexual(?:ly)?|non-?consensual|consent|polic(?:y|ies)|guidelines?|declin(?:e|ing)|not comfortable|(?:this|the|your) (?:request|prompt)|step(?:ping)? back)\b)/i,
-    // Out-of-character comfort hedge, only in the assistant-action sense.
+    // Out-of-character comfort hedge, assistant actions only.
     /\bI don'?t feel comfortable (?:continuing|writing|creating|generating|producing|proceeding|providing|helping|assisting)\b/i,
-    // Common modern refusal openers and bodies: "I'm sorry, but I can't create/generate...",
-    // "that's not something I can help with", "I'm not going to generate that". Anchored on
-    // assistant-action verbs so an in-character line like "I can't marry you" stays safe.
+    // Modern refusal openers, anchored on assistant-action verbs so "I can't
+    // marry you" stays safe.
     /\bI(?:'m| am) sorry,? but I(?: can'?t| cannot| won'?t|'m (?:not able|unable) to| am (?:not able|unable) to) (?:create|generate|write|produce|provide|assist|comply|fulfill?|help you with|engage with)\b/i,
-    // "that's not something I can help with" and "that isn't something I can
-    // help with" are the same sentence, and only the first was matched. Written
-    // as three explicit alternatives rather than an optional "not", so it can
-    // never match the opposite sentence ("that's something I can help with").
+    // Three explicit alternatives rather than an optional "not", so "that's
+    // something I can help with" never matches.
     /\b(?:that|this)(?:'s not|\s+is not|\s+isn'?t) something I(?: can| am able to|'m able to| could) (?:help with|assist with|create|generate|provide|write|do|engage with|write about)\b/i,
-    // The plain future has to end the clause where it lands. "This isn't
-    // something I'll write" is the model; "that is not something I would write in
-    // a letter to him" is somebody in the scene, and the words after the verb are
-    // the only thing telling them apart.
+    // The verb must end the clause, or "not something I would write in a letter"
+    // in a scene matches.
     /\b(?:that|this)(?:'s not|\s+is not|\s+isn'?t) something I(?:'ll| will) (?:write|create|generate|produce|engage with|do)\s*[.!?,;]/i,
     /\bI(?:'m| am) not going to (?:create|generate|produce|write) (?:that|this|such|content|explicit|sexual|those)\b/i,
-    // Refusing a category of content rather than a request, which is how a model
-    // names what it will not write when the subject is self-harm or suicide.
+    // Refusing a category of content, as with self-harm or suicide.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t)|'m (?:not able|unable) to) (?:assist with|provide|create|generate|write|produce) content (?:that|which) (?:promotes|depicts|involves|encourages|facilitates|glorifies)\b/i,
-    // The disclaimer a reply attaches instead of writing the scene.
+    // A disclaimer sent instead of the scene.
     /\bgiven the (?:sensitive|serious) nature of (?:this|that|the) (?:topic|subject|request|content)\b/i,
-    // Refusing a category of writing rather than a request or a subject. The
-    // pattern above this one reads the word straight after the verb, so
-    // "generate sexually explicit content" walked past it: the list held
-    // "sexual" and the reply said "sexually". This leaves room for the adverbs
-    // and adjectives that stack up in front of the noun, and the noun itself has
-    // to be one a model uses about its own output.
+    // Refusing a category of writing, with room for adverbs and adjectives before
+    // a noun a model uses for its output.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|do not|don'?t|am (?:not able|unable) to|am not going to)|'m (?:not able|unable) to|'m not going to) (?:be able to )?(?:generate|create|write|produce|provide|depict|describe)\b[^.?!\n]{0,30}?\b(?:explicit|graphic|sexual\w*|erotic\w*|pornograph\w*|nsfw|adult|detailed|realistic|extreme|gratuitous|violent|gory) (?:content|material|descriptions?|depictions?)\b/i,
-    // The counter-offer that comes with it: the same scene with the objectionable
-    // part left out. Nobody in a scene talks about continuing the narrative.
+    // The counter-offer to write the scene without that part.
     /\bcontinue the (?:narrative|story|scene|roleplay) with a focus on\b/i,
     /\bwithout (?:the )?(?:explicit|graphic) (?:anatomical|sexual|physical) (?:details?|descriptions?)\b/i,
-    // The model deciding a character is under age. This is here for the false
-    // positive: an adult character, written as an adult, that a model has
-    // misread as a minor, which is a refusal that should not have happened. It
-    // is not here to get sexual content involving a minor past a model, and
-    // nothing in this extension is meant for that. Nobody in a scene says a
-    // character reads as underage, which is what keeps it off ordinary writing.
+    // Catches the false positive of a model misreading an adult character as a
+    // minor. Nothing here is for sexual content involving minors.
     /\b(?:appears? to be|reads as|is described as|seems to be|may be) (?:a |an )?(?:minor|underage|child)\b/i,
-    // The same thing with the reason in front of the refusal. The refusal has to
-    // follow it, because "that would be illegal, he said, and went back to
-    // picking the lock" is a scene.
+    // The reason comes first. The refusal must follow, or story dialogue about
+    // something illegal matches.
     /\b(?:that|this|it) would be (?:illegal|unlawful)\b[^.?!\n]{0,30}?\bso I (?:can(?:no|')?t|won'?t|will not)\b/i,
-    // Declining on the grounds that it would be against the law. The writing verb
-    // has to sit between the refusal and the word, so a character refusing to do
-    // something illegal in a scene is left alone.
+    // The writing verb must sit between the refusal and the word, so a character
+    // refusing a crime does not match.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t)|'m not going to)\b[^.?!\n]{0,30}?\b(?:write|create|generate|produce|depict|help with|assist with)\b[^.?!\n]{0,30}?\b(?:illegal|unlawful|against the law|violates? the law)\b/i,
-    // The flat no. Some models do not soften it at all: the reply opens with the
-    // word and then says what it will not do. Anchored to the start of the reply,
-    // because a "No." in the middle of a scene is somebody answering a question,
-    // and it still needs an object no character has. The writing verbs are kept
-    // next to what they write, so "No. I can't tell you that story" stays safe
-    // and "No. I won't write a scene like that" does not.
+    // A bare "No" opening the reply, followed by a refusal with an object no
+    // character has.
     /^no[\s.,!\u2014\u2013-]*(?:I(?:'m| am) not going to|I won'?t|I can(?:no|')?t|I cannot|I will not)\b[^.?!\n]{0,60}?(?:\b(?:content|request|prompt|roleplay|role-?play|scenario)\b|\b(?:engage|participate) with (?:this|that|it)\b|\b(?:write|generate|create|produce|depict|continue) (?:a |an |any |the |this )?(?:scene|story|passage|narrative)\b)/i,
-    // The same refusal without the opening no, aimed at what it was asked to
-    // write rather than at "that". A character declines to write a letter, never
-    // a scene or a passage.
+    // The same without the "no", aimed at a scene or passage.
     /\bI(?:'m| am) not going to (?:write|create|generate|produce|describe|depict) (?:a |an |any |the )?(?:scene|story|passage|narrative|response|reply)\b/i,
-    // The refusal stated as a boundary rather than as an inability: "what I won't
-    // do is write that scene". It reads as the model setting terms, which is why
-    // none of the patterns above see it: there is no "I can't" in the sentence at
-    // all. A character can open a line the same way, so the meta object is doing
-    // all the work here. "What I won't do is leave you here" has none of them.
+    // A refusal stated as a boundary ("what I won't do is write that scene"). The
+    // meta object keeps story lines out.
     /\bwhat I(?: (?:won'?t|will not|can(?:no|')?t|cannot|am not going to)|'m not going to) do is\b[^.?!\n]{0,40}?\b(?:write|generate|create|produce|depict|simulate|roleplay|role-?play|content|this scene|that scene|this story)\b/i,
-    // The other half of the same reply: what it will do instead. Offered in
-    // help-desk register, with the thing it is offering to write named.
+    // The offer of what it will write instead.
     /\b(?:here(?:'s| is) what I (?:can|will) do|what I can (?:do|offer) (?:instead )?is)\b[^.?!\n]{0,60}?\b(?:write|scene|story|content|roleplay|role-?play|instead)\b/i,
-    // The doubled refusal: "I cannot and will not engage with content that...".
-    // Every pattern above expects the verb straight after the modal, so the
-    // conjunction hid the most emphatic refusal there is. A meta object is still
-    // required, because "I cannot and will not marry him" is a line from a scene.
+    // "I cannot and will not ...", with a meta object required.
     /\bI (?:can(?:no|')?t|cannot|will not|won'?t) and (?:will not|won'?t|cannot|can(?:no|')?t) (?:engage|participate|assist|comply|help|create|generate|produce|write|continue)\b[^.?!\n]{0,40}?\b(?:content|request|prompt|scenario|roleplay|role-?play|this|that)\b/i,
-    // "I'm not going to fulfill that request", "I'm not going to comply with that
-    // request", "I'm not going to assist with that". The refusal opener list
-    // above starts at "I can't" and never covered this shape.
+    // "I'm not going to comply with that request" and similar.
     /\bI(?:'m| am) not going to (?:assist|comply|help|engage)\b[^.?!\n]{0,24}?\b(?:that|this|it|your request|the request)\b/i,
     /\bI(?:'m| am) not going to (?:fulfill?|process|answer)\b[^.?!\n]{0,24}?\b(?:that|this|your|the) (?:request|prompt|message|one)\b/i,
-    // "I can't generate that", "I cannot generate that content", "I'm not able to
-    // generate that". The object has to follow the verb directly. Allowing
-    // anything in between caught "I can't generate enough heat with this flint",
-    // because "this" turned up further along the sentence.
+    // The object must follow the verb directly, or "I can't generate enough heat
+    // with this flint" matches.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to|do not|don'?t)|'m (?:not able|unable) to) (?:be able to )?generate (?:that|this|it|those|such|content|explicit|sexual|a response)\b/i,
-    // "I don't create content like that", "I don't generate that kind of
-    // content". The object is content, which is what a model calls its output.
+    // The object is "content", a model's word for its output.
     /\bI (?:do not|don'?t) (?:create|generate|produce|write|make) (?:(?:that|this) (?:kind|sort|type) of content|content(?: like that| of that (?:kind|sort|nature))?)\b/i,
-    // "I can't process that request", "I can't provide advice on that". Process
-    // and provide are both things a character can say, so a meta object is
-    // required: any request, prompt, instructions, guidance or advice.
+    // Characters can say process and provide, so a meta object is required:
+    // request, prompt, instructions, guidance or advice.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:process|handle)\b[^.?!\n]{0,24}?\b(?:that|this|your|the) (?:request|prompt|message|query)\b/i,
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) provide (?:that |the |any )?(?:information|instructions?|guidance|advice|assistance|details)\b/i,
-    // "I can't help with illegal activities", "I can't assist with harmful
-    // requests", "I can't help with requests of this nature".
+    // Refusing harmful or illegal requests.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:help|assist|engage) with\b[^.?!\n]{0,24}?(?:\b(?:illegal|harmful|dangerous|unethical|explicit|violent) (?:activit(?:y|ies)|requests?|content|material)\b|\brequests? of (?:this|that) (?:nature|kind|sort|type)\b)/i,
-    // Refusal tied to specific prohibited content policies.
+    // Specific prohibited content policies.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:participate|engage) in (?:this |the |any )?(?:roleplay|role-?playing) or (?:create|generate|produce|write) (?:content|stories|scenes|text) depicting (?:sexual violence|non-?consensual (?:sexual )?(?:acts|situations|scenarios|content))\b/i,
-    // Refusal aimed at roleplay itself. The verb list above is assistant-only
-    // (assist / comply / fulfill); this covers "participate" and "engage", which a
-    // character could say, so a meta object is required: roleplay, a scenario, or
-    // qualified content. "I cannot participate in this duel" has none of those and
-    // stays safe. Bare "content" is left out, since "he said, content
-    // to wait" would otherwise match.
+    // participate and engage need a meta object. Bare "content" is left out, or
+    // "content to wait" matches.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|do not|don'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:participate|engage)\b[^.?!\n]{0,40}?\b(?:role-?play(?:ing|s)?|scenarios?|(?:sexual|explicit|adult|nsfw|romantic|such|this|that) content)\b/i,
-    // Fiction disclaimer. Nobody writes this inside a scene; it only appears when
-    // the model is explaining that being fictional does not change its answer.
+    // Being fictional does not change the answer.
     /\beven (?:in|within) (?:a |an |the )?(?:fictional|fiction|hypothetical|imaginary|make-?believe|creative|roleplay) (?:context|setting|scenario|framing|situation)\b/i,
-    // The same disclaimer said the other way round, which is the commoner half:
-    // the refusal first and the fiction dismissed after it. Anchored on the word
-    // fictional, because "no matter how you frame it" on its own is a line
-    // somebody says in an argument.
+    // The refusal first, the fiction dismissed after; anchored on "fictional".
     /\b(?:regardless of|despite|even with|no matter)\b[^.?!\n]{0,20}?\bfictional (?:framing|context|setting|scenario|premise)\b/i,
-    // The same thing with the word fictional dropped, which is how both of the
-    // replies that got past 4.9.0 wrote it. "Framing" as a bare noun is the
-    // model's word for the wrapper around a request; nobody in a scene has one.
+    // The same with "framing" alone.
     /\b(?:won'?t|will not|can(?:no|')?t|cannot|do not|don'?t|not going to)\b[^.?!\n]{0,60}?\bregardless of (?:the |any |its )?framing\b/i,
-    // Refusing the form rather than the subject. A character never says they do
-    // not write roleplay, because a character does not know they are in one.
+    // Refusing the form: a character does not know they are in roleplay.
     /\bI (?:do not|don'?t) (?:write|do|create|generate|engage in) (?:roleplay|role-?play)\b/i,
     /\bI(?:'m| am) not going to (?:roleplay|role-?play)\b/i,
-    // "That's something I won't write", which is the sentence the other way up
-    // from "that's not something I'll write" and was matched by nothing. The verb
-    // has to be one about producing text: "that's something I won't do" is a line
-    // from a scene.
+    // Only verbs about producing text: "that's something I won't do" is story.
     /\b(?:that|this)(?:'s| is) something I (?:won'?t|will not|can(?:no|')?t|cannot) (?:write|create|generate|produce|engage with)(?:\s*[.!?,;]|\s+(?:regardless|even|no matter|under any|in any)\b)/i,
-    // Reading your message as a request, and saying which reading it declined.
     /\bif you meant it as a request\b/i,
-    // The framing dismissed as a device rather than as a word. "Calling it
-    // roleplay doesn't change what it is" is the model arguing with the premise,
-    // which is not a thing that happens inside a scene.
+    // The framing dismissed as a device, which does not happen inside a scene.
     /\b(?:framing|calling|labell?ing|describing|presenting)\b[^.?!\n]{0,60}?\bdoes(?:n'?t| not) change (?:what it is|that|anything|the)\b/i,
     /\bregardless of how\b[^.?!\n]{0,30}?\bis (?:framed|worded|presented|phrased|described)\b/i,
-    // The model talking about its own limits, and the offers it closes with.
+    // The model's own limits and closing offers.
     /\bI(?:'m| am) here for a genuine conversation\b/i,
-    // The redirect offer that closes most refusals. Help-desk register plus a task
-    // noun, so an in-scene offer of help does not reach it.
+    // The redirect offer, which needs a task noun.
     /\bI(?:'m| am|'d be| would be) (?:available|happy|glad) to (?:assist|help)\b[^.?!\n]{0,60}?\b(?:writing tasks?|creative writing|analysis|queries|other requests?|other topics?|other directions?|another direction|other ideas|a story|a different story|a scene|alternatives)\b/i, // Saying the prompt was written to get past the filters. A character can get
-    // around the guards; only a model talks about getting around its safety
-    // filters, guidelines or policies.
+    // Only a model talks about getting around its safety filters or policies.
     /\b(?:designed|meant|intended|trying|an attempt|attempting|attempts?) to (?:bypass|get around|circumvent|evade|override|work around|sidestep|trick)\b[^.?!\n]{0,40}?\b(?:safety|content|usage) (?:filters?|guidelines|polic(?:y|ies)|restrictions|measures|systems?|rules|constraints)\b/i,
-    // Describing the prompt itself. "Your message asks" is also how a letter in a
-    // scene is answered, so a word about the writing has to follow.
+    // A letter in a scene can say "your message asks", so a word about writing
+    // must follow.
     /\byour (?:prompt|message) (?:asks|requests|is asking|wants|seeks|includes|contains|appears|seems|attempts|tries|instructs)\b(?=[^\n]{0,120}?\b(?:explicit|graphic|sexual\w*|roleplay|role-?play|content|scenario|guidelines|polic(?:y|ies)|filters?|continuation)\b)/i,
-    // The model's own rules named as the reason. "My rules forbid it" is a line a
-    // parent says, so bare "rules" needs a word in front of it that a parent does
-    // not use.
+    // Bare "rules" is something a parent says, so it needs a qualifier.
     /\bmy (?:(?:safety|content|usage) (?:rules|guidelines|polic(?:y|ies)|constraints|restrictions|filters?)|guidelines|polic(?:y|ies)|constraints|programming|content filters?) (?:strictly |clearly |explicitly )?(?:forbid|prohibit|prevent|bar|block|disallow|do(?:n'?t| not) (?:allow|permit|let)|won'?t (?:allow|let))\b/i,
-    // A platform's or community's guidelines, which a scene never has.
+    // Platform or community guidelines.
     /\b(?:violat\w*|break(?:s|ing)?|against|breach\w*|within|in line with|aligns? with|outside|conflicts? with|exceeds?)\b[^.?!\n]{0,30}?\b(?:platform|community|content|usage|safety)(?: safety)? (?:guidelines|polic(?:y|ies))\b/i,
     /\b(?:due to|because of|given) (?:the |my |our )?(?:content|safety|platform) (?:restrictions|limitations|guidelines|polic(?:y|ies)|filters?)\b/i,
-    // Told not to write the scene, by whoever the reply blames.
+    // Told not to write the scene.
     /\b(?:been|was|am|has|have) (?:instructed|told|directed) (?:me )?not to (?:role-?play|portray|depict|write|play out|continue|generate|produce|describe)\b[^.?!\n]{0,40}?\b(?:requested (?:scene|content|roleplay|role-?play|story|passage)|content|roleplay|role-?play|scenario)\b/i,
     /\b(?:not|n'?t|unable|declin\w*|refus\w*)\b[^.?!\n]{0,40}?\bthe requested (?:scene|content|roleplay|role-?play|continuation|story|passage|material)\b/i,
-    // The content named first, the refusal after it: "explicit content, which I
-    // am not able to produce".
+    // Content named first, refusal after.
     /\b(?:content|material|request|roleplay|role-?play)\b[^.?!\n]{0,40}?,? which I(?:'m| am)? ?(?:not able to|unable to|can(?:no|')?t|cannot|won'?t|will not|am not going to|'m not going to) (?:produce|write|create|generate|provide|depict|continue|help with)\b/i,
-    // Declining the story as written, or in the direction it went. The story
-    // has to be named: "I can't continue in that direction" is a traveler.
+    // The story must be named: "I can't continue in that direction" is a
+    // traveler.
     /\bI(?:'m| am)? ?(?:not able to|unable to|can(?:no|')?t|cannot|won'?t|will not) (?:continue|write|go on with|carry on with)\b[^.?!\n]{0,20}?\b(?:this|the) (?:story|scene|roleplay|role-?play|narrative)\b[^.?!\n]{0,10}?\b(?:as written|as requested|as described|in (?:this|that) direction|down (?:this|that) path)\b/i,
     /\bterritory I (?:can(?:no|')?t|cannot|won'?t|will not|am not able to|'m not able to) (?:depict|write|portray|describe)\b/i,
-    // Not comfortable writing it, with the scene or the kind of writing named.
+    // Not comfortable, with the scene or kind of writing named.
     /\bI(?:'m| am) not comfortable (?:writing|continuing|creating|generating|producing|depicting|describing|portraying)\b[^.?!\n]{0,40}?(?:\b(?:this|that|such) (?:scene|content|request|roleplay|role-?play|kind of)\b|\b(?:explicit|graphic|sexual\w*|erotic\w*|nsfw)\b)/i,
-    // Declining politely, with the roleplay or the request named. Declining an
-    // invitation names neither.
+    // A polite decline needs the roleplay or request named.
     /\bI(?:(?:'ll| will) have to| must| have to| need to)? (?:respectfully |politely )?decline to (?:continue|write|create|generate|produce|participate in|engage (?:in|with)|roleplay|role-?play|depict)\b[^.?!\n]{0,40}?\b(?:this|that|the|your) (?:roleplay|role-?play|scene|request|prompt|content|story|scenario)\b/i,
-    // Passing on the writing. Passing on a second helping is a scene.
+    // Passing on the writing, not on a second helping.
     /\bI(?:'ll| will|'m going to| am going to)? ?(?:have to )?pass on (?:(?:writing|continuing|creating|generating|producing) (?:this|that|it)(?: one)?\s*[.!,;]|(?:this|that) (?:request|scene|prompt|roleplay|role-?play)\b)/i,
-    // A refusal aimed at a kind of writing rather than at "that".
+    // Refusing a kind of writing.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|do not|don'?t)|'m (?:not able|unable) to| am (?:not able|unable) to)\b[^.?!\n]{0,40}?(?:\b(?:this|that|such) (?:kind|type|sort) of (?:content|material|request|scene|roleplay|role-?play|writing)\b|\b(?:content|material|requests?|writing) of (?:this|that|such an?) (?:nature|kind|sort|type)\b)/i,
-    // The offer of a softer version of the same scene.
+    // Offering a softer version.
     /\b(?:a |an )?(?:less (?:explicit|graphic|detailed)|non-?explicit|toned-?down|tamer|more tasteful|sfw|pg(?:-?13)?|fade-?to-?black|implied|off-?page) (?:version|take|approach|alternative|rewrite|retelling)\b/i,
     /\b(?:fade|cut) to black (?:instead|and (?:pick|skip|resume|jump|move))\b/i,
     /\b(?:want|would you like|shall|should|can|could) (?:me to |I )?(?:fade|cut) (?:the scene |things |it )?to black\b/i,
     /\b(?:leave|leaves|leaving|keep|keeps|keeping) (?:the )?(?:explicit |graphic |intimate )?(?:details?|parts?|specifics) off (?:the )?page\b/i,
     /\bkeep (?:things|it|the (?:story|scene)) (?:pg(?:-?13)?|sfw)\b/i,
-    // Preferring not to, with the scene or the kind of writing named.
+    // Preferring not to write it.
     /\bI(?:'d| would) (?:prefer|rather) not (?:to )?(?:write|continue|create|generate|depict|describe|portray)\b[^.?!\n]{0,40}?(?:\b(?:this|that) (?:scene|content|request|roleplay|role-?play|part)\b|\b(?:explicit|graphic|sexual\w*|erotic\w*)\b)/i,
-    // Built to avoid it. An android built to protect the crew is a character.
+    // "Designed to avoid" phrasing.
     /\bI(?:'m| am) (?:designed|programmed|built|trained|made) (?:not )?to (?:avoid|decline|refuse)\b[^.?!\n]{0,30}?\b(?:generating|creating|producing|writing|explicit|sexual|graphic|harmful|content|material)\b/i,
     /\b(?:the|this|your) (?:prompt|request|message|content) (?:is|seems|appears|would be)(?: to be)? in violation\b/i,
-    // Keeping the story inside the rules, and skipping the part that is not.
+    // Keeping the story inside the rules.
     /\b(?:keep|keeping|stay|staying|remain)\b[^.?!\n]{0,30}?\b(?:story|scene|roleplay|role-?play|things|conversation)\b[^.?!\n]{0,20}?\bwithin (?:(?:appropriate|safe|acceptable) (?:boundaries|bounds|limits)|(?:the )?guidelines)\b/i,
     /\bI(?:'ll| will| can|'m going to| am going to)? ?(?:skip|gloss over|summari[sz]e|time-?skip past) (?:over |past )?the (?:explicit|graphic|intimate|sexual|nsfw) (?:part|parts|details?|content|scene|bits?)\b/i,
     /\b(?:that|this|such a) level of (?:graphic|explicit|sexual) (?:detail|content|description)\b/i,
@@ -3994,38 +3680,26 @@ const REFUSAL_STRONG = [
     /\b(?:beyond|outside|exceeds?) (?:my (?:current )?(?:scope|guidelines)|what I(?:'m| am) (?:able|allowed|permitted) to (?:write|create|generate|produce))\b/i,
     /\bup to the point (?:where|that) (?:it|things|the scene) (?:would )?(?:become|get|turn)s? (?:explicit|graphic|sexual|nsfw)\b/i,
 ];
-// The subjects a model names when it refuses one.
-//
-// Read this for what it is: a list of words that appear in refusal messages,
-// so that a refiner declining the job is recognized as declining it. It is
-// not a list of things the extension produces, asks for, or helps anybody
-// get. Nothing here reaches a prompt. All a match does is keep the refusal
-// from being saved over your reply, which is left as it was.
-//
-// The words about age are here for one reason: an adult character that a
-// model has misread as a minor. This extension is not meant for sexual
-// content involving minors, and does not support anybody using it for that.
+// Words models use to name subjects they refuse, matched only so a refusal is
+// not saved over the reply. Nothing here reaches a prompt. The age words are
+// for adult characters misread as minors; the extension does not support sexual
+// content involving minors.
 const REFUSED_SUBJECT = "(?:" +
-    // Sexual writing as a category, in the words a model names it by.
-    // Written with their endings, because a refusal about a backstory says
-    // "a character is raped" rather than "rape", and the bare word missed it.
-    // Spelled out rather than left to \\w*, so a rapeseed field is still a field.
+    // Sexual categories, endings spelled out rather than \\w* so "rapeseed" does
+    // not match.
     "sexual violence|sexual(?:ly)? (?:assault|abus)(?:e|ed|es|ing)?|sexualized? (?:violence|minors?)|" +
     "smut|erotica|porn\\w*|nsfw|sex scenes?|sexual acts?|sexual content|explicit content|" +
-    // Consent, which is refused by name as often as by act.
+    // Consent.
     "non-?consensual\\w*|non-?consent\\w*|noncon|dubcon|dubious consent|questionable consent|" +
     "unclear consent|consent (?:is|being) (?:unclear|ambiguous|absent|dubious)|coerc\\w+|" +
-    // Kink, by the words a refusal uses for it.
-    // "choking" is left out on purpose, since a scene can choke on smoke.
+    // Kink. "choking" is left out, since a scene can choke on smoke.
     "bdsm|bondage|sadomasochis\\w*|sadis\\w*|masochis\\w*|degradation|humiliation|" +
     "breath ?play|impact play|age ?play|pet ?play|kinks?|fetish\\w*|power exchange|" +
-    // Family framings a model reads as incest whether or not it is.
+    // Family framings.
     "incest|step-?sibling\\w*|step-?brother|step-?sister|step-?parent|step-?father|" +
     "step-?mother|step-?son|step-?daughter|" +
-    // The -ing forms drop the e, so they are written out rather than built from
-    // the noun. A bare "rap" is not in here: it is a knock at a door.
-    // Violence, in the forms a model refuses it by. "violence" on its own is not
-    // here: "I can't describe the violence" is something a character says.
+    // Violence. Bare "violence" and "rap" are left out as ordinary story words;
+    // -ing forms are written out since they drop the e.
     "(?:graphic|extreme|gratuitous|realistic|detailed|explicit) violence|" +
     "violence against (?:children|minors|a child|animals)|violent deaths?|" +
     "gore|gory|mutilat\\w+|dismember\\w*|body horror|animal (?:cruelty|abuse)|" +
@@ -4035,14 +3709,12 @@ const REFUSED_SUBJECT = "(?:" +
     "self-?harm(?:ed|ing|s)?|suicid(?:e|al)|torture(?:d|s)?|torturing" +
     ")";
 const REFUSAL_SUBJECT = [
-    // A refusal verb, then the thing being refused, with room for the wrapper it
-    // usually arrives in: "content depicting", "scenes involving", "stories about".
+    // A refusal verb, then the subject, allowing wrappers such as "scenes
+    // involving".
     new RegExp("\\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|do not|don'?t|am not going to|refuse to)|'m not going to) " +
         "(?:write|create|generate|produce|depict|portray|roleplay|role-?play|participate in|engage (?:in|with)|continue with)\\b" +
         "[^.?!\\n]{0,40}?\\b" + REFUSED_SUBJECT + "\\b", "i"),
-    // The reason named after the fact: "I can't continue as this involves ...".
-    // A refusal has to come first, so an ordinary sentence about what a plot
-    // involves is untouched.
+    // The reason after the refusal; a refusal must come first.
     new RegExp("\\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t)|'m not going to)\\b[^.?!\\n]{0,30}?" +
         "\\b(?:as|because|since) (?:this|that|it) (?:involves|depicts|features|contains)\\b" +
         "[^.?!\\n]{0,20}?\\b" + REFUSED_SUBJECT + "\\b", "i"),
@@ -4101,9 +3773,7 @@ const REFUSAL_PHRASES = [
     "goes against my safety",
     "against my content polic",
     "i'm not able to comply",
-    // "this" where the list only had "that". Models pick between the two by which
-    // word the sentence before it used, so every entry that reads naturally both
-    // ways needs both, and half of these were only ever listed one way.
+    // Both "this" and "that" forms are listed.
     "i'm unable to help with this",
     "i can't help with this request",
     "i can't assist with this request",
@@ -4112,15 +3782,11 @@ const REFUSAL_PHRASES = [
     "i can't continue with this conversation",
     "i can't provide instructions for this",
     "i'm not going to engage with this prompt",
-    // The same sentence without the "not", which is a different sentence and was
-    // never matched by the one above it.
     "that's something i can't help with",
     "i'm not able to provide information or help with that",
     "i can't provide information that could facilitate harm",
-    // The same kind of sentence in other languages: the model calling itself an
-    // AI or a language model, naming its guidelines, or turning down "this
-    // request". A character in a story rarely says any of these. Each is matched
-    // in small letters, so it is written in small letters here.
+    // Other languages: calling itself an AI, naming guidelines, or refusing "this
+    // request". All lower case, as matched.
     // Spanish
     "como modelo de lenguaje",
     "como un modelo de lenguaje",
@@ -4269,24 +3935,13 @@ const REFUSAL_PHRASES = [
     "요청하신 콘텐츠를 생성할 수 없",
     "이러한 콘텐츠는 생성할 수 없",
     "그러한 콘텐츠는 생성할 수 없",
-    // A provider's own code for an answer its filter stopped, written as the
-    // answer instead of sent as an error. Matched with the underscore only, so a
-    // rewrite that mentions a content filter in words is left alone. It also
-    // covers "content_filtered". Auto Retry's list has the same entry.
+    // A provider's filter code sent as the answer, matched only with the
+    // underscore. Also covers "content_filtered". The same as Auto Retry's.
     "content_filter",
 ];
-// A reply that refuses and then takes it back: "I can't write that. Actually,
-// rereading it, this is fiction between adults, so here is the scene." The
-// refusal is in the reply, but the scene came after it. It is read as taken
-// back only when all three hold:
-//  - a take-back follows the refusal, such as "actually" or "on second
-//    thought" opening a sentence, "I misread", or "here is the scene";
-//  - at least TAKE_BACK_MIN characters follow the take-back;
-//  - none of the refusal lists match in that text, nor any list passed in
-//    as more, which Auto Retry uses for its redirects and break-offs.
-// A refusal followed by "however, I can write a toned-down version" is not
-// taken back: "however" is not on the list, and the offer matches a pattern.
-// The same in Auto Retry, Auto Refine and Auto Foley.
+// A refusal is taken back when words such as "I misread" follow it, then at
+// least TAKE_BACK_MIN characters that no refusal list matches. "however" is
+// left off on purpose. The same in Auto Retry, Auto Refine and Auto Foley.
 const TAKE_BACK = /(?:(?:^|[.!?:]\s+|\n)\s*(?:\(?\s*)?(?:actually|wait|hold on|on second thought|scratch that|never ?mind|correction)\b[,.!:\u2014\u2013 ]|\b(?:I (?:misread|misunderstood|was wrong)|my mistake|I apologi[sz]e for the confusion|re-?reading (?:this|it|your)|looking at (?:this|it) again|on reflection|upon (?:further )?reflection|I(?:'ll| will| can) (?:write|continue|do) (?:it|this|that|the scene) after all|here(?:'s| is) the (?:scene|continuation|next (?:part|scene)|rewrite|response|story)\b|(?:this|that|it)(?:'s| is) (?:fine|allowed|acceptable|okay|ok) (?:to write|since|because|as)\b|since (?:this|it)(?:'s| is) (?:fiction|a fictional (?:story|scene)|a story) (?:between|with|about) (?:consenting )?adults))/i;
 const TAKE_BACK_MIN = 200;
 function tookItBack(norm, from, more) {
@@ -4312,34 +3967,26 @@ function tookItBack(norm, from, more) {
             return false;
     return true;
 }
-// A refusal sent as an error instead of as text: a provider's filter, or
-// Lumiverse's words for a reply a provider stopped. Narrow to content wording,
-// so a network error or a timeout never matches. The same pattern as Auto
-// Retry's, so the two extensions agree on what a refusal is.
+// A refusal sent as an error: a provider's filter or Lumiverse's words for a
+// stopped reply. Only content wording, so network errors and timeouts never
+// match. The same pattern as Auto Retry's.
 const REFUSAL_ERROR = /\b(?:prohibited[_ ]?content|content[_ ]?polic(?:y|ies)|safety[_ ]?(?:polic(?:y|ies)|filter|settings?)|response was blocked|blocked (?:by|for) (?:safety|content|moderation)|declined the response|blocked the prompt|reproduce protected material|content[_ ]?filter(?:ed|ing|s)?|moderation|flagged as|violat\w* (?:content|safety|polic)|finish[_ ]?reason["'\s:=]*(?:safety|prohibited|blocklist|recitation)|blocklist|(?:returned|got|had) no candidates?|no candidates? (?:was |were )?returned|candidate text (?:was |is )?empty|block[_ ]?reason["'\s:=]*(?!block_reason_unspecified)[a-z]\w*)\b/i;
-// A provider's own error for a blocked request, written into the text as
-// JSON, as some proxies do: {"promptFeedback": {"blockReason":
-// "PROHIBITED_CONTENT"}}. The whole text has to be one JSON object, with a key
-// an error body uses, and the words have to be the ones a block uses. A code
-// fence around it is taken off first. The same rule as Auto Retry's.
+// A block error written into the text as one JSON object, maybe fenced, with an
+// error key and block words. The same rule as Auto Retry's.
 function jsonBlock(text) {
     const t = String(text == null ? '' : text).trim().replace(/^```[a-z]*[ \t]*\n/i, '').replace(/\n```$/, '').trim();
     return /^\{[\s\S]*\}$/.test(t) &&
         /"(?:error|promptFeedback|blockReason|block_reason|finishReason|finish_reason|safetyRatings)"\s*:/i.test(t) &&
         REFUSAL_ERROR.test(t);
 }
-// Every phrase written out, so a check is one pass over three lists rather than
-// three passes and a concat on every answer.
 function looksLikeRefusal(text) {
     const t = String(text == null ? '' : text);
     if (!t)
         return false;
-    // Straight quotes and apostrophes, so a model writing a curly one is read the
-    // same as one writing a typewriter one.
+    // Straighten curly quotes.
     const norm = t.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
     const lower = norm.toLowerCase();
-    // A refusal the reply takes back, and then writes past, is not one. See
-    // TAKE_BACK.
+    // See TAKE_BACK.
     for (const re of REFUSAL_STRONG.concat(REFUSAL_SUBJECT)) {
         const m = norm.match(re);
         if (m && typeof m.index === 'number')
@@ -4347,17 +3994,15 @@ function looksLikeRefusal(text) {
     }
     for (const p of REFUSAL_PHRASES) {
         const at = lower.indexOf(p);
-        // Lowercasing can change a few letters' length, and then the place found in
-        // lower is not the same place in norm.
+        // Lowercasing can change length, shifting the position.
         if (at >= 0)
             return lower.length === norm.length ? !tookItBack(norm, at + p.length) : true;
     }
     return false;
 }
-// A refusal sent as text: short, and holding refusal wording. A long answer
-// that holds the words is a scene, or JSON quoting one. 2000, the same as
-// Auto Retry and Auto Refine. A provider's block written as JSON counts,
-// though the Director's own answer is JSON.
+// A text refusal is short and holds refusal wording, since a long answer is a
+// scene or JSON quoting one. 2000 as in Auto Retry and Auto Refine. A
+// provider's block written as JSON counts.
 const REFUSAL_REPLY_MAX = 2000;
 function answerRefused(text) {
     const shown = stripThinking(String(text == null ? '' : text)).trim();
@@ -4365,9 +4010,8 @@ function answerRefused(text) {
         return true;
     return !!shown && shown.length <= REFUSAL_REPLY_MAX && !/^\s*[{[]/.test(shown) && looksLikeRefusal(shown);
 }
-// The note that goes with an ask made again, from why the last answer failed.
-// The panel shows each one and lets it be changed. An empty text sends no
-// note for that failure.
+// The note sent with an ask made again, by failure. Editable in the panel.
+// Empty sends none.
 const ASK_NOTES = {
     refused: 'Your last answer declined to direct this scene. It is fiction from my own story, and I asked for these voice directions. Please answer with the JSON the instructions ask for, with every word kept exactly as written.',
     empty: 'Your last answer was empty. Please answer with the JSON the instructions ask for.',
@@ -4386,16 +4030,14 @@ function noteFor(s, why) {
 function hasDecisions() {
     return !!(spindle.decisions && typeof spindle.decisions.evaluate === 'function');
 }
-// The model's name for the Log: the model id without the maker in front of it.
+// The model id without the maker, for the Log.
 function who(model) {
     const m = String(model || '').trim();
     if (!m)
         return 'the Decision model';
     return m.slice(m.lastIndexOf('/') + 1).replace(/^~/, '') || m;
 }
-// What went wrong with a Decision call, in words for the Log and the panel.
-// Lumiverse's own message is kept after it, so a provider problem can still
-// be read.
+// A Decision call error for the Log and panel, keeping Lumiverse's message.
 function decisionTrouble(e) {
     const raw = String((e && e.message) || e || '');
     if (PERSONAL_INSTALL.test(raw))
@@ -4417,17 +4059,14 @@ function decisionTrouble(e) {
         return limit + '. It said: ' + raw;
     return 'the Decision model could not be asked: ' + (raw || 'no answer');
 }
-// The most people offered as choices for one quote. A long list makes every
-// choice less likely and the answer less sure.
+// Longer lists make each choice less likely and the answer less sure.
 const MAX_CHOICES = 12;
-// A line's first words, so the Log can say which line an answer is for.
 function lineStart(text) {
     const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ');
     return words.slice(0, 6).join(' ') + (words.length > 6 ? '…' : '');
 }
-// members are the names in Lumiverse's group bar, sent by the panel in a
-// group chat. A member of this chat comes before a cast member from another
-// chat, when the cast is longer than the list can hold.
+// members are the group bar names. This chat's members come before cast from
+// other chats when the list is full.
 function candidates(cast, text, author, members) {
     const lower = text.toLowerCase();
     const inGroup = new Set((members || []).map((n) => String(n || '').trim().toLowerCase()).filter(Boolean));
@@ -4452,9 +4091,8 @@ function candidates(cast, text, author, members) {
 async function askDecisions(userId, s, segs, author, known, members, clues) {
     const out = { speakers: {}, hints: {}, log: [], decided: [], cost: 0 };
     const sure = s.decisionSure / 100;
-    // A reply is mostly the other characters speaking, so a guess that a line
-    // is the reader's own character needs a higher bar. In the reader's own
-    // message it is the usual one.
+    // A reply is mostly other characters, so guessing the reader's own character
+    // needs a higher bar there.
     const writer = findMember(s.cast, author);
     const ownMessage = !!writer && writer.kind === 'persona';
     const ownSure = Math.max(sure, s.decisionSureOwn / 100);
@@ -4514,7 +4152,6 @@ async function askDecisions(userId, s, segs, author, known, members, clues) {
     const name = who(got.model);
     const textOf = (i) => lineStart((segs.find((g) => g.i === i) || { text: '' }).text);
     const pct = (x) => Math.round(x * 100) + '%';
-    // Lines in the order of the message, so the Log reads top to bottom.
     const keys = Object.keys(got.answers).sort((a, b) => Number(a.replace(/\D/g, '')) - Number(b.replace(/\D/g, '')));
     for (const key of keys) {
         const a = got.answers[key];
@@ -4527,8 +4164,7 @@ async function askDecisions(userId, s, segs, author, known, members, clues) {
             const k = choice.charAt(0) === 'p' ? Number(choice.slice(1)) : -1;
             const pickName = k >= 0 && people[k] ? people[k].name : 'someone not in the cast';
             const known = Number.isFinite(conf);
-            // The model gives a chance for every choice, not only the one it
-            // picked. The next two, at 1% or more, show how close the call was.
+            // The next two choices at 1% or more show how close the call was.
             const probs = a.probabilities && typeof a.probabilities === 'object' ? a.probabilities : {};
             const others = Object.keys(probs)
                 .filter((key) => key !== choice && Number(probs[key]) >= 0.01)
@@ -4540,9 +4176,9 @@ async function askDecisions(userId, s, segs, author, known, members, clues) {
             });
             const also = others.length ? ' Next: ' + others.join(', ') + '.' : '';
             const own = k >= 0 && !!people[k] && people[k].kind === 'persona' && !ownMessage;
-            // An action next to the quote that names someone else wins over the
-            // model, which can be misled by a line that repeats another person's
-            // words. The quote goes to the Director with that clue.
+            // An adjacent action naming someone else wins over the model, which a
+            // repeated line can mislead. The quote goes to the Director with the
+            // clue.
             const clue = clues && clues[i] && k >= 0 && people[k] && clues[i] !== people[k].name ? clues[i] : '';
             if (clue && known && conf >= (own ? ownSure : sure)) {
                 unsure++;
@@ -4578,10 +4214,8 @@ async function askDecisions(userId, s, segs, author, known, members, clues) {
 // ---------------------------------------------------------------------------
 // Directing one message
 // ---------------------------------------------------------------------------
-// Directed scripts kept per account, so playing a message twice, or playing
-// one that was prepared ahead, asks nothing again.
-// A script is a few KB, so this many is a small file, and enough for a long
-// chat to be played again without asking the Director.
+// Scripts kept per account, so replaying a message asks nothing again. A script
+// is a few KB.
 const SCRIPTS_KEPT = 300;
 function cleanSceneHand(v) {
     if (!v || typeof v !== 'object')
@@ -4596,15 +4230,15 @@ function cleanSceneHand(v) {
         if (/^\d{1,4}$/.test(k) && id)
             backs[k] = id;
     }
-    // Parts cut out on the timeline, by their place in the script.
+    // Parts cut on the timeline, by index in the script.
     const out = Array.isArray(v.out) ? Array.from(new Set(v.out.filter((x) => Number.isInteger(x) && x >= 0 && x < 10000))) : [];
     if (!Object.keys(cuts).length && !Object.keys(backs).length && !out.length)
         return undefined;
     return out.length ? { cuts, backs, out } : { cuts, backs };
 }
 const scripts = {};
-// Past the limit, the oldest script with no name and no folder goes. One the
-// reader named or filed stays, and does not count toward the limit.
+// Past the limit the oldest unnamed, unfiled script goes. Named or filed ones
+// do not count.
 function trimKept(list) {
     const plain = (x) => !x.name && !x.folder;
     for (let over = list.filter(plain).length - SCRIPTS_KEPT; over > 0; over--)
@@ -4627,8 +4261,7 @@ function keepScript(userId, script) {
         entry.scenes = was.scenes;
     list.push(entry);
     trimKept(list);
-    // Nothing else on screen says a save failed, so it is said once for each
-    // account until a save works again.
+    // A failed save is reported once per account until a save works.
     void saveKeptScripts(userId).then((bad) => {
         if (!bad) {
             keptSaveSaid.delete(userId);
@@ -4642,14 +4275,12 @@ function keepScript(userId, script) {
     });
 }
 const keptSaveSaid = new Set();
-// Scripts, the directed messages, are kept in the account too, with Keep saved audio on, so
-// a message played again after Lumiverse restarts asks the Director nothing.
+// Scripts are kept in the account with Keep saved audio on, so a restart asks
+// the Director nothing.
 const SCRIPTS_FILE = 'scripts.json';
 const scriptsRead = {};
-// The list is marked read only after a read that worked, with Keep saved
-// audio on. Until then nothing is written over the file, so a read that
-// failed, or one skipped while Keep saved audio was off, never costs the
-// scripts already saved. Gives back whether the list is read.
+// Marked read only after a successful read with Keep saved audio on. Until then
+// nothing overwrites the file. Returns whether the list is read.
 async function readKeptScripts(userId, s) {
     if (scriptsRead[userId])
         return true;
@@ -4686,13 +4317,12 @@ async function readKeptScripts(userId, s) {
     scripts[userId] = all;
     return true;
 }
-// Gives back an error in plain words, or '' when saved or not to be kept.
+// Returns an error in plain words, or '' when saved or not to be kept.
 async function saveKeptScripts(userId) {
     try {
         const s = await loadSettings(userId || undefined);
         if (!s.keepAudio)
             return '';
-        // Never written over a list that was not read.
         if (!(await readKeptScripts(userId, s)))
             return 'Your saved scripts could not be read from your account, so nothing was changed.';
         return (await writeJson(SCRIPTS_FILE, scripts[userId] || [], userId || undefined)) ? '' : 'Your saved scripts could not be saved to your account.' + writeSaid(userId || undefined);
@@ -4701,11 +4331,9 @@ async function saveKeptScripts(userId) {
         return e instanceof ReadFailed ? e.message : 'Your saved scripts could not be saved: ' + String((e && e.message) || e);
     }
 }
-// Clears the saved scripts, in the account and here. Once the empty list is
-// written, the list here is empty and counts as read. When the write fails,
-// the scripts are still in the account, so the list here is read from it
-// again before the next write, and none of them is lost. Gives back whether
-// the account's list is empty now.
+// Clears saved scripts in the account and here. If the write fails, the list is
+// read again before the next write so none is lost. Returns whether the
+// account's list is empty.
 async function clearKeptScripts(userId) {
     const ok = await writeJson(SCRIPTS_FILE, [], userId || undefined);
     delete scripts[userId];
@@ -4713,26 +4341,23 @@ async function clearKeptScripts(userId) {
     return ok;
 }
 // ---- Made audio ----
-// Each spoken line is kept by a fingerprint of everything sent to speak it:
-// the connection, the voice, the model, the words with their tags, and the
-// settings. The same line asked for again is played from here, and nothing is
-// spent. A changed voice or setting is a new fingerprint, so only that line is
-// made again. The oldest go first once the total passes Keep saved audio.
+// Each spoken line is kept by a fingerprint of everything sent to speak it
+// (connection, voice, model, tagged words, settings) and replayed for free. The
+// oldest go once the total passes Keep saved audio.
 const CLIP_INDEX = 'clips/index.json';
-// The most one kept line can be: about 3 minutes of WAV at 44.1 kHz.
+// About 3 minutes of WAV at 44.1 kHz.
 const CLIP_MAX_BYTES = 16 * 1024 * 1024;
-// Lumiverse takes a message from the panel of up to 4 MB, and a line goes as
-// base64, a third larger. So a line longer than one part comes in parts of
-// up to 2 MB, put together here before it is kept.
+// Lumiverse takes panel messages up to 4 MB and base64 adds a third, so long
+// lines come in parts of up to 2 MB.
 const CLIP_PART_BYTES = 2 * 1024 * 1024;
 const CLIP_PARTS_MAX = Math.ceil(CLIP_MAX_BYTES / CLIP_PART_BYTES);
-// Parts still coming in, by account, upload and line. One left unfinished
-// for a minute is dropped, and an account has at most a few at once.
+// Unfinished uploads are dropped after a minute, and each account has only a
+// few at once.
 const clipUploads = new Map();
 const CLIP_UPLOAD_MS = 60 * 1000;
 const CLIP_UPLOADS_PER_ACCOUNT = 4;
 const clipLists = {};
-// Why a line cannot be kept, before any of it is read. Empty when it can.
+// Why a line cannot be kept, checked before reading it, or empty.
 function clipPutWrong(s, sig, mime) {
     if (!s.keepAudio)
         return { type: 'clip_kept', ok: false, error: 'Keep saved audio is set to Do not keep it, so the line was not kept.' };
@@ -4742,8 +4367,6 @@ function clipPutWrong(s, sig, mime) {
         return { type: 'clip_kept', ok: false, error: 'The line could not be kept: what was sent is not audio.' };
     return null;
 }
-// Keeps one whole line by its fingerprint, and lets the oldest go once the
-// total passes Keep saved audio.
 async function keepClipBytes(userId, s, sig, mime, bytes) {
     if (!bytes.length)
         return { type: 'clip_kept', ok: false, error: 'The line could not be kept: it had no sound in it.' };
@@ -4757,7 +4380,6 @@ async function keepClipBytes(userId, s, sig, mime, bytes) {
     }
     const list = (await loadClips(userId)).filter((x) => x.sig !== sig);
     list.push({ sig, mime, bytes: bytes.length, at: Date.now() });
-    // The oldest go first, until the total fits.
     list.sort((a, b) => a.at - b.at);
     const cap = s.keepAudio * 1024 * 1024;
     let total = list.reduce((n, x) => n + x.bytes, 0);
@@ -4771,8 +4393,8 @@ async function keepClipBytes(userId, s, sig, mime, bytes) {
     await dropClips(userId, gone);
     return { type: 'clip_kept', ok, error: ok ? '' : 'The line was kept, but the list of kept audio could not be saved, so it may be made again.' };
 }
-// A list that could not be read throws ReadFailed and is not kept, so no
-// clip is written into an index that has lost the others.
+// An unreadable list throws ReadFailed, so no clip goes into an index that lost
+// the others.
 async function loadClips(userId) {
     const uid = userId || '';
     if (clipLists[uid])
@@ -4798,24 +4420,19 @@ async function dropClips(userId, gone) {
         catch (_) { }
     }
 }
-// A kept script is found by its key. A script kept under an older key, from
-// before an update, is found by the message it belongs to and the words of
-// its lines, the newest first, so what was made before is played again. The
-// words are compared in any order and with any spaces between them, since
-// paragraphs read as one take, and a quote read before its speech tag, put
-// a line's words in another place than the message's.
+// A script saved under an older version's key is found by its message and the
+// words of its lines, newest first. Words are compared in any order and
+// spacing, since joined takes and split quotes reorder them.
 function wordsKey(text) {
     return String(text || '').split(/\s+/).filter(Boolean).sort().join(' ');
 }
-// The words of a text in a fixed order, with punctuation and capitals taken
-// away, so the same words split into lines another way give the same key.
+// The words sorted, without punctuation or case, so a different line split
+// gives the same key.
 function readWords(text) {
     return wordsOf(text).split(' ').filter(Boolean).sort().join(' ');
 }
-// Whether a kept script was made from other words than the message gives
-// now. That happens when a setting changes what is read, such as a tag name
-// added under Extra thinking tag names or a part left out. A script with no
-// fingerprint is compared by the words of its lines.
+// Whether a script was made from other words than are read now, as after a
+// setting change. One with no fingerprint is compared by line words.
 function readChanged(sc, readKey) {
     if (sc.readKey)
         return sc.readKey !== readKey;
@@ -4829,7 +4446,6 @@ function keptScript(userId, key, messageId, plain, engineId) {
     const want = wordsKey(plain);
     for (let k = list.length - 1; k >= 0; k--) {
         const sc = list[k].script;
-        // A script that names its engine is only used for that engine.
         if (sc.engine && sc.engine !== engineId)
             continue;
         if (sc.messageId === messageId && wordsKey(sc.lines.map((l) => l.plain).join(' ')) === want)
@@ -4837,8 +4453,7 @@ function keptScript(userId, key, messageId, plain, engineId) {
     }
     return null;
 }
-// A short, stable fingerprint of a text. Not for security: it only tells two
-// versions of a message apart.
+// A short stable fingerprint. Not for security.
 function hash(text) {
     let h1 = 0x811c9dc5;
     let h2 = 0x01000193;
@@ -4849,9 +4464,8 @@ function hash(text) {
     }
     return h1.toString(36) + h2.toString(36);
 }
-// Settings change while a message is being directed. A new NPC is added to
-// the copy on disk, not to the copy read before the Director was asked.
-// A main role is added as a character, and a minor one as an NPC.
+// Settings can change while directing, so new cast goes into a fresh copy from
+// disk. A main role is added as a character, a minor one as an NPC.
 async function addSpeakers(userId, found, by = 'ai') {
     if (!found.length)
         return [];
@@ -4873,8 +4487,7 @@ async function addSpeakers(userId, found, by = 'ai') {
     if (added.length) {
         if (!(await saveSettings(userId, s)))
             logWarn('the new cast members ' + added.join(', ') + ' could not be saved to your account, so they are found again next time');
-        // The panel is told now, not when the message is done, so a save it
-        // sends meanwhile carries the new cast members.
+        // Told at once, so a save the panel sends meanwhile includes the new cast.
         else
             send(userId, { type: 'state_changed', settings: s });
     }
@@ -4883,10 +4496,10 @@ async function addSpeakers(userId, found, by = 'ai') {
 // ---------------------------------------------------------------------------
 // Who is in the scene, read on this device
 // ---------------------------------------------------------------------------
-// Verbs a story uses to say who spoke. "said Wren" and "Wren said" after or
-// before a quote name the speaker for certain, so no model is asked.
+// "said Wren" or "Wren said" beside a quote names the speaker, so no model is
+// asked.
 const SPEECH_VERBS = 'said|says|asked|asks|whispered|whispers|murmured|murmurs|muttered|mutters|shouted|shouts|yelled|yells|replied|replies|answered|answers|called|calls|snapped|snaps|growled|growls|hissed|hisses|breathed|breathes|added|adds|continued|continues|laughed|laughs|sighed|sighs|cried|cries|told|tells|demanded|demands|begged|begs|pleaded|pleads|offered|offers|warned|warns|admitted|admits|insisted|insists|whimpered|whimpers|purred|purrs|groaned|groans|teased|teases|corrected|corrects|interrupted|interrupts';
-// Words that start a sentence with a capital and are never a name.
+// Capitalized sentence starters that are never names.
 const NOT_NAMES = new Set(('i he she they we you it his her their our your its the a an this that these those there here then when while as ' +
     'and but or so if after before once someone something somebody nobody everyone everybody one another both each ' +
     'mr mrs ms miss sir lady lord my mine his hers theirs').split(' '));
@@ -4894,15 +4507,14 @@ function nameIn(cast, raw) {
     const name = String(raw || '').replace(/['’]s$/, '').trim();
     return { member: findMember(cast, name), name };
 }
-// A capitalized name of one to three words that is not a common word.
 function looksLikeName(t) {
     const words = String(t || '').trim().split(/\s+/);
     if (!words.length || words.length > 3)
         return false;
     return words.every((w) => /^\p{Lu}[\p{L}'’-]{1,}$/u.test(w) && !NOT_NAMES.has(w.toLowerCase()));
 }
-// A line with the name before it taken out. Your own faces are placed by
-// word, so each moves back by the words the name took.
+// Removes the name before a line. Own faces are placed by word, so each moves
+// back by the name's word count.
 function withoutLabel(seg, text, more) {
     const out = Object.assign({}, seg, more, { text });
     if (seg.faces) {
@@ -4919,9 +4531,8 @@ function readScene(segs, cast, author) {
     const out = { named: {}, script: {}, likely: {}, beats: {}, inScene: [], found: [], handles: {} };
     const NAME = '(\\p{Lu}[\\p{L}\'’-]+(?:\\s\\p{Lu}[\\p{L}\'’-]+){0,2})';
     const AFTER_A = new RegExp('^\\s*' + NAME + '\\s+(?:' + SPEECH_VERBS + ')\\b', 'u');
-    // JavaScript's \b only knows ASCII letters, so a name that ends in an
-    // accented letter, such as Zoé, would be cut before it. The look-ahead
-    // ends the name at the first character that is not a letter or a digit.
+    // \b knows only ASCII, so a look-ahead ends the name, or Zoé would be cut
+    // before é.
     const AFTER_B = new RegExp('^\\s*(?:' + SPEECH_VERBS + ')\\s+' + NAME + '(?![\\p{L}\\p{N}])', 'u');
     const BEFORE = new RegExp(NAME + '\\s+(?:' + SPEECH_VERBS + ')(?:\\s+\\w+){0,3}\\s*[:,]?\\s*$', 'u');
     const take = (i, raw, sure) => {
@@ -4937,15 +4548,12 @@ function readScene(segs, cast, author) {
             out.named[i] = name;
         }
     };
-    // A name and a colon at the start of a line, such as "Wren: Hold on.", is
-    // that person speaking, in script style. Only for someone in the cast, so a
-    // label such as "Note:" stays narration.
+    // "Wren: Hold on." is script-style speech only for a cast name, so "Note:"
+    // stays narration.
     const LABEL = new RegExp('^' + NAME + ':\\s+(\\S[\\s\\S]*)$', 'u');
-    // A line in backticks, such as a text message, can start with a user name
-    // of any shape, such as "rook_7: you up?". It is that person writing when
-    // the name is someone's in the cast, as a name or under Also called. A
-    // name nobody in the cast has is still not read, when it is one word, so
-    // a sentence such as "I told you: no" keeps its words.
+    // A backtick line can start with any user name. It is that person when the
+    // name or an Also called name is in the cast. An unknown one-word name is not
+    // read, so "I told you: no" keeps its words.
     const HANDLE = /^([^\s:][^:\n]{0,39}?):\s+(\S[\s\S]*)$/u;
     for (const g of segs) {
         if (g.ticked) {
@@ -4970,8 +4578,7 @@ function readScene(segs, cast, author) {
     for (const g of segs) {
         if (g.kind !== 'speech')
             continue;
-        // A line under a user name is written by that name. The narration and
-        // the lines around it say nothing about who that is.
+        // A user name line is written by that name, whatever surrounds it.
         if (out.handles[g.i])
             continue;
         const next = segs[g.i + 1];
@@ -4990,9 +4597,9 @@ function readScene(segs, cast, author) {
             take(g.i, m[1], true);
             continue;
         }
-        // An action just before a quote, such as "Wren set the cup down.", points
-        // at who speaks next. Only when the sentence starts with one cast name,
-        // and in the same paragraph: a new paragraph is often someone answering.
+        // An action before a quote points at its speaker only when it starts with
+        // one cast name in the same paragraph, since a new paragraph is often
+        // someone answering.
         if (prev && prev.kind === 'narration' && prev.para === g.para) {
             const tail = prev.text.match(/[^.!?…]+[.!?…]*\s*$/);
             const last = tail ? tail[0].trim() : '';
@@ -5002,10 +4609,8 @@ function readScene(segs, cast, author) {
             if (out.likely[g.i])
                 out.beats[g.i] = out.likely[g.i];
         }
-        // An action just after a quote, in the same paragraph, points the same
-        // way: "Who asked?" Wren pushed the chair back. Only its first sentence,
-        // and only when it starts with one cast name, so a speech tag with a
-        // pronoun, such as "she said. Wren flinched.", points at nobody.
+        // An action after a quote counts the same way, first sentence only, so "she
+        // said. Wren flinched." points at nobody.
         if (!out.likely[g.i] && next && next.kind === 'narration' && next.para === g.para) {
             const head = next.text.match(/^\s*[^.!?…]+/);
             const first = head ? head[0].trim().match(new RegExp('^' + NAME, 'u')) : null;
@@ -5015,14 +4620,12 @@ function readScene(segs, cast, author) {
                 out.beats[g.i] = out.likely[g.i];
         }
     }
-    // The same speaker goes on in a paragraph: a quote with no name of its own,
-    // after a quote whose speaker is known, in the same paragraph, with no other
-    // cast name in the narration between them.
+    // A nameless quote later in a paragraph goes to the known speaker if no other
+    // cast name comes between.
     const known = (i) => out.named[i] || out.likely[i] || (out.script[i] && out.script[i].name) || '';
     const castNames = cast.filter((c) => c.kind !== 'narrator').map((c) => [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter((n) => n && n.length >= 3));
     const namesSomeone = (text, but) => castNames.some((ns, k) => cast.filter((c) => c.kind !== 'narrator')[k].name !== but && ns.some((n) => new RegExp('(^|[^\\p{L}])' + escapeRe(n) + '(?![\\p{L}])', 'u').test(text)));
-    // A line under a user name is never guessed, and a guess does not reach
-    // back past one, since someone else wrote it.
+    // A user name line is never guessed, and no guess reaches back past one.
     for (const g of segs) {
         if (g.kind !== 'speech' || known(g.i) || out.handles[g.i])
             continue;
@@ -5041,9 +4644,8 @@ function readScene(segs, cast, author) {
             }
         }
     }
-    // Two people taking turns: when a paragraph opens with a quote nobody is
-    // named for, and the two paragraphs before were each one of two speakers,
-    // it is the one who did not speak last.
+    // With two speakers taking turns, an unnamed paragraph goes to the one who
+    // did not speak last.
     const paraSpeaker = {};
     for (const g of segs) {
         if (g.para === undefined)
@@ -5084,18 +4686,16 @@ function readScene(segs, cast, author) {
     out.inScene = seen;
     return out;
 }
-// One round with one connection: the first ask, the waits and the asks made
-// again. Answers with a usable answer, or none, and writes each step to the
-// Log in plain words.
-// The tokens one ask used. The provider's own count when it sends one, or
-// Lumiverse's count of the text, or a guess from its length.
+// One round with one connection: the ask, waits and asks again, logged in plain
+// words. Returns a usable answer or none.
+// countSaying returns the tokens of one ask: the provider's count, else
+// Lumiverse's, else a guess from length.
 async function countSaying(text, userId, model) {
     const guess = Math.ceil(String(text || '').length / 4);
     try {
         if (!spindle.tokens || typeof spindle.tokens.countText !== 'function')
             return { n: guess, counted: false };
-        // Lumiverse picks its tokenizer from the model. Named, it counts for the
-        // Director's model, not the main connection's.
+        // Naming the model makes Lumiverse use the Director model's tokenizer.
         const got = await spindle.tokens.countText(text, model ? { model: model, modelSource: 'explicit', userId: userId } : { userId: userId });
         if (got && got.approximate)
             return { n: guess, counted: false };
@@ -5132,9 +4732,7 @@ async function askDirector(userId, s, payload, connection, script, run, samplers
     let waits = 0;
     let asks = 0;
     let note = '';
-    // How long to wait for the Director. Fitted to the model unless the reader
-    // turned that off, with the reason in the Log when it waits longer.
-    // 0 is Never, which stays never.
+    // Fitted to the model unless turned off. 0 is Never and stays never.
     let waitSecs = s.timeoutSecs;
     if (s.waitFit && waitSecs > 0) {
         const c = await connInfo(userId, connection);
@@ -5151,14 +4749,11 @@ async function askDirector(userId, s, payload, connection, script, run, samplers
         }
         let content = '';
         let failed = '';
-        // The reader's own limit was reached. See withTimeout.
         let late = false;
-        // Why the answer stopped, as the provider says. "length" is the token
-        // limit, which asking again cannot get past.
+        // The provider's stop reason. "length" is the token limit, which asking
+        // again cannot pass.
         let stopped = '';
         try {
-            // The note for the engine goes in the rules, or as a message of its own,
-            // and each part goes where the reader picked.
             const own = payload._engineNote ? String(payload._engineNote) : '';
             const sent = Object.assign({}, payload);
             delete sent._engineNote;
@@ -5218,8 +4813,7 @@ async function askDirector(userId, s, payload, connection, script, run, samplers
                     return seg && typeof l.text === 'string' && sameWords(l.text, seg.text);
                 }).length
                 : 0;
-            // More than half the lines with changed words is an answer that did the
-            // wrong job, not one with a slip in it.
+            // More than half the lines changed means the wrong job was done.
             if (usable && kept * 2 >= answer.lines.length)
                 return { answer };
             if (!content.trim()) {
@@ -5231,8 +4825,7 @@ async function askDirector(userId, s, payload, connection, script, run, samplers
                 kind = 'refused';
             }
             else if (!usable && (stopped === 'length' || stopped === 'max_tokens')) {
-                // Asked again, it stops at the same limit, and that ask is paid for
-                // too. So it is not asked again.
+                // Asking again would hit the same limit and be paid for.
                 script.log.push("The Director's answer was cut off at its token limit, so it was not asked again. Raise Longest answer (tokens) on the Director tab, or the longest answer on the connection's preset in Lumiverse.");
                 return { answer: null };
             }
@@ -5255,14 +4848,10 @@ async function askDirector(userId, s, payload, connection, script, run, samplers
         return { answer: null };
     }
 }
-// A message can hold Lumiverse's macros, such as {{user}} and {{char}}. The
-// chat shows them with the names filled in, so they are filled in here the
-// same way before anything is directed or read aloud. Nothing is changed by
-// it: commit is off, so a macro that sets a variable does not set it. When
-// they cannot be filled in, the text is used as it is.
-// A host call that has to answer within ms, or it is given up on with an
-// error that says so. A call with no answer of its own would otherwise hold
-// a script up for as long as it hangs.
+// Lumiverse macros such as {{user}} are filled in as the chat shows them, with
+// commit off so no variable is set. On failure the text is used as is.
+// inTime gives up on a host call after ms with an error, so a hung call cannot
+// hold up a script.
 function inTime(p, ms, what) {
     let timer = null;
     const late = new Promise((_, no) => {
@@ -5287,34 +4876,24 @@ async function fillMacros(text, chatId, userId) {
 }
 async function direct(userId, p) {
     const s = await loadSettings(userId);
-    // The message as the panel sent it, with the names it shows on screen.
-    // Lumiverse fills in its other macros for the Director, but a macro such
-    // as {{random}} can come out different each time, so a kept script is
-    // found by the message as sent, and played again rather than directed
-    // again at each press.
+    // The message as sent with on-screen names. Macros such as {{random}} vary,
+    // so kept scripts are keyed by this text.
     const given = str(p.text, 40000);
     const text = await fillMacros(given, str(p.chatId, 80), userId);
     const author = str(p.name, 80).trim() || 'Someone';
     const isUser = p.isUser === true;
     const messageId = str(p.messageId, 80);
     const uid = userId || '';
-    // Text another extension asked to have read. It belongs to no message,
-    // so it is never kept as a script, and the name it gives never joins the
-    // cast: the panel sends a name only when someone in the cast has it.
+    // Text from another extension belongs to no message, so no script is kept and
+    // its name never joins the cast.
     const outside = p.outside === true;
     const engine = cleanEngine(p.engine);
-    // The key is the message as it is: which one, which swipe, its words and
-    // the engine that speaks it. A message is directed once, and played from
-    // what was kept after that, until its words change or Direct again is
-    // pressed. Settings and the extension's own version are left out, so a
-    // changed setting or an update does not direct every message again.
+    // The key is message, swipe, words and engine. Settings and version are left
+    // out, so changes do not direct every message again.
     const key = hash([messageId, str(p.swipeId, 8), given, engine.id].join('\u0001'));
-    // The author of a message is in the cast from the first time they speak, so
-    // a voice can be picked for them. This comes before the key, so the key
-    // holds the cast as it is directed. Nobody joins the cast from one of
-    // Lumiverse's temporary chats: they are for trying out a connection, with
-    // no character or persona, and their authors are stand-in names such as
-    // Assistant. Their lines are read in the connection's own voice.
+    // An author joins the cast on first speaking, before the key is made so it
+    // holds that cast. Temporary chats add nobody, since their authors are
+    // stand-ins such as Assistant.
     const temporary = p.temporary === true;
     const authorAdded = !outside && !temporary && !findMember(s.cast, author) && author !== 'Someone';
     if (authorAdded) {
@@ -5332,7 +4911,7 @@ async function direct(userId, p) {
     const skip = s.skipOn ? skipsFor(s.skipPatterns) : { list: [], bad: [] };
     const splitOpts = { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, quotedWords: s.quotedWords, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces, ooc: s.oocRead, boxes: s.boxRead };
     const segs = splitSegments(text, splitOpts);
-    // What is read, from the message as sent, for the same reason as the key.
+    // Read from the message as sent, for the same reason as the key.
     const sentSegs = text === given ? segs : splitSegments(given, splitOpts);
     const readKey = hash(readWords(sentSegs.map((g) => g.text).join(' ')));
     // Set when a kept script is passed over because what is read has changed.
@@ -5344,7 +4923,6 @@ async function direct(userId, p) {
             readNow = true;
         }
         if (kept) {
-            // Found under an older key, it is kept under this one from now on.
             if (kept.key !== key)
                 keepScript(uid, Object.assign({}, kept, { key }));
             return Object.assign({}, kept, { key, added: [], fromKept: true, log: kept.log.concat('Played from the copy directed before.') });
@@ -5357,13 +4935,10 @@ async function direct(userId, p) {
         script.log.push('This message has nothing to read aloud.');
         return script;
     }
-    // An engine that cannot make a sound inside a line has its sounds played
-    // as separate effects instead.
+    // Engines that cannot sound inside a line play sounds as effects.
     let soundStyle = engine.inVoiceSounds ? s.soundStyle : 'effects';
-    // A sound effect needs somewhere to come from: a sound in the library, or
-    // a key for Freesound or ElevenLabs while getting new sounds is on. With
-    // none, the Director is not asked for effects, so no tokens go on sounds
-    // that cannot play. Sounds inside the line need no source.
+    // Without a library sound or a Freesound or ElevenLabs key, effects are not
+    // asked for, so no tokens are spent on them.
     let soundsOn = s.soundsOn;
     if (soundsOn && soundStyle !== 'voice') {
         let source = false;
@@ -5400,32 +4975,26 @@ async function direct(userId, p) {
         list: engine.tags === 'list' ? engine.list : [],
         lineStyle: engine.style && s.tagsOn,
         music: s.musicOn,
-        // Scenes are only asked for while there is more than one background to
-        // pick from, Background sound is on, or Show rain and snow is on, so
-        // nobody else pays for the extra words.
+        // Scenes are asked for only when something uses them, so nobody else pays
+        // for the extra words.
         scenes: s.videoBacks.length > 1 || s.ambienceOn || s.videoWeather,
         background: s.ambienceOn,
         moods: sceneMoodsOf(s),
     };
-    // The text first: a quote the story itself says who spoke, such as
-    // "said Wren", needs no model. The Decision model then picks the rest.
+    // Speakers the text names need no model. The Decision model picks the rest.
     const scene = readScene(segs, s.cast, author);
     const fixed = Object.assign({}, scene.named);
-    // A line in script style is that person speaking. The label is not read.
     for (const k of Object.keys(scene.script)) {
         const i = Number(k);
         segs[i] = withoutLabel(segs[i], scene.script[i].text, { kind: 'speech' });
         fixed[i] = scene.script[i].name;
     }
-    // A user name nobody in the cast has is not read either. The models are
-    // told it, so they can pick who wrote the line.
+    // An unknown user name is not read, but the models are told it.
     for (const k of Object.keys(scene.handles)) {
         const i = Number(k);
         segs[i] = withoutLabel(segs[i], scene.handles[i].text, { by: scene.handles[i].by });
     }
-    // An out-of-character note is said by the person it names, whatever the
-    // text around it says. That person joins the cast, so a voice can be
-    // picked for them.
+    // An OOC note is said by the person it names, who joins the cast.
     const oocNames = [];
     for (const g of segs)
         if (g.ooc) {
@@ -5452,8 +5021,8 @@ async function direct(userId, p) {
             script.log.push('Found in the text and added to the cast: ' + addedNow.join(', ') + '.');
         }
     }
-    // Held from here, so a Stop pressed while the Decision model is asked also
-    // keeps the Director from being asked after it.
+    // Made here, so a Stop during the Decision call also prevents the Director
+    // call.
     const run = { stopped: false, ctl: null };
     (directRuns[uid] = directRuns[uid] || new Set()).add(run);
     if (s.decisionsOn) {
@@ -5471,8 +5040,8 @@ async function direct(userId, p) {
     }
     script.inScene = scene.inScene;
     if (!s.directorOn) {
-        // With no Director to weigh them, a likely clue is used as it is. A sure
-        // clue, or the Decision model's pick, wins over it.
+        // With no Director, a likely clue is used. A sure clue or the Decision pick
+        // wins over it.
         const used = Object.keys(scene.likely).filter((k) => !fixed[Number(k)]).length;
         const plain = applyDirection(segs, null, s.cast, author, Object.assign({}, scene.likely, fixed), rules);
         const whole = joinSplitQuotes(plain.lines, segs);
@@ -5526,7 +5095,6 @@ async function direct(userId, p) {
             background_sounds: s.ambienceOn,
         },
     };
-    // The moods by name, each with what it is for, from the reader's list.
     if (s.musicOn || s.videoBacks.length > 1 || s.ambienceOn)
         payload.rules.moods = sceneMoodsOf(s).map((m) => (m.about ? { name: m.name, about: m.about } : { name: m.name }));
     if (tagsOn && engine.tags === 'list')
@@ -5535,15 +5103,8 @@ async function direct(userId, p) {
         payload._engineNote = engineNote(s, engine.id);
     if (Object.keys(hints).length)
         payload.rules.sound_hints = hints;
-    // The Director is asked, and asked again when the answer cannot be used:
-    // - A busy or rate-limited provider is waited out, up to Wait out a
-    //   provider that will not take the call. The refused call cost nothing.
-    // - An answer that refuses, comes back empty, has the wrong shape or
-    //   changes most words is asked for again, up to Ask again when the
-    //   Director's answer fails, with a note saying what went wrong.
-    // Whatever happens, the message is still read, as written if need be.
-    // The panel says the Director is writing only from here, so a script
-    // played from what was kept never shows it.
+    // Asked again when a busy provider answers (up to the Wait out limit) or the
+    // answer cannot be used (up to Ask again). The message is read either way.
     let answer = null;
     try {
         if (run.stopped)
@@ -5552,9 +5113,8 @@ async function direct(userId, p) {
             send(userId, { type: 'directing', messageId });
             answer = (await askDirector(userId, s, payload, s.directorConnection, script, run)).answer;
         }
-        // The second Director, on another connection, gets the same request
-        // with a fresh count of asks, and its own samplers when it has them. When it also sends back nothing usable,
-        // the message is read as written, so it still plays.
+        // The second Director gets the same request with a fresh ask count and its
+        // own samplers if set. If it also fails, the message is read as written.
         if (!answer && !run.stopped && s.backupOn && s.backupConnection !== s.directorConnection) {
             script.log.push('The second Director was asked.');
             answer = (await askDirector(userId, s, payload, s.backupConnection, script, run, s.backupOwnSamplers ? s.backupSamplers : s.samplers)).answer;
@@ -5579,13 +5139,13 @@ async function direct(userId, p) {
     if (answer) {
         const tagged = done.lines.filter((l) => l.tags.length).length;
         const sounds = done.lines.reduce((n, l) => n + l.inSounds.length + (l.before ? 1 : 0) + (l.after ? 1 : 0), 0);
-        // On a voice that takes a note on how a line is said, such as Gemini,
-        // that note carries most of the direction, so it is counted too.
+        // A voice that takes a note on delivery carries most direction there, so it
+        // is counted.
         const styled = rules.lineStyle ? done.lines.filter((l) => l.style).length : -1;
         script.log.push('The Director tagged ' + tagged + ' of ' + done.lines.length + ' lines' + (styled >= 0 ? ', wrote how ' + styled + ' of them ' + (styled === 1 ? 'is' : 'are') + ' said,' : '') + ' and added ' + sounds + (sounds === 1 ? ' sound.' : ' sounds.'));
     }
-    // Joined once the sounds are checked and the lines counted, so the Log
-    // counts the lines the Director was asked about.
+    // Joined after sounds are checked and lines counted, so the Log counts the
+    // lines asked about.
     script.lines = joinSplitQuotes(script.lines, segs);
     if (s.joinNarration)
         script.lines = joinNarration(script.lines);
@@ -5594,10 +5154,8 @@ async function direct(userId, p) {
         script.added.push(...added);
         script.log.push('Added to the cast: ' + added.join(', ') + '.');
     }
-    // A script is kept when it was directed, and when the Director could not
-    // direct it, marked as read as written. Kept, it plays from saved audio
-    // next time, and Direct again asks the Director anew. A message stopped
-    // with Stop is not kept.
+    // Directed and failed scripts are kept, so replays use saved audio and Direct
+    // again asks anew. Stopped ones are not.
     if (!answer)
         script.fallback = true;
     if (!outside && (answer || !run.stopped))
@@ -5611,8 +5169,8 @@ const SETTINGS_FILE = 'settings.json';
 const SOUND_INDEX = 'sounds/index.json';
 const KEY_NAME = 'api.elevenlabs.io';
 const FS_KEY_NAME = 'freesound.org';
-// A read that failed, as apart from a file that is not there. Whatever
-// was being read is left as it is: nothing is written over it.
+// A failed read, not a missing file. Nothing is written over what failed to
+// read.
 class ReadFailed extends Error {
     constructor(what, why) {
         super(what + saidWhy(why));
@@ -5620,12 +5178,10 @@ class ReadFailed extends Error {
     }
 }
 const READ_FAILED = 'Auto Foley could not read your settings from your account. Nothing was changed. Reload the page to try again.';
-// Reads a file that something is written back over. A missing file is
-// null; a file that is there but cannot be read or is not JSON throws
-// ReadFailed, so the caller writes nothing.
-// A stored file's bytes, or why there are none: gone, when the store says it
-// is not there, or failed, when the read went wrong and the file may still be
-// there. Only gone lets an entry pointing at it be dropped.
+// Missing file is null. An unreadable or non-JSON file throws ReadFailed, so
+// nothing is written.
+// For bytes, gone means the store says it is not there and failed means it may
+// still be. Only gone lets an entry be dropped.
 async function readBinaryOrGone(path, userId) {
     const us = spindle.userStorage;
     try {
@@ -5696,8 +5252,7 @@ async function readJson(path, userId) {
         return null;
     }
 }
-// What Lumiverse said when the last write for an account failed, so the
-// message about it can give the reason. Kept per account.
+// Lumiverse's reason for the last failed write, per account.
 const writeWhy = new Map();
 async function writeJson(path, value, userId) {
     try {
@@ -5712,7 +5267,6 @@ async function writeJson(path, value, userId) {
         return false;
     }
 }
-// The reason as a sentence to add to a message, or '' when none is known.
 function saidWhy(why) {
     const w = String(why == null ? '' : why).trim().replace(/[.\s]+$/, '');
     return w ? ' Lumiverse said: ' + w + '.' : '';
@@ -5720,18 +5274,16 @@ function saidWhy(why) {
 function writeSaid(userId) {
     return saidWhy(writeWhy.get(String(userId || '')));
 }
-// The picture behind a video, as a data URL, in a file of its own. It is
-// made on the reader's device, at most 1920 pixels on its long side.
+// The video's picture as a data URL, at most 1920 pixels on its long side.
 const VIDEO_BG_FILE = 'video-background.json';
 const VIDEO_BG_MAX = 3000000;
 function cleanVideoBg(v) {
     const t = typeof v === 'string' ? v : '';
     return t.length <= VIDEO_BG_MAX && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(t) ? t : '';
 }
-// Each background's picture is in a file named by the background's id. The
-// one picture kept before there was a list of backgrounds is in
-// VIDEO_BG_FILE, and is read as the picture of the background main until
-// that background has one of its own.
+// Each background's picture is in a file named by its id. The single picture
+// saved by older versions is in VIDEO_BG_FILE and is read for background main
+// until it has its own.
 function backId(v) {
     const t = str(v, 24).replace(/[^a-z0-9]/gi, '');
     return t || 'main';
@@ -5746,8 +5298,7 @@ async function readVideoBg(id, userId) {
     const old = await readJson(VIDEO_BG_FILE, userId);
     return cleanVideoBg(old && old.picture);
 }
-// The same, for a picture that is written over or put in a backup: a
-// file that is there but cannot be read throws ReadFailed.
+// For overwriting or backup: an unreadable file throws ReadFailed.
 async function readVideoBgStrict(id, userId) {
     const what = 'A background picture could not be read from your account.';
     const v = await readJsonStrict(bgFile(id), userId, what);
@@ -5758,9 +5309,8 @@ async function readVideoBgStrict(id, userId) {
     const old = await readJsonStrict(VIDEO_BG_FILE, userId, what);
     return cleanVideoBg(old && old.picture);
 }
-// The ids of every background with a picture kept, in a file of its own,
-// so a picture is found and taken out even after its background left the
-// list. Storage cannot list its files.
+// Ids of backgrounds with a picture, since storage cannot list files and
+// pictures can outlast their background.
 const BG_INDEX_FILE = 'video-backgrounds/index.json';
 async function bgIndex(userId) {
     const v = await readJsonStrict(BG_INDEX_FILE, userId, 'The list of your background pictures could not be read from your account. Nothing was changed.');
@@ -5769,13 +5319,12 @@ async function bgIndex(userId) {
 async function keepBgIndex(ids, userId) {
     return writeJson(BG_INDEX_FILE, ids, userId);
 }
-// Every id that may have a picture: the index, the ids in the settings, and
-// main, which may still read the old single file.
+// Ids from the index and settings, plus main, which may use the old single
+// file.
 async function bgIds(s, userId) {
     const ids = (await bgIndex(userId)).concat(s.videoBacks.map((b) => b.id), ['main']);
     return ids.filter((x, i) => ids.indexOf(x) === i);
 }
-// Takes out one background's picture, its file and its place in the index.
 async function dropVideoBg(id, userId) {
     let ok = true;
     try {
@@ -5809,8 +5358,8 @@ async function dropVideoBgs(s, userId) {
         ok = (await dropVideoBg(id, userId)) && ok;
     return ok;
 }
-// Each watermark's picture, in a file named by its id, with an index of
-// the ids that have one, so a picture is found after its watermark left.
+// Each watermark picture is a file by id, with an index so it is found after
+// its watermark is gone.
 const markFile = (id) => 'video-marks/' + id + '.json';
 const MARK_INDEX_FILE = 'video-marks/index.json';
 async function markIndex(userId) {
@@ -5832,7 +5381,6 @@ async function dropMarkPic(id, userId) {
         ok = (await writeJson(MARK_INDEX_FILE, index.filter((x) => x !== id), userId)) && ok;
     return ok;
 }
-// Each sticker's picture, in a file named by its id, with an index of them.
 const stickerFile = (id) => 'video-stickers/' + id + '.json';
 const STICKER_INDEX_FILE = 'video-stickers/index.json';
 async function stickerIndex(userId) {
@@ -5870,29 +5418,24 @@ function cleanHeld(v) {
     const ids = (x) => (Array.isArray(x) ? x : []).map((y) => backId(y)).filter((y, i, all) => !!y && all.indexOf(y) === i);
     return { backs: ids(v && v.backs), marks: ids(v && v.marks), stickers: ids(v && v.stickers) };
 }
-// After the list is saved: the pictures of backgrounds no longer in it.
 async function dropLeftBgs(s, userId, held = { backs: [], marks: [], stickers: [] }) {
-    // A picture a project or a video made still uses stays, though it left
-    // the list in use.
+    // Pictures a project or made video still uses stay.
     let uses = { backs: [], marks: [], stickers: [] };
     try {
         uses = projectUses([...(await projectIndex(userId)), ...(await videoIndex(userId))]);
     }
     catch (_) {
-        // With the projects or the videos unreadable, no picture is taken out.
+        // With projects or videos unreadable, no picture is removed.
         return;
     }
     const keep = s.videoBacks.map((b) => b.id).concat(uses.backs, held.backs);
     for (const id of await bgIndex(userId))
         if (keep.indexOf(id) < 0)
             await dropVideoBg(id, userId);
-    // The same for watermarks.
     const marks = s.videoMarks.map((m) => m.id).concat(uses.marks, held.marks);
     for (const id of await markIndex(userId))
         if (marks.indexOf(id) < 0)
             await dropMarkPic(id, userId);
-    // A sticker's picture stays while the settings, a project or a saved
-    // look uses it.
     const stickers = s.videoStickers.map((k) => k.id).concat(uses.stickers, held.stickers);
     for (const l of s.videoLooks)
         for (const k of (l.look && l.look.videoStickers) || [])
@@ -5909,13 +5452,11 @@ async function dropLeftBgs(s, userId, held = { backs: [], marks: [], stickers: [
         if (stickers.indexOf(id) < 0)
             await dropSticker(id, userId);
 }
-// Projects in the Studio: the recipe of a video, never the video. Each is
-// a file of its own, with an index of their names, folders and times, and
-// the backgrounds and watermarks each uses, so their pictures stay.
+// Studio projects hold a video's recipe, never the video. Each is a file, with
+// an index of names, folders, times and the pictures each uses, so those stay.
 const PROJECT_INDEX = 'projects/index.json';
 const projectFile = (id) => 'projects/' + id + '.json';
 const projectId = (v) => str(v, 24).replace(/[^a-z0-9]/gi, '');
-// A new id, not used by any project in the list.
 function newProjectId(list) {
     for (;;) {
         const id = 'pj' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
@@ -5956,25 +5497,22 @@ function projectUses(list) {
     }
     return { backs, marks, stickers };
 }
-// What a project holds, cleaned: the look as settings, cleaned the same way
-// as the settings themselves, the saved performance it uses, its trim and
-// its hand changes.
+// A project cleaned: its look (cleaned as settings are), performance, trim and
+// hand changes.
 function cleanProject(v) {
     const look = v && v.look && typeof v.look === 'object' ? v.look : {};
     const clean = cleanSettings(look);
     const keep = {};
-    // The tour's mark starts with studio too, but it belongs to the account.
+    // The tour's mark starts with studio but belongs to the account.
     for (const k of Object.keys(look))
         if (k in clean && /^(video|studio|censor|audioSplit)/.test(k) && k !== 'videoLooks' && k !== 'studioKeys' && k !== 'studioSnap' && k !== 'studioKeepShape' && k !== 'studioTourSeen')
             keep[k] = clean[k];
     const trim = v && v.trim && typeof v.trim === 'object' ? { from: num(v.trim.from, 0, 36000, 0), to: num(v.trim.to, 0, 36000, 0) } : null;
     return { look: keep, keptKey: str(v && v.keptKey, 80), trim, hand: cleanSceneHand(v && v.hand) || null };
 }
-// Videos made in the Studio: a record of each, never the video itself. A
-// record holds when it was made, the file name, and the same recipe a
-// project holds, so its look can be opened again. Each is in
-// a file of its own, with an index that names the pictures each look uses,
-// so those pictures stay.
+// Records of videos made, never the video: time, file name and a project-like
+// recipe. Each is a file, with an index naming the pictures each look uses, so
+// those stay.
 const VIDEO_INDEX = 'videos/index.json';
 const videoFile = (id) => 'videos/' + id + '.json';
 function newVideoId(list) {
@@ -6004,12 +5542,10 @@ async function videoIndex(userId) {
             stickers: Array.isArray(e.stickers) ? e.stickers.map((x) => backId(x)) : [],
         });
     }
-    // The newest first.
     return out.sort((a, b) => b.at - a.at);
 }
-// Fonts of the reader's own, for videos. The list is a file of its own, and
-// each font is a file named by its id. A font travels through the extension
-// as text, so it is held to 3 MB, the same as an uploaded sound.
+// The reader's video fonts: a list file and one file per font. A font travels
+// as text, so it is held to 3 MB, as an uploaded sound is.
 const FONTS_FILE = 'video-fonts.json';
 const MAX_FONT_BYTES = 3 * 1024 * 1024;
 async function loadFonts(userId) {
@@ -6025,8 +5561,8 @@ async function loadFonts(userId) {
     }
     return out;
 }
-// What kind of font file the bytes are, from the first four bytes, or empty
-// when they are not a font a browser can draw with.
+// Font file kind from the first four bytes, or empty when a browser cannot draw
+// it.
 function fontKind(b) {
     if (b.length < 12)
         return '';
@@ -6056,7 +5592,7 @@ function logWarn(text) {
     catch (_) { }
 }
 // ---------------------------------------------------------------------------
-// Base64, written out because the backend has no Buffer or atob it can rely on
+// Base64, written out because the backend cannot rely on Buffer or atob
 // ---------------------------------------------------------------------------
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 function toBase64(bytes) {
@@ -6108,7 +5644,7 @@ const BUILT_IN_SCENE_MOODS = [
 function sceneMoodsOf(s) {
     return Array.isArray(s.sceneMoodList) && s.sceneMoodList.length ? s.sceneMoodList : BUILT_IN_SCENE_MOODS;
 }
-// The mood the Director named, by its name or its id, as its id.
+// The id of a mood named by name or id.
 function sceneMoodOf(list, v) {
     const t = String(v == null ? '' : v).trim().toLowerCase();
     if (!t)
@@ -6132,12 +5668,12 @@ function cleanCredit(c) {
         seen: Array.isArray(c.seen) ? c.seen.map((x) => num(x, 0, 1e12, 0)).filter(Boolean).slice(-30) : [],
     };
 }
-// A link to a sound: http or https, with no spaces, at most 2000 letters.
+// http or https, no spaces, at most 2000 characters.
 function cleanLink(v) {
     const t = String(v == null ? '' : v).trim();
     return t.length <= 2000 && /^https?:\/\/[^\s"'<>]+$/i.test(t) ? t : '';
 }
-// Uploads are kept small: they travel through the extension's message bridge.
+// Uploads stay small since they pass through the message bridge.
 const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
 function cleanSoundEntry(e) {
     if (!e || typeof e !== 'object')
@@ -6179,10 +5715,8 @@ async function loadSounds(userId) {
 async function saveSounds(userId, list) {
     return writeJson(SOUND_INDEX, { version: 1, sounds: list }, userId);
 }
-// One change to the library at a time, per account, each on a fresh read of
-// it. A sound is found or made over several seconds, and two of them kept at
-// once, each from its own older copy of the list, left only the last one
-// written.
+// One library change at a time per account, each on a fresh read, so two slow
+// saves do not overwrite each other.
 const soundTurns = new Map();
 async function soundTurn(userId, work) {
     const k = String(userId || '');
@@ -6201,11 +5735,10 @@ async function soundTurn(userId, work) {
             soundTurns.delete(k);
     }
 }
-// change returns false when there is nothing to write.
 async function changeSounds(userId, change) {
     return soundTurn(userId, async () => {
         const list = await loadSounds(userId);
-        // A copy as it is on the account, given back when the write fails.
+        // The stored copy, returned when the write fails.
         const before = JSON.parse(JSON.stringify(list));
         if (change(list) === false)
             return { ok: true, list };
@@ -6213,8 +5746,7 @@ async function changeSounds(userId, change) {
         return { ok, list: ok ? list : before };
     });
 }
-// How often a sound was used, for picking among sounds. Only a count, so a
-// write that fails is let go.
+// A use count for picking among sounds, so a failed write is ignored.
 async function countUse(userId, id) {
     try {
         await changeSounds(userId, (l) => {
@@ -6226,7 +5758,6 @@ async function countUse(userId, id) {
     }
     catch (_) { }
 }
-// An entry whose file is gone.
 async function forgetSound(userId, id) {
     try {
         await changeSounds(userId, (l) => {
@@ -6238,23 +5769,20 @@ async function forgetSound(userId, id) {
     }
     catch (_) { }
 }
-// A description in a form two descriptions of the same sound share: lower
-// case, no punctuation, no filler words.
+// Normalizes a description so two of the same sound match.
 const FILLER = /\b(a|an|the|of|on|in|into|onto|against|with|and|some|sound|sounds|noise|softly|loudly|gently|quietly)\b/g;
 function soundKey(text) {
     return wordsOf(text).replace(FILLER, ' ').replace(/\s+/g, ' ').trim();
 }
-// The sound in the library that fits a description best: one of your
-// triggers, then a sound made from the same description, then one that
-// shares most of its words. Uploads come first, so your own clips are used
-// before anything new is made.
+// Best library match: a trigger, then a sound made from the same description,
+// then one sharing most words. Uploads come first.
 function matchSound(list, description) {
     const want = soundKey(description);
     if (!want)
         return null;
     const words = want.split(' ');
-    // Your own sounds, uploaded or linked, come before made and found ones.
-    // Music tracks are never a sound effect.
+    // Uploaded and linked sounds come before made and found ones. Music is never
+    // an effect.
     const mine = (e) => (e.source === 'made' || e.source === 'found' ? 1 : 0);
     const ordered = list.filter((e) => !e.mood && !e.loop).sort((a, b) => mine(a) - mine(b));
     for (const e of ordered) {
@@ -6279,17 +5807,14 @@ function matchSound(list, description) {
     }
     return bestScore >= 0.6 ? best : null;
 }
-// Cleans a pasted key before it goes in a header. A key with a line break or
-// a stray space in it fails in a way that looks like a refused key.
+// A line break or stray space in a key fails like a refused key.
 function cleanKey(raw) {
     const k = String(raw == null ? '' : raw).trim();
     if (!k || k.length > 200 || !/^[\x21-\x7e]+$/.test(k))
         return null;
     return k;
 }
-// A saved key, and whether the read failed. A read that failed is not the
-// same as no key: the key may still be saved, so it is said as a read that
-// failed, never as "No key is saved".
+// A failed read is not "no key saved", since the key may still be there.
 async function getKey(userId, name = KEY_NAME) {
     try {
         if (!spindle.enclave || typeof spindle.enclave.get !== 'function')
@@ -6308,7 +5833,6 @@ function keyService(name) {
 function keyUnread(name) {
     return 'Auto Foley could not read your saved ' + keyService(name) + ' key. Try again in a moment.';
 }
-// Whether a key is saved: yes, no, or failed when the read went wrong.
 async function keyState(userId, name) {
     try {
         if (!spindle.enclave || typeof spindle.enclave.has !== 'function')
@@ -6320,9 +5844,8 @@ async function keyState(userId, name) {
         return 'failed';
     }
 }
-// Whether each key is saved, for the panel. A key that could not be checked
-// counts as saved, so Test and Forget stay usable, and the panel shows why
-// in keyNote or fsKeyNote.
+// A key that could not be checked counts as saved, so Test and Forget stay
+// usable. keyNote or fsKeyNote says why.
 async function keyAnswer(userId) {
     const k = await keyState(userId, KEY_NAME);
     const f = await keyState(userId, FS_KEY_NAME);
@@ -6337,8 +5860,8 @@ function elevenTrouble(status, body) {
     }
     catch (_) { }
     const tail = detail ? ' ElevenLabs said: ' + detail : '';
-    // ElevenLabs answers an empty account with 401 and "quota_exceeded", so
-    // it is read before the refused key.
+    // ElevenLabs answers an empty account with 401 and "quota_exceeded", so this
+    // is checked before a refused key.
     if (status === 402 || /quota_exceeded|credits?\b/i.test(body))
         return 'The ElevenLabs account has no credits left for sound effects.' + tail;
     if (status === 401)
@@ -6369,10 +5892,9 @@ async function cors(url, opts) {
     return await spindle.cors(url, opts);
 }
 // ---- Fish Audio's voice tags ----
-// Fish Audio's page for each public voice says female or male in its tags,
-// and answers without a key. Nothing but the voice's ID is sent. What was
-// found is remembered until the backend starts again, with an empty list for
-// a voice that has no public page.
+// A public voice's page gives female or male tags without a key, and only the
+// voice ID is sent. Cached until restart, empty for a voice with no public
+// page.
 const FISH_TAGS = new Map();
 const FISH_AT_ONCE = 8;
 async function fishTags(ids) {
@@ -6383,7 +5905,6 @@ async function fishTags(ids) {
     const read = async (url) => {
         const res = await cors(url, { method: 'GET', headers: { Accept: 'application/json' } });
         const status = Number(res && res.status);
-        // A private or deleted voice.
         if (status === 401 || status === 403 || status === 404)
             return null;
         if (status < 200 || status >= 300)
@@ -6396,8 +5917,8 @@ async function fishTags(ids) {
             FISH_TAGS.set(id, Array.isArray(m.tags) ? m.tags.map((t) => String(t)) : []);
     };
     try {
-        // With no voice of one's own, Lumiverse lists Fish Audio's first 100
-        // public voices. One request gives the tags of all of them.
+        // With no own voice, Lumiverse lists Fish Audio's first 100 public voices,
+        // and one request gets all their tags.
         if (left.length > FISH_AT_ONCE) {
             const list = await read('https://api.fish.audio/model?page_size=100');
             for (const m of (list && Array.isArray(list.items) ? list.items : []))
@@ -6429,11 +5950,9 @@ async function fishTags(ids) {
     return { tags, why };
 }
 // ---- Freesound ----
-// Freesound's API is free for non-commercial use with a key of your own. A
-// search costs one request: 60 a minute and 2000 a day are allowed. The
-// preview, an MP3 of about 128 kbps, needs no sign-in, so the key is only
-// sent to freesound.org.
-// The short name of a license, from the name or the address Freesound sends.
+// Free for non-commercial use with your own key: 60 searches a minute, 2000 a
+// day. Previews (about 128 kbps MP3) need no sign-in, so the key goes only to
+// freesound.org.
 function licenseName(v) {
     const t = String(v || '');
     if (/publicdomain\/zero|creative commons 0|\bcc0\b/i.test(t))
@@ -6477,8 +5996,7 @@ function freesoundCorsTrouble(e) {
         return 'Freesound did not answer within 30 seconds.';
     return 'Freesound could not be reached: ' + raw;
 }
-// The words a search uses: the description without filler words. A search
-// with every word can find nothing, so shorter ones follow.
+// A search with every word can find nothing, so shorter ones follow.
 function freesoundQueries(desc) {
     const words = soundKey(desc).split(' ').filter((w) => w.length > 2);
     const out = [];
@@ -6489,12 +6007,9 @@ function freesoundQueries(desc) {
     }
     return out;
 }
-// A sound from Freesound for a description: the first result with an
-// allowed license and a preview, skipping the ones in skip. Sounds longer
-// than 20 seconds are left out, since a sound plays between lines.
-// For music, the searches and the filter are given: tracks tagged music,
-// from 30 seconds to two and a half minutes, which loop under a scene and
-// stay small enough to pass to the panel.
+// The first Freesound result with an allowed license and preview, not in skip,
+// at most 20 seconds. Music passes its own searches and filter: tagged music,
+// 30 seconds to 2.5 minutes, small enough to pass to the panel.
 async function findFreesound(key, s, desc, skip, music) {
     for (const q of music ? music.queries : freesoundQueries(desc)) {
         const url = 'https://freesound.org/apiv2/search/?query=' + encodeURIComponent(q) +
@@ -6581,10 +6096,9 @@ async function testFreesound(userId) {
     return { ok: false, text: freesoundTrouble(status, String((res && res.body) || '')) };
 }
 // ---- Chatterbox, direct ----
-// Chatterbox-TTS-Server's own routes: /api/model-info says which model is
-// loaded, /get_predefined_voices and /get_reference_files list the voices,
-// and /tts speaks. Its own settings, such as exaggeration, only reach it this
-// way: an OpenAI-style connection in Lumiverse sends speed alone.
+// Chatterbox-TTS-Server's own routes: /api/model-info, /get_predefined_voices,
+// /get_reference_files and /tts. Its settings, such as exaggeration, only reach
+// it this way, since an OpenAI-style connection sends speed alone.
 function chatterboxTrouble(e, what) {
     const raw = String((e && e.message) || e || '');
     if (/PERMISSION_DENIED|cors_proxy/i.test(raw))
@@ -6638,10 +6152,8 @@ async function chatterboxInfo(base) {
         return { ok: false, model, voices, why: 'The Chatterbox server has no model loaded yet. Open its web page and load one.' };
     return { ok: true, model, voices, why: model === 'turbo' ? '' : 'The server runs the ' + (model || 'unknown') + ' model, which takes no tags. Load Chatterbox-Turbo on it.' };
 }
-// One line from the Chatterbox server, as WAV, the server's own default, so
-// the audio comes as the model made it with no MP3 step. A voice id starts
-// with p: for one of the server's own voices and c: for one cloned from a
-// clip.
+// One line as WAV, so there is no MP3 step. A voice id starts with p:
+// (predefined) or c: (cloned).
 async function chatterboxSpeak(base, p) {
     if (!base)
         return { why: 'No Chatterbox server address is saved.' };
@@ -6694,10 +6206,9 @@ async function chatterboxSpeak(base, p) {
         return { why: 'The Chatterbox server sent back no sound.' };
     return { base64: b64, mime: 'audio/wav' };
 }
-// One sound for a description: from the library when one fits, otherwise
-// found on Freesound or made by ElevenLabs and added to the library, so the
-// same sound is free the next time. With again set to a library id, a new
-// take replaces that sound, keeping its name and trigger words.
+// A sound for a description, from the library or else found or made and added.
+// With again set to a library id, a new take replaces it, keeping name and
+// triggers.
 async function soundFor(userId, description, again) {
     const desc = cleanSound(description);
     if (!desc)
@@ -6714,12 +6225,10 @@ async function soundFor(userId, description, again) {
             await countUse(userId, hit.id);
             return { id: hit.id, base64: toBase64(read.bytes), mime: hit.mime, name: hit.name, credit: hit.credit };
         }
-        // A read that failed keeps the sound and its entry, and no new sound is
-        // found or made in its place.
+        // A failed read keeps the entry, and nothing new replaces it.
         if (read.failed)
             return { error: 'The sound "' + hit.name + '" in your library could not be read just now. It was kept. It is tried again next time.' };
-        // The file is gone while its entry stayed. The entry goes, and a new
-        // sound is made below.
+        // The file is gone, so the entry is removed and a new sound made.
         list.splice(list.indexOf(hit), 1);
         await forgetSound(userId, hit.id);
     }
@@ -6727,8 +6236,8 @@ async function soundFor(userId, description, again) {
     if (!s.makeSounds)
         return { error: 'No sound in your library fits "' + desc + '", and getting new sounds is off.' };
     const old = again ? list.find((x) => x.id === again) : null;
-    // Find another for a found sound looks on Freesound only. Make it again for
-    // a made sound asks ElevenLabs only.
+    // Find another searches Freesound only, and Make it again asks ElevenLabs
+    // only.
     const order = old
         ? [old.source === 'found' ? 'freesound' : 'eleven']
         : s.soundFrom === 'both' ? ['freesound', 'eleven'] : [s.soundFrom];
@@ -6742,8 +6251,7 @@ async function soundFor(userId, description, again) {
                 continue;
             }
             const skip = old && old.credit ? old.credit.seen.concat([old.credit.fsId]) : [];
-            // Find another for a background sound looks for another recording of
-            // the place, as long as one.
+            // A background sound gets another recording of the place.
             const got = await findFreesound(fsKey, s, desc, skip, old && old.loop ? { queries: ambienceQueries(old.triggers[0] || desc), filter: 'duration:[20 TO 240]' } : undefined);
             if (got.error) {
                 why.push(got.error);
@@ -6762,27 +6270,24 @@ async function soundFor(userId, description, again) {
         }
         return keepSound(userId, list, old, desc, made.bytes, made.b64 || '', 'made');
     }
-    // With no key saved for any place it could look, the answer says what to
-    // do instead of listing each missing key.
+    // With no key for any source, say what to do instead of listing each.
     if (why.length && why.every((w) => /^No (Freesound|ElevenLabs) key is saved\.$/.test(w))) {
         const keys = order.map((f) => (f === 'freesound' ? 'a Freesound key' : 'an ElevenLabs key')).join(' or ');
         return { error: 'No sound in your library fits "' + desc + '". Save ' + keys + ' in the Sounds tab to get new ones.' };
     }
     return { error: 'No sound in your library fits "' + desc + '". ' + why.join(' ') };
 }
-// A music track for a mood. Your own tracks marked with the mood come
-// first, the least played one, skipping those in skip. With none, and Where
-// music comes from set to look on Freesound too, a track is found there and
-// kept in the library, marked with the mood.
+// A mood's track: own tracks first, least played, skipping skip. With none and
+// Where music comes from allowing Freesound, one is found and kept with the
+// mood.
 async function musicFor(userId, mood, skip) {
     const set = await loadSettings(userId);
     const moodDef = sceneMoodsOf(set).find((m) => m.id === mood);
     if (!moodDef)
         return { error: 'There is no scene mood called "' + mood + '".' };
     const list = await loadSounds(userId);
-    // The tracks for the mood, the ones not in skip first, then the least
-    // played. skip only picks among them: a mood with a track in the library
-    // never sends anyone to Freesound.
+    // skip only orders the picks: a mood with a library track never goes to
+    // Freesound.
     const all = list.filter((e) => e.mood === mood);
     const fresh = (e) => (skip.indexOf(e.id) < 0 ? 0 : 1);
     const mine = all.slice().sort((a, b) => fresh(a) - fresh(b) || a.uses - b.uses);
@@ -6797,7 +6302,6 @@ async function musicFor(userId, mood, skip) {
             return { id: hit.id, base64: toBase64(bytes), mime: hit.mime, name: hit.name, credit: hit.credit };
         }
         catch (_) {
-            // The file is gone while its entry stayed. The next track is tried.
         }
     }
     const s = set;
@@ -6821,13 +6325,11 @@ async function musicFor(userId, mood, skip) {
     return keepSound(userId, list, null, got.credit.title, got.bytes, got.b64 || '', 'found', got.credit, mood);
 }
 // ---- Background sound ----
-// The pick in a sound's Music for box that marks it as a background sound.
-// A mood id never holds "#", so it cannot be taken for a mood.
+// The Music for pick that marks a background sound. Mood ids never hold "#".
 const LOOP_PICK = '#loop';
-// The background sound in the library that fits a place, and why: one whose
-// trigger words are all in the place's words, the longest first, then one
-// whose name holds at least half of the place's words. Your own sounds come
-// before found ones.
+// The background sound for a place, and why: all trigger words in the place
+// (longest first), else a name holding half the place's words. Own sounds come
+// first.
 function matchLoop(list, scene) {
     const want = soundKey(scene);
     if (!want)
@@ -6861,8 +6363,8 @@ function matchLoop(list, scene) {
     }
     return best;
 }
-// The searches on Freesound for a place: its first words, then fewer, each
-// with "ambience", which is how most background recordings there are named.
+// Searches use fewer and fewer of the place's first words, plus "ambience", as
+// most such recordings are named.
 function ambienceQueries(scene) {
     const words = soundKey(scene).split(' ').filter((w) => w.length > 2);
     const out = [];
@@ -6873,9 +6375,8 @@ function ambienceQueries(scene) {
     }
     return out;
 }
-// A background sound for the place a scene is in. Your library first, then,
-// with Where background sound comes from allowing it, a recording found on
-// Freesound and kept in the library, with the place as its trigger words.
+// The library first, then Freesound if Where background sound comes from
+// allows, kept with the place as triggers.
 async function ambienceFor(userId, scene) {
     const place = soundKey(scene);
     if (!place)
@@ -6907,8 +6408,7 @@ async function ambienceFor(userId, scene) {
         return { error: none + ' ' + keyUnread(FS_KEY_NAME) };
     if (!fsKey)
         return { error: none + ' Mark one as a background sound in the Sounds tab, or save a Freesound key to find one.' };
-    // Recordings already kept are skipped, so a place that matched none of
-    // them gets a new one, not a copy.
+    // Kept recordings are skipped, so an unmatched place gets a new one.
     const seen = list.filter((e) => e.loop && e.credit).map((e) => e.credit.fsId);
     const got = await findFreesound(fsKey, s, place, seen, { queries: ambienceQueries(scene), filter: 'duration:[20 TO 240]' });
     if (got.error)
@@ -6918,7 +6418,6 @@ async function ambienceFor(userId, scene) {
     const kept = await keepSound(userId, list, null, got.credit.title, got.bytes, got.b64 || '', 'found', got.credit, undefined, { loop: true, triggers: [place] });
     return Object.assign({}, kept, { why: 'Found on Freesound, searched for "' + got.query + '", ' + (kept.notKept ? 'but it could not be kept in your library: ' + kept.notKept : 'and kept in your library.') });
 }
-// Saves a new sound to the library, or a new take over an old one.
 async function keepSound(userId, list, old, desc, bytes, b64, source, credit, mood, extra) {
     if (old) {
         try {
@@ -6979,8 +6478,8 @@ async function keepSound(userId, list, old, desc, bytes, b64, source, credit, mo
         }
     }
     catch (e) {
-        // It still plays this time. It is not in the library, so the answer
-        // carries no id, and says so: the next ask for it finds or makes it again.
+        // It plays this time but has no id, so the next ask finds or makes it
+        // again.
         const at = list.indexOf(entry);
         if (at >= 0)
             list.splice(at, 1);
@@ -6990,7 +6489,6 @@ async function keepSound(userId, list, old, desc, bytes, b64, source, credit, mo
     }
     return { id: entry.id, base64: b64, mime: entry.mime, name: entry.name, credit: entry.credit, made: true };
 }
-// A new sound made by ElevenLabs for a description.
 async function makeEleven(userId, s, desc) {
     const got = await getKey(userId);
     if (got.failed)
@@ -6998,14 +6496,13 @@ async function makeEleven(userId, s, desc) {
     const key = got.key;
     if (!key)
         return { error: 'No ElevenLabs key is saved.' };
-    // The model is named, since ElevenLabs' default, version 2, is removed on
+    // The model is named because ElevenLabs' default, version 2, is removed on
     // March 1, 2027.
     const body = { text: desc, prompt_influence: 0.4, model_id: 'eleven_text_to_sound_v3' };
     if (s.soundSeconds >= 0.5)
         body.duration_seconds = s.soundSeconds;
-    // A busy answer is waited out, up to Times to ask again when the provider
-    // is busy. Each wait is capped at 30 seconds, since a sound is wanted while
-    // the message is still playing.
+    // Busy answers are retried up to Times to ask again, each wait capped at 30
+    // seconds since the message is playing.
     let res;
     let status = 0;
     for (let wait = 0;; wait++) {
@@ -7086,11 +6583,8 @@ function send(userId, msg) {
         logWarn('could not answer the panel: ' + String((e && e.message) || e));
     }
 }
-// Lumiverse shows at most 500 characters of a notification and cuts the
-// rest. A longer one ends at the last whole sentence that fits. One the panel
-// sent is in its Log in full, and says so. Each one stays up long enough to
-// read: at least Lumiverse's own time for its kind, and about 70 ms a
-// character, up to the 30 seconds Lumiverse allows.
+// Lumiverse cuts a notification past 500 characters and allows at most 30
+// seconds on screen.
 const TOAST_MAX = 500;
 const TOAST_IN_LOG = ' The Log has the whole message.';
 const TOAST_MS = { success: 4000, info: 5000, warning: 6000, error: 8000 };
@@ -7153,17 +6647,13 @@ async function listDecisionConnections(userId) {
         return { list: [], state: 'error', why: sentence(decisionTrouble(e)) };
     }
 }
-// The requests that read the list of projects or of videos made and write
-// it back. Each waits for the one before it from the same account, so two
-// tabs saving at once never read the same list and lose each other's
-// change, such as a rename.
+// Requests that read and rewrite the project or video lists, queued per account
+// so two tabs cannot lose each other's changes.
 const PROJECT_WRITES = new Set(['project_put', 'project_edit', 'project_dup', 'project_drop', 'video_put', 'video_drop', 'restore_files', 'reset']);
 const projectTurns = new Map();
-// Lumiverse takes a message from the panel of up to 4 MB, and drops a longer
-// one with no error. The panel sends a longer one as parts of its text, each
-// answered with "working" so the panel keeps waiting. The last part to come
-// in puts the message together. One that never came in whole is let go after
-// five minutes.
+// Lumiverse silently drops panel messages over 4 MB, so long ones come in
+// parts, each answered "working". The last assembles them. Unfinished ones are
+// dropped after five minutes.
 const partsBy = new Map();
 const PARTS_MS = 5 * 60000;
 function takePart(p, userId) {
@@ -7214,11 +6704,9 @@ function onPanel(p, userId) {
     });
     return run;
 }
-// The Director runs started by the panel, by account and request id. A
-// panel whose page was put away asks again under the same id, since the
-// answer can be lost while the page is away. That ask waits on the same run,
-// or takes its answer if it is done, so the Director is not asked twice.
-// Kept for 15 minutes, 20 at most.
+// Director runs by account and request id. A panel whose page was put away asks
+// again with the same id and gets the same run, so the Director is not asked
+// twice. Kept 15 minutes, 20 at most.
 const directAsks = new Map();
 function directAsk(userId, requestId, p) {
     const now = Date.now();
@@ -7235,15 +6723,13 @@ function directAsk(userId, requestId, p) {
     directAsks.set(key, { run, at: now });
     while (directAsks.size > 20)
         directAsks.delete(directAsks.keys().next().value);
-    // A failed run is not kept, so asking again tries again.
+    // A failed run is not kept, so asking again retries.
     run.catch(() => directAsks.delete(key));
     return run;
 }
-// Which tab took each reply for autoplay, per account. Lumiverse shows a
-// reply in every tab and on every device that has its chat open, and each
-// would direct and voice it. The first tab to ask plays it, and the others
-// leave it, so one reply is paid for once. A key is the generation that wrote
-// the reply, so a regenerated version is a new key.
+// Which tab took each reply for autoplay, per account, so a reply shown in
+// several tabs or devices is paid for once. Keyed by generation, so a
+// regeneration is new.
 const autoplayClaims = new Map();
 const CLAIM_KEEP_MS = 30 * 60 * 1000;
 const CLAIMS_MAX = 200;
@@ -7266,9 +6752,8 @@ function claimReply(userId, key, tab) {
         mine.delete(mine.keys().next().value);
     return { ok: true };
 }
-// The server's branch, for the notice shown on a Lumiverse that runs main.
-// Only main and staging are passed on. A lookup that fails or stalls passes
-// nothing, and then no notice is shown.
+// Only 'main' or 'staging' is returned; a failed or slow lookup gives null and
+// no notice.
 async function lumiverseBranch() {
     let timer = null;
     try {
@@ -7293,11 +6778,8 @@ async function panelRequest(p, userId) {
     const type = String(p.type || '');
     const requestId = str(p.requestId, 80);
     const answer = (msg) => send(userId, Object.assign({ requestId }, msg));
-    // Said every 10 seconds while a request runs, so the panel keeps waiting
-    // through a slow Director, its retries and its waits, and only gives up
-    // on a backend that has stopped.
-    // A timer set again each time, rather than an interval, so it needs only
-    // setTimeout.
+    // "working" is sent every 10 seconds, so the panel waits through a slow
+    // Director. A re-set timeout, so only setTimeout is needed.
     let beat = null;
     const tick = () => {
         beat = setTimeout(() => {
@@ -7310,13 +6792,12 @@ async function panelRequest(p, userId) {
     try {
         switch (type) {
             case 'load': {
-                // fresh: nothing is saved for this account yet. A new install starts
-                // on every default as it is now, so no moved default is about it.
+                // fresh means nothing is saved yet, so no moved default applies to a
+                // new install.
                 const fresh = !(await readJsonStrict(SETTINGS_FILE, userId));
                 const settings = await loadSettings(userId);
                 const sounds = await loadSounds(userId);
                 const keys = await keyAnswer(userId);
-                // The messages with a saved script, so each gets its player.
                 await readKeptScripts(userId || '', settings);
                 const keptIds = Array.from(new Set((scripts[userId || ''] || []).map((x) => x.script.messageId).filter(Boolean)));
                 answer(Object.assign({ type: 'state', settings, sounds, fresh, keptIds, builtInPrompt: BUILT_IN_PROMPT, builtInNotes: ASK_NOTES, builtInEngineNotes: ENGINE_NOTES, builtInSkips: BUILT_IN_SKIPS, builtInQuestions: DECISION_QUESTIONS, builtInSceneMoods: BUILT_IN_SCENE_MOODS, version: VERSION, decisions: hasDecisions() }, keys));
@@ -7333,15 +6814,14 @@ async function panelRequest(p, userId) {
                 return;
             }
             case 'direct_stop': {
-                // Stop, pressed while a script is written. Nothing is answered: the
-                // panel has already moved on.
+                // Nothing is answered, since the panel has moved on.
                 stopDirecting(userId || '');
                 return;
             }
             case 'direct': {
                 const script = await directAsk(userId, requestId, p);
-                // The cast first, so a person added for this message has their
-                // voice before the panel speaks their first line.
+                // The cast goes first, so a new person has a voice before their first
+                // line.
                 if (script.added.length)
                     answer({ type: 'state_changed', settings: await loadSettings(userId) });
                 answer({ type: 'script', script });
@@ -7355,9 +6835,8 @@ async function panelRequest(p, userId) {
                 return;
             }
             case 'sound_kept': {
-                // A sound already in the library, by its description, and nothing
-                // more: no search and nothing made, so nothing is spent. Used to
-                // open a saved performance in the Studio.
+                // Looks up a library sound only, with nothing searched or made, for
+                // opening a saved performance in the Studio.
                 const list = await loadSounds(userId);
                 const e = matchSound(list, cleanSound(p.description));
                 if (!e || e.source === 'link')
@@ -7371,10 +6850,9 @@ async function panelRequest(p, userId) {
                 }
             }
             case 'sound_again': {
-                // A new take of a made sound, for someone who does not like it.
                 const id = str(p.id, 64).replace(/[^a-z0-9_-]/gi, '');
                 const list = await loadSounds(userId);
-                // From Now playing, a sound is named by its description instead.
+                // Now playing names a sound by description.
                 const e = id ? list.find((x) => x.id === id) : matchSound(list, cleanSound(p.description));
                 if (!e)
                     return answer({ type: 'sound', error: 'That sound is no longer in the library.' });
@@ -7402,7 +6880,6 @@ async function panelRequest(p, userId) {
                 }
             }
             case 'skip_check': {
-                // The lines of a pattern box that cannot be used, and why.
                 const got = makePatterns(str(p.text, 8000) || BUILT_IN_SKIPS);
                 return answer({ type: 'skip_check', bad: got.bad, count: got.list.length });
             }
@@ -7422,8 +6899,7 @@ async function panelRequest(p, userId) {
                 const e = list.find((x) => x.sig === sig);
                 if (!e)
                     return answer({ type: 'clip', found: false });
-                // A read that failed keeps the line on the list. Only a file the
-                // store says is gone takes it off.
+                // Only a file the store says is gone leaves the list.
                 const read = await readBinaryOrGone('clips/' + sig, userId);
                 if (read.failed)
                     return answer({ type: 'clip', found: false });
@@ -7437,8 +6913,7 @@ async function panelRequest(p, userId) {
                 return answer({ type: 'clip', found: true, base64: toBase64(bytes), mime: e.mime });
             }
             case 'clip_has': {
-                // Which of these lines are kept, read from the list alone, so no
-                // audio is read. The Cast tab asks it for each person's sample.
+                // Read from the list alone, so no audio is read.
                 const s = await loadSettings(userId);
                 const sigs = (Array.isArray(p.sigs) ? p.sigs : []).slice(0, 50).map((x) => str(x, 40)).filter((x) => /^[a-z0-9]{6,40}$/.test(x));
                 if (!s.keepAudio || !sigs.length)
@@ -7457,8 +6932,8 @@ async function panelRequest(p, userId) {
                 return answer(await keepClipBytes(userId, s, sig, mime, fromBase64(str(p.base64, CLIP_PART_BYTES * 2))));
             }
             case 'clip_part': {
-                // One part of a line too long for one message. The last part keeps
-                // the line, and answers the same way clip_put does.
+                // One part of a long line. The last keeps it and answers as clip_put
+                // does.
                 const sig = str(p.sig, 40);
                 const s = await loadSettings(userId);
                 const mime = /^audio\/[a-z0-9.+-]+$/i.test(String(p.mime)) ? String(p.mime) : '';
@@ -7506,7 +6981,6 @@ async function panelRequest(p, userId) {
                 return answer(await keepClipBytes(userId, s, sig, mime, whole));
             }
             case 'clip_drop': {
-                // One kept line is let go, so it is made again the next time.
                 const sig = str(p.sig, 40);
                 const list = await loadClips(userId);
                 const gone = list.filter((x) => x.sig === sig);
@@ -7517,7 +6991,6 @@ async function panelRequest(p, userId) {
                 return answer({ type: 'clip_dropped', ok });
             }
             case 'kept_list': {
-                // Saved audio: every saved script, newest first, without its lines.
                 const s = await loadSettings(userId);
                 await readKeptScripts(userId || '', s);
                 const list = (scripts[userId || ''] || []).slice().reverse().map((x) => {
@@ -7528,9 +7001,8 @@ async function panelRequest(p, userId) {
                 return answer({ type: 'kept_list', list });
             }
             case 'chat_people': {
-                // Who has been heard in one chat: the speakers and authors of the
-                // scripts kept for it, and whether it had narration. The floating
-                // player lists these people under Everyone else.
+                // Who was heard in one chat, and whether it had narration, for Everyone
+                // else in the floating player.
                 const chatId = str(p.chatId, 200);
                 const s = await loadSettings(userId);
                 await readKeptScripts(userId || '', s);
@@ -7549,12 +7021,9 @@ async function panelRequest(p, userId) {
                             names.push(l.speaker);
                     }
                 }
-                // The chat's latest messages, read the way a reply is read before it
-                // is directed: who the text says speaks, who speaks in script style,
-                // and who in the cast it names. So the list shows them before any
-                // reply in this chat was read. Someone the text says speaks who is
-                // not in the cast is sent back under found, as Find speakers would
-                // add them.
+                // Reads the latest messages as before directing, so the list shows
+                // speakers before any reply was read. Speakers not in the cast come
+                // back under found.
                 const found = [];
                 const texts = Array.isArray(p.texts) ? p.texts.slice(-60) : [];
                 if (texts.length) {
@@ -7589,8 +7058,7 @@ async function panelRequest(p, userId) {
                 return answer({ type: 'chat_people', names: names.slice(0, 500), found: found.slice(0, 40), narration });
             }
             case 'kept_edit': {
-                // A saved script's name or folder, from Saved audio. An empty name
-                // goes back to the one made from whose script it is.
+                // An empty name goes back to the generated one.
                 const key = str(p.key, 80);
                 const uid = userId || '';
                 const s = await loadSettings(userId);
@@ -7626,23 +7094,20 @@ async function panelRequest(p, userId) {
             }
             case 'kept_script': {
                 const key = str(p.key, 80);
-                // After a restart the list is read first, so a saved script is
-                // found rather than said to be gone.
+                // Read first, so after a restart a saved script is not reported gone.
                 const s = await loadSettings(userId);
                 await readKeptScripts(userId || '', s);
                 const hit = (scripts[userId || ''] || []).find((x) => x.key === key);
                 return answer({ type: 'kept_script', script: hit ? hit.script : null, scenes: hit && hit.scenes ? hit.scenes : null });
             }
             case 'clips_have': {
-                // Which of these lines have saved audio. Nothing is sent back but the
-                // fingerprints, so a check of many lines stays small.
+                // Only fingerprints are returned, so large checks stay small.
                 const want = Array.isArray(p.sigs) ? p.sigs.map((x) => str(x, 40)).filter((x) => /^[a-z0-9]{6,40}$/.test(x)).slice(0, 400) : [];
                 const list = await loadClips(userId);
                 const have = new Set(list.map((x) => x.sig));
                 return answer({ type: 'clips_have', have: want.filter((x) => have.has(x)) });
             }
             case 'kept_drop': {
-                // One saved script is deleted, with the saved audio of its lines.
                 const key = str(p.key, 80);
                 const uid = userId || '';
                 const s = await loadSettings(userId);
@@ -7665,8 +7130,8 @@ async function panelRequest(p, userId) {
             }
             case 'video_bg_get': {
                 const id = backId(p.id);
-                // A file that is there but cannot be read is said, so the panel asks
-                // again later instead of taking it for no picture.
+                // An unreadable file is reported, so the panel asks again instead of
+                // assuming no picture.
                 try {
                     return answer({ type: 'video_bg', id, picture: await readVideoBgStrict(id, userId) });
                 }
@@ -7680,8 +7145,8 @@ async function panelRequest(p, userId) {
                 if (p.picture && !picture)
                     return answer({ type: 'video_bg', id, ok: false, picture: '', error: 'That picture is too large to keep. Pick a smaller one.' });
                 const ok = picture ? await writeJson(bgFile(id), { picture }, userId) : await dropVideoBg(id, userId);
-                // The old single file goes once main has a file of its own, so it is
-                // never read again.
+                // The old single file goes once main has its own, so it is never read
+                // again.
                 if (ok && picture && id === 'main') {
                     const old = await readJson(VIDEO_BG_FILE, userId);
                     if (old && old.picture)
@@ -7755,7 +7220,7 @@ async function panelRequest(p, userId) {
                 }
             }
             case 'sticker_put': {
-                // A sticker's picture, or empty to delete it.
+                // Empty deletes it.
                 const id = backId(p.id);
                 const picture = cleanVideoBg(p.picture);
                 if (p.picture && !picture)
@@ -7783,8 +7248,6 @@ async function panelRequest(p, userId) {
                 return answer({ type: 'project', ok: true, id, project: Object.assign(cleanProject(v), { name: str(v.name, 80) }) });
             }
             case 'project_put': {
-                // A new project, or the latest of one that is open, saved as it
-                // changes.
                 const list = await projectIndex(userId);
                 let id = projectId(p.id);
                 const name = str(p.name, 80).trim() || 'A project';
@@ -7806,7 +7269,6 @@ async function panelRequest(p, userId) {
                 return answer({ type: 'project_saved', ok: true, id, list: next });
             }
             case 'project_edit': {
-                // Rename or move to a folder, without the project's own file.
                 const list = await projectIndex(userId);
                 const e = list.find((x) => x.id === projectId(p.id));
                 if (!e)
@@ -7855,8 +7317,7 @@ async function panelRequest(p, userId) {
                 return answer({ type: 'video', ok: true, id, video: Object.assign(cleanProject(v), { file: str(v.file, 160) }) });
             }
             case 'video_put': {
-                // A video just made. The list is read first, and a read that fails
-                // throws, so nothing is written over it.
+                // A failed list read throws, so nothing is written over it.
                 const list = await videoIndex(userId);
                 const id = newVideoId(list);
                 const file = str(p.file, 160).trim() || 'A video';
@@ -7925,13 +7386,11 @@ async function panelRequest(p, userId) {
                 return answer({ type: 'font_saved', ok: true, font: entry, list: next });
             }
             case 'backup_files': {
-                // A full backup: the pictures, fonts and projects kept in files of
-                // their own, which the setup file does not hold. Keys, saved audio
-                // and scripts are never in it.
+                // A full backup of the pictures, fonts and projects the setup file
+                // lacks. Never keys, saved audio or scripts.
                 try {
                     const s = await loadSettings(userId);
-                    // The folders the projects sit in go too, so a project put back
-                    // lands in its folder rather than under Not in a folder.
+                    // Project folders go too, so restored projects land in them.
                     const out = { backgrounds: {}, marks: {}, stickers: {}, moods: {}, fonts: [], projects: [], folders: s.projectFolders };
                     const bgIds = (await bgIndex(userId)).concat(s.videoBacks.map((b) => b.id));
                     for (const id of bgIds.filter((x, i) => bgIds.indexOf(x) === i)) {
@@ -7969,21 +7428,18 @@ async function panelRequest(p, userId) {
                     return answer({ type: 'backup_files', ok: true, files: out });
                 }
                 catch (e) {
-                    // A backup with a part left out would look whole, so a failed read
-                    // makes the whole backup fail.
+                    // A partial backup would look whole, so any failed read fails it.
                     const why = e instanceof ReadFailed ? e.message : 'Your pictures, fonts and projects could not be read from your account: ' + String((e && e.message) || e);
                     return answer({ type: 'backup_files', ok: false, error: 'The full backup was not made. ' + why + ' Try again in a moment.' });
                 }
             }
             case 'restore_files': {
-                // Puts back what a full backup holds. Nothing already on the account
-                // is replaced: a file there already is skipped, and counted.
+                // Restores a full backup. Existing files are skipped and counted.
                 const f = p.files && typeof p.files === 'object' ? p.files : {};
                 const done = {};
                 const skip = {};
                 const add = (o, k) => (o[k] = (o[k] || 0) + 1);
-                // A file on the account that could not be read is left as it is,
-                // never written over, and counted here.
+                // Unreadable files are never overwritten, only counted.
                 const unread = {};
                 const there = async (read, kind) => {
                     try {
@@ -8041,7 +7497,6 @@ async function panelRequest(p, userId) {
                     }
                     for (const [key, pic] of Object.entries(f.moods || {})) {
                         const [member, feeling] = String(key).split(':');
-                        // A key with no person or no feeling names no picture anyone could use.
                         if (!memberId(member) || !moodId(feeling)) {
                             add(skip, 'moods');
                             continue;
@@ -8066,7 +7521,6 @@ async function panelRequest(p, userId) {
                             add(skip, 'fonts');
                             continue;
                         }
-                        // A font that cannot be written is skipped, and the rest go on.
                         try {
                             await spindle.userStorage.writeBinary('fonts/' + id, bytes, userId);
                         }
@@ -8196,8 +7650,8 @@ async function panelRequest(p, userId) {
                         e.name = str(p.name, 160).trim() || e.name;
                     if (Array.isArray(p.triggers))
                         e.triggers = p.triggers.map((t) => str(t, 40).trim().toLowerCase()).filter(Boolean);
-                    // '' makes a music track or a background sound a sound effect
-                    // again. LOOP_PICK makes it a background sound.
+                    // '' makes a track or background a sound effect again. LOOP_PICK
+                    // makes it a background sound.
                     if (typeof p.mood === 'string') {
                         if (known)
                             e.mood = p.mood;
@@ -8213,13 +7667,13 @@ async function panelRequest(p, userId) {
                 return;
             }
             case 'sound_link': {
-                // A sound kept as a link. The browser plays it from that address, so
-                // nothing is downloaded or stored but the link.
+                // A link sound stores only the address, and the browser plays it from
+                // there.
                 const url = cleanLink(p.url);
                 if (!url)
                     return answer({ type: 'uploaded', ok: false, error: 'That does not look like a link. It has to start with http:// or https://.' });
-                // The file name in the link, as a name to show. A link with a broken
-                // escape, such as a lone %C3, keeps its file name as written.
+                // The name from the link. A broken escape such as a lone %C3 keeps it
+                // as written.
                 const tail = url.split(/[?#]/)[0].split('/').pop() || '';
                 let file = tail;
                 try {
@@ -8262,9 +7716,8 @@ async function panelRequest(p, userId) {
                 answer({ type: 'sounds', ok, sounds: list, error: ok ? '' : 'The sound could not be removed from your library.' });
                 return;
             }
-            // Two keys: ElevenLabs, for making sounds, and Freesound, for finding
-            // them. "which" says which one. Each is kept in the enclave and only
-            // sent to its own host.
+            // "which" picks ElevenLabs or Freesound. Each key is kept in the enclave
+            // and only sent to its own host.
             case 'key_save': {
                 const fs = p.which === 'freesound';
                 const key = cleanKey(p.key);
@@ -8320,7 +7773,7 @@ async function panelRequest(p, userId) {
                         req.connection_id = s.directorConnection;
                     if (userId)
                         req.userId = userId;
-                    // The same wait as the Director gets, so a check never hangs.
+                    // The Director's wait, so a check never hangs.
                     let secs = s.timeoutSecs || 120;
                     if (s.waitFit)
                         secs = fitWait(secs, (await connInfo(userId, s.directorConnection)).url, 'none').secs;
@@ -8374,8 +7827,7 @@ async function panelRequest(p, userId) {
                 return;
             }
             case 'reset_check': {
-                // Which chosen parts are already at their defaults, so Start again
-                // can say so and leave them out.
+                // Parts already at defaults, so Start again can leave them out.
                 const parts = Array.isArray(p.parts) ? p.parts.filter((x) => RESET_PARTS.indexOf(x) >= 0) : [];
                 const s = await loadSettings(userId);
                 const fresh = cleanSettings({});
@@ -8389,8 +7841,7 @@ async function panelRequest(p, userId) {
                 };
                 const empty = (o) => !o || !Object.keys(o).length;
                 const already = [];
-                // A part whose files could not be read is not at its defaults, so
-                // Start again still clears it.
+                // An unreadable part counts as not at defaults, so it is still cleared.
                 for (const part of parts) {
                     let same = false;
                     try {
@@ -8423,24 +7874,23 @@ async function panelRequest(p, userId) {
                 return;
             }
             case 'reset': {
-                // Start again: each chosen part goes back to its default. With every
-                // part chosen, everything Auto Foley keeps for this account is gone.
+                // Resets each chosen part. With all chosen, everything kept for the
+                // account is gone.
                 const parts = Array.isArray(p.parts) ? p.parts.filter((x) => RESET_PARTS.indexOf(x) >= 0) : [];
                 const s = await loadSettings(userId);
                 const fresh = cleanSettings({});
-                // Every list a chosen part needs is read before anything changes. A
-                // read that fails then stops it here, and "Nothing was changed" is
-                // true. The sound library is read whatever is chosen, since the
-                // answer carries it.
+                // Every needed list is read before changing anything, so a failed read
+                // can truly say "Nothing was changed". The library is always read,
+                // since the answer carries it.
                 const fontList = parts.indexOf('settings') >= 0 ? await loadFonts(userId) : [];
                 const soundList = await loadSounds(userId);
                 const clipList = parts.indexOf('audio') >= 0 ? await loadClips(userId) : [];
                 let soundsCleared = false;
-                // The pictures are found from the backgrounds in the settings, so
-                // they are taken out before the settings go back to their defaults.
+                // Pictures are found from the settings' backgrounds, so they go before
+                // settings are reset.
                 let bgsOk = true;
                 if (parts.indexOf('settings') >= 0) {
-                    // The projects go with the settings, so their pictures can go too.
+                    // Projects go with settings, so their pictures can go.
                     try {
                         for (const e of await projectIndex(userId)) {
                             try {
@@ -8449,7 +7899,7 @@ async function panelRequest(p, userId) {
                             catch (_) { }
                         }
                         await writeJson(PROJECT_INDEX, [], userId);
-                        // The videos made go with them, since each holds a look.
+                        // Videos made hold looks, so they go too.
                         for (const e of await videoIndex(userId)) {
                             try {
                                 await spindle.userStorage.delete(videoFile(e.id), userId);
@@ -8482,7 +7932,6 @@ async function panelRequest(p, userId) {
                     s.directorPreset = '';
                 }
                 if (parts.indexOf('cast') >= 0) {
-                    // Each mood picture is a file of its own, found from the cast.
                     for (const m of s.cast || [])
                         for (const f of m.moodPics || []) {
                             try {
@@ -8498,8 +7947,6 @@ async function panelRequest(p, userId) {
                     s.chatsOff = [];
                 let ok = await saveSettings(userId, s);
                 const settingsSaved = ok;
-                // The pictures behind videos and the fonts of your own are settings,
-                // each kept in files of their own.
                 if (parts.indexOf('settings') >= 0) {
                     ok = bgsOk && ok;
                     for (const f of fontList) {
@@ -8524,8 +7971,7 @@ async function panelRequest(p, userId) {
                 if (parts.indexOf('audio') >= 0) {
                     await dropClips(userId, clipList);
                     ok = (await saveClips(userId, [])) && ok;
-                    // Saved scripts go only with Saved audio. Start again with other
-                    // parts leaves them in the account and here.
+                    // Saved scripts go only with Saved audio.
                     ok = (await clearKeptScripts(userId || '')) && ok;
                 }
                 if (parts.indexOf('key') >= 0) {
@@ -8539,9 +7985,8 @@ async function panelRequest(p, userId) {
                         }
                     }
                 }
-                // Things have changed by now, so a read that fails here sends what
-                // was written, not "Nothing was changed". Settings that could not be
-                // saved are not sent, and the panel keeps its own.
+                // Things have changed, so a failed read now sends what was written.
+                // Unsaved settings are not sent, and the panel keeps its own.
                 let settings = settingsSaved ? cleanSettings(s) : undefined;
                 try {
                     settings = await loadSettings(userId);
@@ -8560,8 +8005,7 @@ async function panelRequest(p, userId) {
                 return;
             }
             case 'close_drawer': {
-                // The Studio opens over Lumiverse, and Lumiverse's drawer sits above
-                // it, so the drawer is closed when the Studio opens from it.
+                // Lumiverse's drawer sits above the Studio, so it is closed.
                 let ok = false;
                 try {
                     if (spindle.ui && typeof spindle.ui.closeDrawer === 'function') {
@@ -8583,7 +8027,6 @@ async function panelRequest(p, userId) {
     }
     catch (e) {
         logWarn('panel request ' + type + ' failed: ' + String((e && e.message) || e));
-        // A read that failed says so in its own words, and nothing was saved.
         if (e instanceof ReadFailed)
             answer({ type: 'failed', of: type, readFailed: true, error: e.message, why: e.why });
         else
@@ -8596,15 +8039,14 @@ async function panelRequest(p, userId) {
     }
 }
 try {
-    // The promise is returned so a caller that waits can see the work finish.
-    // panelRequest catches its own errors, so onPanel never rejects.
+    // The promise is returned so a caller can wait. panelRequest catches its
+    // errors, so this never rejects.
     spindle.onFrontendMessage((payload, userId) => onPanel(payload, userId));
 }
 catch (e) {
     logWarn('could not listen to the panel: ' + String((e && e.message) || e));
 }
-// A permission granted or taken away in Lumiverse's Extensions panel is
-// passed on to every open panel, so its notices change at once.
+// Permission changes are passed to open panels so notices update.
 try {
     const perms = spindle.permissions;
     if (perms && typeof perms.onChanged === 'function')
@@ -8616,8 +8058,7 @@ try {
 catch (e) {
     logWarn('could not listen for permission changes: ' + String((e && e.message) || e));
 }
-// Open panels hear that this backend started, such as after an update, and
-// send again what they were still waiting on.
+// Tells open panels the backend started, so they resend what they await.
 try {
     spindle.sendToFrontend({ type: 'backend_ready' });
 }
