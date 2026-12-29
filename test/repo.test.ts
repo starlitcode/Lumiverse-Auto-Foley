@@ -12,6 +12,7 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 const DOCS = ["README.md", "CHANGELOG.md", "SECURITY.md", ...readdirSync(join(root, "docs")).filter((f) => f.endsWith(".md")).map((f) => "docs/" + f)];
 const CODE = ["src/backend.ts", "src/frontend.ts"];
+const RULES = ["CLAUDE.md", ...readdirSync(join(root, ".claude", "rules")).map((f) => ".claude/rules/" + f)];
 
 describe("version", () => {
   const manifest = JSON.parse(read("spindle.json")).version;
@@ -75,7 +76,7 @@ function prose(md: string): string {
 describe("the writing rules", () => {
   test("no em dash, and no en dash used as one", () => {
     const hits: string[] = [];
-    for (const f of [...DOCS, ...CODE, "spindle.json", "package.json", "CLAUDE.md"]) {
+    for (const f of [...DOCS, ...CODE, "spindle.json", "package.json", ...RULES]) {
       if (/[—–]/.test(read(f))) hits.push(f);
     }
     expect(hits).toEqual([]);
@@ -84,7 +85,7 @@ describe("the writing rules", () => {
   test("American spelling", () => {
     // aria-labelledby is a fixed HTML name, spelled that way everywhere.
     const british = /\b(colour|grey|behaviour|recognis\w*|cancelled|(?<!aria-)labelled|centre|favourite|organis\w*|realis(e|ed|es|ing|ation)\b|analys(e|ing)|licence|judgement|travell\w*)/i;
-    const hits = [...DOCS, ...CODE, "CLAUDE.md"].filter((f) => british.test(read(f)));
+    const hits = [...DOCS, ...CODE, ...RULES].filter((f) => british.test(read(f)));
     expect(hits).toEqual([]);
   });
 

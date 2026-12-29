@@ -155,6 +155,15 @@ The Director changed a word in it, so the line was read as written: spoken as it
 
 Add the other names the story uses for them under **Also called** on their card. A Decision model can also help pick speakers. See [How speakers are found](director.md#how-speakers-are-found).
 
+**Does Auto Foley censor or block anything I write about?**
+
+No. The code has no list of blocked subjects, and every word of your story is read as it is written. Two things are worth knowing:
+
+- The Director's built-in prompt holds one paragraph about age in sex scenes. The docs quote it in full.
+- Acting tags with "whisper" or "barely" in them are taken out, with any prompt, since voice models use them too often. Your words stay.
+
+See [The one thing it does not direct](director.md#the-one-thing-it-does-not-direct).
+
 **Can I keep more than one Director prompt?**
 
 Yes. On the Director tab, **Saved prompts** keeps the Director's prompt under a name, and can pick a connection when one is loaded. Picking a preset loads it. The notes and questions are not in a preset, and can always be changed. See [Saved prompts](director.md#saved-prompts).
