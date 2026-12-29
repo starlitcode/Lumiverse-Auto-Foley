@@ -24,6 +24,13 @@ paths:
   languages. When the tag and the words disagree, the voice stays unknown
   (`voiceGenderOf`). A word is added only after checking it against the tags
   of many real voices.
+- A voice someone has that was deleted is warned about and never replaced by
+  itself. `checkVoices` compares the cast with each list of voices read, and
+  `voiceTrouble` reads the service's own words when a line fails. A voice
+  missing from a list is not proof: a Fish Audio voice is looked up by its page
+  (`fishGone`), a custom Gemini voice can be missing because Google did not
+  answer, and a voice typed by its ID is only warned about once a line fails.
+  A line that speaks clears the warning.
 - Each engine follows its provider's own docs and defaults, not a choice
   Lumiverse made on its own. Where Lumiverse picks something the provider does
   not, such as MP3 from a Chatterbox server whose own default is WAV, or

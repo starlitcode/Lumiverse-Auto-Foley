@@ -4,7 +4,7 @@
 // button on each message that directs it in the backend and plays the script
 // through the reader's TTS connections. Lines go through Lumiverse's TTS route,
 // so this file never sees the speech key.
-const VERSION = '1.39.0';
+const VERSION = '1.40.0';
 // Marks on another extension's UI. Nothing inside is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
 // The identifier from spindle.json, which Lumiverse puts on those marks.
@@ -1545,6 +1545,31 @@ function modelTroubleWhy(what, who, model, raw) {
     const said = String(raw || '').replace(/^failed \(\d+\): ?/, '');
     return what + ' failed because ' + who + ' does not know the model ' + model + '. If it was typed under Or type a model ID, check its spelling, or empty the box to use the model saved in Lumiverse.' + (said ? ' Lumiverse said: ' + said : '');
 }
+// Whether the service says it does not know the voice. ElevenLabs says "A voice
+// with voice_id ... was not found", Fish Audio "Reference not found" and Gemini
+// "No matching speaker voice found", which it also says of its own voices when
+// the language is wrong.
+function voiceTrouble(raw) {
+    const said = String(raw || '');
+    if (/\bkey\b|unauthori|credit|quota|\blimit|balance|permission|upgrade|\bplan\b/i.test(said))
+        return false;
+    return (/voice_not_found|\breference(?:[_ ]id)? (?:was )?not found\b|no matching (?:\w+ )?voice found for name: voice(?:key)?_|(?:invalid|unknown|no such) voice\b|voice name \S+ is not supported/i.test(said) ||
+        /\bvoice(?:\(s\)|s)?\b(?:(?!\bmodel\b)[^\n]){0,160}?(?:\bnot (?:be )?found\b|does ?n[o\u2019']?t exist|not exist|is not (?:a )?valid)/i.test(said));
+}
+function voiceTroubleWhy(what, who, by, raw) {
+    const said = String(raw || '').replace(/^failed \(\d+\): ?/, '');
+    const first = by.name
+        ? what + ' failed because ' + who + ' could not find the voice \u201c' + by.name + '\u201d, which ' + by.who + ' uses' + (by.mood ? ' for ' + by.mood : '') + '. It may have been deleted there. ' + pickAnother(by)
+        : what + ' failed because ' + who + ' could not find the voice saved on the connection. It may have been deleted there. Pick another voice on the connection in Lumiverse, or pick one for ' + by.who + ' on the Cast tab.';
+    return first + (said ? ' Lumiverse said: ' + said : '');
+}
+function pickAnother(by) {
+    return by.mood ? 'Pick another one under Voices for moods, on the card of ' + by.who + ' on the Cast tab.' : 'Pick another voice for ' + by.who + ' on the Cast tab.';
+}
+// Added to a failure whose own words do not name the voice.
+function notListedWhy(by) {
+    return ' The voice \u201c' + by.name + '\u201d, which ' + by.who + ' uses' + (by.mood ? ' for ' + by.mood : '') + ', is not in the connection\u2019s list of voices, so it may have been deleted. ' + pickAnother(by);
+}
 // Lumiverse errors are { error: "..." }, and its words are kept after ours.
 async function hostTrouble(res, what) {
     return (await readTrouble(res, what)).why;
@@ -2551,6 +2576,7 @@ html[data-af-still] .af-making-room { transition: none; }
 .af-badge-ai { background: var(--af-sound-soft); color: var(--af-text); box-shadow: inset 0 0 0 1px var(--af-sound); }
 .af-chev { width: 16px; height: 16px; color: var(--af-muted); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
 .af-person[data-open="true"] .af-chev { transform: rotate(90deg); }
+.af-person-gone { padding: 0 12px 12px; }
 .af-person-body > .af-person-inner { display: flex; flex-direction: column; gap: 11px; padding: 4px 12px 12px; }
 
 /* The Sounds library */
@@ -4263,6 +4289,126 @@ export function setup(ctx, overrides) {
             log('The tags of some Fish Audio voices, such as female or calm, could not be read, since the backend did not answer.', '', 'cast');
         }
     }
+    const goneVoices = new Map();
+    // Voices missing from a list that still work, such as an ElevenLabs voice the
+    // reader has not saved, or a public Fish Audio voice.
+    const worksAnyway = new Set();
+    const goneKey = (connId, voice) => connId + '\u0001' + voice;
+    function picksOn(m, conn) {
+        const usual = pickOf(m, conn);
+        const out = usual.voice ? [{ voice: usual.voice, voiceName: usual.voiceName, mood: '' }] : [];
+        const moods = (m.kind !== 'narrator' && m.moodVoices && m.moodVoices[conn.id]) || {};
+        for (const md of moodsNow()) {
+            const one = moods[md.id];
+            if (one && one.voice)
+                out.push({ voice: one.voice, voiceName: one.voiceName, mood: md.name });
+        }
+        return out;
+    }
+    // A voice typed by its ID is named by its ID until a list has it, so its
+    // absence says nothing.
+    const wasListed = (p) => !!p.voiceName && p.voiceName !== p.voice;
+    async function checkVoices(conn, got, fresh) {
+        const provider = String((conn && conn.provider) || '').toLowerCase();
+        if (!conn || got.why || !got.voices.length || provider === 'openrouter_tts')
+            return;
+        const fish = provider === 'fish_audio';
+        const listed = new Set(got.voices.map((v) => String((v && v.id) || '')));
+        const own = got.voices.some(ownGeminiVoice);
+        const missing = new Map();
+        for (const m of (S.cast || []))
+            for (const p of picksOn(m, conn)) {
+                const key = goneKey(conn.id, p.voice);
+                if (listed.has(p.voice)) {
+                    worksAnyway.delete(key);
+                    if (fresh || goneVoices.get(key) !== 'said')
+                        goneVoices.delete(key);
+                    continue;
+                }
+                if (fresh && fish)
+                    worksAnyway.delete(key);
+                if (worksAnyway.has(key))
+                    continue;
+                const custom = ownGeminiVoice({ id: p.voice });
+                if (wasListed(p) || (custom && own))
+                    missing.set(p.voice, custom && !own ? 'maybe' : 'list');
+            }
+        // Lumiverse lists at most 100 Fish Audio voices, the reader's own or else
+        // public ones, so a voice that is not there is looked up by its page.
+        if (fish && missing.size) {
+            if (proxyNote(conn) || got.voices.length >= 100)
+                return paintGone();
+            let gone = [];
+            let there = [];
+            try {
+                const r = await rpc({ type: 'fish_gone', ids: Array.from(missing.keys()) }, 8000);
+                if (r && Array.isArray(r.gone))
+                    gone = r.gone;
+                if (r && Array.isArray(r.there))
+                    there = r.there;
+            }
+            catch (_) { }
+            for (const id of there) {
+                worksAnyway.add(goneKey(conn.id, id));
+                if (goneVoices.get(goneKey(conn.id, id)) !== 'said')
+                    goneVoices.delete(goneKey(conn.id, id));
+            }
+            for (const id of Array.from(missing.keys()))
+                if (gone.indexOf(id) < 0)
+                    missing.delete(id);
+        }
+        for (const [voice, how] of missing)
+            if (goneVoices.get(goneKey(conn.id, voice)) !== 'said')
+                goneVoices.set(goneKey(conn.id, voice), how);
+        paintGone();
+    }
+    // After a line failed for a reason that does not name the voice. Lines are
+    // made several at once, so one read a minute answers them all.
+    const goneAsks = new Map();
+    async function goneFromList(conn, voice, signal) {
+        const key = goneKey(conn.id, voice);
+        worksAnyway.delete(key);
+        let on = goneAsks.get(conn.id);
+        if (!on || Date.now() - on.at > 60000) {
+            on = { at: Date.now(), asked: loadVoices(conn.id, conn.model, true).then((got) => got.checked).catch(() => { }) };
+            goneAsks.set(conn.id, on);
+        }
+        await Promise.race([on.asked, pause(12000, signal)]);
+        const how = goneVoices.get(key);
+        return how && how !== 'said' ? how : '';
+    }
+    function goneWords(conn, p, how) {
+        const called = 'the voice \u201c' + (p.voiceName || p.voice) + '\u201d' + (p.mood ? ', picked for ' + p.mood : '');
+        if (how === 'said') {
+            const who = serviceName(conn);
+            return who.charAt(0).toUpperCase() + who.slice(1) + ' could not find ' + called + '. It may have been deleted there. Pick another one.';
+        }
+        const first = 'T' + called.slice(1) + (p.mood ? ',' : '') + ' is not in this connection\u2019s list of voices. It may have been deleted';
+        return how === 'maybe'
+            ? first + ', or Google did not send your own voices this time. Press Refresh voices to check again.'
+            : first + '. Pick another one, or press Refresh voices to check again.';
+    }
+    function goneSays(m) {
+        const conn = connOf(m);
+        if (!conn || m.muted)
+            return [];
+        const out = [];
+        for (const p of picksOn(m, conn)) {
+            const how = goneVoices.get(goneKey(conn.id, p.voice));
+            if (how)
+                out.push({ kind: how === 'said' ? 'bad' : 'warn', text: goneWords(conn, p, how), mark: 'data-af-voicegone' });
+        }
+        return out;
+    }
+    const goneAreas = new WeakMap();
+    function paintGone() {
+        for (const c of Array.from(page.querySelectorAll('.af-person'))) {
+            const area = goneAreas.get(c);
+            const m = (S.cast || []).find((x) => x.id === c.getAttribute('data-person'));
+            if (area && m)
+                area(goneSays(m));
+        }
+    }
     // OpenRouter voices depend on the model.
     function voiceKey(connId, model) {
         const conn = connById(connId);
@@ -4342,22 +4488,35 @@ export function setup(ctx, overrides) {
         }).catch(() => { });
         return p;
     }
-    // The Cast tab reads lists once per page load where a voice lacks a gender.
-    // It waits for account settings, so this never counts as a local change.
+    // The Cast tab reads a list once per page load where a voice lacks a gender or
+    // could be gone. OpenVox loads its model to list voices, so it is only read
+    // for a gender. It waits for account settings, so this never counts as a local
+    // change.
     const castVoicesRead = new Set();
     function learnCastVoices() {
         if (!accountAnswered)
             return;
+        const checked = new Set();
         for (const m of (S.cast || [])) {
             const conn = connOf(m);
+            if (!conn)
+                continue;
             const pick = pickOf(m, conn);
-            if (!conn || !pick.voice || pick.voiceGender)
+            const noGender = !!pick.voice && !pick.voiceGender;
+            const canCheck = !m.muted && String(conn.provider || '').toLowerCase() !== 'openvox_tts' && picksOn(m, conn).some((p) => wasListed(p) || ownGeminiVoice({ id: p.voice }));
+            if (!noGender && !canCheck)
                 continue;
             const model = pick.model || conn.model;
             const key = voiceKey(conn.id, model);
             // Settings loaded from the account since may lack it.
-            if (voiceCache[key])
-                learnVoices(conn, voiceCache[key]);
+            if (voiceCache[key]) {
+                if (noGender)
+                    learnVoices(conn, voiceCache[key]);
+                if (canCheck && !checked.has(key)) {
+                    checked.add(key);
+                    checkVoices(conn, voiceCache[key], false).catch(() => { });
+                }
+            }
             if (castVoicesRead.has(key) || voiceCache[key])
                 continue;
             castVoicesRead.add(key);
@@ -4366,6 +4525,9 @@ export function setup(ctx, overrides) {
     }
     // Refreshes a Voice box when its card reopens.
     const voiceBoxes = new WeakMap();
+    // Refills a card's Voice lists from the list last read, so a deleted voice
+    // leaves every open card. The voice a person has now stays in theirs.
+    const voiceLists = new WeakMap();
     async function readVoices(connId, model, again) {
         if (!connId)
             return { voices: [], why: 'Pick your TTS connection in the Settings tab first.' };
@@ -4387,6 +4549,7 @@ export function setup(ctx, overrides) {
             const out = { voices: (cbxInfo && cbxInfo.voices) || [], why: cbxInfo && !cbxInfo.voices.length ? cbxInfo.why || 'The Chatterbox server has no voices.' : '' };
             if (out.voices.length)
                 voiceCache[connId] = out;
+            out.checked = checkVoices(conn, out, true).catch(() => { });
             return out;
         }
         try {
@@ -4398,6 +4561,7 @@ export function setup(ctx, overrides) {
             const out = { voices, why: j && j.error ? 'Reading the voices on this connection failed. Lumiverse said: ' + String(j.error) : '', more: addFishTags(conn, voices) };
             if (voices.length)
                 voiceCache[key] = out;
+            out.checked = checkVoices(conn, out, true).catch(() => { });
             return out;
         }
         catch (e) {
@@ -4748,8 +4912,14 @@ export function setup(ctx, overrides) {
         }
         const pick = Object.assign({}, pickOf(m, conn));
         const inMood = moodVoiceOf(m, conn, line, lines);
-        if (inMood)
+        const by = { who: isNarr ? 'the narrator' : speakerName(line), name: pick.voiceName || pick.voice, mood: '' };
+        if (inMood) {
             pick.voice = inMood.voice;
+            by.name = inMood.voiceName || inMood.voice;
+            const byMood = (m && m.moodVoices && m.moodVoices[conn.id]) || {};
+            const md = moodsNow().find((x) => byMood[x.id] === inMood);
+            by.mood = md ? md.name : '';
+        }
         const model = pick.model || conn.model || '';
         const eng = engineFor(conn, model);
         if (!eng.supported)
@@ -4929,16 +5099,16 @@ export function setup(ctx, overrides) {
         if (wav)
             delete kept.outputFormat;
         const sig = fingerprint(JSON.stringify([conn.id, conn.model || '', conn.voice || '', kept]));
-        return { body, sig, conn, dir: dirInText };
+        return { body, sig, conn, dir: dirInText, by };
     }
     // A spoken line, with the characters sent if newly made (none from saved
     // audio). sent and how are the text and style sent. A Fish direction shows at
     // the start of sent, where Lumiverse writes it.
-    async function makeVoiceClip(line, signal, onWait, lines) {
+    async function makeVoiceClip(line, signal, onWait, lines, of = '') {
         const req = await voiceRequest(line, false, lines);
         if (!req.body)
             return { why: req.why };
-        const got = await madeVoiceClip(line, signal, onWait, req);
+        const got = await madeVoiceClip(line, signal, onWait, req, of);
         if (got && got.blob && !got.saved)
             got.chars = Array.from(String(req.body.text || '')).length;
         if (got && got.blob) {
@@ -4954,12 +5124,12 @@ export function setup(ctx, overrides) {
                 got.dir = req.dir;
         }
         if (got && got.blob && line.kind === 'speech' && Array.isArray(line.together) && line.together.length)
-            return await saidTogether(line, got, signal, onWait, lines);
+            return await saidTogether(line, got, signal, onWait, lines, of);
         return got;
     }
     // A line several people say: made and kept per voice, then mixed into one
     // clip. A failed voice is left out and logged.
-    async function saidTogether(line, first, signal, onWait, lines) {
+    async function saidTogether(line, first, signal, onWait, lines, of = '') {
         if (!(first.blob instanceof Blob))
             return first;
         const blobs = [first.blob];
@@ -4975,7 +5145,7 @@ export function setup(ctx, overrides) {
                 log('Line ' + (line.i + 1) + ' is said together, but ' + speakerName(other) + ' is left out: ' + String(req.why || 'there is no voice for them.'), 'bad');
                 continue;
             }
-            const got = await madeVoiceClip(other, signal, onWait, req);
+            const got = await madeVoiceClip(other, signal, onWait, req, of);
             if (!got || !(got.blob instanceof Blob)) {
                 log('Line ' + (line.i + 1) + ' is said together, but ' + speakerName(other) + ' is left out: ' + String((got && got.why) || 'no sound came back.'), 'bad');
                 continue;
@@ -5030,7 +5200,7 @@ export function setup(ctx, overrides) {
             return null;
         }
     }
-    async function madeVoiceClip(line, signal, onWait, req) {
+    async function madeVoiceClip(line, signal, onWait, req, of) {
         const body = req.body;
         const conn = req.conn;
         const who = serviceName(conn);
@@ -5039,7 +5209,7 @@ export function setup(ctx, overrides) {
         if (sig) {
             try {
                 // Short, so an unanswering backend does not hold up the line.
-                const r = await rpc({ type: 'clip_get', sig }, 15000);
+                const r = await rpc({ type: 'clip_get', sig, of }, 15000);
                 if (r && r.found && r.base64) {
                     keptUsed++;
                     return { blob: base64ToBlob(r.base64, r.mime || 'audio/mpeg'), saved: true };
@@ -5048,6 +5218,15 @@ export function setup(ctx, overrides) {
             catch (_) { }
         }
         const what = 'Speaking line ' + (line.i + 1);
+        const by = req.by || { who: speakerName(line), name: '', mood: '' };
+        const voice = String(body.voice || '');
+        // A voice that speaks is not gone, whatever a list said.
+        const itSpoke = () => {
+            if (!voice || !goneVoices.delete(goneKey(conn.id, voice)))
+                return;
+            worksAnyway.add(goneKey(conn.id, voice));
+            paintGone();
+        };
         if (conn && conn.provider === 'chatterbox_direct') {
             try {
                 const r = await rpc({ type: 'cbx_speak', text: body.text, voice: body.voice || '', params: body.parameters || {} }, 180000);
@@ -5056,10 +5235,13 @@ export function setup(ctx, overrides) {
                 if (r && r.base64) {
                     const blob = base64ToBlob(r.base64, r.mime || 'audio/mpeg');
                     if (sig)
-                        keepClip(sig, blob);
+                        keepClip(sig, blob, line.i + 1, of);
+                    itSpoke();
                     return { blob };
                 }
-                return { why: (r && r.why) || what + ' failed: the Chatterbox server sent no sound.' };
+                const failed = (r && r.why) || what + ' failed: the Chatterbox server sent no sound.';
+                const lost = voice && (await goneFromList(conn, voice, signal));
+                return { why: failed + (lost ? notListedWhy(by) : '') };
             }
             catch (e) {
                 return { why: what + ' failed: ' + String((e && e.message) || 'the backend did not answer.') };
@@ -5068,6 +5250,8 @@ export function setup(ctx, overrides) {
         // Busy services and dropped connections are waited out. Refused keys and
         // empty accounts are said at once.
         let madeAgain = false;
+        let lookedUp = false;
+        let lost = '';
         const limitKey = String((conn && conn.id) || body.connection_id || '');
         // After a limit waiting cannot clear, later lines are not asked for, so
         // there are no gaps.
@@ -5077,6 +5261,7 @@ export function setup(ctx, overrides) {
         for (let wait = 0;; wait++) {
             let raw = '';
             let why = '';
+            let noVoice = false;
             // Wait with any line already waiting out this connection's rate limit.
             const until = rateUntil.get(limitKey) || 0;
             if (Date.now() < until) {
@@ -5136,7 +5321,8 @@ export function setup(ctx, overrides) {
                             return { blob };
                         }
                         if (sig)
-                            keepClip(sig, blob, line.i + 1);
+                            keepClip(sig, blob, line.i + 1, of);
+                        itSpoke();
                         rateGaveUp.delete(limitKey);
                         return { blob };
                     }
@@ -5148,12 +5334,21 @@ export function setup(ctx, overrides) {
                     why = t.why;
                     raw = t.raw;
                     const model = String(body.model || (conn && conn.model) || '');
-                    if (model && modelTrouble(raw))
+                    noVoice = voiceTrouble(raw);
+                    if (noVoice) {
+                        why = voiceTroubleWhy(what, who, by, raw);
+                        if (voice) {
+                            worksAnyway.delete(goneKey(conn.id, voice));
+                            goneVoices.set(goneKey(conn.id, voice), 'said');
+                            paintGone();
+                        }
+                    }
+                    else if (model && modelTrouble(raw))
                         why = modelTroubleWhy(what, who, model, raw);
                     // ElevenLabs names the format, plan or tier when the plan lacks a
                     // format.
                     const fmt = body.parameters && body.parameters.output_format;
-                    if (fmt && fmt !== 'mp3_44100_128' && /output.?format|\bformat\b|tier|subscription|plan\b/i.test(raw)) {
+                    if (!noVoice && fmt && fmt !== 'mp3_44100_128' && /output.?format|\bformat\b|tier|subscription|plan\b/i.test(raw)) {
                         const f = ELEVEN_FORMATS.find((x) => x.id === fmt);
                         why = 'ElevenLabs refused the audio format ' + (f ? f.label.replace(/ \(.*$/, '') : fmt) + ', which your plan may not include. Pick another under ElevenLabs audio format in the Settings tab.';
                     }
@@ -5180,8 +5375,19 @@ export function setup(ctx, overrides) {
             const broke = outOfCredits(raw);
             const limited = !broke && !crowded && (RATE_LIMITED.test(raw) || !!limitSpan(raw));
             const span = limited ? limitSpan(raw) : '';
-            // An unknown model is hard, even on a gateway status.
-            const kind = broke || span === 'day' || modelTrouble(raw) ? 'hard' : raw === 'empty' || limited || crowded ? 'wait' : errorKind(raw);
+            // An unknown voice or model is hard, even on a gateway status.
+            let kind = broke || span === 'day' || noVoice || modelTrouble(raw) ? 'hard' : raw === 'empty' || limited || crowded ? 'wait' : errorKind(raw);
+            // Not every service names a deleted voice in its answer, so the list is
+            // asked. A custom Gemini voice missing beside others is not waited for.
+            const unclear = !!voice && !noVoice && !broke && !limited && !crowded && raw !== 'empty' && raw !== 'network error' && !modelTrouble(raw);
+            if (unclear && !lookedUp) {
+                lookedUp = true;
+                lost = await goneFromList(conn, voice, signal);
+                if (signal.aborted)
+                    return { why: what + ' was stopped.' };
+            }
+            if (unclear && lost === 'list' && ownGeminiVoice({ id: voice }))
+                kind = 'hard';
             // A limit still there after a wait is likely daily, so other lines on the
             // connection stop too.
             const stuck = limited && kind === 'wait' && Date.now() - (rateGaveUp.get(limitKey) || 0) < 300000;
@@ -5190,6 +5396,8 @@ export function setup(ctx, overrides) {
                     rateGaveUp.set(limitKey, Date.now());
                 if (limited && kind === 'wait' && !span)
                     why += ' If it keeps happening, the limit may be for the day.' + (/gemini/i.test(who) ? ' Gemini\u2019s resets at midnight Pacific time.' : '');
+                if (unclear && lost)
+                    why += notListedWhy(by);
                 // No credits, a daily limit or a limit that outlasts waiting stops the
                 // performance, and later replies are not played until it should be
                 // gone.
@@ -5239,7 +5447,8 @@ export function setup(ctx, overrides) {
     const CLIP_PART_BYTES = 2 * 1024 * 1024;
     let keptUsed = 0;
     let keptWarned = false;
-    async function keepClip(sig, blob, line = 0) {
+    // of is the key of the saved script the line belongs to, so it goes with it.
+    async function keepClip(sig, blob, line, of) {
         // A clip with no type is MP3, which every voice service here sends.
         if (blob.type && !/^audio\//i.test(blob.type))
             return;
@@ -5258,14 +5467,14 @@ export function setup(ctx, overrides) {
             const mime = blob.type || 'audio/mpeg';
             let r;
             if (bytes.length <= CLIP_PART_BYTES)
-                r = await rpc({ type: 'clip_put', sig, mime, base64: bytesToBase64(bytes) }, 30000);
+                r = await rpc({ type: 'clip_put', sig, of, mime, base64: bytesToBase64(bytes) }, 30000);
             else {
                 // Panel messages are limited to 4 MB, so longer lines go in parts.
                 const n = Math.ceil(bytes.length / CLIP_PART_BYTES);
                 const upload = rid('up').replace(/[^a-z0-9]/gi, '');
                 for (let i = 0; i < n; i++) {
                     const part = bytes.subarray(i * CLIP_PART_BYTES, (i + 1) * CLIP_PART_BYTES);
-                    r = await rpc({ type: 'clip_part', sig, mime, upload, i, n, base64: bytesToBase64(part) }, 30000);
+                    r = await rpc({ type: 'clip_part', sig, of, mime, upload, i, n, base64: bytesToBase64(part) }, 30000);
                     if (!r || r.ok === false || r.type === 'failed')
                         break;
                 }
@@ -5274,6 +5483,11 @@ export function setup(ctx, overrides) {
                 said(r.error);
             else if (r && r.type === 'failed')
                 said(String(r.error || 'The line could not be kept.'));
+            else if (savedGone.size) {
+                for (const k of savedGone)
+                    savedChecked.delete(k);
+                checkSavedAgain(500);
+            }
         }
         catch (_) {
             said('A line could not be kept: the backend did not answer. It is made again the next time it plays.');
@@ -5330,7 +5544,7 @@ export function setup(ctx, overrides) {
                             sh.waiting.delete(k);
                         if (show === sh && sh.index === k)
                             paintStage();
-                    }, sh.script.lines).then((r) => {
+                    }, sh.script.lines, sh.outside ? '' : sh.script.key).then((r) => {
                         if (r && r.saved)
                             sh.saved.add(k);
                         if (r && r.chars)
@@ -12916,16 +13130,40 @@ export function setup(ctx, overrides) {
                 return null;
             }
         });
-        return { blobs: got.filter((b) => !!b), sigs, lines: lines.length, why, unanswered };
+        return { blobs: got.filter((b) => !!b), lines: lines.length, why, unanswered };
+    }
+    // The fingerprints of a saved script's lines, with every voice of a line said
+    // together, read from no audio.
+    async function savedSigs(sc) {
+        const out = new Set();
+        for (const l of (sc.lines || []).filter((x) => x.kind === 'speech' || x.kind === 'narration'))
+            for (const one of [l].concat((l.together || []).slice(0, 4).map((who) => Object.assign({}, l, { speaker: who, together: undefined })))) {
+                const req = await voiceRequest(one, true, sc.lines);
+                if (req && req.sig)
+                    out.add(req.sig);
+            }
+        return Array.from(out);
+    }
+    async function dropSaved(e) {
+        let sigs = [];
+        try {
+            const r = await rpc({ type: 'kept_script', key: e.key }, 15000);
+            if (r && r.script)
+                sigs = await savedSigs(r.script);
+        }
+        catch (_) { }
+        return rpc({ type: 'kept_drop', key: e.key, sigs }, 30000);
     }
     const SAVED_NO_ANSWER = 'Your saved audio could not be read: the backend did not answer. Try again.';
-    function savedMissWhy(lineWhy, unanswered) {
+    function savedMissWhy(lineWhy, unanswered, sc) {
         if (!S.keepAudio)
             return 'Keep saved audio is set to Do not keep it, so no audio is saved to play. Change it in the Settings tab.';
         if (unanswered)
             return SAVED_NO_ANSWER;
         if (lineWhy)
             return lineWhy;
+        if (linesStillComing(sc))
+            return 'No line of this is saved yet. Each line is saved as it is made, so try again in a moment.';
         return 'The audio for this is gone. A line is also made again when its voice was changed.';
     }
     async function joinedSaved(key) {
@@ -12936,14 +13174,14 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
         if (!sc)
-            return { why: 'This script is no longer saved.', missing: 0, sigs: [] };
+            return { why: 'This script is no longer saved.', missing: 0 };
         const got = await savedClipsOf(sc);
         if (!got.blobs.length)
-            return { why: savedMissWhy(got.why || '', got.unanswered), missing: got.lines, sigs: got.sigs };
+            return { why: savedMissWhy(got.why || '', got.unanswered, sc), missing: got.lines };
         const j = await joinedAudio({ played: got.blobs.map((blob, k) => ({ blob, k })) });
         if (!j)
-            return { why: 'This browser cannot join the audio into one file.', missing: 0, sigs: got.sigs };
-        return { wav: wavBlob(j.channels, j.rate), missing: got.lines - got.blobs.length + j.skipped, sigs: got.sigs, starts: j.starts };
+            return { why: 'This browser cannot join the audio into one file.', missing: 0 };
+        return { wav: wavBlob(j.channels, j.rate), missing: got.lines - got.blobs.length + j.skipped, starts: j.starts };
     }
     // The last list read, drawn at once on redraw and redrawn only when changed.
     let savedList = null;
@@ -13060,7 +13298,7 @@ export function setup(ctx, overrides) {
             }
         }
         if (!sh.played.some((p) => sh.items[p.k].kind === 'voice'))
-            return savedMissWhy(lineWhy, unanswered);
+            return savedMissWhy(lineWhy, unanswered, sh.script);
         if (show)
             stop('Stopped, to open a saved script in the Studio');
         lastShow = sh;
@@ -13277,6 +13515,7 @@ export function setup(ctx, overrides) {
         fillPlayers();
         savedDraw();
         paintQuick();
+        keptAgain();
     }
     // Removes the audio saved on the message, so its own player goes too, unless
     // another saved script uses the same message. Returns the error, or ''.
@@ -13327,6 +13566,27 @@ export function setup(ctx, overrides) {
     // Entries whose audio is gone, offered to be made again or removed.
     const savedGone = new Set();
     const savedChecked = new Set();
+    // A script is saved before its first line is, so one being performed here, or
+    // saved in the last five minutes by any device, is looked at again instead.
+    const SAVED_NEW_MS = 5 * 60000;
+    function linesStillComing(e) {
+        const mid = String(e.messageId || '');
+        if (mid && (busyMessage === mid || (show && show.messageId === mid)))
+            return true;
+        return Math.abs(Date.now() - (Number(e.keptAt) || 0)) < SAVED_NEW_MS;
+    }
+    let savedAgain = null;
+    function checkSavedAgain(ms) {
+        if (savedAgain)
+            return;
+        savedAgain = setTimeout(() => {
+            timers.delete(savedAgain);
+            savedAgain = null;
+            if (document.querySelector('[data-af-saved]'))
+                void checkSavedAudio(savedList || []);
+        }, ms);
+        timers.add(savedAgain);
+    }
     async function checkSavedAudio(list) {
         const todo = list.filter((e) => e && !savedChecked.has(e.key)).slice(0, 30);
         let changed = false;
@@ -13340,17 +13600,16 @@ export function setup(ctx, overrides) {
                     savedForget([e.key]);
                     continue;
                 }
-                const sigs = [];
-                for (const l of (r.script.lines || []).filter((l) => l.kind === 'speech' || l.kind === 'narration')) {
-                    const req = await voiceRequest(l, true, r.script.lines);
-                    if (req && req.sig)
-                        sigs.push(req.sig);
-                }
+                const sigs = await savedSigs(r.script);
                 if (!sigs.length)
                     continue;
                 const h = await rpc({ type: 'clips_have', sigs }, 15000);
                 const have = h && Array.isArray(h.have) ? h.have.length : -1;
-                if (have === 0 && !savedGone.has(e.key)) {
+                if (have === 0 && linesStillComing(e)) {
+                    savedChecked.delete(e.key);
+                    checkSavedAgain(15000);
+                }
+                else if (have === 0 && !savedGone.has(e.key)) {
                     savedGone.add(e.key);
                     changed = true;
                 }
@@ -13461,7 +13720,7 @@ export function setup(ctx, overrides) {
             again.disabled = !inChat;
             const remove = button('Remove it', async () => {
                 try {
-                    const r = await rpc({ type: 'kept_drop', key: e.key, sigs: [] }, 30000);
+                    const r = await dropSaved(e);
                     if (r && r.ok) {
                         await leave(live());
                         savedForget([e.key]);
@@ -13683,7 +13942,8 @@ export function setup(ctx, overrides) {
             moreIn.appendChild(move);
         }
         const del = button('Delete', async () => {
-            if (!(await askSure('Delete this saved script', 'Its saved audio is deleted too, with the audio player Lumiverse shows on its message. There is no undo.', 'Delete', true)))
+            const last = !!savedList && savedList.length === 1;
+            if (!(await askSure('Delete this saved script', 'Its saved audio is deleted too, with the audio player Lumiverse shows on its message.' + (last ? ' It is the last one, so every other line still kept goes too, such as samples from the Cast tab.' : '') + ' There is no undo.', 'Delete', true)))
                 return;
             if (savedPlaying === e.key)
                 stopSavedPlay();
@@ -13702,15 +13962,8 @@ export function setup(ctx, overrides) {
                 fillPlayers();
                 paintPlayers();
             };
-            let sigs = [];
             try {
-                const r = await rpc({ type: 'kept_script', key: e.key }, 15000);
-                if (r && r.script)
-                    sigs = (await savedClipsOf(r.script)).sigs;
-            }
-            catch (_) { }
-            try {
-                const r = await rpc({ type: 'kept_drop', key: e.key, sigs }, 30000);
+                const r = await dropSaved(e);
                 if (r && !r.ok && r.error) {
                     back();
                     say(String(r.error));
@@ -20787,6 +21040,12 @@ export function setup(ctx, overrides) {
             '<button type="button" class="af-person-head" aria-expanded="' + (open ? 'true' : 'false') + '"><span class="af-avatar">' + faceHtml(m, m.name) + '</span>' +
             '<span class="af-person-name"><b></b><span></span></span>' + badge + '<span class="af-chev">' + ICON_CHEVRON + '</span></button></div>' +
             '<div class="af-sub af-person-body"' + (open ? '' : ' hidden') + '><div class="af-person-inner"></div></div></section>');
+        // Between the head and the body, so it shows on a closed card too.
+        const gone = noticeArea();
+        gone.box.classList.add('af-person-gone');
+        gone.show(goneSays(m));
+        goneAreas.set(c, gone.show);
+        c.querySelector('.af-person-top').after(gone.box);
         const head = c.querySelector('.af-person-head');
         const body = c.querySelector('.af-person-body');
         const inner = c.querySelector('.af-person-inner');
@@ -20841,6 +21100,7 @@ export function setup(ctx, overrides) {
             const pick = pickOf(m, connOf(m));
             c.querySelector('.af-person-name span').textContent = m.muted ? 'Not voiced' : pick.voiceName || pick.voice || noVoiceLabel(m);
             c.setAttribute('data-kind', m.kind);
+            gone.show(goneSays(m));
             const badgeNow = c.querySelector('.af-person-head .af-badge');
             if (badgeNow && !ADDED_LABEL[m.addedBy])
                 badgeNow.textContent = KIND_LABEL[m.kind] || m.kind;
@@ -21854,14 +22114,17 @@ export function setup(ctx, overrides) {
                     const model = pickOf(m, cn).model || cn.model;
                     const got = await loadVoices(cn.id, model, true);
                     await got.more;
+                    await got.checked;
                     again.disabled = false;
                     if (!said.isConnected)
                         return;
                     if (!got.voices.length)
                         return sayWrong(said, got.why || 'The connection gave no voices.', { area: voiceField });
-                    fillVoices(got);
-                    for (const f of refills)
-                        f();
+                    for (const box of Array.from(page.querySelectorAll('[data-af-row="castVoice"] select'))) {
+                        const refill = voiceLists.get(box);
+                        if (refill)
+                            refill(cn.id);
+                    }
                     sayLine(said, 'The list has ' + inUnits(got.voices.length, 'voice') + ' now.', false, { area: voiceField });
                 });
                 again.setAttribute('data-af-voicesagain', '');
@@ -21912,6 +22175,14 @@ export function setup(ctx, overrides) {
             };
             if (cn) {
                 const vModel = pickOf(m, cn).model || cn.model;
+                voiceLists.set(vs, (connId) => {
+                    const kept = voiceCache[voiceKey(cn.id, vModel)];
+                    if (connId !== cn.id || !kept)
+                        return;
+                    fillVoices(kept);
+                    for (const f of refills)
+                        f();
+                });
                 if (voiceCache[voiceKey(cn.id, vModel)]) {
                     learnVoices(cn, voiceCache[voiceKey(cn.id, vModel)]);
                     shownGender = pickOf(m, cn).voiceGender || '';
@@ -22092,6 +22363,7 @@ export function setup(ctx, overrides) {
                             delete all[cn.id];
                         m.moodVoices = all;
                         save();
+                        paintGone();
                     };
                     // One line per mood, opening on demand, to keep the card short.
                     for (const md of moodsNow()) {
@@ -36065,7 +36337,8 @@ export function setup(ctx, overrides) {
                     add(true, 'Its engine is ' + eng.label + '. ' + engineAbility(eng));
                 for (const w of engineWarnings(eng, conn, conn.model))
                     add(false, w);
-                const v = await loadVoices(conn.id, conn.model);
+                const v = await loadVoices(conn.id, conn.model, true);
+                await v.checked;
                 add(!!v.voices.length, v.voices.length ? v.voices.length + (v.voices.length === 1 ? ' voice is available.' : ' voices are available.') : v.why || 'No voices came back from ' + serviceName(conn) + '.');
             }
             const own = S.cast.filter((x) => x.connection && x.connection !== (conn && conn.id));
@@ -36081,6 +36354,12 @@ export function setup(ctx, overrides) {
                         add(false, x.name + ': ' + region);
                 }
             }
+            // Each other connection's list is read once.
+            const others = Array.from(new Set(own.map((x) => connById(x.connection)).filter(Boolean)));
+            await Promise.all(others.map(async (cn) => (await loadVoices(cn.id, cn.model, true)).checked));
+            for (const x of S.cast)
+                for (const say of goneSays(x))
+                    add(false, shownName(x) + ': ' + say.text);
             if (bothAutoplay())
                 add(false, 'Lumiverse’s own Auto-play responses is on too, so new replies would be read twice. Turn it off on Lumiverse’s Voice settings tab.');
             if (S.directorOn) {
@@ -36502,6 +36781,8 @@ export function setup(ctx, overrides) {
         renderTab();
     }
     let keptState = null;
+    // Reads Kept now again after something was deleted elsewhere in the panel.
+    let keptAgain = () => { };
     function keptAudioBox() {
         const box = el('<div class="af-col" data-af-row="keepAudio"></div>');
         box.appendChild(select('Keep saved audio', [
@@ -36568,6 +36849,10 @@ export function setup(ctx, overrides) {
                 if (said.isConnected)
                     showKept(r);
             }, () => { });
+        };
+        keptAgain = () => {
+            if (said.isConnected)
+                paintKept();
         };
         paintKept();
         return box;
@@ -38047,7 +38332,7 @@ function fillShownNames(text, user, char) {
     })
         .join('');
 }
-export const __testing = { saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceGenderOf, voiceLabel, voiceNameFit, voiceGroup, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, KNOWN_NO_TAGS, proxyNote, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
+export const __testing = { saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceGenderOf, voiceLabel, voiceNameFit, voiceGroup, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, voiceTrouble, voiceTroubleWhy, notListedWhy, KNOWN_NO_TAGS, proxyNote, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same

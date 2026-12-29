@@ -92,6 +92,10 @@ No. Leave **Voice** on **Picked when they first speak**. The first time that per
 
 Auto Foley keeps the list of voices until Lumiverse is opened again. Open the person's card and press **Refresh voices**. See [Custom Gemini voices](cast.md#custom-gemini-voices).
 
+**What happens when I delete a voice someone in the cast uses?**
+
+Their card on the Cast tab shows a warning that names the voice, and a line they speak fails with a message that says the same. Pick another voice on their card. If a voice you deleted is still in the list, press **Refresh voices**. See [When a voice is deleted](cast.md#when-a-voice-is-deleted).
+
 **Does turning someone off in the floating player turn them off in every chat?**
 
 Yes. The microphone in **Who is voiced** is the same switch as **Do not voice** on their card, and it is saved on the person, not the chat. Groups only sort the Cast tab, so putting someone in a group does not keep them quiet. You do not need to turn off the characters from another story: only the people who speak in a message are voiced. **Who is voiced** lists the people in the message first. The rest of the people found in this chat are listed under them, and folded under **Everyone else in this chat** when there are more than three. See [The floating player](stage.md#the-floating-player).

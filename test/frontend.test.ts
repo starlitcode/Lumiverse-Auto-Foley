@@ -58,6 +58,40 @@ describe("which engine a connection runs", () => {
     expect(why).toBe("Speaking line 2 failed because ElevenLabs does not know the model eleven_v4_mistyped. If it was typed under Or type a model ID, check its spelling, or empty the box to use the model saved in Lumiverse. Lumiverse said: model_not_found");
   });
 
+  test("a voice the voice service does not know is told apart from a model it does not know", () => {
+    const { voiceTrouble, modelTrouble, voiceTroubleWhy, notListedWhy } = __testing as any;
+    for (const raw of [
+      "failed (400): ElevenLabs tts synthesize failed (404): A voice with voice_id 'q7Rk2mWnE0' was not found.",
+      'failed (502): ElevenLabs tts synthesize failed (404): {"detail":{"code":"voice_not_found"}}',
+      "failed (400): ElevenLabs tts synthesize failed (400): A voice with voice_id q7Rk2mWnE0 does not exist.",
+      "failed (400): Fish Audio tts synthesize failed (400): Reference not found",
+      "failed (502): Google AI Studio TTS tts synthesize failed (400): No matching speaker voice found for name: voice_q1 and language: en-US",
+      "failed (400): Cartesia tts synthesize failed (404): Voice not found",
+      "failed (502): The voice is not valid, make sure it is a valid voice ID.",
+    ]) {
+      expect(raw + voiceTrouble(raw)).toBe(raw + true);
+      expect(raw + modelTrouble(raw)).toBe(raw + false);
+    }
+    for (const raw of [
+      "failed (400): models/gemini-3.9-flash-tts is not found for API version v1beta",
+      'failed (400): ElevenLabs tts synthesize failed (400): {"detail":{"status":"model_not_found","message":"A model with model ID x does not exist."}}',
+      "failed (502): Cartesia tts synthesize failed (400): The voice cannot be used, since the model is not valid",
+      "failed (400): No matching speaker voice found for name: Kore and language: xx-XX",
+      "failed (402): Free users cannot use library voices via the API. Please upgrade your subscription to use this voice.",
+      "failed (401): Invalid API key",
+      "failed (429): Rate limit reached",
+      "failed (500): Voice synthesis service failed to process the request.",
+      "failed (400): Text is too long",
+    ]) expect(raw + voiceTrouble(raw)).toBe(raw + false);
+    const by = { who: "Tamsin", name: "Soft Reed", mood: "" };
+    expect(voiceTroubleWhy("Speaking line 2", "Fish Audio", by, "failed (400): Reference not found")).toBe(
+      "Speaking line 2 failed because Fish Audio could not find the voice “Soft Reed”, which Tamsin uses. It may have been deleted there. Pick another voice for Tamsin on the Cast tab. Lumiverse said: Reference not found",
+    );
+    expect(voiceTroubleWhy("Speaking line 2", "Fish Audio", { ...by, mood: "Anger" }, "")).toContain("which Tamsin uses for Anger. It may have been deleted there. Pick another one under Voices for moods, on the card of Tamsin on the Cast tab.");
+    expect(voiceTroubleWhy("Speaking line 2", "Fish Audio", { ...by, name: "" }, "")).toContain("could not find the voice saved on the connection");
+    expect(notListedWhy(by)).toBe(" The voice “Soft Reed”, which Tamsin uses, is not in the connection’s list of voices, so it may have been deleted. Pick another voice for Tamsin on the Cast tab.");
+  });
+
   test("an OpenAI-style server: a model that takes no tags is never read as Chatterbox or OmniVoice, even when picked", () => {
     const home = { provider: "openai_tts", name: "Home server", api_url: "http://localhost:8004/v1" };
     for (const m of ["kokoro", "chatterbox-multilingual", "xtts-v2", "piper-en", "orpheus-3b", "f5-tts"]) {

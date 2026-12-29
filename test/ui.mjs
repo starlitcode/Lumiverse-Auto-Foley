@@ -290,14 +290,14 @@ function answer(msg) {
     }
     case 'font_get': window.__fontGets = (window.__fontGets || 0) + 1; return (window.__fontData || {})[msg.id] ? reply({ type: 'font_data', ok: true, id: msg.id, base64: window.__fontData[msg.id] }) : reply({ type: 'font_data', ok: false, id: msg.id, error: 'That font is no longer kept.' });
     case 'font_delete': window.__fonts = (window.__fonts || []).filter((f) => f.id !== msg.id); return reply({ type: 'fonts', ok: true, list: window.__fonts });
-    case 'kept_script': return reply({ type: 'kept_script', script: (window.__keptList || []).some((e) => e.key === msg.key) ? SCRIPT : null });
+    case 'kept_script': return reply({ type: 'kept_script', script: ((e) => e ? Object.assign({}, SCRIPT, { keptAt: e.keptAt }) : null)((window.__keptList || []).find((e) => e.key === msg.key)) });
     case 'sound_play': if (String(msg.id).indexOf('mu-') === 0 && window.__musicB64) return reply({ type: 'sound', base64: window.__musicB64, mime: 'audio/wav' }); return;
     case 'direct_stop': (window.__stops = window.__stops || []).push(Date.now()); return;
     case 'ambience_for': (window.__ambAsked = window.__ambAsked || []).push(msg.scene); return reply(/forest/.test(msg.scene) ? { type: 'ambience', error: 'No background sound in your library fits "' + msg.scene + '".' } : { type: 'ambience', id: 'am-' + msg.scene.length, url: 'https://example.invalid/amb-' + msg.scene.split(' ').join('-') + '.mp3', name: 'Rain on a tin roof', credit: { title: 'Rain on a tin roof', by: 'drizzle', license: 'CC0', page: 'https://freesound.org/s/41/', fsId: 41, seen: [] }, why: 'Found on Freesound, searched for "' + msg.scene + ' ambience", and kept in your library.' });
     case 'music_for': (window.__musicAsked = window.__musicAsked || []).push(msg.mood); return reply({ type: 'music', id: 'mu-' + msg.mood, url: 'https://example.invalid/' + msg.mood + '.mp3', name: 'A ' + msg.mood + ' track' });
     case 'sound_edit': if (window.__soundFail) return reply({ type: 'failed', of: msg.type, readFailed: true, error: 'Your sound library could not be read from your account. Nothing was changed.' }); (window.__soundEdits = window.__soundEdits || []).push(msg); { const e = (window.__sounds || []).find((x) => x.id === msg.id); if (e && typeof msg.mood === 'string') { if (msg.mood) e.mood = msg.mood; else delete e.mood; } } return reply({ type: 'sounds', sounds: window.__sounds });
     // window.__dropMs: a backend that takes that long to delete.
-    case 'kept_drop': { const done = () => { (window.__dropped = window.__dropped || []).push(msg); window.__keptList = (window.__keptList || []).filter((e) => e.key !== msg.key); reply({ type: 'kept_dropped', ok: true, clips: (msg.sigs || []).length }); }; return window.__dropMs ? setTimeout(done, window.__dropMs) : done(); }
+    case 'kept_drop': { const done = () => { (window.__dropped = window.__dropped || []).push(msg); window.__keptList = (window.__keptList || []).filter((e) => e.key !== msg.key); for (const s of Object.keys(window.__clips || {})) if (!window.__keptList.length || (msg.sigs || []).includes(s)) delete window.__clips[s]; reply({ type: 'kept_dropped', ok: true, clips: (msg.sigs || []).length }); }; return window.__dropMs ? setTimeout(done, window.__dropMs) : done(); }
     default: return;
   }
 }
@@ -373,6 +373,8 @@ window.__fetch = async (url, init) => {
   if (u.includes('/tts/synthesize') && window.__quotaDay) { window.__dayAsks = (window.__dayAsks || 0) + 1; return new Response(JSON.stringify({ error: 'Google AI Studio TTS tts synthesize failed (429): You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/usage?tab=rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_requests_per_model_per_day, limit: 100, model: gemini-3.8-flash-tts\\nPlease retry in 41.5s.' }), { status: 429, headers: { 'Content-Type': 'application/json' } }); }
   if (u.includes('/tts/synthesize') && window.__emptyOnce) { window.__emptyOnce--; window.__emptyAt = (window.__emptyAt || []).concat(Date.now()); return new Response(JSON.stringify({ error: 'Google AI Studio tts synthesize failed: No audio payload in Gemini TTS response' }), { status: 502, headers: { 'Content-Type': 'application/json' } }); }
   if (u.includes('/tts/synthesize') && window.__badModel && JSON.parse(init.body).model === window.__badModel) { window.__badModelAsks = (window.__badModelAsks || 0) + 1; return new Response(JSON.stringify({ error: 'ElevenLabs tts synthesize failed (400): {"detail":{"status":"model_not_found","message":"A model with model ID ' + window.__badModel + ' does not exist."}}' }), { status: 502, headers: { 'Content-Type': 'application/json' } }); }
+  // window.__voiceErrors: by voice, the error every line in it comes back with.
+  if (u.includes('/tts/synthesize') && window.__voiceErrors && window.__voiceErrors[JSON.parse(init.body).voice]) { window.__voiceErrorAsks = (window.__voiceErrorAsks || 0) + 1; return new Response(JSON.stringify({ error: window.__voiceErrors[JSON.parse(init.body).voice] }), { status: 502, headers: { 'Content-Type': 'application/json' } }); }
   if (u.includes('/tts/synthesize') && window.__synthMs) await new Promise((r) => setTimeout(r, window.__synthMs));
   if (u.includes('/tts/synthesize') && window.__bigClip) { window.__synth = (window.__synth || []).concat(JSON.parse(init.body)); const b = new Uint8Array(window.__bigClip); for (let k = 0; k < b.length; k++) b[k] = k % 251; return new Response(new Blob([b], { type: 'audio/wav' }), { status: 200 }); }
   // window.__silentFirst: that many clips for the line holding
@@ -595,6 +597,9 @@ window.__ctx = {
     window.__sent.push(msg);
     // window.__fishTags: the tags Fish Audio gives each voice, by its ID.
     if (msg && msg.type === 'fish_tags') return void setTimeout(() => backendFns.forEach((fn) => fn({ type: 'fish_tags', requestId: msg.requestId, tags: window.__fishTags || {}, why: '' })), 150);
+    // window.__fishGone: the voices Fish Audio has no page for. Every other one
+    // has a page.
+    if (msg && msg.type === 'fish_gone') { const gone = window.__fishGone || []; return void setTimeout(() => backendFns.forEach((fn) => fn({ type: 'fish_gone', requestId: msg.requestId, gone: msg.ids.filter((x) => gone.includes(x)), there: msg.ids.filter((x) => !gone.includes(x)) })), 50); }
     answer(msg);
   },
   onBackendMessage(fn) { backendFns.add(fn); return () => backendFns.delete(fn); },
@@ -9017,6 +9022,193 @@ if (section("voice box gender on reopening")) {
   }
 }
 
+if (section("voices that are gone")) {
+  const GEMINI = { id: "t1", name: "Gemini here", provider: "google_tts", model: "gemini-3.8-flash-tts", is_default: true, has_api_key: true };
+  const ELEVEN = { id: "t1", name: "Eleven here", provider: "elevenlabs", model: "eleven_v3", is_default: true, has_api_key: true };
+  const FISH = { id: "t1", name: "Fish here", provider: "fish_audio", model: "s2.1-pro", is_default: true, has_api_key: true };
+  const STOCK = { id: "Orus", name: "Orus", gender: "masculine" };
+  const ANSWERS = {
+    eleven: "ElevenLabs tts synthesize failed (404): A voice with voice_id 'e9' was not found.",
+    vague: "Google AI Studio TTS tts synthesize failed (500): Voice synthesis service failed to process the request.",
+    busy: "ElevenLabs tts synthesize failed (503): The service is busy.",
+  };
+  const start = (size, conn, list, pick, more = "") => open(THEMES[0], size, 1, `
+    window.__ttsList = [${JSON.stringify(conn)}];
+    window.__settings.ttsConnection = "t1";
+    window.__settings.rateWaits = 2;
+    window.__voiceList = ${JSON.stringify(list)};
+    window.__settings.cast = window.__settings.cast.filter((m) => m.kind === "narrator").concat([Object.assign({ id: "tm", name: "Tamsin", kind: "character", addedBy: "you", aliases: [], voice: "", voiceName: "", model: "", stability: 0.5, similarity: 0.75, style: 0, speed: 1, note: "", gender: "female", muted: false, params: {} }, ${JSON.stringify(pick)})]);
+    ${more}
+  `);
+  const says = (page) => page.evaluate(() => Array.from(document.querySelectorAll('.af-person[data-person="tm"] [data-af-voicegone]')).filter((n) => n.offsetHeight > 0).map((n) => (n.className.includes("af-bad") ? "bad: " : "warn: ") + n.lastElementChild.textContent));
+  const named = (voice, voiceName) => ({ voices: { t1: { voice, voiceName, voiceGender: "female", model: "" } } });
+
+  console.log("A voice that is not in the list any more is said on the person's card, open or closed");
+  for (const size of SIZES) {
+    const { context, page, errors } = await start(size, GEMINI, [{ id: "voice_q2", name: "Tin Roof", gender: "FEMALE" }, STOCK], Object.assign(named("voice_q1", "Harbor Low"), { moodVoices: { t1: { angry: { voice: "voice_q3", voiceName: "Wet Slate" } } } }));
+    await toTab(page, "cast");
+    await page.waitForTimeout(1200);
+    const mood = await page.evaluate(() => (window.__settings.moodList || []).map((m) => m.id));
+    const closed = await says(page);
+    check(closed[0] === "warn: The voice “Harbor Low” is not in this connection’s list of voices. It may have been deleted. Pick another one, or press Refresh voices to check again.", size.name + ": the closed card says it (" + closed[0] + ")");
+    check(closed.length === 2 && /^warn: The voice “Wet Slate”, picked for \S[^,]*, is not in this connection/.test(closed[1]), size.name + ": a voice for a mood is said too (" + closed.slice(1).join(" | ") + mood.join() + ")");
+    const m = await page.evaluate(MEASURE, true);
+    check(!m.overflow.length, size.name + ": nothing runs off the side. " + m.overflow.slice(0, 2).join("; "));
+    if (process.env.UI_SHOTS) await page.locator('.af-person[data-person="tm"]').scrollIntoViewIfNeeded();
+    if (process.env.UI_SHOTS) await page.screenshot({ path: join(process.env.UI_SHOTS, "gone-" + size.name + ".png") });
+    await page.locator('.af-person[data-person="tm"] .af-person-head').click();
+    await page.waitForTimeout(600);
+    await page.locator('.af-person[data-person="tm"] [data-af-row="castVoice"] select').selectOption("voice_q2");
+    await page.waitForTimeout(700);
+    const after = await says(page);
+    check(after.length === 1 && after[0].includes("Wet Slate"), size.name + ": another voice picked takes its warning away and keeps the other (" + after.join(" | ") + ")");
+    check(!errors.length, size.name + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+
+  console.log("Nothing is said when the list does not show that a voice is gone");
+  const quiet = [
+    ["a voice in the list", ELEVEN, [{ id: "e9", name: "Soft Reed", gender: "female" }], named("e9", "Soft Reed"), ""],
+    ["a voice typed by its ID", ELEVEN, [{ id: "e1", name: "Grit", gender: "male" }], named("e9", "e9"), ""],
+    ["an empty list", ELEVEN, [], named("e9", "Soft Reed"), ""],
+    ["a public Fish Audio voice", FISH, [{ id: "f1", name: "Own", gender: "male" }], named("f9", "Soft Reed"), ""],
+    ["someone who is not voiced", ELEVEN, [{ id: "e1", name: "Grit", gender: "male" }], Object.assign(named("e9", "Soft Reed"), { muted: true }), ""],
+  ];
+  await Promise.all(quiet.map(async ([what, conn, list, pick, more]) => {
+    const { context, page } = await start(SIZES[0], conn, list, pick, more);
+    await toTab(page, "cast");
+    await page.waitForTimeout(1200);
+    const got = await says(page);
+    check((await page.locator('.af-person[data-person="tm"]').count()) === 1 && !got.length, what + ": no warning (" + got.join(" | ") + ")");
+    await context.close();
+  }));
+
+  {
+    const { context, page } = await start(SIZES[0], FISH, [{ id: "f1", name: "Own", gender: "male" }], named("f9", "Soft Reed"), 'window.__fishGone = ["f9"];');
+    await toTab(page, "cast");
+    await page.waitForTimeout(1200);
+    const got = await says(page);
+    check(got.length === 1 && got[0].startsWith("warn: The voice “Soft Reed” is not in"), "a Fish Audio voice with no page and not in the list is said (" + got.join(" | ") + ")");
+    await context.close();
+  }
+  {
+    const { context, page } = await start(SIZES[0], GEMINI, [STOCK], named("voice_q1", "Harbor Low"));
+    await toTab(page, "cast");
+    await page.waitForTimeout(1200);
+    const got = await says(page);
+    check(got.length === 1 && got[0].includes("or Google did not send your own voices this time"), "with no custom voices in the list at all, the warning says both reasons (" + got.join(" | ") + ")");
+    // It is there after all: Refresh voices takes the warning away.
+    await page.locator('.af-person[data-person="tm"] .af-person-head').click();
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { window.__voiceList = window.__voiceList.concat([{ id: "voice_q1", name: "Harbor Low", gender: "FEMALE" }]); });
+    await page.locator('.af-person[data-person="tm"] [data-af-voicesagain]').click();
+    await page.waitForTimeout(1200);
+    const after = await says(page);
+    check(!after.length, "Refresh voices takes the warning away once the voice is in the list (" + after.join(" | ") + ")");
+    await context.close();
+  }
+
+  console.log("Refresh voices takes a deleted voice out of the list on every open card, and only a picked one is warned about");
+  for (const size of SIZES) {
+    const { context, page, errors } = await start(size, ELEVEN, [{ id: "e1", name: "Grit", gender: "male" }, { id: "e2", name: "Tin Roof", gender: "female" }, { id: "e9", name: "Soft Reed", gender: "female" }], named("e9", "Soft Reed"), `window.__settings.cast.push(Object.assign({}, window.__settings.cast[window.__settings.cast.length - 1], { id: "br", name: "Bram", voices: { t1: { voice: "e1", voiceName: "Grit", voiceGender: "male", model: "" } } }));`);
+    await toTab(page, "cast");
+    await page.waitForTimeout(600);
+    for (const id of ["tm", "br"]) await page.locator('.af-person[data-person="' + id + '"] .af-person-head').click();
+    await page.waitForTimeout(700);
+    const lists = () => page.evaluate(() => ["tm", "br"].map((id) => { const s = document.querySelector('.af-person[data-person="' + id + '"] [data-af-row="castVoice"] select'); return Array.from(s.options).filter((o) => o.value).map((o) => o.value).join() + " picked " + s.value; }));
+    const warned = () => page.evaluate(() => Array.from(document.querySelectorAll("[data-af-voicegone]")).filter((n) => n.offsetHeight > 0).map((n) => n.closest(".af-person").dataset.person).join());
+    const before = await lists();
+    check(before[0] === "e1,e2,e9 picked e9" && before[1] === "e1,e2,e9 picked e1" && (await warned()) === "", size.name + ": all three are listed, with no warning (" + before.join(" | ") + ")");
+    // Tin Roof, which nobody has, and Soft Reed, which Tamsin has, are deleted.
+    await page.evaluate(() => { window.__voiceList = window.__voiceList.slice(0, 1); });
+    await page.locator('.af-person[data-person="tm"] [data-af-voicesagain]').click();
+    await page.waitForTimeout(1200);
+    const after = await lists();
+    check(after[1] === "e1 picked e1", size.name + ": both are gone from the other open card (" + after[1] + ")");
+    check(after[0] === "e1,e9 picked e9", size.name + ": the picked one stays on its own card until another is picked (" + after[0] + ")");
+    check((await warned()) === "tm", size.name + ": only the person who has it is warned about (" + (await warned()) + ")");
+    check(!errors.length, size.name + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+
+  console.log("A line in a deleted voice fails with words that say so");
+  const sample = async (page) => {
+    await toTab(page, "cast");
+    await page.waitForTimeout(600);
+    await page.locator('.af-person[data-person="tm"] .af-person-head').click();
+    await page.waitForTimeout(500);
+    await page.locator('.af-person[data-person="tm"] [data-af-hear]').click();
+  };
+  const said = (page) => page.locator('.af-person[data-person="tm"] [data-af-samplesaid]').textContent();
+  for (const size of SIZES) {
+    const { context, page, errors } = await start(size, ELEVEN, [{ id: "e9", name: "Soft Reed", gender: "female" }], named("e9", "Soft Reed"), `window.__voiceErrors = ${JSON.stringify({ e9: ANSWERS.eleven })};`);
+    await sample(page);
+    await page.waitForTimeout(900);
+    const words = await said(page);
+    check(/failed because ElevenLabs could not find the voice “Soft Reed”, which Tamsin uses\. It may have been deleted there\. Pick another voice for Tamsin on the Cast tab\./.test(words), size.name + ": the sample says which voice (" + words + ")");
+    const got = await says(page);
+    check(got.length === 1 && got[0] === "bad: ElevenLabs could not find the voice “Soft Reed”. It may have been deleted there. Pick another one.", size.name + ": the card says it in red (" + got.join(" | ") + ")");
+    check((await page.evaluate(() => window.__voiceErrorAsks)) === 1, size.name + ": the line is asked for once");
+    // Restored at the service: the next line that speaks takes it away.
+    await page.evaluate(() => { window.__voiceErrors = null; });
+    await page.locator('.af-person[data-person="tm"] [data-af-hear]').click();
+    await page.waitForTimeout(1200);
+    const after = await says(page);
+    check(!after.length, size.name + ": a line that speaks takes the warning away (" + after.join(" | ") + ")");
+    check(!errors.length, size.name + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // Google's answer does not name the voice, so the list is read again.
+    const { context, page } = await start(SIZES[0], GEMINI, [{ id: "voice_q1", name: "Harbor Low", gender: "FEMALE" }, { id: "voice_q2", name: "Tin Roof", gender: "FEMALE" }, STOCK], named("voice_q1", "Harbor Low"), `window.__voiceErrors = ${JSON.stringify({ voice_q1: ANSWERS.vague })};`);
+    await toTab(page, "cast");
+    await page.waitForTimeout(600);
+    check(!(await says(page)).length, "an answer that does not name the voice: nothing is said before");
+    await page.evaluate(() => { window.__voiceList = window.__voiceList.filter((v) => v.id !== "voice_q1"); });
+    await page.locator('.af-person[data-person="tm"] .af-person-head').click();
+    await page.waitForTimeout(500);
+    await page.locator('.af-person[data-person="tm"] [data-af-hear]').click();
+    await page.waitForTimeout(1500);
+    const words = await said(page);
+    check(/The voice “Harbor Low”, which Tamsin uses, is not in the connection’s list of voices, so it may have been deleted\./.test(words), "the list is read again and says it (" + words + ")");
+    check((await page.evaluate(() => window.__voiceErrorAsks)) === 1, "and the line is not asked for again");
+    check((await says(page)).length === 1, "and the card says it");
+    await context.close();
+  }
+  {
+    // A busy service is still waited for, whatever the list says.
+    const { context, page } = await start(SIZES[0], ELEVEN, [{ id: "e1", name: "Grit", gender: "male" }], named("e9", "Soft Reed"), `window.__voiceErrors = ${JSON.stringify({ e9: ANSWERS.busy })};`);
+    await sample(page);
+    await page.waitForTimeout(1200);
+    const words = await page.evaluate(() => document.querySelector('.af-person[data-person="tm"]').textContent);
+    check(/Trying again in\s\d+\ss\s\(wait\s1\sof\s2\)/.test(words), "a busy service is waited for even when the voice is not in the list");
+    await context.close();
+  }
+
+  console.log("Playing with the drawer closed sends one notification that says which voice, and Check my setup lists it");
+  {
+    const { context, page } = await start(SIZES[0], ELEVEN, [{ id: "e9", name: "Soft Reed", gender: "female" }], Object.assign(named("e9", "Soft Reed"), { name: "Ysolde Marrow-Kestrel of the Lower Quays" }), `window.__voiceErrors = ${JSON.stringify({ e9: ANSWERS.eleven })};`);
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { document.querySelector("#drawer").style.display = "none"; window.__sent.length = 0; });
+    await pressMessage(page);
+    await page.waitForTimeout(3500);
+    const told = await page.evaluate(() => window.__sent.filter((m) => m.type === "notify").map((m) => m.text));
+    check(told.length === 1 && /^Auto Foley could not play part of a message: Speaking line \d+ failed because ElevenLabs could not find the voice “Soft Reed”, which Ysolde/.test(told[0]), "one notification says which voice (" + told.join(" | ") + ")");
+    await context.close();
+  }
+  {
+    const { context, page } = await start(SIZES[0], ELEVEN, [{ id: "e1", name: "Grit", gender: "male" }], named("e9", "Soft Reed"));
+    await toTab(page, "settings");
+    await page.waitForTimeout(400);
+    await page.locator("[data-af-check]").click();
+    await page.waitForTimeout(2500);
+    const list = await page.evaluate(() => Array.from(document.querySelectorAll('li[data-ok="false"]')).map((x) => x.textContent));
+    check(list.some((x) => x.startsWith("Tamsin: The voice “Soft Reed” is not in this connection’s list of voices.")), "Check my setup says it (" + list.join(" | ") + ")");
+    await context.close();
+  }
+}
+
 if (section("typed voice gets its name")) {
   console.log("A voice typed by its ID shows its name once the list has it, for everybody who has it");
   for (const size of SIZES) {
@@ -12680,7 +12872,7 @@ if (section("saved in step")) {
     {
       // A saved script with no kept audio left for any of its lines.
       const { context, page, errors } = await open(THEMES[0], size, 1, () => {
-        window.__keptList = [{ key: "k1", messageId: "m1", chatId: "chat1", author: "Ysolde", keptAt: Date.now() - 60000, lines: 3, first: "The quay was empty but for the ferry." }];
+        window.__keptList = [{ key: "k1", messageId: "m1", chatId: "chat1", author: "Ysolde", keptAt: Date.now() - 3600000, lines: 3, first: "The quay was empty but for the ferry." }];
         window.__clips = {};
       });
       await page.waitForTimeout(600);
@@ -12701,6 +12893,94 @@ if (section("saved in step")) {
       check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
       await context.close();
     }
+  }
+}
+
+if (section("saved while it plays")) {
+  console.log("A script whose lines are still being made is never said to have lost its audio");
+  const gone = (page) => page.evaluate(() => document.querySelectorAll("[data-af-savedgone]").length);
+  for (const size of SIZES) {
+    const say = size.name;
+    {
+      // The script is saved before its first line is.
+      const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__synthMs = 3000; window.__clipMs = 4000; window.__clips = {}; });
+      await page.evaluate(() => { window.__keptList = [{ key: "k1", messageId: "m1", chatId: "chat1", author: "Ysolde", keptAt: Date.now() - 3600000, lines: 3, first: "The quay was empty but for the ferry." }]; });
+      await pressMessage(page);
+      await page.click('.af-tab[data-tab="studio"]');
+      await page.waitForFunction(() => !!document.querySelector("[data-af-saved-row]"), null, { timeout: 5000 });
+      await page.waitForTimeout(1200);
+      const early = await page.evaluate(() => ({ clips: Object.keys(window.__clips || {}).length, busy: document.querySelector('#mount [data-af-slot="message"]').getAttribute("aria-busy") }));
+      check(early.clips === 0 && (await gone(page)) === 0, say + ": with no line made yet, nothing is said to be gone (" + JSON.stringify(early) + ")");
+      await page.waitForFunction(() => Object.keys(window.__clips || {}).length > 0, null, { timeout: 15000 });
+      await page.waitForTimeout(1500);
+      check((await gone(page)) === 0 && (await page.locator("[data-af-saved-row]").count()) === 1, say + ": nor while it plays");
+      check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+    {
+      // Lost audio that is made again by playing the message.
+      const { context, page, errors } = await open(THEMES[0], size, 1, () => {
+        window.__clips = {};
+        window.__clipMs = 1500;
+        window.__keptList = [{ key: "k1", messageId: "m1", chatId: "chat1", author: "Ysolde", keptAt: Date.now() - 3600000, lines: 3, first: "The quay was empty but for the ferry." }];
+      });
+      await page.click('.af-tab[data-tab="studio"]');
+      await page.waitForFunction(() => !!document.querySelector("[data-af-savedgone]"), null, { timeout: 8000 }).catch(() => {});
+      check((await gone(page)) === 1, say + ": audio that is gone is still said");
+      await pressMessage(page);
+      await page.waitForFunction(() => Object.keys(window.__clips || {}).length > 0, null, { timeout: 15000 });
+      await page.waitForTimeout(2000);
+      check((await gone(page)) === 0, say + ": and the warning goes once a line is made again");
+      check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+  {
+    // Deleted while the Settings tab is on screen: Kept now follows.
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => {
+      window.__clips = { sample0001: { base64: "AAAA", mime: "audio/mpeg" } };
+      window.__clipMs = 200;
+      window.__keptList = [{ key: "k1", messageId: "m1", chatId: "chat1", author: "Ysolde", keptAt: Date.now() - 3600000, lines: 3, first: "The quay was empty but for the ferry." }];
+    });
+    await pressMessage(page);
+    await page.waitForFunction(() => Object.keys(window.__clips || {}).length > 1 && document.querySelector('#mount [data-af-slot="message"]').getAttribute("aria-busy") === null, null, { timeout: 15000 });
+    const of = await page.evaluate(() => (window.__sent || []).filter((m) => m.type === "clip_put").map((m) => m.of));
+    check(of.length > 0 && of.every((x) => x && x === of[0]), "each line kept says which script it is for (" + of.join() + ")");
+    await toTab(page, "settings");
+    await page.waitForTimeout(300);
+    const kept = () => page.textContent('[data-af="kept"]');
+    const before = await kept();
+    await openWs(page);
+    await wsSec(page, "Saved audio");
+    await page.waitForTimeout(500);
+    await page.locator("[data-af-ws] [data-af-savedmore-btn]").click();
+    await page.waitForTimeout(450);
+    await page.locator("[data-af-ws] [data-af-saved-row] .af-btn", { hasText: /^Delete$/ }).click();
+    await page.waitForTimeout(1200);
+    const asked = await page.evaluate(() => window.__askedText || "");
+    check(/It is the last one, so every other line still kept goes too/.test(asked), "deleting the last one says that everything kept goes (" + asked + ")");
+    await toTab(page, "settings");
+    await page.waitForTimeout(600);
+    check(/^Kept now: /.test(before) && (await kept()) === "Nothing is kept yet.", "with the last saved script deleted, Settings says nothing is kept (" + before + " then " + (await kept()) + ")");
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  {
+    // Another device can be making the lines of a script saved a moment ago.
+    const { context, page } = await open(THEMES[0], SIZES[1], 1, () => {
+      window.__clips = {};
+      window.__keptList = [{ key: "k1", messageId: "m1", chatId: "chat1", author: "Ysolde", keptAt: Date.now() - 5 * 60000 + 8000, lines: 3, first: "The quay was empty but for the ferry." }];
+    });
+    await page.click('.af-tab[data-tab="studio"]');
+    await page.waitForFunction(() => !!document.querySelector("[data-af-saved-row]"), null, { timeout: 5000 });
+    await page.waitForTimeout(1000);
+    check((await gone(page)) === 0, "a script saved less than five minutes ago is not said to have lost its audio");
+    await page.click("[data-af-saved-row] [data-af-saved-play]");
+    await page.waitForTimeout(800);
+    check(/No line of this is saved yet/.test(await page.textContent("[data-af-saved-row]")), "Play on it says that no line is saved yet");
+    await page.waitForFunction(() => !!document.querySelector("[data-af-savedgone]"), null, { timeout: 25000 }).catch(() => {});
+    check((await gone(page)) === 1, "once five minutes have passed with no line, it is said without a reload");
+    await context.close();
   }
 }
 

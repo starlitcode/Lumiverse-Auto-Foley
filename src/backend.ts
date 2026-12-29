@@ -9,7 +9,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.39.0';
+const VERSION = '1.40.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -4974,6 +4974,18 @@ interface ClipEntry {
   mime: string;
   bytes: number;
   at: number;
+  // The keys of the saved scripts the line was played for. None on a sample, a
+  // reading for another extension, or a line kept by an older version.
+  of?: string[];
+}
+// A script deleted while its lines were on their way, so they are not kept
+// after it. By account and key, with the time.
+const scriptsDropped = new Map<string, number>();
+const DROPPED_MS = 5 * 60 * 1000;
+function markClip(e: ClipEntry, of: string): boolean {
+  if (!of || (e.of && e.of.indexOf(of) >= 0)) return false;
+  e.of = (e.of || []).concat([of]).slice(-20);
+  return true;
 }
 const clipLists: Record<string, ClipEntry[]> = {};
 
@@ -4985,7 +4997,12 @@ function clipPutWrong(s: Settings, sig: string, mime: string): any {
   return null;
 }
 
-async function keepClipBytes(userId: string | undefined, s: Settings, sig: string, mime: string, bytes: Uint8Array): Promise<any> {
+async function keepClipBytes(userId: string | undefined, s: Settings, sig: string, mime: string, bytes: Uint8Array, of: string): Promise<any> {
+  const dropped = (userId || '') + ':' + of;
+  if (of && Date.now() - (scriptsDropped.get(dropped) || 0) < DROPPED_MS) {
+    if (!(scripts[userId || ''] || []).some((x) => x.key === of)) return { type: 'clip_kept', ok: false, error: '' };
+    scriptsDropped.delete(dropped);
+  }
   if (!bytes.length) return { type: 'clip_kept', ok: false, error: 'The line could not be kept: it had no sound in it.' };
   if (bytes.length > CLIP_MAX_BYTES)
     return { type: 'clip_kept', ok: false, error: 'A line is too long to keep (' + (bytes.length / 1048576).toFixed(1) + ' MB, the most is ' + CLIP_MAX_BYTES / 1048576 + ' MB), so it is made again each time it plays.' };
@@ -4994,8 +5011,13 @@ async function keepClipBytes(userId: string | undefined, s: Settings, sig: strin
   } catch (e: any) {
     return { type: 'clip_kept', ok: false, error: 'The audio could not be kept: ' + String((e && e.message) || e) };
   }
-  const list = (await loadClips(userId)).filter((x) => x.sig !== sig);
-  list.push({ sig, mime, bytes: bytes.length, at: Date.now() });
+  const all = await loadClips(userId);
+  const was = all.find((x) => x.sig === sig);
+  const list = all.filter((x) => x.sig !== sig);
+  const entry: ClipEntry = { sig, mime, bytes: bytes.length, at: Date.now() };
+  if (was && was.of) entry.of = was.of;
+  markClip(entry, of);
+  list.push(entry);
   list.sort((a, b) => a.at - b.at);
   const cap = s.keepAudio * 1024 * 1024;
   let total = list.reduce((n, x) => n + x.bytes, 0);
@@ -5019,7 +5041,11 @@ async function loadClips(userId: string | undefined): Promise<ClipEntry[]> {
   const list: ClipEntry[] = Array.isArray(raw)
     ? raw
         .filter((e: any) => e && /^[a-z0-9]{6,40}$/.test(String(e.sig)) && /^audio\/[a-z0-9.+-]+$/i.test(String(e.mime)))
-        .map((e: any) => ({ sig: String(e.sig), mime: String(e.mime), bytes: num(e.bytes, 0, CLIP_MAX_BYTES, 0), at: num(e.at, 0, 1e15, 0) }))
+        .map((e: any) => {
+          const c: ClipEntry = { sig: String(e.sig), mime: String(e.mime), bytes: num(e.bytes, 0, CLIP_MAX_BYTES, 0), at: num(e.at, 0, 1e15, 0) };
+          if (Array.isArray(e.of)) c.of = e.of.filter((x: any) => typeof x === 'string' && x).slice(-20);
+          return c;
+        })
     : [];
   clipLists[uid] = list;
   return list;
@@ -6503,6 +6529,26 @@ async function fishTags(ids: string[]): Promise<{ tags: Record<string, string[]>
   return { tags, why };
 }
 
+// Which voices have no public page (404: deleted or private), and which do. A
+// voice in neither could not be asked about.
+async function fishGone(ids: string[]): Promise<{ gone: string[]; there: string[] }> {
+  const left = Array.from(new Set(ids.map((x) => String(x || '')))).filter((x) => /^[a-z0-9]{16,64}$/i.test(x)).slice(0, 100);
+  const gone: string[] = [];
+  const there: string[] = [];
+  const until = Date.now() + 6000;
+  const next = async (): Promise<void> => {
+    while (left.length && Date.now() < until) {
+      const id = left.shift() as string;
+      const res = await cors('https://api.fish.audio/model/' + encodeURIComponent(id), { method: 'GET', headers: { Accept: 'application/json' } });
+      const status = Number(res && res.status);
+      if (status === 404) gone.push(id);
+      else if (status >= 200 && status < 300) there.push(id);
+    }
+  };
+  await Promise.all(Array.from({ length: FISH_AT_ONCE }, () => next().catch(() => {})));
+  return { gone, there };
+}
+
 // ---- Freesound ----
 // Free for non-commercial use with your own key: 60 searches a minute, 2000 a
 // day. Previews (about 128 kbps MP3) need no sign-in, so the key goes only to
@@ -7372,6 +7418,7 @@ async function panelRequest(p: any, userId: string | undefined) {
           return answer({ type: 'clip', found: false });
         }
         e.at = Date.now();
+        markClip(e, str(p.of, 80));
         void saveClips(userId, list);
         return answer({ type: 'clip', found: true, base64: toBase64(bytes), mime: e.mime });
       }
@@ -7390,7 +7437,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         const mime = /^audio\/[a-z0-9.+-]+$/i.test(String(p.mime)) ? String(p.mime) : '';
         const wrong = clipPutWrong(s, sig, mime);
         if (wrong) return answer(wrong);
-        return answer(await keepClipBytes(userId, s, sig, mime, fromBase64(str(p.base64, CLIP_PART_BYTES * 2))));
+        return answer(await keepClipBytes(userId, s, sig, mime, fromBase64(str(p.base64, CLIP_PART_BYTES * 2)), str(p.of, 80)));
       }
       case 'clip_part': {
         // One part of a long line. The last keeps it and answers as clip_put
@@ -7433,7 +7480,7 @@ async function panelRequest(p: any, userId: string | undefined) {
           whole.set(x, at);
           at += x.length;
         }
-        return answer(await keepClipBytes(userId, s, sig, mime, whole));
+        return answer(await keepClipBytes(userId, s, sig, mime, whole, str(p.of, 80)));
       }
       case 'clip_drop': {
         const sig = str(p.sig, 40);
@@ -7550,11 +7597,17 @@ async function panelRequest(p: any, userId: string | undefined) {
         const bad = await saveKeptScripts(uid);
         if (bad) return answer({ type: 'kept_dropped', ok: false, error: bad });
         const sigs = new Set(Array.isArray(p.sigs) ? p.sigs.map((x: any) => str(x, 40)) : []);
+        const now = Date.now();
+        for (const [k, at] of scriptsDropped) if (now - at > DROPPED_MS) scriptsDropped.delete(k);
+        scriptsDropped.set(uid + ':' + key, now);
+        // A line another saved script plays stays. With no script left in Saved
+        // audio, nothing there can play what is kept, so all of it goes.
+        const left = new Set(scripts[uid].filter((x) => x.script.lines.some((l) => l.kind === 'speech' || l.kind === 'narration')).map((x) => x.key));
         const list = await loadClips(userId);
-        const gone = list.filter((x) => sigs.has(x.sig));
+        const gone = list.filter((x) => !left.size || ((sigs.has(x.sig) || (x.of || []).indexOf(key) >= 0) && !(x.of || []).some((k) => left.has(k))));
         if (gone.length) {
           await dropClips(userId, gone);
-          await saveClips(userId, list.filter((x) => !sigs.has(x.sig)));
+          await saveClips(userId, list.filter((x) => gone.indexOf(x) < 0));
         }
         return answer({ type: 'kept_dropped', ok: true, clips: gone.length });
       }
@@ -8158,6 +8211,10 @@ async function panelRequest(p: any, userId: string | undefined) {
       }
       case 'fish_tags': {
         answer(Object.assign({ type: 'fish_tags' }, await fishTags(Array.isArray(p.ids) ? p.ids : [])));
+        return;
+      }
+      case 'fish_gone': {
+        answer(Object.assign({ type: 'fish_gone' }, await fishGone(Array.isArray(p.ids) ? p.ids : [])));
         return;
       }
       case 'cbx_speak': {

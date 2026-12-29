@@ -275,7 +275,7 @@ It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are
 - **More** opens three more things:
   - **Name**: type your own name for it. Downloads and videos of it are saved under that name. Empty uses whose script it is.
   - **Folder**: move it into a folder. Shown once you have a folder.
-  - **Delete**: deletes the saved script and the saved audio of its lines. It asks first, and deletes once you confirm. The next time the message plays, it is directed and spoken again.
+  - **Delete**: deletes the saved script and the saved audio of its lines. It asks first, and deletes once you confirm. The next time the message plays, it is directed and spoken again. A line another saved script also plays stays. When you delete the last script, everything still kept goes with it, such as samples from the Cast tab, and **Kept now** on the Settings tab says nothing is kept.
   - Audio saved on the message with **Save the performance to the message** is taken off the message too, so Lumiverse's own player on it goes. If another saved script is for the same message, the audio on the message stays.
 - **Find a saved script** lists only the scripts whose name, file name, person or first line hold what you type.
 - **Sort**: **Newest first** by default, **Oldest first**, or **By name, A to Z**.
@@ -284,7 +284,7 @@ It never holds audio, pictures, fonts, keys or chat text. Pictures and fonts are
 - The newest 300 scripts are kept. Past that, the oldest is deleted. A script you named or put in a folder always stays, and does not count toward the 300.
 - Its lines are kept by **Keep saved audio**, which also has a size, from 50 MB to 500 MB. Past that, the oldest lines are deleted first, even of a named script. Pick a larger size to keep more.
 - To delete everything at once, use **Clear saved audio** in the Settings tab. Its entries leave **Saved audio** at once.
-- An entry whose lines all went, such as after the oldest lines went to make room, says "The audio for this is gone." **Make it again** directs and speaks the message again, which costs a Director call and voice credits, and works while its chat is open. **Remove it** takes the entry out. Play and Open in the Studio say the same.
+- An entry whose lines all went, such as after the oldest lines went to make room, says "The audio for this is gone." **Make it again** directs and speaks the message again, which costs a Director call and voice credits, and works while its chat is open. **Remove it** takes the entry out. Play and Open in the Studio say the same. It is not said while the message is being made, or in the first five minutes after, since each line is saved as it is made.
 
 ## Older performances
 

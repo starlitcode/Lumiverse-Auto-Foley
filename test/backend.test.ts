@@ -1660,6 +1660,25 @@ describe("Fish Audio's voice tags", () => {
     expect(h.calls.cors.length).toBe(3);
   });
 
+  test("a voice is gone only when Fish Audio says its page does not exist", async () => {
+    const h = host({
+      cors: (url: string) => {
+        if (url.endsWith(id(1))) return { status: 200, body: JSON.stringify(page(1, [])) };
+        if (url.endsWith(id(2))) return { status: 404, body: '{"message":"Model not found"}' };
+        if (url.endsWith(id(3))) return { status: 503, body: "" };
+        throw new Error("no answer");
+      },
+    });
+    const ask = async (x: any) => (await x.ask({ type: "fish_gone", ids: [id(1), id(2), id(3), id(4), "../../user", ""] })).find((m: any) => m.type === "fish_gone");
+    const got = await ask(h);
+    expect(got.gone).toEqual([id(2)]);
+    expect(got.there).toEqual([id(1)]);
+    expect(h.calls.cors.length).toBe(4);
+    expect(JSON.stringify(h.calls.cors.map((c) => c.init))).not.toContain("Authorization");
+    const refused = await ask(host({ cors: () => { throw new Error("PERMISSION_DENIED: cors_proxy"); } }));
+    expect([refused.gone, refused.there]).toEqual([[], []]);
+  });
+
   test("a failure is said in plain words, and what was read is kept", async () => {
     const h = host({ cors: () => { throw new Error("PERMISSION_DENIED: cors_proxy"); } });
     const got = (await h.ask({ type: "fish_tags", ids: [id(1)] })).find((m) => m.type === "fish_tags");
@@ -2918,6 +2937,38 @@ describe("saved audio", () => {
     // Played again, it is directed again, since nothing is saved for it.
     await h.ask(msg);
     expect(h.calls.generate.length).toBe(2);
+  });
+
+  // The panel can only name the lines as today's voices would make them, so a
+  // line kept with another voice is known by the script it was played for.
+  test("Delete takes every line played for the script, and leaves one another script plays", async () => {
+    const h = host({ answers: [good, good] });
+    const put = (sig: string, of?: string) => h.ask({ type: "clip_put", sig, of, mime: "audio/mpeg", base64: h.box.toBase64(new Uint8Array(50).fill(3)) });
+    const kept = async () => (await h.ask({ type: "clips_have", sigs: ["oldvoice1", "shared001", "sample001", "late00001"] })).find((m: any) => m.type === "clips_have").have;
+    const list = async () => (await h.ask({ type: "kept_list" })).find((m: any) => m.type === "kept_list").list;
+    const first = (await h.ask(msg)).find((m: any) => m.type === "script").script.key;
+    const second = (await h.ask(Object.assign({}, msg, { messageId: "m21" }))).find((m: any) => m.type === "script").script.key;
+    expect(first).not.toBe(second);
+    await put("oldvoice1", first);
+    await put("shared001", first);
+    await put("sample001");
+    await h.ask({ type: "clip_get", sig: "shared001", of: second });
+    await h.ask({ type: "kept_drop", key: first, sigs: ["shared001"] });
+    expect(await kept()).toEqual(["shared001", "sample001"]);
+    // A line that was on its way when the script was deleted is not kept.
+    await put("late00001", first);
+    expect(await kept()).toEqual(["shared001", "sample001"]);
+    // With the last script gone, nothing stays, whatever it was made for.
+    expect((await list()).length).toBe(1);
+    await h.ask({ type: "kept_drop", key: second, sigs: [] });
+    expect((await list()).length).toBe(0);
+    const state = (await h.ask({ type: "clips_state" })).find((m: any) => m.type === "clips_state");
+    expect(state.count).toBe(0);
+    expect(state.bytes).toBe(0);
+    // Played again, its lines are kept again.
+    await h.ask(Object.assign({}, msg, { messageId: "m21" }));
+    await put("late00001", second);
+    expect(await kept()).toEqual(["late00001"]);
   });
 });
 

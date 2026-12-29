@@ -45,6 +45,32 @@ A custom Gemini voice is one you designed or cloned with Google. They are at the
 - A custom voice you typed in by its ID shows its name once the list has it. You do not have to pick it again.
 - **Refresh voices**, under **Voice**, brings in a voice you made after you opened Lumiverse. It is there for every connection whose list comes from the voice service.
 
+### When a voice is deleted
+
+A voice can be deleted on the voice service's website while someone in the cast still has it. Auto Foley does not pick a new voice for them by itself. It tells you, so you can choose:
+
+- **On the Cast tab.** The person's card has a warning that names the voice, open or closed. It covers **Voice** and **Voices for moods**. Someone with **Do not voice** on has none.
+- **When a line fails.** The Stage tab, the Log and the notification say which voice was not found and who uses it.
+- **In Check my setup** on the Settings tab. It lists each person whose voice is gone.
+
+What to do:
+
+1. Open the person's card on the Cast tab.
+2. Pick another voice under **Voice**, or under **Voices for moods** if the warning names a mood. The warning goes.
+3. If you think the voice is still there, press **Refresh voices** to check again.
+
+**Refresh voices** also takes deleted voices out of the list on every open card that uses the same connection. A deleted voice nobody has goes with no warning.
+
+For example, Orsolya uses a cloned voice named Copper Bell. You delete Copper Bell on the voice service's website and open Lumiverse again. Her card says that the voice “Copper Bell” is not in this connection’s list of voices, and that it may have been deleted. You pick Low Tide, and the warning goes.
+
+What to know:
+
+- The list of voices is read once each time you open Lumiverse, when the Cast tab opens. A voice you delete after that is found when a line fails, or when you press **Refresh voices** or **Check my setup**.
+- The warning says "may have been deleted" because a voice can leave the list for another reason, such as a different key on the connection.
+- When Google does not answer, Lumiverse lists only Gemini's own voices. The warning on a custom Gemini voice says so.
+- Lumiverse lists up to 100 Fish Audio voices. A Fish Audio voice that is not in the list is looked up on Fish Audio, and the warning shows only when its page is gone. This needs the **CORS proxy** permission. It is not done with 100 voices in the list, or for a connection that goes through a proxy. There, a deleted voice is found when a line fails.
+- A voice you typed in by its ID has no warning on the card until a line fails, unless the list has shown its name before. A custom Gemini voice is the exception.
+
 ## A card
 
 - **Picture.** Optional. **Choose a picture** picks one from your device, then a crop box opens. Drag the picture to move it, and use **Zoom**, or the mouse wheel, to zoom in. The circle shows what the round picture shows. **Use this** saves it with the cast, as a square 320 pixels on a side, so it is sharp in a video. A picture with see-through parts keeps them. **Cancel** keeps the picture you had. With none, the first letter of the name is shown. **Take it out** asks first.

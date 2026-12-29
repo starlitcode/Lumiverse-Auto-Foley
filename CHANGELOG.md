@@ -6,6 +6,28 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.40.0
+
+_2026-12-29_
+
+### Added
+
+- **A warning when a voice you picked has been deleted.** It is for any voice someone in the cast has, under **Voice** or **Voices for moods**, such as a custom voice you deleted on the voice service's website. It shows in three places:
+  - **On the person's card on the Cast tab**, open or closed. It names the voice, and goes once you pick another. Someone with **Do not voice** on has none.
+  - **When a line fails.** The Stage tab, the Log and the notification say which voice was not found and who uses it, and where to pick another one.
+  - **In Check my setup** on the Settings tab, which lists every person whose voice is gone.
+
+### Changed
+
+- **Refresh voices updates every open card on the same connection**, not only the card you press it on. Deleted voices leave each list. A deleted voice that someone still has stays on their own card, with the warning, until you pick another. See [When a voice is deleted](docs/cast.md#when-a-voice-is-deleted).
+
+### Fixed
+
+- **Saved audio said "The audio for this is gone" about a message that was still playing.** It looked for the lines before the first one was saved, and did not look again. Now it waits while a message is being made or was made in the last five minutes, and the warning goes by itself once a line is saved.
+- **Deleting a saved script could leave its lines behind**, so **Kept now** on the Settings tab still counted them. This happened with **Remove it**, and with lines made before you changed someone's voice. Now a script's lines go with it, except a line another saved script also plays. Deleting the last saved script deletes everything kept, samples from the Cast tab included. Lines left behind before this version go with **Clear saved audio**.
+
+---
+
 ## 1.39.0
 
 _2026-12-29_

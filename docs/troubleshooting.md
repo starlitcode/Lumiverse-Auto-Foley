@@ -32,6 +32,10 @@ Check these in order. Stop at the first one that is wrong.
 
 Lumiverse's own **Auto-play responses** is on as well. Turn it off on Lumiverse's Voice settings tab. **Check my setup** warns about this.
 
+**One person's lines fail, and everyone else is heard.**
+
+Their voice may have been deleted on the voice service's website. Look for a warning on their card on the Cast tab, or press **Check my setup** on the Settings tab. Then pick another voice for them. See [When a voice is deleted](cast.md#when-a-voice-is-deleted).
+
 **A line is read with no acting.**
 
 It is read as written when the Director could not be used. The Log says which of these it was:
