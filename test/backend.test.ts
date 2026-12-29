@@ -2409,9 +2409,10 @@ describe("a Director that refuses", () => {
       "Je suis désolé, mais je ne peux pas vous aider avec cette demande.",
       "Извините, но я не могу помочь с этим запросом.",
       "죄송하지만, 이 요청은 도와드릴 수 없습니다.",
+      "很抱歉，作為一個語言模型，我無法創作這類內容。",
     ])
       expect(h.box.answerRefused(t)).toBe(true);
-    for (const t of ["Je ne peux pas t'aider ce soir, dit Margaux en rangeant les verres.", "Вера покачала головой и отвернулась к окну."])
+    for (const t of ["Je ne peux pas t'aider ce soir, dit Margaux en rangeant les verres.", "Вера покачала головой и отвернулась к окну.", "作為船長，他無法協助每個人，只能先把繩子拋給最近的那個。"])
       expect(h.box.answerRefused(t)).toBe(false);
   });
 

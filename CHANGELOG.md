@@ -18,6 +18,11 @@ _2026-12-29_
 
 - **The Director's built-in prompt says what the new switch does.** If you use a prompt of your own, the panel tells you once that the built-in one changed. Your prompt is not touched.
 
+### Fixed
+
+- **The button on every message sat under a message, not in its row of buttons, when Lumiverse was not in English.** This was in the display mode without bubbles. Now it is in the row in every language.
+- **Some refusals in Traditional Chinese were not caught.** The built-in list had fewer phrases for it than for Simplified Chinese. Now it has the same ones.
+
 ## 1.38.2
 
 _2026-12-27_

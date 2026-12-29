@@ -12452,13 +12452,14 @@ export function setup(ctx, overrides) {
         return parts.length > 1 && parts[1] ? String(parts[1]) : '';
     }
     // Bubble mode marks the row with a component name; the other mode's is found
-    // from its Edit button.
+    // from its Edit button. The label is translated; the pencil icon's class is not.
     function actionBar(msg) {
         try {
             const pill = msg.querySelector('[data-component="BubbleActions"]');
             if (pill)
                 return pill;
-            const edit = msg.querySelector('button[title="Edit"]');
+            const icon = msg.querySelector('button > svg.lucide-pencil');
+            const edit = msg.querySelector('button[title="Edit"]') || (icon && !icon.closest(OTHER_UI) ? icon.parentElement : null);
             if (edit && edit.parentElement)
                 return edit.parentElement;
         }

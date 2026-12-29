@@ -6420,6 +6420,36 @@ if (section("scroll kept")) {
   }
 }
 
+if (section("row in another language")) {
+  console.log("The message button sits in Lumiverse's row in the display mode without bubbles, in any language");
+  for (const [lang, edit, copy] of [["English", "Edit", "Copy"], ["German", "Bearbeiten", "Kopieren"], ["Japanese", "編集", "コピー"]]) {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0]);
+    await page.waitForTimeout(400);
+    const got = await page.evaluate(async ([edit, copy]) => {
+      const msg = document.createElement("div");
+      msg.setAttribute("data-message-id", "m8");
+      msg.innerHTML =
+        "<p>The kiln had gone cold.</p>" +
+        '<div class="_actions_zwpor_1" style="display:flex">' +
+        '<button class="hostbtn _btnGhost_1jhj2_218" title="' + edit + '" aria-label="' + edit + '"><svg class="lucide lucide-pencil" width="13" height="13" viewBox="0 0 24 24"><path d="m15 5 4 4"/></svg></button>' +
+        '<button class="hostbtn _btnGhost_1jhj2_218" title="' + copy + '" aria-label="' + copy + '"><svg class="lucide lucide-copy" width="13" height="13" viewBox="0 0 24 24"><path d="M4 4h9v9H4z"/></svg></button></div>' +
+        '<span data-spindle-mount="message_footer" data-spindle-scope="message:m8:minimal:footer" style="display:contents"></span>';
+      document.querySelector('[data-message-id="m1"]').after(msg);
+      await new Promise((r) => setTimeout(r, 900));
+      const ours = msg.querySelectorAll('[data-af-slot="message"]');
+      return {
+        count: ours.length,
+        inRow: !!ours[0] && ours[0].parentElement === msg.querySelector("._actions_zwpor_1"),
+        looks: !!ours[0] && ours[0].className.includes("_btnGhost_1jhj2_218"),
+        ownRow: msg.querySelectorAll(".af-slot-row").length,
+      };
+    }, [edit, copy]);
+    check(got.count === 1 && got.inRow && got.looks && got.ownRow === 0, lang + ": the button is in the row and looks like the others there (" + JSON.stringify(got) + ")");
+    check(!errors.length, lang + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("reused row")) {
   console.log("A row Lumiverse reuses for another message performs that message");
   const { context, page, errors } = await open(THEMES[0], SIZES[1]);
