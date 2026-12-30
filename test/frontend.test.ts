@@ -820,6 +820,12 @@ describe("Hide words", () => {
     expect(hiddenWords("Ask Corvin about it.".split(" "), list)).toEqual([false, false, false, false]);
     expect(hiddenWords("Corvin Ashby waved.".split(" "), list)).toEqual([true, true, false]);
   });
+  test("a straight apostrophe and a curly one are the same", () => {
+    expect(hiddenWords(["O\u2019Dell\u2019s", "Odell"], hideList("O'Dell"))).toEqual([true, false]);
+  });
+  test("in writing without spaces, the words up to the next space are hidden", () => {
+    expect(hiddenWords(["\u6628\u65e5\u7d05\u8449\u306f\u7b11\u3063\u305f\u3002", "\u96e8\u3060\u3002"], hideList("\u7d05\u8449"))).toEqual([true, false]);
+  });
   test("an empty list hides nothing", () => {
     expect(hiddenWords(["Ilse"], hideList("\n  \n"))).toEqual([false]);
   });
@@ -1191,6 +1197,39 @@ describe("pronunciations", () => {
     expect(sayWith("Down in Ysmere  Vale.", [[], all])).toBe("Down in Iz-meer Vail.");
     expect(sayWith("A (b) c. A b c.", [sayList("(b) = bee")])).toBe("A bee c. A b c.");
     expect(sayWith("Dr. Pell = no", [sayList("Dr. = Doctor")])).toBe("Doctor Pell = no");
+  });
+  test("a straight apostrophe and a curly one are the same", () => {
+    expect(sayWith("O\u2019Dell and O'Dell.", [sayList("O'Dell = Oh-dell")])).toBe("Oh-dell and Oh-dell.");
+    expect(sayWith("O\u2019Dell and O'Dell.", [sayList("O\u2019Dell = Oh-dell")])).toBe("Oh-dell and Oh-dell.");
+  });
+  test("a word is found in writing without spaces, the longest first", () => {
+    const list = sayList("\u7d05\u8449 = \u3053\u3046\u3088\u3046\n\u7d05\u8449\u5c71 = \u3082\u307f\u3058\u3084\u307e\nYsmere = Iz-meer");
+    expect(sayWith("\u6628\u65e5\u7d05\u8449\u3092\u898b\u305f\u3002", [list])).toBe("\u6628\u65e5\u3053\u3046\u3088\u3046\u3092\u898b\u305f\u3002");
+    expect(sayWith("\u7d05\u8449\u5c71\u3067\u7d05\u8449\u3002", [list])).toBe("\u3082\u307f\u3058\u3084\u307e\u3067\u3053\u3046\u3088\u3046\u3002");
+    expect(sayWith("\u6628\u65e5Ysmere\u306f\u7b11\u3063\u305f\u3002Ysmerelda", [list])).toBe("\u6628\u65e5Iz-meer\u306f\u7b11\u3063\u305f\u3002Ysmerelda");
+  });
+});
+
+describe("names in Debug info", () => {
+  const { namesOut } = __testing as any;
+  const roles = [
+    { role: "narrator", names: ["Narrator"] },
+    { role: "character 1", names: ["Ysolde O'Dell", "Yso"] },
+    { role: "character 2", names: ["\u7d05\u8449", "\u8475"] },
+    { role: "npc 1", names: ["\uc720\ub098"] },
+    { role: "npc 2", names: ["The Ferryman", "Q"] },
+  ];
+  test("a name is its role, in any case and with either apostrophe", () => {
+    expect(namesOut("ysolde o\u2019dell and Yso, not Ysolden.", roles)).toBe("[character 1] and [character 1], not Ysolden.");
+    expect(namesOut("The Ferryman has the voice. Q.", roles)).toBe("[npc 2] has the voice. Q.");
+  });
+  test("one word of a longer name is its role too, with the same capitals", () => {
+    expect(namesOut("Ysolde hides it. The Ferryman's boat, Ferryman.", roles)).toBe("[character 1] hides it. [npc 2]'s boat, [npc 2].");
+    expect(namesOut("The ferryman waits.", [{ role: "npc 1", names: ["Old Ferryman"] }])).toBe("The ferryman waits.");
+  });
+  test("a name in Japanese, Chinese or Korean is found with letters beside it", () => {
+    expect(namesOut("\u7d05\u8449\u306f\u8475\u3092\u898b\u305f\u3002", roles)).toBe("[character 2]\u306f[character 2]\u3092\u898b\u305f\u3002");
+    expect(namesOut("\uc720\ub098\ub294 now has the voice", roles)).toBe("[npc 1]\ub294 now has the voice");
   });
 });
 

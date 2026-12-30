@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.40.1
+
+_2026-12-30_
+
+### Fixed
+
+- **Pronunciations did nothing in Japanese, Chinese, Thai and other writing without spaces.** A pair was only used where the word had a space or a mark on both sides. Now it is used wherever the word comes up. See [Pronunciations](docs/settings.md#pronunciations).
+- **A pronunciation typed with a straight apostrophe missed the same word with a curly one**, and the other way around. `O'Dell = Oh-dell` now works for both. The same goes for **Words to hide** in the Studio.
+- **Words to hide in the Studio missed a word in writing without spaces.** Now everything up to the next space is covered with it, and bleeped if that is on.
+- **Debug info could show a name from your cast.** A Japanese, Chinese or Korean name with other letters beside it was left in, and so was one part of a longer name, such as a first name alone. Both are now shown as their role, such as "character 1".
+- **The Director was not told that someone was in the scene** when their name was in Japanese or Chinese.
+
+---
+
 ## 1.40.0
 
 _2026-12-29_

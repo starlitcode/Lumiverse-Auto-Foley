@@ -55,7 +55,7 @@ First check [Questions people ask](questions.md) and [When something goes wrong]
 
 About the report:
 
-- People in your cast are named by their role, such as "persona 1", never by name. A Log line that names someone uses the role too.
+- People in your cast are named by their role, such as "persona 1", never by name. A Log line that names someone uses the role too, also when it has only one part of a longer name.
 - No message text is included.
 - TTS connections are listed by their service and model, never by name.
 - Nothing leaves your device until you paste it.

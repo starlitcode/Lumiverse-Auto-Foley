@@ -5,7 +5,7 @@
 // script through the reader's TTS connections. One process serves every
 // account, so personal data is kept per user id and replies are addressed to
 // that user.
-const VERSION = '1.40.0';
+const VERSION = '1.40.1';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -4568,6 +4568,17 @@ function withoutLabel(seg, text, more) {
     }
     return out;
 }
+// Scripts written without spaces: a name in them needs no gap around it, and two
+// letters are enough to tell it apart.
+const NO_SPACE_SCRIPT = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}';
+const NO_SPACE = new RegExp('[' + NO_SPACE_SCRIPT + ']', 'u');
+const nameToFind = (n) => !!n && n.length >= (NO_SPACE.test(n) ? 2 : 3);
+function saysName(text, name) {
+    const chars = Array.from(name);
+    const head = NO_SPACE.test(chars[0]) ? '' : '(?:^|[^\\p{L}]|[' + NO_SPACE_SCRIPT + '])';
+    const tail = NO_SPACE.test(chars[chars.length - 1]) ? '' : '(?=$|[^\\p{L}]|[' + NO_SPACE_SCRIPT + '])';
+    return new RegExp(head + escapeRe(name) + tail, 'u').test(text);
+}
 function readScene(segs, cast, author) {
     const out = { named: {}, script: {}, likely: {}, beats: {}, inScene: [], found: [], handles: {} };
     const NAME = '(\\p{Lu}[\\p{L}\'’-]+(?:\\s\\p{Lu}[\\p{L}\'’-]+){0,2})';
@@ -4664,8 +4675,8 @@ function readScene(segs, cast, author) {
     // A nameless quote later in a paragraph goes to the known speaker if no other
     // cast name comes between.
     const known = (i) => out.named[i] || out.likely[i] || (out.script[i] && out.script[i].name) || '';
-    const castNames = cast.filter((c) => c.kind !== 'narrator').map((c) => [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter((n) => n && n.length >= 3));
-    const namesSomeone = (text, but) => castNames.some((ns, k) => cast.filter((c) => c.kind !== 'narrator')[k].name !== but && ns.some((n) => new RegExp('(^|[^\\p{L}])' + escapeRe(n) + '(?![\\p{L}])', 'u').test(text)));
+    const castNames = cast.filter((c) => c.kind !== 'narrator').map((c) => [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter(nameToFind));
+    const namesSomeone = (text, but) => castNames.some((ns, k) => cast.filter((c) => c.kind !== 'narrator')[k].name !== but && ns.some((n) => saysName(text, n)));
     // A user name line is never guessed, and no guess reaches back past one.
     for (const g of segs) {
         if (g.kind !== 'speech' || known(g.i) || out.handles[g.i])
@@ -4717,8 +4728,8 @@ function readScene(segs, cast, author) {
     for (const c of cast) {
         if (c.kind === 'narrator' || seen.indexOf(c.name) >= 0)
             continue;
-        const names = [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter((n) => n && n.length >= 3);
-        if (names.some((n) => new RegExp('(^|[^\\p{L}])' + escapeRe(n.toLowerCase()) + '(?![\\p{L}])', 'u').test(all)))
+        const names = [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter(nameToFind);
+        if (names.some((n) => saysName(all, n.toLowerCase())))
             seen.push(c.name);
     }
     for (const f of out.found)

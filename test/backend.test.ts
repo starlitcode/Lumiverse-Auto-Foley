@@ -2637,6 +2637,15 @@ describe("who is in the scene, read on this device", () => {
     expect(read('The courier waved. "Morning."', "Wren Halloway").inScene).toEqual(["Wren Halloway", "Odile"]);
   });
 
+  test("a name in Japanese or Chinese is found with letters beside it", () => {
+    const two = [
+      { name: "Odile", aliases: [], kind: "character" },
+      { name: "\u7d05\u8449", aliases: [], kind: "npc" },
+    ];
+    const segs = h.box.splitSegments("\u6628\u65e5\u7d05\u8449\u306fOdile\u3068\u6b69\u3044\u305f\u3002");
+    expect(h.box.readScene(segs, two, "").inScene).toEqual(["Odile", "\u7d05\u8449"]);
+  });
+
   test("a found speaker is added to the cast, marked as found in the text", async () => {
     const h2 = host({ answers: [JSON.stringify({ lines: [{ i: 0, speaker: "Barnaby", text: "Tickets," }] })] });
     await h2.ask({ type: "direct", chatId: "c", messageId: "m", swipeId: 0, name: "Wren Halloway", text: '"Tickets," Barnaby said.' });

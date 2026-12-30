@@ -1256,7 +1256,7 @@ Odile Fenwick has a design with a lantern on it, and a sticker of a fox.
 ## Hide and bleep words
 
 - **Hide words**: off by default.
-- **Words to hide**: one on each line. A word is hidden wherever it is said, with or without a final 's, and whatever marks are around it. An entry of two words, such as a full name, is hidden only where both are said together.
+- **Words to hide**: one on each line. A word is hidden wherever it is said, with or without a final 's, and whatever marks are around it. An entry of two words, such as a full name, is hidden only where both are said together. In writing without spaces, such as Japanese or Chinese, everything up to the next space is hidden with it.
 - **Add the cast's names** adds every name, display name and other name in the cast, except the narrator.
 - **Cover them with**: **A black bar** by default, **Blur** or **Pixels**. It covers the words in the lines, the captions, the title and the names.
 - **Bleep them in the audio**: on by default. A 1 kHz tone covers each hidden word, in the video and in downloaded audio.

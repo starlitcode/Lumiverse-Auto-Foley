@@ -542,7 +542,8 @@ A line that starts with a dash is quoted text up to the next dash. After that da
 
 ### How it works
 
-- A word is matched whole, so `Ysmere` does not change `Ysmerelda`. Capital letters do not matter.
+- A word is matched whole, so `Ysmere` does not change `Ysmerelda`. Capital letters do not matter, and a straight apostrophe is the same as a curly one.
+- In writing without spaces, such as Japanese, Chinese or Thai, a word is matched wherever it comes up, also inside a longer word. Add a pair for the longer word to say that one differently.
 - A pair can hold more than one word on each side, such as `Dunmallow Reach = Dun mallow reach`. The longest match is used first.
 - A person's own list comes first. A word on both lists uses theirs.
 - A word put in by a pair is not changed again by another pair.

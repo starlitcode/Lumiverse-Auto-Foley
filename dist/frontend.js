@@ -4,7 +4,7 @@
 // button on each message that directs it in the backend and plays the script
 // through the reader's TTS connections. Lines go through Lumiverse's TTS route,
 // so this file never sees the speech key.
-const VERSION = '1.40.0';
+const VERSION = '1.40.1';
 // Marks on another extension's UI. Nothing inside is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
 // The identifier from spindle.json, which Lumiverse puts on those marks.
@@ -852,13 +852,81 @@ function wavBlob(channels, rate) {
         }
     return new Blob([buf], { type: 'audio/wav' });
 }
+// ---- finding words ----
+// Scripts written without spaces: a word in them needs no gap around it.
+const NO_SPACE_SCRIPT = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}';
+const NO_SPACE = new RegExp('[' + NO_SPACE_SCRIPT + ']', 'u');
+const straightQuotes = (t) => String(t || '').replace(/[\u2018\u2019\u02bc]/g, "'");
+function wordFinder(words, edge, loose) {
+    const free = new RegExp('[' + loose + ']', 'u');
+    const inside = new RegExp('[' + edge + ']', 'u');
+    const alt = words
+        .slice()
+        .sort((a, b) => b.length - a.length)
+        .map((w) => {
+        const src = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+').replace(/['\u2018\u2019\u02bc]/g, "['\u2018\u2019\u02bc]");
+        return src + (free.test(Array.from(w).pop() || '') ? '' : '(?=$|[^' + edge + ']|[' + loose + '])');
+    })
+        .join('|');
+    let re = null;
+    try {
+        re = alt ? new RegExp(alt, 'giu') : null;
+    }
+    catch (_) { }
+    return (text, put) => {
+        const t = String(text || '');
+        if (!re)
+            return t;
+        let out = '';
+        let last = 0;
+        re.lastIndex = 0;
+        for (let m = re.exec(t); m; m = re.exec(t)) {
+            const first = Array.from(m[0])[0];
+            const before = Array.from(t.slice(Math.max(last, m.index - 2), m.index)).pop() || '';
+            if (before && inside.test(before) && !free.test(before) && !free.test(first)) {
+                re.lastIndex = m.index + first.length;
+                continue;
+            }
+            out += t.slice(last, m.index) + put(m[0]);
+            last = m.index + m[0].length;
+        }
+        return out + t.slice(last);
+    };
+}
+// Puts each name's role in its place, and for a longer name each of its words
+// with the same capitals. A Korean name often has an ending joined to it, so it
+// needs no gap either.
+function namesOut(text, roles) {
+    const to = new Map();
+    const key = (n) => straightQuotes(n).toLowerCase().replace(/\s+/g, ' ').trim();
+    const add = (n, role, exact) => {
+        const k = key(n);
+        if ((k.length > 1 || NO_SPACE.test(k)) && !to.has(k))
+            to.set(k, { as: '[' + role + ']', exact });
+    };
+    for (const r of roles)
+        for (const n of r.names)
+            add(String(n || ''), r.role, '');
+    for (const r of roles)
+        for (const n of r.names) {
+            const parts = String(n || '').split(/\s+/).filter(Boolean);
+            if (parts.length > 1)
+                for (const p of parts)
+                    if (p.length > 2 && /^\p{Lu}/u.test(p) && !/^(?:the|and)$/i.test(p))
+                        add(p, r.role, straightQuotes(p));
+        }
+    return wordFinder(Array.from(to.keys()), '\\p{L}', NO_SPACE_SCRIPT + '\\p{Script=Hangul}')(text, (w) => {
+        const got = to.get(key(w));
+        return got && (!got.exact || got.exact === straightQuotes(w)) ? got.as : w;
+    });
+}
 // ---- hiding words ----
 // A word as matched: lowercase, without surrounding marks or a final 's.
 function plainWord(w) {
-    return String(w || '')
+    return straightQuotes(w)
         .toLowerCase()
         .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
-        .replace(/['\u2019]s$/u, '');
+        .replace(/'s$/u, '');
 }
 // One entry per line as plain words, so a two-word name hides only when both
 // are said together.
@@ -873,7 +941,11 @@ function hiddenWords(words, list) {
     if (!list.length)
         return out;
     const plain = words.map(plainWord);
-    for (const want of list)
+    for (const want of list) {
+        // Text without spaces is one long word here, so all of it is hidden.
+        if (want.length === 1 && NO_SPACE.test(want[0]))
+            plain.forEach((w, i) => { if (w.indexOf(want[0]) >= 0)
+                out[i] = true; });
         for (let i = 0; i + want.length <= plain.length; i++) {
             let all = true;
             for (let j = 0; j < want.length; j++)
@@ -883,6 +955,7 @@ function hiddenWords(words, list) {
                 for (let j = 0; j < want.length; j++)
                     out[i + j] = true;
         }
+    }
     return out;
 }
 function sayList(text) {
@@ -900,33 +973,22 @@ function sayList(text) {
 }
 // Whole words, any case, earlier lists win. One pass, so inserted words are
 // never changed again. Square and angle bracket tags are left alone.
-let sayCache = { key: '', re: null, to: new Map() };
+let sayCache = null;
+const sayKey = (w) => straightQuotes(w).toLowerCase().replace(/\s+/g, ' ');
 function sayWith(text, lists) {
     const key = JSON.stringify(lists);
-    if (sayCache.key !== key) {
+    if (!sayCache || sayCache.key !== key) {
         const to = new Map();
         for (const list of lists)
             for (const p of list)
-                if (!to.has(p.from.toLowerCase()))
-                    to.set(p.from.toLowerCase(), p.to);
-        // Longest first, so "Ysmere Vale" matches before "Ysmere".
-        const froms = Array.from(to.keys()).sort((a, b) => b.length - a.length);
-        const alt = froms.map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|');
-        let re = null;
-        try {
-            re = alt ? new RegExp('(^|[^\\p{L}\\p{N}])(' + alt + ')(?![\\p{L}\\p{N}])', 'giu') : null;
-        }
-        catch (_) {
-            re = null;
-        }
-        sayCache = { key, re, to };
+                if (!to.has(sayKey(p.from)))
+                    to.set(sayKey(p.from), p.to);
+        sayCache = { key, find: wordFinder(Array.from(to.keys()), '\\p{L}\\p{N}', NO_SPACE_SCRIPT), to };
     }
-    const { re, to } = sayCache;
-    if (!re)
-        return String(text || '');
+    const { find, to } = sayCache;
     return String(text || '')
         .split(/(\[[^\]]*\]|<[^>]*>)/)
-        .map((part, k) => (k % 2 ? part : part.replace(re, (_m, before, word) => before + (to.get(String(word).toLowerCase().replace(/\s+/g, ' ')) || word))))
+        .map((part, k) => (k % 2 ? part : find(part, (w) => to.get(sayKey(w)) || w)))
         .join('');
 }
 // Counts words as the backend's kept-every-word check does: tags and accents
@@ -37900,22 +37962,8 @@ export function setup(ctx, overrides) {
         const counts = {};
         return (S.cast || []).map((m) => {
             counts[m.kind] = (counts[m.kind] || 0) + 1;
-            return { role: m.kind === 'narrator' ? 'narrator' : m.kind + ' ' + counts[m.kind], names: [m.name].concat(m.aliases || []).filter((n) => n && n.length > 1) };
+            return { role: m.kind === 'narrator' ? 'narrator' : m.kind + ' ' + counts[m.kind], names: [m.name].concat(m.aliases || []) };
         });
-    }
-    function withRoles(text, roles) {
-        let out = text;
-        const all = [];
-        for (const r of roles)
-            for (const n of r.names)
-                all.push({ name: n, role: '[' + r.role + ']' });
-        // Longest first, so a full name is replaced before its first name.
-        all.sort((a, b) => b.name.length - a.name.length);
-        for (const a of all) {
-            const safe = a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            out = out.replace(new RegExp('(^|[^\\p{L}])' + safe + '(?![\\p{L}])', 'giu'), (_m, pre) => pre + a.role);
-        }
-        return out;
     }
     async function buildDebugInfo() {
         const lines = [];
@@ -38035,7 +38083,7 @@ export function setup(ctx, overrides) {
                 lines.push('last script: ' + sc.lines.length + ' lines, ' + (sc.directed ? 'directed' : 'read as written'));
                 sc.lines.forEach((l) => {
                     lines.push('  ' + (l.i + 1) + ': ' + l.kind + ', ' + (l.tags || []).length + ' tags, ' + ((l.inSounds || []).length + (l.before ? 1 : 0) + (l.after ? 1 : 0)) + ' sounds' +
-                        (l.big ? ', big moment' : '') + (l.note ? ', note: ' + withRoles(l.note, roles) : ''));
+                        (l.big ? ', big moment' : '') + (l.note ? ', note: ' + namesOut(l.note, roles) : ''));
                 });
             }
             lines.push('playing: ' + (show ? 'part ' + (show.index + 1) + ' of ' + show.items.length + (paused ? ', paused' : '') : 'no'));
@@ -38043,7 +38091,7 @@ export function setup(ctx, overrides) {
             if (!logLines.length)
                 lines.push('  (nothing yet)');
             for (const l of logLines.slice(-40))
-                lines.push('  ' + l.at + ' ' + withRoles(l.text, roles));
+                lines.push('  ' + l.at + ' ' + namesOut(l.text, roles));
         }
         return lines.join('\n');
     }
@@ -38332,7 +38380,7 @@ function fillShownNames(text, user, char) {
     })
         .join('');
 }
-export const __testing = { saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceGenderOf, voiceLabel, voiceNameFit, voiceGroup, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, voiceTrouble, voiceTroubleWhy, notListedWhy, KNOWN_NO_TAGS, proxyNote, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
+export const __testing = { saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, namesOut, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceGenderOf, voiceLabel, voiceNameFit, voiceGroup, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, voiceTrouble, voiceTroubleWhy, notListedWhy, KNOWN_NO_TAGS, proxyNote, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same
