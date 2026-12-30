@@ -2210,6 +2210,9 @@ function cleanForVoice(raw: string, extra?: string[], bound?: ThinkPair[], skips
   // word straight after the opening ``` names the block kind and is not read.
   // Each line of a block is its own span, so each can have its own speaker. An
   // open block is closed first.
+  // A ~~~ block counts only with a word after its opening, since a bare ~~~ is
+  // also a scene break.
+  t = t.replace(/^[ \t]*~{3,}[ \t]*([A-Za-z][\w+-]*)[ \t]*\r?\n([\s\S]*?)\n[ \t]*~{3,}[ \t]*$/gm, (_m, kind: string, body: string) => '```' + kind + '\n' + body + '\n```');
   t = closeOpenFence(t).replace(/```(?:[A-Za-z0-9_+-]*[ \t]*\n)?([\s\S]*?)```/g, (_m, body: string) => {
     const lines = body.split('\n').map((l) => l.trim()).filter((l) => l);
     return lines.length ? '\n' + lines.map((l) => TICK_OPEN + l + TICK_CLOSE).join('\n') + '\n' : ' ';
@@ -2482,6 +2485,8 @@ const BUILT_IN_SKIPS = [
   // The same with a bold label. The value starts with the number and is no
   // sentence, so "**Mara:** There are 3 of them." is still read.
   '^[ \\t]*(?:[-*•][ \\t]*)?[*_]{2,3}[\\p{L}][\\p{L} ]{0,24}(?::[*_]{2,3}|[*_]{2,3}:)[ \\t]*[+-]?\\d(?:[^"“”«»\\n.!?]|\\.\\d)*$',
+  // The same in a quoted line, such as > HP: 30/40
+  '^[ \\t]*>[> \\t]*[*_]{0,3}[\\p{L}][\\p{L} ]{0,24}(?::[*_]{0,3}|[*_]{2,3}:)[ \\t]*[+-]?\\d(?:[^"“”«»\\n.!?]|\\.\\d)*$',
   // A line starting with an emoji.
   '^[ \\t]*\\p{Extended_Pictographic}.*$',
   // Text in lenticular brackets, such as 【Day 2】
@@ -2491,9 +2496,9 @@ const BUILT_IN_SKIPS = [
   // Data in braces wrapped in a tag, such as <state>{"door": "shut"}</state>
   '^[ \\t]*<[a-zA-Z][^<>\\n]*>[ \\t]*\\{.*\\}[ \\t]*</[a-zA-Z][^<>\\n]*>[ \\t]*$',
   // A bar drawn with block characters, such as ▓▓▓░░
-  '^.*[█▓▒░■□]{3,}.*$',
+  '^.*[█▓▒░■□▰▱]{3,}.*$',
   // A tracker label and colon, with or without a number.
-  '^[ \\t]*(?:[-*•][ \\t]*)?[*_`]{0,2}\\p{Extended_Pictographic}?[ \\t]*[*_]{0,2}(?:[\\p{L}\'’]{1,20} )?(?:[\\p{L}\'’]{1,20} )?(?:' + TRACKER_LABELS + ')[*_]{0,2}[ \\t]*:.*$',
+  '^[> \\t]*(?:[-*•][ \\t]*)?[*_`]{0,2}\\p{Extended_Pictographic}?[ \\t]*[*_]{0,2}(?:[\\p{L}\'’]{1,20} )?(?:[\\p{L}\'’]{1,20} )?(?:' + TRACKER_LABELS + ')[*_]{0,2}[ \\t]*:.*$',
   // Short fields split by a pipe: the first is at most 30 characters, with no
   // sentence punctuation or quotes on the line.
   '^[ \\t]*[^|\\n.!?"“”]{1,30}\\|[^\\n.!?"“”]{0,160}$',

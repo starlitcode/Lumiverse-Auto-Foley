@@ -225,14 +225,14 @@ A tracker inside a tag of its own, such as `<story_state>` … `</story_state>`,
 | --- | --- |
 | A table | `\| Mood \| tired \|` |
 | A status line: a short label and a colon, then a number | `Time: 11:20 PM` |
-| The same with a bold label, when the value starts with the number | `**Health:** 30/40` |
+| The same with a bold label or in a quoted line, when the value starts with the number | `**Health:** 30/40`, `> Health: 30/40` |
 | A line that starts with an emoji | `📍 The east dock` |
 | A folded block | `<details>` … `</details>` |
 | Text in lenticular brackets | `【Day 4】` |
 | A line that is only data in braces or square brackets | `{"hp": 30}` |
 | Data in braces inside a tag, on a line of its own | `<state>{"hp": 30}</state>` |
-| A bar of block characters | `Stamina ▓▓▓░░` |
-| A tracker label and a colon, with or without a number | `Mood: Tense`, `**Location:** the mill` |
+| A bar of block characters | `Stamina ▓▓▓░░`, `Stamina ▰▰▰▱▱` |
+| A tracker label and a colon, with or without a number | `Mood: Tense`, `**Location:** the mill`, `> Mood: Tense` |
 | Short fields split by a pipe | `Day 3 \| Evening` |
 | Data split by pipes, starting with one word with no spaces | `@set\|room.light\|dim` |
 | A line drawn with box characters | `║ HP: 20/40 ║` |
@@ -364,6 +364,7 @@ Some stories put text messages or chat logs in backticks. **Text in backticks** 
 - A user name nobody in the cast has is not read aloud either, when it is one word. The Director is told the user name, and picks who reads the line. Lines under the same user name get the same speaker.
 - A label of more than one word, as in `I told you: no`, is part of the sentence, and is read.
 - A word straight after the opening three backticks, such as `text`, names the kind of block. It is not read.
+- A block that opens with `~~~` and a word, such as `~~~json`, counts as well. A `~~~` with no word is taken for a scene break, so what is after it is read.
 - Backticks inside quote marks stay part of what is said.
 
 For example, with **Read as speech (character voice)**:

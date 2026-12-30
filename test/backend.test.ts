@@ -761,6 +761,17 @@ describe("writing styles and text not meant to be heard", () => {
     expect(split(text, { skips: skips() })).toEqual(["n:Brin set the lamp down.", "s:Night shift again."]);
   });
 
+  test("so are trackers in a quoted line, bars of ▰▱ and a ~~~ block with a name", () => {
+    const text = 'Brin set the lamp down.\n\n> **Mood:** tense\n> Place: the mill\n> HP: 20/40\n\nStamina ▰▰▰▱▱\n\n~~~json\n{"oil": "two jars",\n "mood": "wary"}\n~~~\n\nBram hung up his coat.';
+    expect(split(text, { skips: skips() }).join(" ")).toBe("n:Brin set the lamp down. n:Bram hung up his coat.");
+  });
+
+  test("a quoted line of the story and a bare ~~~ between scenes lose no words", () => {
+    const text = "> Bram: Run to the pier!\n\nBrin ran.\n\n~~~\n\nThe tide was out.\n\n~~~\n\nMorning came.";
+    const got = split(text, { skips: skips() }).join(" ");
+    for (const s of ["Run to the pier", "Brin ran.", "The tide was out.", "Morning came."]) expect(got).toContain(s);
+  });
+
   test("a narration line with a colon and no number stays", () => {
     expect(split("The sign read: closed for the season.", { skips: skips() })).toEqual(["n:The sign read: closed for the season."]);
   });

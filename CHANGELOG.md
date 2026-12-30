@@ -24,6 +24,8 @@ _2026-12-30_
 - **Your own message was sent to the Director once for each open tab or device** with **Read your own messages** and Autoplay on. Now one of them takes it, as with replies.
 - **Putting a backup back could lose pictures** in the Studio if a setting was changed while it ran.
 - **A saved line could be left out of the list of kept audio** when it was saved while another was being read, so it was paid for again.
+- **Some trackers were read out loud** with **Leave out trackers and status blocks** on: lines in a quote, such as `> Mood: tense`, and bars such as `▰▰▰▱▱`. Now they are left out.
+- **A code block that opens with `~~~` and a word, such as `~~~json`, was read as part of the story.** Now it follows **Text in backticks**, the same as a block between three backticks.
 - **Start again said the Director's prompt was already at its defaults** when you had saved prompts of your own.
 
 ---
