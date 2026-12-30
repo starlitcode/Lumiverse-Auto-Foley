@@ -4071,18 +4071,21 @@ function rateWait(attempt: number, err: any): number {
 interface DirectRun {
   stopped: boolean;
   ctl: any;
+  // The page that asked, so Stop on one device leaves another's run alone.
+  tab: string;
+  // Ends the wait for a busy provider.
+  wake?: () => void;
 }
 const directRuns: Record<string, Set<DirectRun>> = {};
-function stopDirecting(uid: string): number {
-  const runs = directRuns[uid];
-  if (!runs) return 0;
-  for (const run of runs) {
+function stopDirecting(uid: string, tab: string) {
+  for (const run of directRuns[uid] || []) {
+    if (tab && run.tab && run.tab !== tab) continue;
     run.stopped = true;
+    if (run.wake) run.wake();
     try {
       if (run.ctl) run.ctl.abort();
     } catch (_) {}
   }
-  return runs.size;
 }
 
 // Asks the Director with the Give up waiting after limit (0 waits forever). The
@@ -5431,7 +5434,7 @@ async function askDirector(userId: string | undefined, s: Settings, payload: any
         waits++;
         const ms = Math.min(60000, rateWait(waits, failed));
         script.log.push('The Director\'s provider is busy. Asked again after ' + Math.round(ms / 1000) + ' s (wait ' + waits + ' of ' + s.rateWaits + ').');
-        await sleep(ms);
+        await Promise.race([sleep(ms), new Promise<void>((done) => (run.wake = done))]);
         continue;
       } else {
         script.log.push('The Director could not be asked: ' + generationTrouble(failed) + '.');
@@ -5651,7 +5654,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   }
   // Made here, so a Stop during the Decision call also prevents the Director
   // call.
-  const run: DirectRun = { stopped: false, ctl: null };
+  const run: DirectRun = { stopped: false, ctl: null, tab: str(p.tab, 80) };
   (directRuns[uid] = directRuns[uid] || new Set()).add(run);
   if (s.decisionsOn) {
     const left = segs.filter((g) => g.kind === 'narration' || !fixed[g.i]);
@@ -7241,9 +7244,11 @@ function onPanel(p: any, userId: string | undefined): Promise<void> {
     return whole && whole.type !== 'part' ? onPanel(whole, userId) : Promise.resolve();
   }
   const type = String((p && p.type) || '');
-  if (!PROJECT_WRITES.has(type)) return panelRequest(p, userId);
+  return PROJECT_WRITES.has(type) ? projectTurn(userId, () => panelRequest(p, userId)) : panelRequest(p, userId);
+}
+function projectTurn(userId: string | undefined, go: () => Promise<void>): Promise<void> {
   const key = String(userId || '');
-  const run = (projectTurns.get(key) || Promise.resolve()).then(() => panelRequest(p, userId));
+  const run = (projectTurns.get(key) || Promise.resolve()).then(go);
   const tail = run.catch(() => undefined);
   projectTurns.set(key, tail);
   void tail.then(() => {
@@ -7342,14 +7347,19 @@ async function panelRequest(p: any, userId: string | undefined) {
       case 'save': {
         const clean = cleanSettings(p.settings);
         const ok = await saveSettings(userId, clean);
-        answer({ type: 'saved', ok, settings: clean, why: ok ? '' : writeWhy.get(String(userId || '')) || '' });
-        if (ok) await dropLeftBgs(clean, userId, cleanHeld(p.hold));
+        // Every page of the account hears this. The others take the settings
+        // from it, so a later save there does not undo this one.
+        answer({ type: 'saved', ok, settings: clean, tab: str(p.tab, 80), why: ok ? '' : writeWhy.get(String(userId || '')) || '' });
+        // After a backup being put back, whose pictures arrive before the
+        // projects that use them. The settings are read again, since a later
+        // save can have added a picture by then.
+        if (ok) await projectTurn(userId, async () => dropLeftBgs(await loadSettings(userId), userId, cleanHeld(p.hold))).catch(() => {});
         if (!ok) notify('warning', 'Your Auto Foley settings could not be saved. They will be lost when the page reloads.' + writeSaid(userId), userId);
         return;
       }
       case 'direct_stop': {
         // Nothing is answered, since the panel has moved on.
-        stopDirecting(userId || '');
+        stopDirecting(userId || '', str(p.tab, 80));
         return;
       }
       case 'direct': {
@@ -7425,13 +7435,18 @@ async function panelRequest(p: any, userId: string | undefined) {
         const read = await readBinaryOrGone('clips/' + sig, userId);
         if (read.failed) return answer({ type: 'clip', found: false });
         const bytes = read.bytes;
+        // The list as it is now, since a line can be kept during the read.
+        const now = await loadClips(userId);
         if (!bytes) {
-          await saveClips(userId, list.filter((x) => x.sig !== sig));
+          await saveClips(userId, now.filter((x) => x.sig !== sig));
           return answer({ type: 'clip', found: false });
         }
-        e.at = Date.now();
-        markClip(e, str(p.of, 80));
-        void saveClips(userId, list);
+        const kept = now.find((x) => x.sig === sig);
+        if (kept) {
+          kept.at = Date.now();
+          markClip(kept, str(p.of, 80));
+          void saveClips(userId, now);
+        }
         return answer({ type: 'clip', found: true, base64: toBase64(bytes), mime: e.mime });
       }
       case 'clip_has': {
@@ -8255,7 +8270,7 @@ async function panelRequest(p: any, userId: string | undefined) {
               same = strip(s) === strip(fresh) && !(await anyVideoBg(s, userId)) && !(await loadFonts(userId)).length && !(await markIndex(userId)).length && !(await stickerIndex(userId)).length && !(await projectIndex(userId)).length && !(await videoIndex(userId)).length && !s.projectFolders.length;
             }
             else if (part === 'prompt')
-              same = !s.prompt && empty(s.askNotes) && empty(s.engineNotes) && empty(s.decisionQuestions) &&
+              same = !s.prompt && !s.directorPresets.length && empty(s.askNotes) && empty(s.engineNotes) && empty(s.decisionQuestions) &&
                 s.promptRole === fresh.promptRole && s.engineNoteRole === fresh.engineNoteRole && s.askNoteRole === fresh.askNoteRole && s.promptPlace === fresh.promptPlace && s.engineNotePlace === fresh.engineNotePlace && s.askNotePlace === fresh.askNotePlace;
             else if (part === 'cast') same = JSON.stringify(s.cast) === JSON.stringify(fresh.cast) && !(s.groups || []).length && !(s.moodList || []).length;
             else if (part === 'chats') same = !(s.chatsOff || []).length;

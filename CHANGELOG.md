@@ -17,6 +17,14 @@ _2026-12-30_
 - **Words to hide in the Studio missed a word in writing without spaces.** Now everything up to the next space is covered with it, and bleeped if that is on.
 - **Debug info could show a name from your cast.** A Japanese, Chinese or Korean name with other letters beside it was left in, and so was one part of a longer name, such as a first name alone. Both are now shown as their role, such as "character 1".
 - **The Director was not told that someone was in the scene** when their name was in Japanese or Chinese.
+- **A change made on one device could undo one made on another.** With the panel open on both, the second one saved its older copy over the first. Now a save on one device reaches the others at once.
+- **Pressing Stop and then Play again could play the stopped version**, read as written with no Director. Now the second press waits for its own script. Stop also ends the wait for a busy provider at once, and leaves a message being made on another device alone.
+- **Back while the next line was still loading played the line before it twice.**
+- **A reply waiting its turn was never played** when the one before it had nothing to say, such as one with only narration and narration switched off.
+- **Your own message was sent to the Director once for each open tab or device** with **Read your own messages** and Autoplay on. Now one of them takes it, as with replies.
+- **Putting a backup back could lose pictures** in the Studio if a setting was changed while it ran.
+- **A saved line could be left out of the list of kept audio** when it was saved while another was being read, so it was paid for again.
+- **Start again said the Director's prompt was already at its defaults** when you had saved prompts of your own.
 
 ---
 

@@ -49,10 +49,10 @@ const SOURCE = readFileSync(bundle, "utf8").replace(/^export /gm, "") + "\nwindo
 // selector of one class, and phones get a 16px floor on every text box.
 const HOST_CSS = `
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-img,picture,video,canvas,svg{display:block;max-width:100%;-webkit-user-select:none;user-select:none}
+img,picture,video,canvas,svg{display:block;max-width:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
 input,button,textarea,select{font:inherit;color:inherit}
 @media screen and (max-width:600px){input,textarea,select{font-size:max(16px,1em)!important}}
-button,a,[role="button"]{-webkit-user-select:none;user-select:none}
+button,a,[role="button"]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{cursor:pointer;border:none;background:none}
 a{color:inherit;text-decoration:none}
 ul,ol{list-style:none}
@@ -13803,6 +13803,111 @@ if (section("autoplay in one tab")) {
   check(b.indexOf("m1") >= 0, "its next version, which no other tab took, plays here (" + b.join() + ")");
   check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
   await context.close();
+}
+
+if (section("one press at a time")) {
+  console.log("Back while a line loads, Stop and Play again, a silent reply in the queue, your own message in two tabs, and a save from another device");
+  const line = (i, text) => ({ i, kind: "speech", speaker: "Ferryman", text, plain: text, tags: [], inSounds: [], big: false, before: "", after: "", note: "" });
+  const script = (id, lines, more) => Object.assign({ key: "k-" + id, messageId: id, author: "Ferryman", directed: true, added: [], log: [], lines }, more || {});
+  const quiet = () => Object.assign(window.__settings, { applauseOn: false, soundsOn: false, musicOn: false, prepareAhead: false, keepAudio: 0, narration: "skip" });
+  const bar = '#barmount [data-af-slot="bar"]';
+  const texts = (page) => page.evaluate(() => (window.__synth || []).map((b) => b.text));
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, quiet);
+    await page.evaluate((sc) => {
+      window.__script = sc;
+      window.__clipMs = 400;
+      // The second line takes much longer to make.
+      let reads = 0;
+      Object.defineProperty(window, "__synthMs", { get: () => (Math.floor(reads++ / 2) === 1 ? 2500 : 1) });
+    }, script("m1", [line(0, "The first bell."), line(1, "The second bell."), line(2, "The third bell.")]));
+    await page.locator(bar).click();
+    await page.waitForFunction(() => window.__played === 1);
+    await page.waitForTimeout(900);
+    await page.locator('#drawer button[aria-label="Back one part"]').first().click();
+    await page.waitForTimeout(5000);
+    const n = await page.evaluate(() => window.__played);
+    check(n === 4, "Back while the second line loads plays the first line once more, not twice (" + n + " lines played, 4 expected)");
+    check(!errors.length, "back: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, quiet);
+    // The stopped run answers late with an undirected script, and the second
+    // press is still waiting for its own.
+    await page.evaluate((sc) => { window.__script = sc; window.__directHold = 1200; }, script("m1", [line(0, "Read as written.")], { directed: false, fallback: true }));
+    await page.locator(bar).click();
+    await page.waitForTimeout(300);
+    await page.locator(bar).click();
+    await page.waitForTimeout(100);
+    await page.evaluate((sc) => { window.__script = sc; window.__directHold = 2200; }, script("m1", [line(0, "Directed at last.")]));
+    await page.locator(bar).click();
+    await page.waitForTimeout(3200);
+    const got = await page.evaluate(() => ({ asks: window.__sent.filter((m) => m.type === "direct"), stops: window.__sent.filter((m) => m.type === "direct_stop") }));
+    const said = await texts(page);
+    check(got.asks.length === 2, "Play after Stop asks for a script of its own (" + got.asks.length + " asked)");
+    check(said.length === 1 && /Directed at last/.test(said[0]), "and only that script is spoken, not the one that was stopped (" + said.join(" | ") + ")");
+    check(got.stops.length === 1 && !!got.stops[0].tab && got.stops[0].tab === got.asks[0].tab, "Stop names the page it was pressed on, as the request did");
+    check(!errors.length, "stop and play: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => {
+      Object.assign(window.__settings, { applauseOn: false, soundsOn: false, musicOn: false, prepareAhead: false, keepAudio: 0, narration: "skip", autoplay: true, autoplayDelay: 0 });
+      window.__moreMessages = [{ id: "m2", name: "Bram", is_user: false, content: '"Shut the gate."', swipe_id: 0 }];
+    });
+    // The first reply is narration alone, which these settings skip.
+    await page.evaluate((sc) => { window.__script = sc; window.__directHold = 3000; }, script("m1", [Object.assign(line(0, "Rain fell."), { kind: "narration", speaker: "Narrator" })]));
+    await page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1" }));
+    await page.waitForFunction(() => window.__sent.some((m) => m.type === "direct"));
+    await page.evaluate((sc) => {
+      window.__script = sc;
+      window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m2" });
+    }, script("m2", [line(0, "Shut the gate.")]));
+    await page.waitForTimeout(6500);
+    const asked = await page.evaluate(() => window.__sent.filter((m) => m.type === "direct").map((m) => m.messageId).join());
+    check(asked === "m1,m2", "a reply waiting behind one with nothing to play is played next (" + asked + ")");
+    check(!errors.length, "queue: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => {
+      Object.assign(window.__settings, { autoplay: true, readOwnMessages: true });
+      window.__moreMessages = ["u1", "u2"].map((id) => ({ id, name: "Pell", is_user: true, content: '"Lower the rope."', swipe_id: 0 }));
+      window.__claimedElsewhere = ["sent:u1"];
+    });
+    const send = (id) => page.evaluate((id) => window.__emit("MESSAGE_SENT", { chatId: "chat1", message: { id, chat_id: "chat1", is_user: true, content: "x" } }), id);
+    const asked = () => page.evaluate(() => window.__sent.filter((m) => m.type === "direct").map((m) => m.messageId).join());
+    await send("u1");
+    await page.waitForTimeout(900);
+    check((await asked()) === "", "your own message that another device took is not directed here (" + (await asked()) + ")");
+    await send("u2");
+    await page.waitForTimeout(900);
+    check((await asked()) === "u2", "one that no other device took is (" + (await asked()) + ")");
+    check(!errors.length, "own message: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1);
+    // A save of this page's own at the start is answered first.
+    await page.waitForTimeout(1500);
+    const last = () => page.evaluate(() => { const l = window.__sent.filter((m) => m.type === "save").pop(); return l && { names: l.settings.cast.map((c) => c.name), speed: l.settings.voiceSpeed, tab: l.tab }; });
+    await page.evaluate(() => {
+      const settings = JSON.parse(JSON.stringify(window.__settings));
+      settings.voiceSpeed = 1.3;
+      settings.cast.push(Object.assign({}, settings.cast[0], { id: "wren9", name: "Wren Alder", aliases: [] }));
+      window.__toPanel({ type: "saved", ok: true, requestId: "r-elsewhere", tab: "another-device", settings });
+    });
+    await page.waitForTimeout(400);
+    const flip = page.locator('#drawer [role="switch"]').first();
+    await flip.click();
+    await page.waitForTimeout(900);
+    const got = await last();
+    check(!!got && got.names.indexOf("Wren Alder") >= 0 && got.speed === 1.3, "a change made here is saved over what another device saved, not over the older copy (" + JSON.stringify(got) + ")");
+    check(!!got && !!got.tab, "and it names this page");
+    check(!errors.length, "another device: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
 }
 
 if (section("undo kept")) {

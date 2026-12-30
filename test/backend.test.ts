@@ -3086,6 +3086,100 @@ describe("Stop while the script is written", () => {
   });
 });
 
+describe("Stop, with more than one run or a busy provider", () => {
+  const ask = (id: string, tab: string) => ({ type: "direct", chatId: "c", messageId: id, swipeId: 0, name: "Oriel", text: '"Lanterns up."', tab });
+
+  test("Stop on one device leaves another device's run alone", async () => {
+    const h = host({ hold: true });
+    await h.ask({ type: "save", settings: { timeoutSecs: 0 } });
+    const here = h.ask(ask("m1", "tabA"));
+    const there = h.ask(ask("m2", "tabB"));
+    await new Promise((r) => setTimeout(r, 20));
+    await h.ask({ type: "direct_stop", tab: "tabA" });
+    await here;
+    expect(h.calls.generate.map((g: any) => g.signal.aborted)).toEqual([true, false]);
+    // A page from before the last update names no tab, and stops them all.
+    await h.ask({ type: "direct_stop" });
+    await there;
+    expect(h.calls.generate[1].signal.aborted).toBe(true);
+  });
+
+  test("Stop ends the wait for a busy provider at once", async () => {
+    const h = host({ answers: [new Error("429 Too Many Requests")] });
+    h.box.setTimeout = (fn: any, ms: number) => setTimeout(fn, ms);
+    const going = h.ask(ask("m3", "tabA"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(h.calls.generate.length).toBe(1);
+    await h.ask({ type: "direct_stop", tab: "tabA" });
+    const out = await Promise.race([going, new Promise<any[]>((r) => setTimeout(() => r([]), 1500))]);
+    expect(out.find((m: any) => m.type === "script")?.script.log.join(" ")).toContain("Stopped before the Director answered.");
+    expect(h.calls.generate.length).toBe(1);
+  });
+});
+
+describe("two requests at the same time", () => {
+  const PIC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const slow = (h: any, ms: number, names: string[]) => {
+    const u = h.box.spindle.userStorage;
+    for (const n of names) {
+      const was = u[n].bind(u);
+      u[n] = async (...a: any[]) => {
+        await new Promise((r) => setTimeout(r, ms));
+        return was(...a);
+      };
+    }
+  };
+
+  test("a save during a backup being put back keeps the pictures its projects use", async () => {
+    const h = host({});
+    const settings = (await h.ask({ type: "load" })).find((m) => m.type === "state").settings;
+    slow(h, 1, ["read", "write", "exists"]);
+    const files: any = { backgrounds: {}, marks: {}, stickers: {}, moods: {}, fonts: [], projects: [] };
+    for (let i = 0; i < 6; i++) {
+      files.backgrounds["back" + i] = PIC;
+      files.projects.push({ entry: { id: "pj" + i, name: "P" + i, folder: "", at: 1 }, body: { look: { videoBacks: [{ id: "back" + i, name: "b", kind: "picture" }], videoBackPick: "back" + i }, keptKey: "" } });
+    }
+    const putBack = h.ask({ type: "restore_files", files });
+    await new Promise((r) => setTimeout(r, 15));
+    await Promise.all([putBack, h.ask({ type: "save", settings })]);
+    expect([...h.files.keys()].filter((k) => /back\d/.test(k)).length).toBe(6);
+  });
+
+  test("a line kept while another is being read stays in the list", async () => {
+    const h = host({});
+    const base64 = Buffer.from(new Uint8Array(400).fill(7)).toString("base64");
+    await h.ask({ type: "clip_put", sig: "lantern01", mime: "audio/mpeg", base64 });
+    slow(h, 30, ["readBinary"]);
+    const reading = h.ask({ type: "clip_get", sig: "lantern01" });
+    await new Promise((r) => setTimeout(r, 5));
+    await h.ask({ type: "clip_put", sig: "harbor002", mime: "audio/mpeg", base64 });
+    await reading;
+    const out = await h.ask({ type: "clip_has", sigs: ["lantern01", "harbor002"] });
+    expect(out.find((m) => m.type === "clip_has").found).toEqual(["lantern01", "harbor002"]);
+  });
+
+  test("a save names the page it came from, so the others can take it", async () => {
+    const h = host({});
+    const out = await h.ask({ type: "save", settings: {}, tab: "tabA" });
+    expect(out.find((m) => m.type === "saved").tab).toBe("tabA");
+  });
+});
+
+describe("Start again and saved Director prompts", () => {
+  test("a saved prompt means the part is not at its defaults", async () => {
+    const h = host({});
+    const settings = (await h.ask({ type: "load" })).find((m) => m.type === "state").settings;
+    const already = async () => (await h.ask({ type: "reset_check", parts: ["prompt"] })).find((m) => m.type === "reset_check").already;
+    expect(await already()).toEqual(["prompt"]);
+    settings.directorPresets = [{ name: "Mine", connection: "", connectionName: "", body: { prompt: "Read it slowly.", promptRole: "system", promptPlace: "first" } }];
+    settings.directorPreset = "";
+    await h.ask({ type: "save", settings });
+    expect(await already()).toEqual([]);
+    await h.ask({ type: "reset", parts: ["prompt"] });
+    expect(JSON.parse(h.files.get("u1/settings.json")).directorPresets).toEqual([]);
+  });
+});
+
 describe("Stop while the Decision model is asked", () => {
   test("the Director is not asked after it", async () => {
     const h = host({ answers: [JSON.stringify({ lines: [] })], decide: () => new Promise((r) => setTimeout(() => r({ answers: {} }), 120)) });

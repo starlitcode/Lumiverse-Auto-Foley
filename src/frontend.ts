@@ -3841,7 +3841,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       log(why, 'bad', 'setting');
       notify('warning', why);
     }
-    rpc({ type: 'save', settings: kept, hold: heldPics() }, 15000).then(
+    rpc({ type: 'save', settings: kept, hold: heldPics(), tab: TAB }, 15000).then(
       (r: any) => {
         if (r && r.type === 'failed') {
           lost(String(r.error || 'Your settings could not be saved to your account.'));
@@ -4109,10 +4109,10 @@ export function setup(ctx: Ctx, overrides?: any) {
         paintStage();
         paintFloat();
       }
-    } else if (msg.type === 'state_changed' && msg.settings) {
-      // With an unsaved change, only new cast members are taken. Otherwise the
-      // backend's copy is newer.
-      const waitingSave = !!saveTimer || unsentBase !== null;
+    } else if (msg.settings && accountAnswered && (msg.type === 'state_changed' || (msg.type === 'saved' && msg.ok && msg.tab && msg.tab !== TAB))) {
+      // With an unsaved change or a template being tried, only new cast
+      // members are taken. Otherwise the backend's copy is newer.
+      const waitingSave = !!saveTimer || unsentBase !== null || !!trying;
       if (waitingSave && Array.isArray(msg.settings.cast)) {
         const have = new Set((S.cast || []).map((m: any) => m && m.id));
         const fresh = msg.settings.cast.filter((m: any) => m && m.id && !have.has(m.id));
@@ -4125,7 +4125,17 @@ export function setup(ctx: Ctx, overrides?: any) {
         sawOnAccount(msg.settings);
       }
       keepLocal();
-      if (tab === 'cast') {
+      if (msg.type === 'saved') {
+        if (ws && !historyFits()) {
+          undoStart();
+          paintUndo();
+        }
+        // A box being typed in is not redrawn under the reader.
+        if (!(page.contains(document.activeElement) && typingIn(document.activeElement))) renderTab();
+        syncSlots();
+        syncWidget();
+        syncExtras();
+      } else if (tab === 'cast') {
         const came = arriveNew('.af-person[data-person]', 'data-person');
         renderTab();
         came();
@@ -11336,6 +11346,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       musicFor(sh, at);
       ambFor(sh, at);
       expressionFor(sh, at);
+      // Back pressed before this part began has already moved the index.
+      sh.jumped = false;
       const how = await playBlob(got.blob, sh.items[at].kind, sh.items[at].kind === 'voice' ? levelFor(sh, at) : 1);
       if (show !== sh) return;
       if (how === 'failed') {
@@ -11622,6 +11634,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       phase = script.lines.length ? 'Nothing to play with these settings.' : 'This message has nothing to read aloud.';
       log(script.lines.length ? 'Nothing to play with these settings. Narration may be skipped, or the speakers muted.' : phase);
       drawStage();
+      playWaiting();
       return;
     }
     let k = items.findIndex((it) => it.at >= fromLine);
@@ -11699,8 +11712,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // so does a reply with no known generation. Playing and preparing are claimed
   // apart, and a hidden tab asks a moment later.
   const CLAIM_HIDDEN_WAIT_MS = 1500;
-  function claimThen(messageId: string, what: 'play' | 'ready', go: () => void) {
-    const gen = genOf.get(messageId);
+  function claimThen(messageId: string, what: 'play' | 'ready', go: () => void, gen = genOf.get(messageId)) {
     if (!gen) return go();
     const ask = () =>
       rpc({ type: 'claim_reply', key: what + ':' + gen + ':' + messageId, tab: TAB }, 8000).then(
@@ -11708,7 +11720,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           if (!alive) return;
           if (r && r.ok === false) {
             log(what === 'play'
-              ? 'Another tab or device is playing this reply, so it was not played here. Press Play to hear it here.'
+              ? 'Another tab or device is playing this ' + (gen === 'sent' ? 'message' : 'reply') + ', so it was not played here. Press Play to hear it here.'
               : 'Another tab or device is getting this reply ready, so it was not made ready here.', '', 'play');
             if (!show && !busyMessage) {
               phaseBase = '';
@@ -11784,8 +11796,10 @@ export function setup(ctx: Ctx, overrides?: any) {
   function stopDirecting() {
     busyMessage = '';
     waiting.length = 0;
+    performs++;
+    preparing.clear();
     try {
-      ctx.sendToBackend({ type: 'direct_stop' });
+      ctx.sendToBackend({ type: 'direct_stop', tab: TAB });
     } catch (_) {}
     fillPlayers();
     paintPlayers();
@@ -11882,15 +11896,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     let p = preparing.get(key);
     if (!p) {
       p = rpc(
-        { type: 'direct', chatId, messageId, swipeId, text: said, name: String(m.name || ''), isUser: !!m.is_user, temporary, fresh, engine, members: chatId === activeChatId() ? groupMembers() : [] },
+        { type: 'direct', chatId, messageId, swipeId, text: said, name: String(m.name || ''), isUser: !!m.is_user, temporary, fresh, engine, tab: TAB, members: chatId === activeChatId() ? groupMembers() : [] },
         directWait(),
         true,
       );
       preparing.set(key, p);
-      p.then(
-        () => preparing.delete(key),
-        () => preparing.delete(key),
-      );
+      const done = () => {
+        if (preparing.get(key) === p) preparing.delete(key);
+      };
+      p.then(done, done);
     }
     try {
       const r = await p;
@@ -11907,6 +11921,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
   }
 
+  // Each press has a number, so a stopped one that answers late is not taken
+  // for the press after it on the same message.
+  let performs = 0;
   async function perform(messageId: string, fresh?: boolean) {
     if (show && show.messageId === messageId && !fresh) {
       stop('Stopped');
@@ -11937,6 +11954,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     stop();
     // Stop other playback at the press, not when the first line is ready.
     hush('show');
+    const press = ++performs;
     busyMessage = messageId;
     directorWriting = false;
     phase = busyWords();
@@ -11949,14 +11967,14 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Counts seconds only until the Director starts; then the shared tick
     // counts, so two counts never alternate.
     const waitTick = setInterval(() => {
-      if (busyMessage !== messageId || directorWriting) return;
+      if (press !== performs || busyMessage !== messageId || directorWriting) return;
       phase = busyWords() + ', ' + secsSince(started) + ' s';
       paintStage();
     }, 1000);
     if (!activeConnection()) await loadTtsConnections();
     const got = await getScript(chatId, messageId, !!fresh);
     clearInterval(waitTick);
-    if (busyMessage !== messageId) return;
+    if (press !== performs || busyMessage !== messageId) return;
     busyMessage = '';
     if (!got.script) fillPlayers();
     if (!got.script) {
@@ -12092,7 +12110,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     let r: any = null;
     try {
       r = await rpc(
-        { type: 'direct', outside: true, chatId, messageId, swipeId: 0, text, name: member ? String(member.name || '') : '', isUser: false, fresh: false, engine: directorEngine(eng), members: chatId === activeChatId() ? groupMembers() : [] },
+        { type: 'direct', outside: true, chatId, messageId, swipeId: 0, text, name: member ? String(member.name || '') : '', isUser: false, fresh: false, engine: directorEngine(eng), tab: TAB, members: chatId === activeChatId() ? groupMembers() : [] },
         directWait(),
         true,
       );
@@ -14027,7 +14045,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (!m || !m.is_user || !m.id) return;
         if (sentIn && activeChatId() && sentIn !== activeChatId()) return;
         if (heldByLimit()) return;
-        perform(String(m.id));
+        claimThen(String(m.id), 'play', () => perform(String(m.id)), 'sent');
       }),
     );
   } catch (_) {}
