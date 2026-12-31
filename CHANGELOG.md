@@ -20,6 +20,7 @@ _2026-12-31_
 ### Fixed
 
 - **Some dialogue was skipped as if it were a tracker.** This was a quotation on a line of its own with a tag in square brackets on both sides, such as `[whispers] "Stay by the lamp." [laughs]` or a line colored with `[color=#aabbcc]` or `[[copper:low]]`. Now it is read.
+- **The Decision model could give a line to the wrong person when someone went on talking after a speech tag**, often to your own character. In `"Lantern Row," he muttered, turning the wheel. "Yeah, I know Lantern."`, the second quote is still his. A pick for someone else is not used there now, and the Director decides with him as its clue. See [How speakers are found](docs/director.md#how-speakers-are-found).
 
 ---
 

@@ -4955,8 +4955,8 @@ async function askDecisions(
   known?: Record<number, string>,
   members?: string[],
   clues?: Record<number, string>,
-): Promise<{ speakers: Record<number, string>; hints: Record<number, number>; log: string[]; decided: string[]; cost: number }> {
-  const out = { speakers: {} as Record<number, string>, hints: {} as Record<number, number>, log: [] as string[], decided: [] as string[], cost: 0 };
+): Promise<{ speakers: Record<number, string>; likely: Record<number, string>; hints: Record<number, number>; log: string[]; decided: string[]; cost: number }> {
+  const out = { speakers: {} as Record<number, string>, likely: {} as Record<number, string>, hints: {} as Record<number, number>, log: [] as string[], decided: [] as string[], cost: 0 };
   const sure = s.decisionSure / 100;
   // A reply is mostly other characters, so guessing the reader's own character
   // needs a higher bar there.
@@ -5025,7 +5025,7 @@ async function askDecisions(
       const conf = Number(a.confidence);
       const k = choice.charAt(0) === 'p' ? Number(choice.slice(1)) : -1;
       const pickName = k >= 0 && people[k] ? people[k].name : 'someone not in the cast';
-      const known = Number.isFinite(conf);
+      const rated = Number.isFinite(conf);
       // The next two choices at 1% or more show how close the call was.
       const probs = a.probabilities && typeof a.probabilities === 'object' ? a.probabilities : {};
       const others = Object.keys(probs)
@@ -5038,21 +5038,25 @@ async function askDecisions(
         });
       const also = others.length ? ' Next: ' + others.join(', ') + '.' : '';
       const own = k >= 0 && !!people[k] && people[k].kind === 'persona' && !ownMessage;
-      // An adjacent action naming someone else wins over the model, which a
-      // repeated line can mislead. The quote goes to the Director with the
-      // clue.
-      const clue = clues && clues[i] && k >= 0 && people[k] && clues[i] !== people[k].name ? clues[i] : '';
-      if (clue && known && conf >= (own ? ownSure : sure)) {
+      // An adjacent action naming someone else, or the same person going on,
+      // wins over the model, which a repeated line can mislead. The quote goes
+      // to the Director with the clue.
+      const last = (known && known[i - 2]) || out.speakers[i - 2] || out.likely[i - 2] || '';
+      const same = last && goesOn(segs, s.cast, i, last) ? last : '';
+      if (same) out.likely[i] = same;
+      const points = (clues && clues[i]) || same;
+      const clue = points && k >= 0 && people[k] && points !== people[k].name ? points : '';
+      if (clue && rated && conf >= (own ? ownSure : sure)) {
         unsure++;
         out.decided.push('"' + textOf(i) + '" is ' + pickName + ', ' + pct(conf) + ' sure, but the text around it points at ' + clue + '. Not used.' + also);
-      } else if (k >= 0 && people[k] && known && conf >= (own ? ownSure : sure)) {
+      } else if (k >= 0 && people[k] && rated && conf >= (own ? ownSure : sure)) {
         out.speakers[i] = people[k].name;
         picked++;
         out.decided.push('"' + textOf(i) + '" is ' + pickName + ', ' + pct(conf) + ' sure. Used.' + also);
       } else {
         unsure++;
-        const why = own && known && conf >= sure ? ' The Director picks the speaker, since one of your own characters needs ' + s.decisionSureOwn + '% in a reply.' : '. The Director picks the speaker.';
-        out.decided.push('"' + textOf(i) + '" is ' + pickName + (known ? ', ' + pct(conf) + ' sure' : '') + (why.charAt(0) === '.' ? why : '.' + why) + also);
+        const why = own && rated && conf >= sure ? ' The Director picks the speaker, since one of your own characters needs ' + s.decisionSureOwn + '% in a reply.' : '. The Director picks the speaker.';
+        out.decided.push('"' + textOf(i) + '" is ' + pickName + (rated ? ', ' + pct(conf) + ' sure' : '') + (why.charAt(0) === '.' ? why : '.' + why) + also);
       }
     } else if (key.indexOf('sound_') === 0) {
       const i = Number(key.slice(6));
@@ -5444,6 +5448,39 @@ function saysName(text: string, name: string): boolean {
   const head = NO_SPACE.test(chars[0]) ? '' : '(?:^|[^\\p{L}]|[' + NO_SPACE_SCRIPT + '])';
   const tail = NO_SPACE.test(chars[chars.length - 1]) ? '' : '(?=$|[^\\p{L}]|[' + NO_SPACE_SCRIPT + '])';
   return new RegExp(head + escapeRe(name) + tail, 'u').test(text);
+}
+
+const SUBJECTS: Record<string, string> = { he: 'he', his: 'he', him: 'he', she: 'she', her: 'she', hers: 'she', i: 'i', my: 'i', you: 'you', your: 'you' };
+
+// goesOn is whether a quote is the one before it going on, as in "Row," he
+// said, taking the oar. "Harder." Only a speech tag and that person's own
+// actions may stand between, since anyone else there may be the one answering.
+function goesOn(segs: Segment[], cast: CastMember[], i: number, was: string): boolean {
+  const quote = segs[i];
+  const tag = segs[i - 1];
+  const before = segs[i - 2];
+  if (!quote || !tag || !before || tag.kind !== 'narration' || before.kind !== 'speech') return false;
+  if (quote.para === undefined || quote.para !== tag.para || quote.para !== before.para) return false;
+  if (quote.by || before.by || quote.ooc || before.ooc) return false;
+  // "Come in." She went to the door. That can be someone else moving, so the
+  // tag has to run on from the quote.
+  if (!/^\p{Ll}/u.test(tag.text) && !/,$/.test(before.text)) return false;
+  const tagged = (text: string): string => {
+    const w = (text.match(/[\p{L}'\u2019-]+/gu) || []).slice(0, 3).map((x) => x.toLowerCase());
+    if (SUBJECTS[w[0]] === w[0] && (isQuoteVerb(w[1] || '') || (/ly$/.test(w[1] || '') && isQuoteVerb(w[2] || '')))) return w[0];
+    return isQuoteVerb(w[0] || '') && SUBJECTS[w[1]] === w[1] ? w[1] : '';
+  };
+  const who = tagged(tag.text);
+  if (!who) return false;
+  const [first, ...rest] = tag.text.split(/[.!?\u2026]+\s+/).filter((x) => x.trim());
+  const subjects = first.toLowerCase().match(/[\p{L}'\u2019-]+/gu) || [];
+  if (subjects.some((w) => SUBJECTS[w] === w && w !== who)) return false;
+  if (rest.some((x) => SUBJECTS[(x.match(/[\p{L}'\u2019-]+/u) || [''])[0].toLowerCase()] !== who)) return false;
+  const others = cast.filter((c) => c.kind !== 'narrator' && c.name !== was);
+  if (others.some((c) => [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter(nameToFind).some((n) => saysName(tag.text, n)))) return false;
+  const after = segs[i + 1];
+  const next = after && after.kind === 'narration' && after.para === quote.para ? tagged(after.text) : '';
+  return !next || next === who;
 }
 
 function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRead {
@@ -5906,6 +5943,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     const members = Array.isArray(p.members) ? p.members.slice(0, 16).map((n: any) => str(n, 80)).filter(Boolean) : [];
     const d = await askDecisions(userId, s, left.length ? segs : [], author, fixed, members, scene.beats);
     for (const k of Object.keys(d.speakers)) if (!fixed[Number(k)]) fixed[Number(k)] = d.speakers[Number(k)];
+    for (const k of Object.keys(d.likely)) if (!scene.likely[Number(k)]) scene.likely[Number(k)] = d.likely[Number(k)];
     hints = d.hints;
     script.log.push(...d.log);
     if (d.decided.length) script.decided = d.decided.slice(0, 41);

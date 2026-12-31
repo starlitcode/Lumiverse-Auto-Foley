@@ -49,6 +49,11 @@ paths:
 - The paragraph about adults stays word for word unless the owner asks for a
   change. `test/repo.test.ts` checks that `docs/director.md` quotes it
   exactly.
+- The text wins over a sure Decision pick in two cases: a named action beside
+  the quote (`scene.beats`), and one person going on after a speech tag in the
+  same paragraph (`goesOn`). The pick is dropped and the Director gets the clue.
+  `goesOn` stays strict, since anyone else between the quotes can be the one
+  answering.
 - The optional Decision model, with `spindle.decisions.evaluate`, picks
   speakers and gives the chance a line describes a sound. Every reason it
   cannot be asked is said in plain words in the Log, and the Director then

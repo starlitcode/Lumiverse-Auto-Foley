@@ -4282,6 +4282,56 @@ describe("the Decision model and the reader's own characters", () => {
     const sure = await run(0.85, reply);
     expect(sure.sent.find((l: any) => l.i === 1).speaker).toBe("Wren");
   });
+  // Each quote gets the pick listed for it, in order.
+  const picking = (names: string[], sure = 0.9) => (input: any) => {
+    const answers: any = {};
+    const asked = Object.keys(input.questions).filter((k) => k.startsWith("who_")).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)));
+    asked.forEach((k, n) => {
+      const crit = input.questions[k].criteria;
+      answers[k] = { type: "choice", choice: Object.keys(crit).find((c) => crit[c].startsWith(names[n]))!, confidence: sure, probabilities: {} };
+    });
+    return { model: "maker/fast-judge", answers };
+  };
+  const spoken = async (text: string, names: string[], settings: any = {}) => {
+    const h = host({ answers: [""], decide: picking(names) });
+    await h.ask({ type: "save", settings: Object.assign({ decisionsOn: true, soundsOn: false, cast }, settings) });
+    const out = await h.ask(Object.assign({}, reply, { text }));
+    const script = out.find((m) => m.type === "script").script;
+    const sent = h.calls.generate.length ? JSON.parse(h.calls.generate[0].messages[1].content).lines.filter((l: any) => l.kind === "speech") : [];
+    return { sent, script };
+  };
+  const row = '"Lantern Row," he muttered, already turning the wheel as they passed the buoy. "Yeah, I know Lantern. Out past the cannery."';
+  test("a person who goes on talking after their speech tag is not taken for the reader's own character", async () => {
+    const got = await spoken(row, ["Mara", "Wren"]);
+    expect(got.sent[0].speaker).toBe("Mara Vell");
+    expect(got.sent[1].speaker).toBeUndefined();
+    expect(got.sent[1].likely_speaker).toBe("Mara Vell");
+    expect(got.script.decided).toContain('"Yeah, I know Lantern. Out past…" is Wren, 90% sure, but the text around it points at Mara Vell. Not used.');
+    // With the Director off, the clue is used as it is.
+    const off = await spoken(row, ["Mara", "Wren"], { directorOn: false });
+    expect(off.script.lines.filter((l: any) => /Lantern/.test(l.text)).map((l: any) => l.speaker)).toEqual(["Mara Vell", "Mara Vell"]);
+    // A name in the tag is not needed for the third quote either.
+    const three = await spoken('"One," she said. "Two," she added. "Three."', ["Mara", "Wren", "Wren"]);
+    expect(three.sent.map((l: any) => l.speaker || l.likely_speaker)).toEqual(["Mara Vell", "Mara Vell", "Mara Vell"]);
+  });
+  test("a pick for someone who can be answering is still used", async () => {
+    for (const text of [
+      // A new paragraph.
+      '"Lantern Row," he muttered.\n\n"I know Lantern."',
+      // Someone else named, moving or speaking in between.
+      '"Lantern Row," he muttered. Wren looked up. "I know Lantern."',
+      '"Lantern Row," he muttered. She looked up. "I know Lantern."',
+      '"Lantern Row," he muttered, and she looked up. "I know Lantern."',
+      '"Lantern Row," he muttered. The clerk looked up. "I know Lantern."',
+      '"Lantern Row," he muttered. "I know Lantern," she said.',
+      // An action of its own, not a speech tag.
+      '"Lantern Row." She went to the map. "I know Lantern."',
+      '"Lantern Row." "I know Lantern."',
+    ]) {
+      const got = await spoken(text, ["Mara", "Wren"]);
+      expect([text, got.sent[1].speaker]).toEqual([text, "Wren"]);
+    }
+  });
   test("an action after the line that names someone else wins over a sure pick", async () => {
     // The quote repeats the persona's words, which can mislead the model, but
     // the action right after it says who spoke.

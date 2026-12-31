@@ -218,6 +218,8 @@ Then the Decision model, when it is on, picks speakers for the quotes that have 
 
 An action right before or right after a quote wins over the Decision model. When the model picks someone else, its pick is not used, and the Director decides with the action as its clue. A line that repeats another person's words, such as their thought just before it, can make the model pick that person.
 
+The same goes for a person who goes on talking after a speech tag in the same paragraph, such as `"Lantern Row," he muttered, turning the wheel. "Yeah, I know Lantern."` Both quotes are his. If the model picks someone else for the second one, its pick is not used, and the Director decides with him as its clue. This does not apply when someone else is named, moves or speaks between the two quotes, or when the second one starts a new paragraph.
+
 With the Director off, each likely clue is used as it is. A sure clue, or the Decision model's pick, comes first. A quote with no clue at all goes to the character the message is posted under. None of this costs anything except the Decision model, when it is on.
 
 ## The Decision model
