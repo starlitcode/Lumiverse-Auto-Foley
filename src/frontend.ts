@@ -7,7 +7,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.40.1';
+const VERSION = '1.41.0';
 // Marks on another extension's UI. Nothing inside is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
 // The identifier from spindle.json, which Lumiverse puts on those marks.

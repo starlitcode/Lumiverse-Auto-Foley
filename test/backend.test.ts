@@ -2747,10 +2747,10 @@ describe("a message is directed once", () => {
   // name under Extra thinking tag names, makes the kept script out of date,
   // so it is directed again once, and kept again after that.
   test("a setting that changes what is read directs it again, once", async () => {
-    const tracked = Object.assign({}, msg, { text: '"Tide turns at six."\n\n<ferry_log>\nHull: patched\nCargo: twelve crates\n</ferry_log>' });
+    const tracked = Object.assign({}, msg, { text: '"Tide turns at six."\n\n<ferrylog>\nHull: patched\nCargo: twelve crates\n</ferrylog>' });
     const h = host({ answers: [answer, answer, answer] });
     await h.ask(tracked);
-    await h.ask({ type: "save", settings: { extraThinkTags: ["ferry_log"] } });
+    await h.ask({ type: "save", settings: { extraThinkTags: ["ferrylog"] } });
     const again = await h.ask(tracked);
     expect(h.calls.generate.length).toBe(2);
     expect(said(again)).toContain("The words to read changed");

@@ -159,6 +159,8 @@ Thinking a model writes in the message is never read aloud. The same nine format
 - **Anything in square brackets**, such as an out-of-character note. Left in, the voice would read it as a voice tag.
 - **HTML and comments.** HTML is code that styles text, such as `<font color="red">`. Only the words inside HTML are read. Its code is not, such as the colors and gradients of colored text, however long. A `<style>` block is never read, even one that is not closed. A line break or the end of a block in HTML ends a sentence, so a heading in a note such as `<b>NOTICE</b><br>` is read with a stop after it.
 - **Blocks with a dash or a colon in the tag name**, such as `<path-pick>Wait for dawn</path-pick>` or `<ledger:room>Cellar, lamp lit</ledger:room>`, with what is inside them. Real HTML never has a dash or a colon in its tag names, so such a block was made by an extension or a preset: buttons to click, stats or saved state, drawn in the chat as a widget. Some presets write their tracker as a run of these blocks with no tag around them, so the tracker is skipped even when its own tag is missing. A block left open, with no closing tag, is skipped to the end of the reply. This happens when a reply stops part-way through a tracker. One kind is read: a tag that sets the color and tone of a line of dialogue, as in `<copper:low>"Stay here."</copper:low>`, or the same line closed with `</copper>`.
+- **Blocks in double square brackets**, on lines of their own, such as `[[ledger:room]]` … `[[/ledger:room]]`, with what is inside them. Around a quotation, as in `[[copper:low]]"Stay here."[[/copper:low]]`, the marks only set a color, so the words are read and the marks are not.
+- **The explanation in a tag that explains a word.** `<gloss>tollhook | an iron hook</gloss>` is read as "tollhook".
 - **Web addresses and pictures.** A link written as `[the ferry times](https://example.org)` is read as "the ferry times". A web address on its own is read as the name of its site, so `https://example.org/notes?id=4` is read as "example.org". A picture written as `![map](https://example.org/map.png)` is not read.
 - **Text in backticks and blocks between three backticks**, unless **Text in backticks** says to read them. See [Text messages in backticks](#text-messages-in-backticks).
 - **Text in double parentheses**, such as `((brb))`.
@@ -217,8 +219,6 @@ A message directed before the switch changed keeps its lines. **Direct again** r
 
 ### Trackers and status blocks
 
-A tracker inside a tag of its own, such as `<story_state>` … `</story_state>`, is not one of these shapes. Add the tag's name under **Extra thinking tag names** instead, and the whole block is left out. See [Thinking](#thinking).
-
 **Leave out trackers and status blocks**, in the Settings tab, is on by default. These are not read:
 
 | What | Example |
@@ -238,10 +238,28 @@ A tracker inside a tag of its own, such as `<story_state>` … `</story_state>`,
 | A line drawn with box characters | `║ HP: 20/40 ║` |
 | A tag named for a tracker, with what is in it | `<mood>wary</mood>` |
 | A change to a stat on a line of its own | `(Affection +2)` |
+| JSON over one or more lines, even one the reply stopped inside | `{"hp": 30, "bag": ["rope"]}` |
+| A plain tag that holds a tracker | `<ledger_state>` … `</ledger_state>` |
 
 The tracker labels are: location, place, time, date, day, weather, season, mood, emotion, feeling, outfit, clothing, wearing, inventory, status, trust, relationship, arousal, position, thought, goal, objective, quest, condition, injury, scene, note, present, appearance and tracker. Up to two words can come before the label, such as `Wren's Mood:`. A line of dialogue, such as `Bram: Run!`, is still read. Auto Retry and Auto Refine use the same list.
 
-- Each one is a pattern in the box under the switch. Change them, or add your own, one on each line.
+#### Plain tags that hold a tracker
+
+**A plain tag counts as a tracker** when its opening tag starts a line, its closing tag ends one, and one of these is true:
+
+- It is named for a tracker: mood, status, stats, tracker, info, hud, location, time, weather, thoughts, roster, monitor, tempo, wardrobe, inventory, choices, footnotes, payload, relationships, outfits or quests.
+- It holds only more tags that are not HTML, such as `<ledger><room>Cellar</room></ledger>`.
+- Its name has an underscore, and it is the first or last thing in the reply, such as `<ledger_state>`. A name with a word for something in the story, such as `<text_message>` or `<letter_home>`, does not count.
+- It comes straight after or between other trackers at the start or end of the reply, and holds no quotation.
+
+A tag around the whole reply is never taken as a tracker, since it holds the story.
+
+If a tracker in a tag is still read, add the tag's name under **Extra thinking tag names**. See [Thinking](#thinking).
+
+#### The patterns
+
+
+- Each of these is a pattern in the box under the switch, except JSON over several lines and plain tags, which follow the switch alone. Change the patterns, or add your own, one on each line.
 - A pattern can be written as `/pattern/flags`, a regular expression (a code for matching text). A pattern that could freeze Auto Foley, or that matches nothing, is not used, and the box says why.
 - **Use defaults** puts the built-in patterns back. It asks first.
 

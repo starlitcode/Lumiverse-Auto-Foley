@@ -6,6 +6,23 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.41.0
+
+_2026-12-31_
+
+### Added
+
+- **More trackers are left out by themselves** with **Leave out trackers and status blocks** on, with no name to add. These are JSON over several lines, and plain tags that hold a tracker, such as `<ledger_state>` or `<monitor>`, even when the reply stopped inside one. A tag around the whole reply, or one named for something in the story such as `<text_message>`, is still read. See [Plain tags that hold a tracker](docs/settings.md#plain-tags-that-hold-a-tracker).
+  - A message with one of these trackers has different words to read now. It is sent to the Director once more the next time it plays.
+- **Blocks in double square brackets are never read**, such as `[[ledger:room]]` … `[[/ledger:room]]`.
+- **A tag that explains a word is read as the word alone.** `<gloss>tollhook | an iron hook</gloss>` is read as "tollhook".
+
+### Fixed
+
+- **Some dialogue was skipped as if it were a tracker.** This was a quotation on a line of its own with a tag in square brackets on both sides, such as `[whispers] "Stay by the lamp." [laughs]` or a line colored with `[color=#aabbcc]` or `[[copper:low]]`. Now it is read.
+
+---
+
 ## 1.40.1
 
 _2026-12-30_
