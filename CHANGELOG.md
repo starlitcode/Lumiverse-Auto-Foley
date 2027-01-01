@@ -6,9 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.42.1
+## 1.43.0
 
 _2027-01-01_
+
+### Added
+
+- **Duplicate, on each person's card on the Cast tab.** It copies their voices, settings, notes and pictures to a new card right after theirs, such as Mara 2 for Mara. The copy has no **Also called** names and no **Display name**, and no lines go to it until you rename it. The narrator has no Duplicate. See [Duplicating a person](docs/cast.md#duplicating-a-person).
 
 ### Changed
 

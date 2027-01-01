@@ -2537,6 +2537,26 @@ describe("who is in the scene, read on this device", () => {
     expect(h.box.findMember(holt, "Mira").name).toBe("Mira Holt");
   });
 
+  test("a copy that is not renamed yet takes nothing from the original", () => {
+    const box = h.box;
+    const own = { id: "l", name: "Mira Lane", kind: "character" };
+    const make = (more: any[]) => box.cleanSettings({ cast: [own, { id: "t", name: "Tobin", kind: "npc" }, ...more] }).cast;
+    const alone = make([]);
+    const copied = make([{ id: "c", name: "Mira Lane 2", copyName: "Mira Lane 2", kind: "character" }]);
+    expect(box.findMember(copied, "Mira").name).toBe("Mira Lane");
+    for (const text of ['"Not tonight," said Mira.', '"Not tonight," Mira said, turning away. "Ask again." Tobin shrugged. "Fine."', "Mira looked up. \"Now?\"", '"One," she said. Mira sat down. "Two."']) {
+      const segs = box.splitSegments(text);
+      expect(box.readScene(segs, copied, "Tobin")).toEqual(box.readScene(segs, alone, "Tobin"));
+      expect(box.candidates(copied, text, "Tobin").map((c: any) => c.name)).toEqual(box.candidates(alone, text, "Tobin").map((c: any) => c.name));
+    }
+    // Renamed, it is matched like anyone else.
+    const named = make([{ id: "c", name: "Sable", copyName: "", kind: "character" }]);
+    expect(box.readScene(box.splitSegments('"Not tonight," said Sable.'), named, "Tobin").named).toEqual({ 0: "Sable" });
+    // Someone really called that is not taken for a copy.
+    const guards = box.cleanSettings({ cast: [{ id: "g", name: "Guard", kind: "npc" }, { id: "h", name: "Guard 2", kind: "npc" }] }).cast;
+    expect(box.candidates(guards, "x", "Tobin").map((c: any) => c.name)).toEqual(["Guard", "Guard 2"]);
+  });
+
   test("the verb first with a name that ends in an accented letter", () => {
     const accented = h.box.cleanSettings({ cast: [{ id: "z", name: "Zoé", kind: "character" }] }).cast;
     expect(h.box.readScene(h.box.splitSegments('"Not tonight," said Zoé.'), accented, "Odile").named).toEqual({ 0: "Zoé" });
@@ -4310,6 +4330,17 @@ describe("the Decision model and the reader's own characters", () => {
     const out = await h.ask(message);
     return { sent: JSON.parse(h.calls.generate[0].messages[1].content).lines, script: out.find((m) => m.type === "script").script };
   };
+  test("a copy that is not renamed yet is not sent to the Director", async () => {
+    const copy = { id: "a2", name: "Mara Vell 2", copyName: "Mara Vell 2", kind: "character" };
+    const names = async (more: any) => {
+      const h = host({ answers: lines, decide: deciding(0.9) });
+      await h.ask({ type: "save", settings: { decisionsOn: true, cast: cast.concat([Object.assign({}, copy, more)]) } });
+      await h.ask(reply);
+      return JSON.parse(h.calls.generate[0].messages[1].content).cast.map((c: any) => c.name);
+    };
+    expect(await names({})).not.toContain("Mara Vell 2");
+    expect(await names({ name: "Isaura", copyName: "" })).toContain("Isaura");
+  });
   test("in a reply, a line goes to the reader's own character only at 80% or more", async () => {
     const half = await run(0.55, reply);
     expect(half.sent.find((l: any) => l.i === 1).speaker).not.toBe("Wren");

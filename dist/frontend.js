@@ -4,7 +4,7 @@
 // button on each message that directs it in the backend and plays the script
 // through the reader's TTS connections. Lines go through Lumiverse's TTS route,
 // so this file never sees the speech key.
-const VERSION = '1.42.1';
+const VERSION = '1.43.0';
 // Marks on another extension's UI. Nothing inside is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
 // The identifier from spindle.json, which Lumiverse puts on those marks.
@@ -21166,6 +21166,66 @@ export function setup(ctx, overrides) {
         out.onfinish = land;
         out.oncancel = land;
     }
+    // "Mara" gives "Mara 2", and so does "Mara 2" while it is still a copy.
+    function nameForCopy(m) {
+        const own = String(m.name || '').trim() || 'New person';
+        const base = (m.copyName && m.copyName === m.name ? own.replace(/ \d+$/, '') : own).slice(0, 74).trim();
+        const taken = new Set(S.cast.flatMap((x) => [x.name, x.display, ...(x.aliases || [])]).map((n) => String(n || '').trim().toLowerCase()));
+        let n = 2;
+        while (taken.has((base + ' ' + n).toLowerCase()))
+            n++;
+        return base + ' ' + n;
+    }
+    function duplicatePerson(m) {
+        const copy = JSON.parse(JSON.stringify(m));
+        copy.id = rid('c');
+        copy.name = copy.copyName = nameForCopy(m);
+        copy.display = '';
+        copy.aliases = [];
+        copy.addedBy = 'you';
+        copy.moodPics = [];
+        S.cast.splice(S.cast.findIndex((x) => x.id === m.id) + 1, 0, copy);
+        openPeople.add(copy.id);
+        save();
+        renderTab();
+        const c = page.querySelector('.af-person[data-person="' + CSS.escape(copy.id) + '"]');
+        if (c) {
+            // The row of tabs stays at the top, over whatever scrolls there.
+            const strip = root.querySelector('.af-stick');
+            c.style.scrollMarginTop = (strip ? strip.offsetHeight : 0) + 16 + 'px';
+            c.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+        }
+        arrive(c, true);
+        void copyMoodPics(m.id, copy.id, (m.moodPics || []).slice());
+    }
+    // Each mood picture is a file under its person's id, so a copy needs its own.
+    // The cast can be replaced or the copy removed while they are saved, so it is
+    // found by id each time.
+    async function copyMoodPics(from, to, feelings) {
+        let missed = 0;
+        for (const f of feelings) {
+            const pic = await moodPicture(from, f);
+            const put = (picture) => rpc({ type: 'mood_pic_put', member: to, feeling: f, picture }, 30000).catch(() => null);
+            const r = pic ? await put(pic) : null;
+            const copy = S.cast.find((x) => x.id === to);
+            if (!copy) {
+                if (r && r.ok)
+                    await put('');
+                return;
+            }
+            if (!r || !r.ok) {
+                missed++;
+                continue;
+            }
+            moodPics.set(to + ':' + f, Promise.resolve(pic));
+            copy.moodPics = (copy.moodPics || []).filter((x) => x !== f).concat(f);
+            save();
+            for (const draw of moodFolds)
+                draw();
+        }
+        if (missed)
+            notify('warning', 'The copy was made, but ' + (missed === 1 ? 'one of its pictures for moods' : missed + ' of its pictures for moods') + ' could not be saved. Choose ' + (missed === 1 ? 'it' : 'them') + ' again on its card.');
+    }
     function personCard(m) {
         const open = openPeople.has(m.id);
         const badge = ADDED_LABEL[m.addedBy] ? '<span class="af-badge af-badge-ai">' + esc(ADDED_LABEL[m.addedBy]) + '</span>' : '<span class="af-badge">' + esc(KIND_LABEL[m.kind] || m.kind) + '</span>';
@@ -22114,6 +22174,11 @@ export function setup(ctx, overrides) {
         return out;
     }
     function fillPerson(inner, m, paintName) {
+        if (m.copyName && m.copyName === m.name) {
+            const note = plainNote('This is a copy. No lines go to it until you change its <b>Name</b> below.');
+            note.setAttribute('data-af-copynote', '');
+            inner.appendChild(note);
+        }
         inner.appendChild(pictureRow(m, () => paintName()));
         // The narrator has no picture in a video.
         if (m.kind !== 'narrator') {
@@ -22156,6 +22221,12 @@ export function setup(ctx, overrides) {
                     const v = nameIn.value.trim();
                     if (v !== m.name) {
                         m.name = v;
+                        if (m.copyName) {
+                            m.copyName = '';
+                            const note = inner.querySelector('[data-af-copynote]');
+                            if (note)
+                                void leave(note).then(() => note.remove());
+                        }
                         save();
                     }
                     paintName();
@@ -22909,6 +22980,9 @@ export function setup(ctx, overrides) {
         void findSaved();
         const actions = el('<div class="af-row"></div>');
         if (m.kind !== 'narrator') {
+            const dup = button('Duplicate', () => duplicatePerson(m));
+            dup.setAttribute('data-af-persondup', '');
+            actions.appendChild(dup);
             actions.appendChild(button('Remove', async () => {
                 let ok = true;
                 try {

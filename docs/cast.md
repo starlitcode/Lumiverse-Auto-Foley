@@ -106,6 +106,7 @@ What to know:
 - **Acting notes.** A note for the Director, such as "restarts a sentence when interrupted, and goes silent for a moment before saying no". It holds up to 1000 characters. See [How much a box holds](#how-much-a-box-holds), and [Writing for each voice engine](writing.md) for what helps on each engine.
 - **Do not voice.** Their lines are skipped.
 - **Test their voice.** A block with **Sample line**, **Hear a sample**, **Make it again**, **Stop**, **Download** and **Use the built-in text**. **Hear a sample** speaks the sample line with these settings. It costs a few credits. See [Test their voice](#test-their-voice).
+- **Duplicate** makes a copy of them. The narrator has none. See [Duplicating a person](#duplicating-a-person).
 - **Remove** takes them out of the cast. The narrator cannot be removed, since it reads everything outside quotes. If it were taken out, it would be added back at once. To skip narration, set **Narration** in the Settings tab to **Skip**.
 - The narrator has no **Voice type**. A voice type is only used to pick a voice for someone new, and the narrator uses the connection's voice until you pick one.
 
@@ -425,6 +426,26 @@ Groups sort the cast on the Cast tab, such as one group for each story. They cha
 - Nothing in the editor is selected when it opens, so a phone keeps its keyboard down until you tap the name box.
 - **Delete** asks first. The people in it stay in the cast, outside any group.
 - Groups follow your account, and go with the cast in an export and in **Start again**.
+
+## Duplicating a person
+
+**Duplicate**, at the bottom of a person's card, makes a new person with the same voice and settings. Use it for someone who sounds similar, or to try another voice and keep the first one as it is.
+
+1. Open the person's card and press **Duplicate**. The copy opens, named after them with a number, such as Mara 2.
+2. Type its own **Name**. Until you do, no lines go to it, so the two are not mixed up.
+3. Change anything else you want. The two cards are separate, so a change on one does not reach the other.
+
+What is copied:
+
+- **Copied:** the connection, voices, model, settings, **Voices for moods**, **Pronunciations for them**, **Acting notes**, sample line, group, picture, **Pictures for moods**, **Who they are**, **Voice type** and **Do not voice**.
+- **Not copied:** **Also called** and **Display name**, since they belong to the first person. A color picked for one person in the Studio stays with the first person too.
+
+What to know:
+
+- Duplicating costs nothing. Nothing is sent to a voice service.
+- Pictures for moods are saved one at a time, so they can show on the copy a moment later. If one cannot be saved, a notification says so.
+
+For example, Mara and her sister Ilse sound alike. You press **Duplicate** on Mara's card, name the copy Ilse, and raise her **Speed** a little. Mara stays as she was.
 
 ## Picking several people
 

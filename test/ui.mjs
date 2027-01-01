@@ -18295,6 +18295,80 @@ if (section("mood pictures")) {
   }
 }
 
+if (section("duplicate person")) {
+  console.log("Duplicate copies a person with their voice, settings, notes and pictures, under a name of its own");
+  const PIC = "data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=";
+  const pre = `{
+    const f = window.__settings.cast.find((m) => m.name === "Ferryman");
+    Object.assign(f, { picture: "${PIC}", display: "The Ferryman", aliases: ["Old Tam"], moodPics: ["tense", "happy"], sayAs: "quay = key", sample: "Mind the step.", videoPic: false,
+      voices: { c1: { voice: "v1", voiceName: "Hollow Bell", model: "" } }, moodVoices: { c1: { tense: { voice: "v2", voiceName: "Two" } } }, tunes: { c1: { stability: 0.2, similarity: 0.6, style: 0, speed: 1, params: {} } } });
+    window.__moodPics = { "b:tense": "${PIC}", "b:happy": "${PIC}" };
+  }`;
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, pre);
+    await showTab(page, "cast");
+    const first = page.locator('.af-person[data-person="b"]');
+    if ((await first.getAttribute("data-open")) !== "true") await first.locator(".af-person-head").click();
+    await page.waitForTimeout(500);
+    check((await page.locator('.af-person[data-kind="narrator"] [data-af-persondup]').count()) === 0, size.name + ": the narrator has no Duplicate");
+    await first.locator("[data-af-persondup]").click();
+    await page.waitForTimeout(1300);
+    const got = await page.evaluate(() => {
+      const cast = window.__settings.cast;
+      const a = cast.find((m) => m.id === "b");
+      const c = cast.find((m) => m.copyName);
+      if (!c) return null;
+      const card = document.querySelector('.af-person[data-person="' + c.id + '"]');
+      const top = card.querySelector(".af-person-head").getBoundingClientRect();
+      const at = document.elementFromPoint(top.left + top.width / 2, top.top + top.height / 2);
+      const same = ["kind", "gender", "note", "picture", "sayAs", "sample", "videoPic", "voices", "moodVoices", "tunes", "group", "muted"].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(c[k]));
+      return { id: c.id, name: c.name, shown: c.display, aliases: c.aliases, by: c.addedBy, next: cast.indexOf(c) - cast.indexOf(a), same, moods: (c.moodPics || []).slice().sort().join(), files: ["tense", "happy"].filter((f) => window.__moodPics[c.id + ":" + f]).length, orig: [a.name, a.display, a.aliases.join(), a.moodPics.join()].join("|"), open: card.dataset.open, seen: !!at && card.contains(at), note: (card.querySelector("[data-af-copynote]") || {}).textContent || "" };
+    });
+    check(!!got && got.name === "Ferryman 2" && !got.shown && !got.aliases.length && got.by === "you" && got.next === 1, size.name + ": the copy comes right after them, under its own name and no other names (" + JSON.stringify(got) + ")");
+    check(!!got && !got.same.length, size.name + ": the voice, settings, notes and picture are the same (" + (got && got.same) + ")");
+    check(!!got && got.moods === "happy,tense" && got.files === 2, size.name + ": the pictures for moods are saved again for the copy (" + (got && got.moods + " " + got.files) + ")");
+    check(!!got && got.orig === "Ferryman|The Ferryman|Old Tam|tense,happy", size.name + ": the original is unchanged (" + (got && got.orig) + ")");
+    check(!!got && got.open === "true" && got.seen && /No lines go to it until you change its Name/.test(got.note), size.name + ": the copy is open and in view, and says to rename it (" + JSON.stringify(got && [got.open, got.seen, got.note]) + ")");
+    const m = await page.evaluate(MEASURE, true);
+    check(!m.overflow.length && (!size.touch || !m.small.length), size.name + ": the Cast tab fits. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+    if (process.env.DUP_SHOT) await page.screenshot({ path: process.env.DUP_SHOT + "-" + size.name + ".png" });
+    const copy = page.locator('.af-person[data-person="' + got.id + '"]');
+    // A copy of the copy counts on, and removing it leaves the others alone.
+    await copy.locator("[data-af-persondup]").click();
+    await page.waitForTimeout(1300);
+    const names = await page.evaluate(() => window.__settings.cast.map((x) => x.name));
+    check(names.includes("Ferryman 3") && !names.includes("Ferryman 2 2"), size.name + ": a copy of the copy is Ferryman 3 (" + names.join(", ") + ")");
+    const name = copy.locator('input[type="text"]').nth(1);
+    await name.fill("Corvane");
+    await name.blur();
+    await page.waitForTimeout(900);
+    const after = await page.evaluate((id) => {
+      const c = window.__settings.cast.find((x) => x.id === id);
+      const card = document.querySelector('.af-person[data-person="' + id + '"]');
+      return { name: c.name, copyName: c.copyName, note: !!card.querySelector("[data-af-copynote]"), others: document.querySelectorAll("[data-af-copynote]").length };
+    }, got.id);
+    check(after.name === "Corvane" && !after.copyName && !after.note && after.others === 1, size.name + ": once it is renamed, the line goes from its card only (" + JSON.stringify(after) + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // A picture that cannot be saved is told, and the copy lists only what it has.
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, pre + `
+      { const send = window.__ctx.sendToBackend;
+        window.__ctx.sendToBackend = (msg) => send(msg && msg.type === "mood_pic_put" && msg.feeling === "happy" ? (window.__moodPutFail = true, Object.assign({}, msg, { picture: "" })) : msg); }`);
+    await showTab(page, "cast");
+    const first = page.locator('.af-person[data-person="b"]');
+    if ((await first.getAttribute("data-open")) !== "true") await first.locator(".af-person-head").click();
+    await page.waitForTimeout(400);
+    await first.locator("[data-af-persondup]").click();
+    await page.waitForTimeout(1300);
+    const got = await page.evaluate(() => ({ moods: (window.__settings.cast.find((m) => m.copyName) || {}).moodPics, said: window.__sent.filter((m) => m.type === "notify").map((m) => m.text).join(" | ") }));
+    check(JSON.stringify(got.moods) === '["tense"]' && /one of its pictures for moods could not be saved/.test(got.said), "a mood picture that could not be saved is told and not listed (" + JSON.stringify(got) + ")");
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("story cues")) {
   console.log("A scene's time of day or weather picks a background, and Show rain and snow draws calm rain that Reduce motion holds still");
   // Red for every other scene, blue for night, green for tense. The first

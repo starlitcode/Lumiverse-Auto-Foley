@@ -5,7 +5,7 @@
 // script through the reader's TTS connections. One process serves every
 // account, so personal data is kept per user id and replies are addressed to
 // that user.
-const VERSION = '1.42.1';
+const VERSION = '1.43.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -275,6 +275,7 @@ function narrator() {
     return {
         id: NARRATOR_ID,
         name: 'Narrator',
+        copyName: '',
         display: '',
         kind: 'narrator',
         addedBy: 'you',
@@ -692,6 +693,7 @@ function cleanMember(m) {
     return {
         id: str(m.id, 64) || newId(),
         name: name,
+        copyName: str(m.copyName, 80).trim(),
         display: str(m.display, 60).trim(),
         kind: pick(m.kind, ['narrator', 'character', 'persona', 'npc'], 'character'),
         addedBy: pick(m.addedBy, ['you', 'chat', 'ai', 'found'], 'you'),
@@ -3242,6 +3244,9 @@ function cleanSound(v) {
         return '';
     return s.slice(0, 160);
 }
+// A copy still under the name Duplicate gave it shares a first name with the
+// original, so no line goes to it until it is renamed.
+const unnamedCopy = (c) => !!c.copyName && c.copyName === c.name;
 // Finds a cast member by name, alias or first name.
 function findMember(cast, name) {
     const n = String(name || '').trim().toLowerCase();
@@ -3256,7 +3261,7 @@ function findMember(cast, name) {
     // A first name alone counts only when one member has it.
     const firsts = cast.filter((c) => {
         const first = c.name.split(/\s+/)[0].toLowerCase();
-        return first.length >= 3 && first === n;
+        return first.length >= 3 && first === n && !unnamedCopy(c);
     });
     return firsts.length === 1 ? firsts[0] : null;
 }
@@ -4347,7 +4352,7 @@ function candidates(cast, text, author, members) {
     const lower = text.toLowerCase();
     const inGroup = new Set((members || []).map((n) => String(n || '').trim().toLowerCase()).filter(Boolean));
     const scored = cast
-        .filter((c) => c.kind !== 'narrator' && !c.muted)
+        .filter((c) => c.kind !== 'narrator' && !c.muted && !unnamedCopy(c))
         .map((c) => {
         let s = 0;
         const names = [c.name].concat(c.aliases);
@@ -4891,7 +4896,7 @@ function goesOn(segs, cast, i, was) {
         return false;
     if (rest.some((x) => SUBJECTS[(x.match(/[\p{L}'\u2019-]+/u) || [''])[0].toLowerCase()] !== who))
         return false;
-    const others = cast.filter((c) => c.kind !== 'narrator' && c.name !== was);
+    const others = cast.filter((c) => c.kind !== 'narrator' && c.name !== was && !unnamedCopy(c));
     if (others.some((c) => [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter(nameToFind).some((n) => saysName(tag.text, n))))
         return false;
     const after = segs[i + 1];
@@ -4994,8 +4999,9 @@ function readScene(segs, cast, author) {
     // A nameless quote later in a paragraph goes to the known speaker if no other
     // cast name comes between.
     const known = (i) => out.named[i] || out.likely[i] || (out.script[i] && out.script[i].name) || '';
-    const castNames = cast.filter((c) => c.kind !== 'narrator').map((c) => [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter(nameToFind));
-    const namesSomeone = (text, but) => castNames.some((ns, k) => cast.filter((c) => c.kind !== 'narrator')[k].name !== but && ns.some((n) => saysName(text, n)));
+    const nameable = cast.filter((c) => c.kind !== 'narrator' && !unnamedCopy(c));
+    const castNames = nameable.map((c) => [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter(nameToFind));
+    const namesSomeone = (text, but) => castNames.some((ns, k) => nameable[k].name !== but && ns.some((n) => saysName(text, n)));
     // A user name line is never guessed, and no guess reaches back past one.
     for (const g of segs) {
         if (g.kind !== 'speech' || known(g.i) || out.handles[g.i])
@@ -5045,7 +5051,7 @@ function readScene(segs, cast, author) {
     if (authorMember)
         seen.push(authorMember.name);
     for (const c of cast) {
-        if (c.kind === 'narrator' || seen.indexOf(c.name) >= 0)
+        if (c.kind === 'narrator' || unnamedCopy(c) || seen.indexOf(c.name) >= 0)
             continue;
         const names = [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter(nameToFind);
         if (names.some((n) => saysName(all, n.toLowerCase())))
@@ -5429,7 +5435,7 @@ async function direct(userId, p) {
         return script;
     }
     const castForPrompt = s.cast
-        .filter((c) => !c.muted && (c.name || c.aliases.length))
+        .filter((c) => !c.muted && !unnamedCopy(c) && (c.name || c.aliases.length))
         .map((c) => ({ name: c.name, kind: c.kind, also_called: c.aliases, note: c.note }));
     const payload = {
         cast: castForPrompt,
