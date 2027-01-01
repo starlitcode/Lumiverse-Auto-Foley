@@ -200,8 +200,10 @@ function answer(msg) {
       window.__clipGetMost = Math.max(window.__clipGetMost || 0, window.__clipGetNow);
       return setTimeout(() => { window.__clipGetNow--; reply(r); }, window.__clipGetMs);
     }
-    case 'clip_has': return reply({ type: 'clip_has', found: (msg.sigs || []).filter((x) => (window.__clips || {})[x]) });
-    case 'clip_put': window.__clips = Object.assign(window.__clips || {}, { [msg.sig]: { base64: msg.base64, mime: msg.mime } }); return reply({ type: 'clip_kept', ok: true });
+    case 'clip_has': if (msg.sample && (window.__clips || {})[msg.sigs[0]]) window.__clips[msg.sigs[0]].sample = window.__clips[msg.sigs[0]].sample || msg.sample; return reply({ type: 'clip_has', found: (msg.sigs || []).filter((x) => (window.__clips || {})[x]) });
+    case 'clip_put': window.__clips = Object.assign(window.__clips || {}, { [msg.sig]: { base64: msg.base64, mime: msg.mime, sample: msg.sample } }); return reply({ type: 'clip_kept', ok: true });
+    case 'clip_drop': if (window.__dropFails) return; (window.__clipDrops = window.__clipDrops || []).push(msg.sig); delete (window.__clips || {})[msg.sig]; return reply({ type: 'clip_dropped', ok: true });
+    case 'samples_list': return reply({ type: 'samples_list', list: Object.entries(window.__clips || {}).filter(([, c]) => c.sample).map(([sig, c]) => Object.assign({ sig, at: 1767300000000, bytes: 64 }, c.sample)).reverse() });
     // A long line in parts, put together as the backend does.
     case 'clip_part': {
       window.__partMsgs = (window.__partMsgs || 0) + 1;
@@ -4866,6 +4868,182 @@ if (section("sample after a reload")) {
       await context.close();
     }
   }
+}
+
+if (section("saved samples")) {
+  console.log("Saved samples on the Settings tab lists each sample kept, and deletes one without the rest");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => {
+      window.__clips = { msgline01: { base64: btoa("line"), mime: "audio/mpeg" } };
+      window.__settings = Object.assign({}, window.__settings, {
+        cast: window.__settings.cast.concat([{ id: "ma", name: "Teasel", kind: "character", addedBy: "you", aliases: [], voice: "v1", voiceName: "Ada", model: "", stability: 0.5, similarity: 0.75, style: 0, speed: 1, note: "", gender: "female", muted: false, params: {} }]),
+      });
+    });
+    const where = size.name;
+    const openFold = async () => {
+      await toTab(page, "settings");
+      await page.waitForTimeout(400);
+      const f = page.locator("[data-af-samplesfold] .af-fold").first();
+      if (!(await f.count())) return false;
+      await f.click();
+      await page.waitForTimeout(700);
+      return true;
+    };
+    if (!(await openFold())) {
+      check(false, where + ": the Settings tab has Saved samples");
+      await context.close();
+      continue;
+    }
+    const box = page.locator("[data-af-samples]");
+    check(/^No samples are saved\./.test(await box.textContent()), where + ": with none kept, it says so (" + (await box.textContent()).slice(0, 40) + ")");
+    // Two lines for one person and one for another.
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    const hearAs = async (name, line) => {
+      const card = page.locator(".af-person", { has: page.locator(".af-person-head", { hasText: name }) }).first();
+      if (!(await card.locator("[data-af-hear]").count())) {
+        await card.locator(".af-person-head").click();
+        await page.waitForTimeout(700);
+      }
+      await card.locator("[data-af-sample] textarea").fill(line);
+      await page.waitForTimeout(200);
+      await card.locator("[data-af-hear]").click();
+      await page.waitForTimeout(700);
+    };
+    await hearAs("Teasel", "The kiln is still warm.");
+    await hearAs("Teasel", "Who left the gate unlatched?");
+    await hearAs("Narrator", "Rain came over the quarry.");
+    await openFold();
+    const rows = () => page.evaluate(() => Array.from(document.querySelectorAll("[data-af-samplesof]")).map((g) => g.querySelector("h4").textContent + ": " + Array.from(g.querySelectorAll(".af-sampletext")).map((t) => t.textContent).join(" ")));
+    const all = (await rows()).sort();
+    check(JSON.stringify(all) === JSON.stringify(["Narrator: “Rain came over the quarry.”", "Teasel: “Who left the gate unlatched?” “The kiln is still warm.”"]), where + ": each sample is listed under its person, and a message's line is not (" + JSON.stringify(all) + ")");
+    const kiln = page.locator("[data-af-samplerow]", { hasText: "kiln" });
+    check(/Hollow Bell/.test(await kiln.textContent()), where + ": a sample says which voice made it");
+    await page.evaluate(() => { window.__synth = []; window.__clipMs = 4000; });
+    await kiln.locator("button", { hasText: "Play" }).click();
+    await page.waitForTimeout(400);
+    const on = await page.evaluate(() => window.__Audio.all.filter((a) => !a.paused).length);
+    check(on === 1 && !(await kiln.locator("button", { hasText: "Stop" }).isDisabled()) && (await page.evaluate(() => window.__synth.length)) === 0, where + ": Play plays it with nothing spent (" + on + " playing)");
+    await kiln.locator("button", { hasText: "Stop" }).click();
+    await page.waitForTimeout(200);
+    check((await page.evaluate(() => window.__Audio.all.filter((a) => !a.paused).length)) === 0, where + ": Stop stops it");
+    const m = await page.evaluate(MEASURE, true);
+    check(!m.overflow.length, where + ": nothing runs off the side. " + m.overflow.slice(0, 2).join("; "));
+    if (process.env.UI_SHOTS) {
+      await page.locator("[data-af-samplesfold]").scrollIntoViewIfNeeded();
+      await page.locator('[data-af-row="keepAudio"]').screenshot({ path: process.env.UI_SHOTS + "/samples-" + size.name.replace(/\W+/g, "-") + ".png" });
+    }
+    // Saying no deletes nothing.
+    const before = await page.evaluate(() => Object.keys(window.__clips).length);
+    await page.evaluate(() => { window.__confirmNo = true; });
+    await kiln.locator("button", { hasText: "Delete" }).click();
+    await page.waitForTimeout(500);
+    const asked = await page.evaluate(() => window.__askedTitle);
+    check((await page.evaluate(() => Object.keys(window.__clips).length)) === before && asked === "Delete this sample", where + ": Delete asks first, and No keeps it (" + asked + ")");
+    await page.evaluate(() => { window.__confirmNo = false; });
+    await kiln.locator("button", { hasText: "Delete" }).click();
+    await page.waitForTimeout(900);
+    const left = await page.evaluate(() => Object.values(window.__clips).map((c) => (c.sample ? c.sample.text : "a line")).sort());
+    check(JSON.stringify(left) === JSON.stringify(["Rain came over the quarry.", "Who left the gate unlatched?", "a line"]), where + ": Delete takes that sample alone (" + JSON.stringify(left) + ")");
+    check((await rows()).join("|").indexOf("kiln") < 0 && (await page.locator("[data-af-samplerow]").count()) === 2, where + ": its row goes, and the others stay");
+    await page.locator("[data-af-samplerow]", { hasText: "quarry" }).locator("button", { hasText: "Delete" }).click();
+    await page.waitForTimeout(900);
+    check((await page.locator("[data-af-samplesof]").count()) === 1, where + ": a person's name goes with their last sample");
+    await page.locator("[data-af-samplerow]", { hasText: "gate" }).locator("button", { hasText: "Delete" }).click();
+    await page.waitForTimeout(900);
+    check(/^No samples are saved\./.test(await box.textContent()), where + ": with the last one gone, it says none are saved");
+    // The card knows its sample is gone.
+    await toTab(page, "cast");
+    await page.waitForTimeout(900);
+    const card = page.locator(".af-person", { has: page.locator(".af-person-head", { hasText: "Teasel" }) }).first();
+    check(await card.locator("[data-af-downsample]").isDisabled(), where + ": on their card, Download is gray once the sample is deleted");
+    check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // With nothing kept, there is nothing to list.
+  const { context, page } = await open(THEMES[0], SIZES[0], 1, () => { window.__settings.keepAudio = 0; });
+  await toTab(page, "settings");
+  await page.waitForTimeout(400);
+  const f = page.locator("[data-af-samplesfold]");
+  check((await f.count()) === 1 && !(await f.isVisible()), "with Keep saved audio off, Saved samples is hidden");
+  await context.close();
+}
+
+if (section("sample made again")) {
+  console.log("Make it again asks for a new take of the same sample, and the old one stays until the new one is made");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size, 1, () => { window.__wav = [0.1, 4]; });
+    const where = size.name;
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    await page.locator(".af-person-head").first().click();
+    await page.waitForTimeout(900);
+    const card = page.locator(".af-person").first();
+    const hear = card.locator("[data-af-hear]");
+    const again = card.locator("[data-af-sampleagain]");
+    if (!(await again.count())) {
+      check(false, where + ": a card has Make it again");
+      await context.close();
+      continue;
+    }
+    const said = () => card.locator("[data-af-samplesaid]").textContent();
+    const asks = () => page.evaluate(() => (window.__synth || []).length);
+    const kept = () => page.evaluate(() => Object.values(window.__clips || {}).map((c) => c.base64));
+    check((await again.textContent()).trim() === "Make it again" && (await again.isDisabled()), where + ": Make it again is gray until a sample is heard");
+    await page.evaluate(() => { window.__synth = []; });
+    await hear.click();
+    await page.waitForTimeout(900);
+    const first = await kept();
+    check((await asks()) === 1 && first.length === 1 && !(await again.isDisabled()), where + ": after the first sample, Make it again can be pressed");
+    await hear.click();
+    await page.waitForTimeout(700);
+    check((await asks()) === 1 && /^Played from saved audio/.test(await said()), where + ": Hear a sample plays the saved one (" + (await said()).slice(0, 40) + ")");
+    // The next take is longer, so the two can be told apart.
+    await page.evaluate(() => { window.__wav = [0.3, 4]; });
+    await again.click();
+    await page.waitForTimeout(900);
+    const second = await kept();
+    const sent = await page.evaluate(() => window.__synth.map((b) => JSON.stringify(b)));
+    check(sent.length === 2 && sent[0] === sent[1], where + ": Make it again asks once more, with the same line and settings (" + sent.length + " asked)");
+    check(/^Sent \d+ characters/.test(await said()), where + ": the line under the buttons says what was sent (" + (await said()).slice(0, 40) + ")");
+    check(second.length === 1 && second[0].length > first[0].length, where + ": the new take replaces the old one in saved audio (" + second.length + " kept)");
+    await hear.click();
+    await page.waitForTimeout(700);
+    check((await asks()) === 2 && /^Played from saved audio/.test(await said()), where + ": Hear a sample then plays the new take from saved audio");
+    // One request at a time, and Stop leaves the kept take alone.
+    await page.evaluate(() => { window.__synthMs = 1500; window.__wav = [0.5, 4]; });
+    await again.click();
+    await page.waitForTimeout(200);
+    check((await again.isDisabled()) && (await hear.isDisabled()), where + ": both buttons are gray while a take is made");
+    await card.locator("[data-af-stopsample]").click();
+    await page.waitForTimeout(1900);
+    check((await said()) === "Stopped. Nothing was played." && (await kept())[0] === second[0] && !(await again.isDisabled()), where + ": after Stop, the last take is still in saved audio");
+    // A take that fails leaves it too.
+    await page.evaluate(() => { window.__synthMs = 0; window.__noMoney = 1; });
+    await again.click();
+    await page.waitForTimeout(1200);
+    check(!/^(Sent|Played)/.test(await said()) && (await said()).length > 10 && (await kept())[0] === second[0], where + ": a take that fails says why, and the last one is still kept (" + (await said()).slice(0, 60) + ")");
+    await page.evaluate(() => { window.__noMoney = 0; });
+    const m = await page.evaluate(MEASURE, true);
+    check(!m.overflow.length, where + ": nothing runs off the side. " + m.overflow.slice(0, 2).join("; "));
+    if (process.env.UI_SHOTS) await card.locator("[data-af-test]").screenshot({ path: process.env.UI_SHOTS + "/again-" + size.name.replace(/\W+/g, "-") + ".png" });
+    check(!errors.length, where + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // With nothing kept, a take is new each time either way.
+  const { context, page } = await open(THEMES[0], SIZES[0], 1, () => { window.__settings.keepAudio = 0; });
+  await toTab(page, "cast");
+  await page.waitForTimeout(300);
+  await page.locator(".af-person-head").first().click();
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { window.__synth = []; });
+  await page.locator(".af-person [data-af-hear]").first().click();
+  await page.waitForTimeout(700);
+  await page.locator(".af-person [data-af-sampleagain]").first().click({ timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(700);
+  const n = await page.evaluate(() => ({ asked: window.__synth.length, kept: Object.keys(window.__clips || {}).length }));
+  check(n.asked === 2 && n.kept === 0, "with Keep saved audio off, Make it again works and keeps nothing (" + JSON.stringify(n) + ")");
+  await context.close();
 }
 
 if (section("sample line")) {

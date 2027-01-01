@@ -5,7 +5,7 @@
 // script through the reader's TTS connections. One process serves every
 // account, so personal data is kept per user id and replies are addressed to
 // that user.
-const VERSION = '1.41.0';
+const VERSION = '1.42.0';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
@@ -4637,6 +4637,12 @@ const CLIP_PARTS_MAX = Math.ceil(CLIP_MAX_BYTES / CLIP_PART_BYTES);
 const clipUploads = new Map();
 const CLIP_UPLOAD_MS = 60 * 1000;
 const CLIP_UPLOADS_PER_ACCOUNT = 4;
+function cleanSample(raw) {
+    if (!raw || typeof raw !== 'object')
+        return undefined;
+    const text = str(raw.text, SAMPLE_MAX).trim();
+    return text ? { id: str(raw.id, 80), who: str(raw.who, 120), text, voice: str(raw.voice, 120) } : undefined;
+}
 // A script deleted while its lines were on their way, so they are not kept
 // after it. By account and key, with the time.
 const scriptsDropped = new Map();
@@ -4658,7 +4664,7 @@ function clipPutWrong(s, sig, mime) {
         return { type: 'clip_kept', ok: false, error: 'The line could not be kept: what was sent is not audio.' };
     return null;
 }
-async function keepClipBytes(userId, s, sig, mime, bytes, of) {
+async function keepClipBytes(userId, s, sig, mime, bytes, of, sample) {
     const dropped = (userId || '') + ':' + of;
     if (of && Date.now() - (scriptsDropped.get(dropped) || 0) < DROPPED_MS) {
         if (!(scripts[userId || ''] || []).some((x) => x.key === of))
@@ -4682,6 +4688,9 @@ async function keepClipBytes(userId, s, sig, mime, bytes, of) {
     if (was && was.of)
         entry.of = was.of;
     markClip(entry, of);
+    const label = sample || (was && was.sample);
+    if (label)
+        entry.sample = label;
     list.push(entry);
     list.sort((a, b) => a.at - b.at);
     const cap = s.keepAudio * 1024 * 1024;
@@ -4710,6 +4719,9 @@ async function loadClips(userId) {
             const c = { sig: String(e.sig), mime: String(e.mime), bytes: num(e.bytes, 0, CLIP_MAX_BYTES, 0), at: num(e.at, 0, 1e15, 0) };
             if (Array.isArray(e.of))
                 c.of = e.of.filter((x) => typeof x === 'string' && x).slice(-20);
+            const label = cleanSample(e.sample);
+            if (label)
+                c.sample = label;
             return c;
         })
         : [];
@@ -7303,6 +7315,9 @@ async function panelRequest(p, userId) {
                 if (kept) {
                     kept.at = Date.now();
                     markClip(kept, str(p.of, 80));
+                    const label = cleanSample(p.sample);
+                    if (label)
+                        kept.sample = label;
                     void saveClips(userId, now);
                 }
                 return answer({ type: 'clip', found: true, base64: toBase64(bytes), mime: e.mime });
@@ -7315,6 +7330,14 @@ async function panelRequest(p, userId) {
                     return answer({ type: 'clip_has', found: [] });
                 const list = await loadClips(userId);
                 const kept = new Set(list.map((x) => x.sig));
+                // A sample kept by an older version has no label until its person is
+                // opened.
+                const label = sigs.length === 1 ? cleanSample(p.sample) : undefined;
+                const bare = label && list.find((x) => x.sig === sigs[0] && !x.sample);
+                if (bare) {
+                    bare.sample = label;
+                    void saveClips(userId, list);
+                }
                 return answer({ type: 'clip_has', found: sigs.filter((x) => kept.has(x)) });
             }
             case 'clip_put': {
@@ -7324,7 +7347,7 @@ async function panelRequest(p, userId) {
                 const wrong = clipPutWrong(s, sig, mime);
                 if (wrong)
                     return answer(wrong);
-                return answer(await keepClipBytes(userId, s, sig, mime, fromBase64(str(p.base64, CLIP_PART_BYTES * 2)), str(p.of, 80)));
+                return answer(await keepClipBytes(userId, s, sig, mime, fromBase64(str(p.base64, CLIP_PART_BYTES * 2)), str(p.of, 80), cleanSample(p.sample)));
             }
             case 'clip_part': {
                 // One part of a long line. The last keeps it and answers as clip_put
@@ -7373,7 +7396,11 @@ async function panelRequest(p, userId) {
                     whole.set(x, at);
                     at += x.length;
                 }
-                return answer(await keepClipBytes(userId, s, sig, mime, whole, str(p.of, 80)));
+                return answer(await keepClipBytes(userId, s, sig, mime, whole, str(p.of, 80), cleanSample(p.sample)));
+            }
+            case 'samples_list': {
+                const list = (await loadClips(userId)).filter((x) => x.sample).sort((a, b) => b.at - a.at);
+                return answer({ type: 'samples_list', list: list.map((x) => Object.assign({ sig: x.sig, at: x.at, bytes: x.bytes }, x.sample)) });
             }
             case 'clip_drop': {
                 const sig = str(p.sig, 40);

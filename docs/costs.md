@@ -29,7 +29,8 @@
 | A sound made by ElevenLabs | With **Where they come from** on its default, only when Freesound has nothing or no Freesound key is saved | ElevenLabs |
 | A message changed after it was directed | It changed, such as by Auto Refine's rewrite or your own edit, and plays again. It is directed again, and its changed lines are voiced again. See [Playing on its own](settings.md#playing-on-its-own). | The Director's provider and your voice service |
 | **Direct again** | You press it | The Director's provider |
-| **Hear a sample** | You press it, on a cast member | Your voice service |
+| **Hear a sample** | You press it, on a cast member, and that sample has no saved audio | Your voice service |
+| **Make it again** | You press it, under a cast member's sample line | Your voice service |
 | Text another extension asks Auto Foley to read | Each time it asks, with **Read for other extensions** on. It is directed each time, like a new message. See [For other extensions](for-extensions.md). | The Director's provider and your voice service |
 | **Make it again** | You press it, on a sound made by ElevenLabs | ElevenLabs |
 

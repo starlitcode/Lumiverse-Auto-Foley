@@ -4,7 +4,7 @@
 // button on each message that directs it in the backend and plays the script
 // through the reader's TTS connections. Lines go through Lumiverse's TTS route,
 // so this file never sees the speech key.
-const VERSION = '1.41.0';
+const VERSION = '1.42.0';
 // Marks on another extension's UI. Nothing inside is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
 // The identifier from spindle.json, which Lumiverse puts on those marks.
@@ -2819,6 +2819,7 @@ html[data-af-still] .af-ws-sec.af-ws-in, .af-ws[data-af-still] .af-ws-sec.af-ws-
 .af-cmp-tile[aria-current="true"] .af-cmp-said { color: var(--af-text); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .af-cmp-slot.af-cmp-in { animation: none; } .af-cmp-pic img { transition: none; } }
 .af-quick { gap: 8px; padding-top: 10px; border-top: 1px solid var(--af-line); }
+.af-sampletext { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; color: var(--af-text); }
 .af-quickh { margin: 0; font-size: 13px; font-weight: 600; color: var(--af-text); }
 .af-ws-sec > .af-card > .af-cardh { display: none; }
 .af-ws-sec-btn { display: block; width: 100%; min-height: 34px; padding: 7px 10px; border: 0; border-radius: var(--af-r); background: transparent; color: var(--af-muted); font: 13px var(--lumiverse-font-family, system-ui); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
@@ -3248,7 +3249,7 @@ function sampleSends(eng) {
 }
 // Angle brackets are mentioned only on engines that use them.
 function sampleHelp(eng) {
-    return 'What Hear a sample says in their voice. Empty, it says the built-in line shown in gray, which changes with their engine. Tags in square brackets are fitted to their engine, the same as in a message.' +
+    return 'What Hear a sample says in their voice. Empty, it says the built-in line shown in gray, which changes with their engine. Tags in square brackets are fitted to their engine, the same as in a message. Make it again asks for a new take of the same line, which costs credits like the first.' +
         (eng.wrap === '<>' ? ' Use square brackets here too: angle brackets you type are taken out, and the word inside is read aloud.' : '');
 }
 // The extension from the audio's first bytes, then its type, since some
@@ -5178,11 +5179,11 @@ export function setup(ctx, overrides) {
     // A spoken line, with the characters sent if newly made (none from saved
     // audio). sent and how are the text and style sent. A Fish direction shows at
     // the start of sent, where Lumiverse writes it.
-    async function makeVoiceClip(line, signal, onWait, lines, of = '') {
+    async function makeVoiceClip(line, signal, onWait, lines, of = '', sample) {
         const req = await voiceRequest(line, false, lines);
         if (!req.body)
             return { why: req.why };
-        const got = await madeVoiceClip(line, signal, onWait, req, of);
+        const got = await madeVoiceClip(line, signal, onWait, req, of, sample);
         if (got && got.blob && !got.saved)
             got.chars = Array.from(String(req.body.text || '')).length;
         if (got && got.blob) {
@@ -5274,16 +5275,18 @@ export function setup(ctx, overrides) {
             return null;
         }
     }
-    async function madeVoiceClip(line, signal, onWait, req, of) {
+    async function madeVoiceClip(line, signal, onWait, req, of, sample) {
         const body = req.body;
         const conn = req.conn;
         const who = serviceName(conn);
         // An identical line plays from the account's saved audio and costs nothing.
+        // A fresh take replaces the saved one only once it is made.
         const sig = S.keepAudio ? req.sig || '' : '';
-        if (sig) {
+        const label = sample && sample.label;
+        if (sig && !(sample && sample.fresh)) {
             try {
                 // Short, so an unanswering backend does not hold up the line.
-                const r = await rpc({ type: 'clip_get', sig, of }, 15000);
+                const r = await rpc({ type: 'clip_get', sig, of, sample: label }, 15000);
                 if (r && r.found && r.base64) {
                     keptUsed++;
                     return { blob: base64ToBlob(r.base64, r.mime || 'audio/mpeg'), saved: true };
@@ -5309,7 +5312,7 @@ export function setup(ctx, overrides) {
                 if (r && r.base64) {
                     const blob = base64ToBlob(r.base64, r.mime || 'audio/mpeg');
                     if (sig)
-                        keepClip(sig, blob, line.i + 1, of);
+                        keepClip(sig, blob, line.i + 1, of, label);
                     itSpoke();
                     return { blob };
                 }
@@ -5394,8 +5397,9 @@ export function setup(ctx, overrides) {
                             log(Who + ' sent back too little voice for line ' + (line.i + 1) + ' again, so it plays as it came.', 'bad');
                             return { blob };
                         }
-                        if (sig)
-                            keepClip(sig, blob, line.i + 1, of);
+                        // A new take that was stopped does not replace the saved one.
+                        if (sig && !(sample && sample.fresh && signal.aborted))
+                            keepClip(sig, blob, line.i + 1, of, label);
                         itSpoke();
                         rateGaveUp.delete(limitKey);
                         return { blob };
@@ -5522,7 +5526,7 @@ export function setup(ctx, overrides) {
     let keptUsed = 0;
     let keptWarned = false;
     // of is the key of the saved script the line belongs to, so it goes with it.
-    async function keepClip(sig, blob, line, of) {
+    async function keepClip(sig, blob, line, of, sample) {
         // A clip with no type is MP3, which every voice service here sends.
         if (blob.type && !/^audio\//i.test(blob.type))
             return;
@@ -5541,14 +5545,14 @@ export function setup(ctx, overrides) {
             const mime = blob.type || 'audio/mpeg';
             let r;
             if (bytes.length <= CLIP_PART_BYTES)
-                r = await rpc({ type: 'clip_put', sig, of, mime, base64: bytesToBase64(bytes) }, 30000);
+                r = await rpc({ type: 'clip_put', sig, of, sample, mime, base64: bytesToBase64(bytes) }, 30000);
             else {
                 // Panel messages are limited to 4 MB, so longer lines go in parts.
                 const n = Math.ceil(bytes.length / CLIP_PART_BYTES);
                 const upload = rid('up').replace(/[^a-z0-9]/gi, '');
                 for (let i = 0; i < n; i++) {
                     const part = bytes.subarray(i * CLIP_PART_BYTES, (i + 1) * CLIP_PART_BYTES);
-                    r = await rpc({ type: 'clip_part', sig, of, mime, upload, i, n, base64: bytesToBase64(part) }, 30000);
+                    r = await rpc({ type: 'clip_part', sig, of, sample, mime, upload, i, n, base64: bytesToBase64(part) }, 30000);
                     if (!r || r.ok === false || r.type === 'failed')
                         break;
                 }
@@ -22598,6 +22602,7 @@ export function setup(ctx, overrides) {
         function paintTest() {
             const asking = sampleRuns.has(m.id);
             hearB.disabled = asking;
+            againB.disabled = asking || (!sampleClips.has(m.id) && !sampleSaved.has(m.id));
             stopB.disabled = !asking && !playingMine();
             downB.disabled = !sampleClips.has(m.id) && !sampleSaved.has(m.id);
             builtB.disabled = !String(m.sample || '').trim();
@@ -22608,6 +22613,11 @@ export function setup(ctx, overrides) {
             plain: '', tags: [], big: false, before: '', after: '', note: '',
             style: '',
         });
+        // Names the sample in Saved samples on the Settings tab.
+        const sampleLabel = (text) => {
+            const p = pickOf(m, connOf(m));
+            return { id: m.id, who: shownName(m), text, voice: p.voiceName || p.voice || 'The connection’s voice' };
+        };
         // Reads only the list of kept lines; a failed read leaves Download as it
         // was.
         let savedAsk = 0;
@@ -22616,8 +22626,9 @@ export function setup(ctx, overrides) {
             if (sampleClips.has(m.id) || !S.keepAudio)
                 return;
             let sig = '';
+            const line = sampleLine();
             try {
-                const req = await voiceRequest(sampleLine(), true);
+                const req = await voiceRequest(line, true);
                 sig = req.body ? String(req.sig || '') : '';
             }
             catch (_) {
@@ -22631,7 +22642,7 @@ export function setup(ctx, overrides) {
                 return;
             }
             try {
-                const r = await rpc({ type: 'clip_has', sigs: [sig] }, 15000);
+                const r = await rpc({ type: 'clip_has', sigs: [sig], sample: sampleLabel(line.text) }, 15000);
                 if (n !== savedAsk || !r || !Array.isArray(r.found))
                     return;
                 if (r.found.indexOf(sig) >= 0)
@@ -22658,7 +22669,7 @@ export function setup(ctx, overrides) {
             }, 600);
             timers.add(savedSoon);
         }
-        async function hearSample() {
+        async function hearSample(fresh = false) {
             // One request at a time, so a second press cannot pay twice.
             if (sampleRuns.has(m.id))
                 return;
@@ -22684,7 +22695,7 @@ export function setup(ctx, overrides) {
                 got = await makeVoiceClip(sample, ac.signal, (ms, n) => {
                     wait = { until: Date.now() + ms, n };
                     busyLine(liveStatus(), waitWords());
-                });
+                }, undefined, '', { fresh, label: sampleLabel(sample.text) });
             }
             catch (e) {
                 got = { why: 'The sample could not be made: ' + String((e && e.message) || 'something went wrong in the panel.') };
@@ -22750,6 +22761,8 @@ export function setup(ctx, overrides) {
         }
         const hearB = button('Hear a sample', () => void hearSample(), 'af-primary', ICON_SOUND);
         hearB.setAttribute('data-af-hear', '');
+        const againB = button('Make it again', () => void hearSample(true), '', ICON_REDO);
+        againB.setAttribute('data-af-sampleagain', '');
         const stopB = button('Stop', () => {
             const run = sampleRuns.get(m.id);
             if (run)
@@ -22819,6 +22832,7 @@ export function setup(ctx, overrides) {
         });
         builtB.setAttribute('data-af-samplebuiltin', '');
         testRow.appendChild(hearB);
+        testRow.appendChild(againB);
         testRow.appendChild(stopB);
         testRow.appendChild(downB);
         testRow.appendChild(builtB);
@@ -36869,6 +36883,126 @@ export function setup(ctx, overrides) {
     let keptState = null;
     // Reads Kept now again after something was deleted elsewhere in the panel.
     let keptAgain = () => { };
+    // One saved sample: its line, the voice it was made with, and Play, Stop and
+    // Delete.
+    function sampleRow(e, gone) {
+        const row = el('<div class="af-col af-quick" data-af-samplerow="' + esc(String(e.sig)) + '"></div>');
+        const when = e.at ? new Date(e.at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+        const text = el('<p class="af-sampletext"></p>');
+        text.textContent = '“' + String(e.text || '') + '”';
+        const about = plainNote('');
+        about.textContent = [String(e.voice || ''), when ? 'last played ' + when : ''].filter(Boolean).join(', ');
+        const said = el('<p class="af-status"></p>');
+        const fail = (why) => {
+            sayLine(said, why);
+            said.dataset.kind = 'bad';
+        };
+        const mine = () => !!preview && preview._afSampleSig === e.sig && !preview.paused && !preview.ended;
+        const paint = () => {
+            stopB.disabled = !mine();
+        };
+        const playB = button('Play', async () => {
+            playB.disabled = true;
+            said.dataset.kind = '';
+            try {
+                const r = await rpc({ type: 'clip_get', sig: e.sig }, 30000);
+                if (!row.isConnected)
+                    return;
+                if (!r || !r.found || !r.base64)
+                    return fail('This sample is no longer in saved audio.');
+                previewBlob(base64ToBlob(r.base64, r.mime || 'audio/mpeg'), S.voiceVolume);
+                const p = preview;
+                if (p) {
+                    p._afSampleSig = e.sig;
+                    p.onplay = p.onpause = p.onended = paint;
+                }
+            }
+            catch (_) {
+                fail('This sample could not be read: the backend did not answer. Try again.');
+            }
+            finally {
+                playB.disabled = false;
+                paint();
+            }
+        }, '', ICON_PLAY);
+        const stopB = button('Stop', () => {
+            if (mine())
+                preview.pause();
+            paint();
+        }, '', ICON_STOP);
+        const del = button('Delete', async () => {
+            if (!(await askSure('Delete this sample', 'Only this sample is deleted. To hear it again, it has to be made again, which costs voice credits. There is no undo.', 'Delete', true)))
+                return;
+            del.disabled = true;
+            try {
+                const r = await rpc({ type: 'clip_drop', sig: e.sig }, 15000);
+                if (!r || !r.ok)
+                    throw new Error('no');
+            }
+            catch (_) {
+                del.disabled = false;
+                return fail('This sample could not be deleted: the backend did not answer. Try again.');
+            }
+            if (mine())
+                preview.pause();
+            // The card reads saved audio again when it is next drawn.
+            sampleClips.delete(e.id);
+            sampleSaved.delete(e.id);
+            log('A saved sample was deleted.', '', 'setting');
+            keptAgain();
+            await leave(row);
+            row.remove();
+            gone();
+        }, 'af-danger');
+        const btns = el('<div class="af-row"></div>');
+        btns.appendChild(playB);
+        btns.appendChild(stopB);
+        btns.appendChild(del);
+        row.appendChild(text);
+        if (about.textContent)
+            row.appendChild(about);
+        row.appendChild(btns);
+        row.appendChild(said);
+        paint();
+        return row;
+    }
+    // The saved samples under the name of the person each was made for.
+    async function fillSamples(box) {
+        let list;
+        try {
+            const r = await rpc({ type: 'samples_list' }, 15000);
+            if (!r || !Array.isArray(r.list))
+                throw new Error('no');
+            list = r.list;
+        }
+        catch (_) {
+            box.replaceChildren(notice('bad', 'Your saved samples could not be read: the backend did not answer. Close this and open it again.'));
+            return;
+        }
+        const empty = () => plainNote('No samples are saved. One kept by an older version shows here once you open its person on the Cast tab.');
+        const groups = new Map();
+        for (const e of list) {
+            const key = String(e.id || e.who || '');
+            let g = groups.get(key);
+            if (!g) {
+                const m = (S.cast || []).find((x) => x.id === e.id);
+                g = el('<div class="af-col" data-af-samplesof><h4 class="af-quickh"></h4></div>');
+                g.firstElementChild.textContent = m ? shownName(m) : String(e.who || 'No name');
+                groups.set(key, g);
+            }
+            const group = g;
+            group.appendChild(sampleRow(e, () => {
+                if (!group.querySelector('[data-af-samplerow]'))
+                    group.remove();
+                if (!box.querySelector('[data-af-samplerow]'))
+                    box.replaceChildren(empty());
+            }));
+        }
+        if (groups.size)
+            box.replaceChildren(...groups.values());
+        else
+            box.replaceChildren(empty());
+    }
     function keptAudioBox() {
         const box = el('<div class="af-col" data-af-row="keepAudio"></div>');
         box.appendChild(select('Keep saved audio', [
@@ -36908,6 +37042,7 @@ export function setup(ctx, overrides) {
                 savedForget('all');
                 keptState = r;
                 showKept(r);
+                drawSamples();
                 // Reread what is left, so the button stays usable.
                 if (r && r.error)
                     paintKept();
@@ -36920,6 +37055,18 @@ export function setup(ctx, overrides) {
         row.appendChild(said);
         row.appendChild(clear);
         box.appendChild(row);
+        let drawSamples = () => { };
+        const samples = fold('Saved samples', (body) => {
+            body.appendChild(hint('Each line kept from Hear a sample on the Cast tab. Delete removes that one only.'));
+            const list = el('<div class="af-col" data-af-samples></div>');
+            body.appendChild(list);
+            drawSamples = () => void fillSamples(list);
+        }, (open) => {
+            if (open)
+                drawSamples();
+        });
+        samples.setAttribute('data-af-samplesfold', '');
+        box.appendChild(samples);
         const showKept = (r) => {
             const n = Number(r && r.count) || 0;
             const mb = (Number(r && r.bytes) || 0) / (1024 * 1024);
@@ -36928,6 +37075,7 @@ export function setup(ctx, overrides) {
         };
         const paintKept = () => {
             row.hidden = !S.keepAudio;
+            samples.hidden = !S.keepAudio;
             if (keptState)
                 showKept(keptState);
             rpc({ type: 'clips_state' }, 15000).then((r) => {

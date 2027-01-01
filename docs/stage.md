@@ -47,6 +47,7 @@ Unless **Keep saved audio**, in the Settings tab, is set to **Do not keep it**:
 - The last 300 scripts are kept, and every one you named or put in a folder. Past that, the oldest are deleted first.
 - **Up to 100 MB** is the default. When the total passes it, the oldest lines are deleted first.
 - **Clear saved audio**, under it, deletes them all with their entries in **Saved audio**. It asks first, and says how many entries go.
+- **Saved samples**, under that, lists what **Hear a sample** kept and deletes one at a time. See [Deleting one sample](cast.md#deleting-one-sample).
 
 ## Downloads and videos
 

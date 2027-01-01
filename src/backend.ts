@@ -9,7 +9,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.41.0';
+const VERSION = '1.42.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -5229,6 +5229,20 @@ interface ClipEntry {
   // The keys of the saved scripts the line was played for. None on a sample, a
   // reading for another extension, or a line kept by an older version.
   of?: string[];
+  // On a sample from the Cast tab: whose it is, and the line and voice it was
+  // made with.
+  sample?: ClipSample;
+}
+interface ClipSample {
+  id: string;
+  who: string;
+  text: string;
+  voice: string;
+}
+function cleanSample(raw: any): ClipSample | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const text = str(raw.text, SAMPLE_MAX).trim();
+  return text ? { id: str(raw.id, 80), who: str(raw.who, 120), text, voice: str(raw.voice, 120) } : undefined;
 }
 // A script deleted while its lines were on their way, so they are not kept
 // after it. By account and key, with the time.
@@ -5249,7 +5263,7 @@ function clipPutWrong(s: Settings, sig: string, mime: string): any {
   return null;
 }
 
-async function keepClipBytes(userId: string | undefined, s: Settings, sig: string, mime: string, bytes: Uint8Array, of: string): Promise<any> {
+async function keepClipBytes(userId: string | undefined, s: Settings, sig: string, mime: string, bytes: Uint8Array, of: string, sample?: ClipSample): Promise<any> {
   const dropped = (userId || '') + ':' + of;
   if (of && Date.now() - (scriptsDropped.get(dropped) || 0) < DROPPED_MS) {
     if (!(scripts[userId || ''] || []).some((x) => x.key === of)) return { type: 'clip_kept', ok: false, error: '' };
@@ -5269,6 +5283,8 @@ async function keepClipBytes(userId: string | undefined, s: Settings, sig: strin
   const entry: ClipEntry = { sig, mime, bytes: bytes.length, at: Date.now() };
   if (was && was.of) entry.of = was.of;
   markClip(entry, of);
+  const label = sample || (was && was.sample);
+  if (label) entry.sample = label;
   list.push(entry);
   list.sort((a, b) => a.at - b.at);
   const cap = s.keepAudio * 1024 * 1024;
@@ -5296,6 +5312,8 @@ async function loadClips(userId: string | undefined): Promise<ClipEntry[]> {
         .map((e: any) => {
           const c: ClipEntry = { sig: String(e.sig), mime: String(e.mime), bytes: num(e.bytes, 0, CLIP_MAX_BYTES, 0), at: num(e.at, 0, 1e15, 0) };
           if (Array.isArray(e.of)) c.of = e.of.filter((x: any) => typeof x === 'string' && x).slice(-20);
+          const label = cleanSample(e.sample);
+          if (label) c.sample = label;
           return c;
         })
     : [];
@@ -7728,6 +7746,8 @@ async function panelRequest(p: any, userId: string | undefined) {
         if (kept) {
           kept.at = Date.now();
           markClip(kept, str(p.of, 80));
+          const label = cleanSample(p.sample);
+          if (label) kept.sample = label;
           void saveClips(userId, now);
         }
         return answer({ type: 'clip', found: true, base64: toBase64(bytes), mime: e.mime });
@@ -7739,6 +7759,14 @@ async function panelRequest(p: any, userId: string | undefined) {
         if (!s.keepAudio || !sigs.length) return answer({ type: 'clip_has', found: [] });
         const list = await loadClips(userId);
         const kept = new Set(list.map((x) => x.sig));
+        // A sample kept by an older version has no label until its person is
+        // opened.
+        const label = sigs.length === 1 ? cleanSample(p.sample) : undefined;
+        const bare = label && list.find((x) => x.sig === sigs[0] && !x.sample);
+        if (bare) {
+          bare.sample = label;
+          void saveClips(userId, list);
+        }
         return answer({ type: 'clip_has', found: sigs.filter((x: string) => kept.has(x)) });
       }
       case 'clip_put': {
@@ -7747,7 +7775,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         const mime = /^audio\/[a-z0-9.+-]+$/i.test(String(p.mime)) ? String(p.mime) : '';
         const wrong = clipPutWrong(s, sig, mime);
         if (wrong) return answer(wrong);
-        return answer(await keepClipBytes(userId, s, sig, mime, fromBase64(str(p.base64, CLIP_PART_BYTES * 2)), str(p.of, 80)));
+        return answer(await keepClipBytes(userId, s, sig, mime, fromBase64(str(p.base64, CLIP_PART_BYTES * 2)), str(p.of, 80), cleanSample(p.sample)));
       }
       case 'clip_part': {
         // One part of a long line. The last keeps it and answers as clip_put
@@ -7790,7 +7818,11 @@ async function panelRequest(p: any, userId: string | undefined) {
           whole.set(x, at);
           at += x.length;
         }
-        return answer(await keepClipBytes(userId, s, sig, mime, whole, str(p.of, 80)));
+        return answer(await keepClipBytes(userId, s, sig, mime, whole, str(p.of, 80), cleanSample(p.sample)));
+      }
+      case 'samples_list': {
+        const list = (await loadClips(userId)).filter((x) => x.sample).sort((a, b) => b.at - a.at);
+        return answer({ type: 'samples_list', list: list.map((x) => Object.assign({ sig: x.sig, at: x.at, bytes: x.bytes }, x.sample)) });
       }
       case 'clip_drop': {
         const sig = str(p.sig, 40);

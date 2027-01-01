@@ -53,7 +53,7 @@ All of this is kept by Lumiverse, under your account, in the storage Lumiverse g
 - A record of each video you make in the Studio, each in a file of its own with a list of them. A record holds when the video was made, its file name, the Studio settings it used and the id of the saved performance it used. The file name can hold the chat's or the speaker's name, as the video file does. The video itself is never kept. See [Videos you made](studio.md#videos-you-made).
 - A picture taken from a character or persona in Lumiverse, when you press **Use pictures from Lumiverse** or **Use their Lumiverse picture**, 320 pixels on a side like a picture you choose.
 - Your sound library: sounds found on Freesound, with their credit, sounds made by ElevenLabs, your uploads, and your links. A music track is kept here too with the mood it is marked with.
-- Unless **Keep saved audio** is set to **Do not keep it**, which it is not by default: each spoken line, up to the size you pick, and the last 300 scripts, with their text, and any you named or put in a folder. **Clear saved audio** deletes them, and **Do not keep it** stops it.
+- Unless **Keep saved audio** is set to **Do not keep it**, which it is not by default: each spoken line, up to the size you pick, and the last 300 scripts, with their text, and any you named or put in a folder. A sample from the Cast tab is kept with its line, its person's name and its voice's name, and **Saved samples** deletes one at a time. **Clear saved audio** deletes them, and **Do not keep it** stops it.
 
 Your Freesound and ElevenLabs keys are kept in Lumiverse's secure storage, under your account.
 

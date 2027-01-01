@@ -103,7 +103,7 @@ What to know:
 - **Pronunciations for them.** Pairs such as `Ysmere = Iz-meer`, one on each line, used only in their lines. They come before **Pronunciations** on the Settings tab. See [Pronunciations](settings.md#pronunciations).
 - **Acting notes.** A note for the Director, such as "restarts a sentence when interrupted, and goes silent for a moment before saying no". It holds up to 1000 characters. See [How much a box holds](#how-much-a-box-holds), and [Writing for each voice engine](writing.md) for what helps on each engine.
 - **Do not voice.** Their lines are skipped.
-- **Test their voice.** A block with **Sample line**, **Hear a sample**, **Stop**, **Download** and **Use the built-in text**. **Hear a sample** speaks the sample line with these settings. It costs a few credits. See [Test their voice](#test-their-voice).
+- **Test their voice.** A block with **Sample line**, **Hear a sample**, **Make it again**, **Stop**, **Download** and **Use the built-in text**. **Hear a sample** speaks the sample line with these settings. It costs a few credits. See [Test their voice](#test-their-voice).
 - **Remove** takes them out of the cast. The narrator cannot be removed, since it reads everything outside quotes. If it were taken out, it would be added back at once. To skip narration, set **Narration** in the Settings tab to **Skip**.
 - The narrator has no **Voice type**. A voice type is only used to pick a voice for someone new, and the narrator uses the connection's voice until you pick one.
 
@@ -303,7 +303,8 @@ Odile Varga is a made-up character. In Lumiverse she has these expressions: `neu
 ### In short
 
 - **Sample line** is what **Hear a sample** says. Empty, it says the built-in line, shown in gray in the box.
-- **Hear a sample** asks the voice service and plays the answer.
+- **Hear a sample** asks the voice service and plays the answer. The same line with the same settings plays from saved audio after that.
+- **Make it again** asks the voice service for a new take of the same line. See [The same line said another way](#the-same-line-said-another-way).
 - **Stop** calls off a sample still being made, or stops one playing.
 - **Download** saves the sample last heard as a file, such as for a bug report. After a reload, it saves their sample from saved audio. It asks the voice service nothing.
 - **Use the built-in text** empties the box, so the gray line is used again.
@@ -318,6 +319,31 @@ Odile Varga is a made-up character. In Lumiverse she has these expressions: `neu
 4. Listen. The line under the buttons now says what was sent.
 5. Change the voice or a setting, and press **Hear a sample** again to compare.
 6. To keep or share what you heard, press **Download**.
+
+### The same line said another way
+
+1. Press **Hear a sample** once. **Make it again** is gray until their sample has been heard or is in saved audio.
+2. Press **Make it again**. The voice service is asked again, and the new take plays.
+3. Press it again for another one.
+
+- Each press costs about the same as the first sample. It does not ask first.
+- The new take replaces the old one in saved audio, and **Download** saves the new one. To keep a take you like, press **Download** before you make another.
+- When the new take fails or you press **Stop**, the old one stays in saved audio.
+- The voice service decides how different a new take sounds. With the same line and settings, it can come out close to the last one.
+- For a certain way of saying it, change what is sent: add a tag their engine can read to **Sample line**, such as `[whispers]`, or write a **Gemini style** or **Fish Audio direction** in **More settings**. Then press **Hear a sample**.
+- On your own Chatterbox server, a **Seed** other than 0 in **More settings** gives the same take every time. Set it to 0 for new ones.
+
+### Deleting one sample
+
+1. Open the **Settings** tab and find **Keep saved audio**, in the **Playing** card.
+2. Open **Saved samples** under it. Each sample is listed under its person, with its line, the voice it was made with and the day it was last played.
+3. Press **Play** to hear one, with nothing spent.
+4. Press **Delete** on the one you do not want. It asks first.
+
+- Only that sample goes. Your other samples and the audio of your messages stay.
+- If a message has the very same line, voice and settings, it shares that audio, so its line is made again the next time it plays.
+- A sample kept by an older version is not listed at first. Open its person on the **Cast** tab, with the same line and settings as when it was made, and it is.
+- With **Keep saved audio** set to **Do not keep it**, **Saved samples** is hidden.
 
 ### What it sends
 
@@ -350,7 +376,7 @@ The line under the buttons says:
 ### What to know
 
 - The built-in line is written for each kind of engine, so the voice acts a tag it can read. When their connection or model changes, the gray line changes with it.
-- **Hear a sample** is gray while a sample is being made, so one press cannot pay for the same sample twice.
+- **Hear a sample** is gray while a sample is being made, so one press cannot pay for the same sample twice. So is **Make it again**.
 - Unless **Keep saved audio** on the Settings tab is set to **Do not keep it**, the same line with the same settings plays the saved audio again. The line under the buttons then says nothing was spent.
 - With a price in **Voice price, per million characters** on the Settings tab, the line under the buttons also says about how much the sample cost.
 - **Stop** on a sample still being made may still cost credits, if the voice service already started on it.

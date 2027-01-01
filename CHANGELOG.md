@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.42.0
+
+_2027-01-01_
+
+### Added
+
+- **Make it again, beside Hear a sample on a cast card.** It asks the voice service for a new take of the same sample line with the same settings. Before, the same line played from saved audio every time. Each new take costs credits and replaces the last one in saved audio. See [The same line said another way](docs/cast.md#the-same-line-said-another-way).
+- **Saved samples, under Keep saved audio on the Settings tab.** It lists each sample kept from the Cast tab, with **Play**, **Stop** and **Delete**, so one can be deleted without clearing everything. See [Deleting one sample](docs/cast.md#deleting-one-sample).
+
+---
+
 ## 1.41.0
 
 _2026-12-31_

@@ -2992,6 +2992,42 @@ describe("saved audio", () => {
   });
 });
 
+describe("saved samples", () => {
+  const label = (text: string, voice = "Ada") => ({ id: "ma", who: "Marrow", text, voice });
+  const bytes = (h: any, n: number) => h.box.toBase64(new Uint8Array(n).fill(3));
+  const list = async (h: any, who?: string) => (await h.ask({ type: "samples_list" }, who)).find((m: any) => m.type === "samples_list").list;
+  test("are listed with their line and voice, apart from a message's lines, and one goes alone", async () => {
+    const h = host({ answers: [] });
+    await h.ask({ type: "clip_put", sig: "sample001", mime: "audio/mpeg", base64: bytes(h, 50), sample: label("The kiln is still warm.") }, "alice");
+    await h.ask({ type: "clip_put", sig: "sample002", mime: "audio/mpeg", base64: bytes(h, 50), sample: label("Who left the gate unlatched?") }, "alice");
+    await h.ask({ type: "clip_put", sig: "msgline01", mime: "audio/mpeg", base64: bytes(h, 50) }, "alice");
+    const all = await list(h, "alice");
+    expect(all.map((x: any) => x.sig).sort()).toEqual(["sample001", "sample002"]);
+    expect(all.find((x: any) => x.sig === "sample001")).toMatchObject({ id: "ma", who: "Marrow", text: "The kiln is still warm.", voice: "Ada", bytes: 50 });
+    expect(await list(h, "bob")).toEqual([]);
+    await h.ask({ type: "clip_drop", sig: "sample001" }, "alice");
+    expect((await list(h, "alice")).map((x: any) => x.sig)).toEqual(["sample002"]);
+    const have = (await h.ask({ type: "clips_have", sigs: ["sample001", "sample002", "msgline01"] }, "alice")).find((m: any) => m.type === "clips_have").have;
+    expect(have).toEqual(["sample002", "msgline01"]);
+  });
+  test("a sample with no label gets one when its card is opened or it is heard, and a new take keeps it", async () => {
+    const h = host({ answers: [] });
+    await h.ask({ type: "clip_put", sig: "older0001", mime: "audio/mpeg", base64: bytes(h, 50) });
+    await h.ask({ type: "clip_put", sig: "older0002", mime: "audio/mpeg", base64: bytes(h, 50) });
+    expect(await list(h)).toEqual([]);
+    await h.ask({ type: "clip_has", sigs: ["older0001"], sample: label("The kiln is still warm.") });
+    await h.ask({ type: "clip_get", sig: "older0002", sample: label("Who left the gate unlatched?") });
+    expect((await list(h)).map((x: any) => x.sig).sort()).toEqual(["older0001", "older0002"]);
+    await h.ask({ type: "clip_put", sig: "older0001", mime: "audio/mpeg", base64: bytes(h, 90) });
+    expect((await list(h)).find((x: any) => x.sig === "older0001")).toMatchObject({ text: "The kiln is still warm.", bytes: 90 });
+  });
+  test("a label that is not one is left out", async () => {
+    const h = host({ answers: [] });
+    for (const [sig, sample] of [["wrong0001", "text"], ["wrong0002", { id: "ma", text: "  " }], ["wrong0003", null]] as any) await h.ask({ type: "clip_put", sig, mime: "audio/mpeg", base64: bytes(h, 50), sample });
+    expect(await list(h)).toEqual([]);
+  });
+});
+
 describe("the second Director", () => {
   const good = JSON.stringify({ lines: [{ i: 0, speaker: "Oriel", text: "[quietly] Lanterns up." }] });
   const msg = { type: "direct", chatId: "c", messageId: "m11", swipeId: 0, name: "Oriel", text: '"Lanterns up."' };
