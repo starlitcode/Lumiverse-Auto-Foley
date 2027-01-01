@@ -1434,3 +1434,11 @@ describe("the floating player's words, one span each", () => {
     expect(parts(saidWords("Oh no that hurts", [{ face: ":(", at: 1, n: 2 }]))).toEqual(["0:Oh", "1:no", "1:that", "2:hurts"]);
   });
 });
+
+describe("how long words stay on screen", () => {
+  test("short words stay the least time, and longer ones long enough to read", () => {
+    expect(__testing.timeToRead("Saved.", 4000)).toBe(4000);
+    expect(__testing.timeToRead("x".repeat(50), 4000)).toBe(5500);
+    expect(__testing.timeToRead("x".repeat(150), 6000)).toBe(12500);
+  });
+});

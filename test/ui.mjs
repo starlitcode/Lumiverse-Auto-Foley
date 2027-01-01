@@ -7798,6 +7798,42 @@ if (section("picture motion")) {
   await context.close();
 }
 
+if (section("notifications while away")) {
+  console.log("A notification that comes while the page is away waits until it is back");
+  for (const how of ["hidden", "unfocused"]) {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0]);
+    await toTab(page, "stage");
+    await page.waitForTimeout(300);
+    const got = await page.evaluate(async (how) => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const notes = () => window.__sent.filter((m) => m.type === "notify").map((m) => m.text);
+      let away = true;
+      if (how === "hidden") Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (away ? "hidden" : "visible") });
+      else document.hasFocus = () => !away;
+      window.__sent.length = 0;
+      // A copy the browser refuses sends one.
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("no")) } });
+      const copy = document.querySelector('#drawer [data-af="copy"]');
+      for (let k = 0; k < 7; k++) { copy.click(); await wait(5); }
+      await wait(100);
+      const gone = notes().length;
+      away = false;
+      if (how === "hidden") document.dispatchEvent(new Event("visibilitychange"));
+      else window.dispatchEvent(new Event("focus"));
+      await wait(50);
+      const back = notes();
+      copy.click();
+      await wait(20);
+      return { gone, back, after: notes().length };
+    }, how);
+    check(got.gone === 0, how + ": none is sent while the page is away (" + got.gone + ")");
+    check(got.back.length === 5, how + ": five of the seven are sent when it is back (" + got.back.join(" | ") + ")");
+    check(got.after === 6, how + ": and one that comes after that is sent at once (" + got.after + ")");
+    check(!errors.length, how + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("crop box while busy")) {
   console.log("The crop box keeps opening and closing while the page is held still");
   const { createHash } = await import("node:crypto");
@@ -15953,7 +15989,11 @@ if (section("result lines go away")) {
     await press(back);
     await page.waitForTimeout(300);
     const already = await state();
-    await page.waitForTimeout(4400);
+    // 54 characters take about 5.8 seconds to read.
+    await page.waitForTimeout(4200);
+    const still = await state();
+    check(still === already, where + ": a longer line is still there after 4.5 seconds (" + JSON.stringify(still) + ")");
+    await page.waitForTimeout(2000);
     const later = await state();
     check(/already the built-in prompt/.test(already) && later === "You are using your preset Checks.", where + ": the line beside Back to the built-in prompt goes back to what is in use after a few seconds (" + JSON.stringify([already, later]) + ")");
     // Debug info: Built. stays while nothing is done, and goes when the box
@@ -15993,7 +16033,7 @@ if (section("result lines go away")) {
     await press(page.locator('.af-card:has(textarea[aria-label="Debug info"]) .af-btn:has-text("Copy")'));
     await page.waitForTimeout(300);
     const copied = await status();
-    await page.waitForTimeout(4400);
+    await page.waitForTimeout(5600);
     const copiedLater = await status();
     check(/^(Copied|Could not copy)/.test(copied.text) && (/^Could not/.test(copied.text) || copiedLater.text === ""), where + ": Copied. goes by itself after a few seconds (" + JSON.stringify([copied, copiedLater]) + ")");
     check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));

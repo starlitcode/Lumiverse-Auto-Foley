@@ -2058,6 +2058,12 @@ const ICON_MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const ICON_MIC_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9.5V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.7 2.5"/><path d="M5.5 11a6.5 6.5 0 0 0 10.6 5M18.5 11a6.4 6.4 0 0 1-.6 2.7M12 17.5V21M4 4l16 16"/></svg>';
 const ICON_GRIP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
 const ICON_CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+// How long words stay on screen: 2 seconds to notice them, then a pace most
+// people can read at, and never under least. The backend times notifications
+// the same way, and so do Auto Retry and Auto Refine.
+function timeToRead(words, least) {
+    return Math.max(least, 2000 + words.length * 70);
+}
 // ---------------------------------------------------------------------------
 // Styles
 // ---------------------------------------------------------------------------
@@ -4123,11 +4129,57 @@ export function setup(ctx, overrides) {
         // in full.
         if (String(text).length > 500)
             log(String(text), kind === 'warning' || kind === 'error' ? 'bad' : '', 'setting');
+        // Held while the page is hidden or unfocused, or it would expire unseen.
+        if (lookingAway()) {
+            heldNotes.push({ kind, text });
+            while (heldNotes.length > HELD_NOTES)
+                heldNotes.shift();
+            return;
+        }
+        sendNote(kind, text);
+    }
+    function sendNote(kind, text) {
         try {
             ctx.sendToBackend({ type: 'notify', kind, text });
         }
         catch (_) { }
     }
+    // Lumiverse shows at most five notifications in ten seconds per extension.
+    const HELD_NOTES = 5;
+    const heldNotes = [];
+    function lookingAway() {
+        try {
+            if (document.visibilityState === 'hidden')
+                return true;
+            return typeof document.hasFocus === 'function' && !document.hasFocus();
+        }
+        catch (_) {
+            return false;
+        }
+    }
+    function showHeldNotes() {
+        if (!heldNotes.length || lookingAway())
+            return;
+        for (const one of heldNotes.splice(0))
+            sendNote(one.kind, one.text);
+    }
+    // Not every browser or embedding app reports return, so focus, pageshow and
+    // the first touch or key count too.
+    try {
+        window.addEventListener('focus', showHeldNotes);
+        window.addEventListener('pageshow', showHeldNotes);
+        document.addEventListener('visibilitychange', showHeldNotes);
+        document.addEventListener('pointerdown', showHeldNotes, true);
+        document.addEventListener('keydown', showHeldNotes, true);
+        disposers.push(() => {
+            window.removeEventListener('focus', showHeldNotes);
+            window.removeEventListener('pageshow', showHeldNotes);
+            document.removeEventListener('visibilitychange', showHeldNotes);
+            document.removeEventListener('pointerdown', showHeldNotes, true);
+            document.removeEventListener('keydown', showHeldNotes, true);
+        });
+    }
+    catch (_) { }
     // ---- the log ----
     // Lines marked bad are problems, whatever their kind.
     const LOG_KINDS = [
@@ -5839,7 +5891,7 @@ export function setup(ctx, overrides) {
                     keepTimer = null;
                 if (keepLine === text)
                     keepSaid('');
-            }, BRIEF_SAID_MS);
+            }, timeToRead(text, BRIEF_SAID_MS));
             keepTimer = t;
             timers.add(t);
         }
@@ -5859,8 +5911,8 @@ export function setup(ctx, overrides) {
     let keepIsWrong = false;
     let keepAt = 0;
     let keepTimer = null;
-    // How long a brief line such as Saved. stays. The same in Auto Retry and Auto
-    // Refine.
+    // The least time a brief line such as Saved. stays (see timeToRead). The same
+    // in Auto Retry and Auto Refine.
     const BRIEF_SAID_MS = 4000;
     // A line younger than this survives a press, so the press that set it does
     // not remove it.
@@ -5907,7 +5959,7 @@ export function setup(ctx, overrides) {
                     return;
                 l._afSaidTimer = null;
                 saidGone(line);
-            }, Math.max(0, BRIEF_SAID_MS - (Date.now() - l._afSaidAt)));
+            }, Math.max(0, timeToRead(text, BRIEF_SAID_MS) - (Date.now() - l._afSaidAt)));
             l._afSaidTimer = t;
             timers.add(t);
         }
@@ -38857,7 +38909,7 @@ function fillShownNames(text, user, char) {
     })
         .join('');
 }
-export const __testing = { saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, namesOut, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceGenderOf, voiceLabel, voiceNameFit, voiceGroup, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, voiceTrouble, voiceTroubleWhy, notListedWhy, KNOWN_NO_TAGS, proxyNote, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
+export const __testing = { timeToRead, saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, namesOut, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceGenderOf, voiceLabel, voiceNameFit, voiceGroup, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, voiceTrouble, voiceTroubleWhy, notListedWhy, KNOWN_NO_TAGS, proxyNote, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),
 // made mono at 64 kbps so it stays small. assets/applause.mp3 is the same

@@ -21,6 +21,8 @@ _2027-01-01_
 ### Fixed
 
 - **The crop box of a chosen picture stuttered as it opened and closed** on the Cast tab, for the main picture and for **Pictures for moods**. Zoom came before the picture, and a large photo or a busy page held the box still for a moment. Now the circle opens from a thin oval and closes back to one in one smooth move, and it keeps moving while the page is busy.
+- **Some short messages in the panel went before they could be read.** Each one stayed 4 seconds, whatever its length. Now a longer one stays longer, such as 5.5 seconds for 50 characters.
+- **A notification that came while you were away was gone before you came back.** Now it waits, and shows when you come back to the page. At most five wait. See [Notifications while you are away](docs/settings.md#notifications-while-you-are-away).
 - **Choosing another picture while the box was open made it close and open again.** Now the new picture fades in where the first one was.
 
 ---

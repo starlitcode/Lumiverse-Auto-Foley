@@ -72,6 +72,14 @@ With the same chat open in two tabs, or on two devices, a reply plays in one of 
 
 Your browser may block sound until you tap the page. Auto Foley then waits, and the Stage tab says so. Press Play, or the button on the message, to start.
 
+## Notifications while you are away
+
+Lumiverse takes a notification down after a few seconds, whether or not you saw it.
+
+- A notification that comes while Lumiverse is in the background, while your phone screen is off, or while another window has the focus, waits.
+- It shows when you come back to the page.
+- At most five wait, since Lumiverse shows no more than five in ten seconds from one extension. The oldest go first.
+
 ## Keys to pause and play
 
 On a computer with a keyboard, a message can be paused and played again with keys.
