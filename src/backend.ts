@@ -9,7 +9,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.42.0';
+const VERSION = '1.42.1';
 
 // ---------------------------------------------------------------------------
 // Settings

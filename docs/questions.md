@@ -184,6 +184,10 @@ No. Auto Foley reads the text first, such as "said Wren" or a name before a line
 
 What a listener would hear: how fast they talk, how loud, where they stop. Common voice words make every line sound the same. [Words to leave out](writing.md#words-to-leave-out) lists them. See [Writing for each voice engine](writing.md).
 
+**Can I write on several lines in Acting notes, Gemini style or Fish Audio direction?**
+
+Yes, in all three. **Acting notes** keeps the line breaks. **Gemini style** and **Fish Audio direction** are sent as one line, so end each of yours with a comma or a period. See [How much a box holds](cast.md#how-much-a-box-holds).
+
 **Why is one voice much louder than the others?**
 
 **Even out voice levels**, in the Mixer on the Stage tab, turns louder voices down. It is on by default. See [Even out voice levels](stage.md#even-out-voice-levels).

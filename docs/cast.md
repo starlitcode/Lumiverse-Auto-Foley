@@ -400,6 +400,8 @@ How it works:
 - A count under each box shows how many characters are used, such as "700 of 1000 characters".
 - The count turns bold near the limit.
 - The box stops taking text at the limit. What you see in the box is what is saved.
+- **Acting notes** can have several lines, such as one line for each habit. The Director gets them with the line breaks.
+- **Gemini style** and **Fish Audio direction** can be typed on several lines, but each line break is saved and sent as a space. End each line with a comma or a period, so two of them do not run together. The next time the card opens, the box shows them as one line.
 - **Expand** has the same limit and count.
 
 Why the limits are there:

@@ -4,7 +4,7 @@
 // button on each message that directs it in the backend and plays the script
 // through the reader's TTS connections. Lines go through Lumiverse's TTS route,
 // so this file never sees the speech key.
-const VERSION = '1.42.0';
+const VERSION = '1.42.1';
 // Marks on another extension's UI. Nothing inside is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
 // The identifier from spindle.json, which Lumiverse puts on those marks.
@@ -2490,10 +2490,11 @@ textarea.af-tall { min-height: 260px; }
 .af-good { border-color: var(--af-good); background: rgba(34,197,94,.12); }
 .af-good { background: color-mix(in srgb, var(--af-good) 12%, transparent); }
 .af-sign { flex: none; font-weight: 700; line-height: 1.45; }
-.af-crop { display: flex; flex-direction: column; gap: 8px; animation: af-in .2s ease-out both; }
+.af-crop { display: flex; flex-direction: column; gap: 8px; }
+.af-crop > * { flex: none; }
 .af-crop-frame { position: relative; width: min(240px, 100%); aspect-ratio: 1; margin: 0 auto; overflow: hidden; border-radius: var(--af-r-md); background: #000; touch-action: none; cursor: grab; }
 .af-crop-frame:active { cursor: grabbing; }
-.af-crop-frame img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.af-crop-frame img, .af-crop-frame canvas { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .af-crop-ring { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.5); border: 2px solid rgba(255,255,255,.85); pointer-events: none; }
 .af-notice-body { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
 .af-warn .af-sign { color: var(--af-sound); }
@@ -16227,9 +16228,20 @@ export function setup(ctx, overrides) {
         }
     }
     function cropIn(parent, crop, before) {
-        crop.hidden = true;
-        parent.insertBefore(crop, before);
-        reveal(crop, true);
+        const show = () => {
+            const old = parent.querySelector('[data-af-crop]:not([data-af-leaving])');
+            if (old) {
+                old.replaceWith(crop);
+                crop._afPaint();
+                arrive(crop, true);
+                return;
+            }
+            crop.hidden = true;
+            parent.insertBefore(crop, before);
+            reveal(crop, true);
+            crop._afPaint();
+        };
+        crop._afReady.then(show);
     }
     function cropOut(crop) {
         void leave(crop).then(() => crop.remove());
@@ -21313,12 +21325,33 @@ export function setup(ctx, overrides) {
             return null;
         }
     }
-    // done gets the square crop, or null when canceled.
-    function cropPicture(src, w, h, done) {
-        const wrap = el('<div class="af-crop" data-af-crop><div class="af-crop-frame" role="img" aria-label="Drag to move the picture"><img alt=""><span class="af-crop-ring"></span></div></div>');
+    const CROP_SIDE = 1000;
+    // pic is the file, loaded. done gets the square crop, or null when canceled.
+    function cropPicture(pic, file, done) {
+        const w = pic.naturalWidth;
+        const h = pic.naturalHeight;
+        const wrap = el('<div class="af-crop" data-af-crop><div class="af-crop-frame" role="img" aria-label="Drag to move the picture"><span class="af-crop-ring"></span></div></div>');
         const frame = wrap.firstElementChild;
-        const pic = frame.querySelector('img');
-        pic.src = src;
+        // What the frame shows. A large photo holds the page still when it is first
+        // drawn, in the middle of the opening, so a smaller copy is shown and the
+        // crop is cut from the photo itself, which stays out of the frame: moved to
+        // another document, a picture loads again and draws nothing until then.
+        let shown = pic;
+        const copy = async () => {
+            const k = Math.min(1, CROP_SIDE / Math.min(w, h), (4 * CROP_SIDE) / Math.max(w, h));
+            if (k === 1)
+                return;
+            const small = await createImageBitmap(file, { resizeWidth: Math.round(w * k), resizeHeight: Math.round(h * k), resizeQuality: 'high' });
+            const cv = canvasOf(small.width, small.height);
+            const g = cv.getContext('bitmaprenderer');
+            if (!g)
+                return;
+            g.transferFromImageBitmap(small);
+            shown = cv;
+        };
+        pic.alt = '';
+        const fill = () => frame.prepend(shown);
+        wrap._afReady = copy().then(fill, fill);
         let zoom = 1;
         // The picture point at the frame's middle, 0 to 1.
         let cx = 0.5;
@@ -21335,9 +21368,9 @@ export function setup(ctx, overrides) {
         const paint = () => {
             clamp();
             const k = scale();
-            pic.style.width = w * k + 'px';
-            pic.style.height = h * k + 'px';
-            pic.style.transform = 'translate(' + (side() / 2 - cx * w * k) + 'px,' + (side() / 2 - cy * h * k) + 'px)';
+            shown.style.width = w * k + 'px';
+            shown.style.height = h * k + 'px';
+            shown.style.transform = 'translate(' + (side() / 2 - cx * w * k) + 'px,' + (side() / 2 - cy * h * k) + 'px)';
         };
         // UI Scale: pointer moves are in screen pixels, the frame in CSS pixels.
         const uiScale = () => {
@@ -21394,7 +21427,7 @@ export function setup(ctx, overrides) {
         }, 'af-primary'));
         row.appendChild(button('Cancel', () => done(null)));
         wrap.appendChild(row);
-        requestAnimationFrame(paint);
+        wrap._afPaint = paint;
         return wrap;
     }
     function pictureRow(m, paintName) {
@@ -21420,7 +21453,8 @@ export function setup(ctx, overrides) {
             const f = files && files[0];
             if (!f)
                 return;
-            const url = URL.createObjectURL(new Blob([f.bytes], { type: f.mimeType || 'image/png' }));
+            const blob = new Blob([f.bytes], { type: f.mimeType || 'image/png' });
+            const url = URL.createObjectURL(blob);
             let img;
             try {
                 img = await new Promise((ok, fail) => {
@@ -21437,10 +21471,7 @@ export function setup(ctx, overrides) {
                 return;
             }
             sayLine(said, '');
-            const old = row.querySelector('[data-af-crop]');
-            if (old)
-                old.remove();
-            const crop = cropPicture(url, img.naturalWidth, img.naturalHeight, (pic) => {
+            const crop = cropPicture(img, blob, (pic) => {
                 cropOut(crop);
                 URL.revokeObjectURL(url);
                 if (!pic)
@@ -21921,7 +21952,8 @@ export function setup(ctx, overrides) {
                         const file = files && files[0];
                         if (!file)
                             return;
-                        const url = URL.createObjectURL(new Blob([file.bytes], { type: file.mimeType || 'image/png' }));
+                        const blob = new Blob([file.bytes], { type: file.mimeType || 'image/png' });
+                        const url = URL.createObjectURL(blob);
                         const img = await loadImage(url);
                         if (!img || !img.naturalWidth) {
                             URL.revokeObjectURL(url);
@@ -21929,10 +21961,7 @@ export function setup(ctx, overrides) {
                             said.dataset.kind = 'bad';
                             return;
                         }
-                        const old = line.querySelector('[data-af-crop]');
-                        if (old)
-                            old.remove();
-                        const crop = cropPicture(url, img.naturalWidth, img.naturalHeight, (pic) => {
+                        const crop = cropPicture(img, blob, (pic) => {
                             cropOut(crop);
                             URL.revokeObjectURL(url);
                             if (pic)
@@ -22038,7 +22067,7 @@ export function setup(ctx, overrides) {
             out.push(words('lang', 'Language', 'en, de, ja', 'Empty lets ElevenLabs tell each line\u2019s language, so leave it empty for someone who speaks more than one. A code, such as en, reads every line in that language.'));
         }
         if (prov === 'fish_audio') {
-            out.push(longWords('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Sent to Fish Audio with every line of theirs, such as: slows down on names and numbers, and speeds up when changing the subject. A custom voice may not need it.', 300));
+            out.push(longWords('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Sent to Fish Audio with every line of theirs, such as: slows down on names and numbers, and speeds up when changing the subject. Several lines are sent as one. A custom voice may not need it.', 300));
             const itself = fishSetsItself(model);
             if (!itself) {
                 out.push(num('temperature', 'Temperature', 0, 1, 0.05, 0.7, 'How much each take varies. 0.70 by default. Lower is steadier.'));
@@ -22067,12 +22096,12 @@ export function setup(ctx, overrides) {
             out.push(words('lang', 'Language', 'en, fr, ja', 'Empty uses Cartesia\u2019s own default. A code, such as en, reads every line in that language.'));
         }
         if (prov === 'openrouter_tts' && eng.id === 'fish')
-            out.push(longWords('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Written at the start of every line of theirs, since OpenRouter does not pass it on to Fish Audio. A custom voice may not need it.', 300));
+            out.push(longWords('direction', 'Fish Audio direction', 'slows down on names and numbers', 'Optional. Written at the start of every line of theirs, since OpenRouter does not pass it on to Fish Audio. Several lines are sent as one. A custom voice may not need it.', 300));
         if (prov === 'openrouter_tts' && eng.style)
-            out.push(longWords('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence. A custom voice may not need it.', 300));
+            out.push(longWords('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence. Several lines are sent as one. A custom voice may not need it.', 300));
         if (prov === 'google_tts' || prov === 'google_vertex_tts') {
             if (eng.style)
-                out.push(longWords('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence. A custom voice may not need it.', 300));
+                out.push(longWords('style_base', 'Gemini style', 'pitch drops at every period', 'Optional. Sent to Gemini with every line of theirs, before its own note, such as: talks fast, and the pitch drops at the end of every sentence. Several lines are sent as one. A custom voice may not need it.', 300));
             out.push(num('temperature', 'Temperature', 0, 2, 0.05, 1, 'How much each take varies. 1.00 by default.'));
             out.push(words('lang', 'Language', 'en-US', 'Empty lets Gemini tell each line\u2019s language, so leave it empty for someone who speaks more than one. A code, such as en-US, reads every line in that language.'));
         }
@@ -22576,7 +22605,7 @@ export function setup(ctx, overrides) {
         const speakBox = area('Acting notes', m.note, (v) => {
             m.note = v.slice(0, NOTE_MAX);
             save();
-        }, { max: NOTE_MAX, placeholder: 'Gets quieter instead of louder when angry, and restarts sentences halfway.', help: 'Read only by the Director, when it decides how each of their lines is said. It is never sent to the voice. The line under the box says what helps most on their engine.' });
+        }, { max: NOTE_MAX, placeholder: 'Gets quieter instead of louder when angry, and restarts sentences halfway.', help: 'Read only by the Director, when it decides how each of their lines is said. It can be several lines long. It is never sent to the voice. The line under the box says what helps most on their engine.' });
         speakBox.setAttribute('data-af-speak', '');
         {
             const cn = connOf(m);

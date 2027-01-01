@@ -6,6 +6,22 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.42.1
+
+_2027-01-01_
+
+### Changed
+
+- **The help lines of Acting notes, Gemini style and Fish Audio direction say how several lines are used.** **Acting notes** keeps its line breaks. The other two are sent as one line, as before. See [How much a box holds](docs/cast.md#how-much-a-box-holds).
+
+### Fixed
+
+- **A chosen picture was squashed while its box opened and closed** on the Cast tab, for the main picture and for **Pictures for moods**. The circle started as a thin oval, and Zoom came before the picture. Now the picture keeps its shape while the box opens over it.
+- **A large photo could hold the box still for a moment while it opened.** Now the box shows a smaller copy, made before it opens. The picture saved is still cut from the photo itself.
+- **Choosing another picture while the box was open made it close and open again.** Now the new picture fades in where the first one was.
+
+---
+
 ## 1.42.0
 
 _2027-01-01_

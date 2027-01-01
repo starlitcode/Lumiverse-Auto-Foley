@@ -5,7 +5,7 @@
 // script through the reader's TTS connections. One process serves every
 // account, so personal data is kept per user id and replies are addressed to
 // that user.
-const VERSION = '1.42.0';
+const VERSION = '1.42.1';
 const DEFAULT_SETTINGS = {
     enabled: true,
     ttsConnection: '',
