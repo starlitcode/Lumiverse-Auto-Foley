@@ -2492,10 +2492,12 @@ textarea.af-tall { min-height: 260px; }
 .af-sign { flex: none; font-weight: 700; line-height: 1.45; }
 .af-crop { display: flex; flex-direction: column; gap: 8px; }
 .af-crop > * { flex: none; }
-.af-crop-frame { position: relative; width: min(240px, 100%); aspect-ratio: 1; margin: 0 auto; overflow: hidden; border-radius: var(--af-r-md); background: #000; touch-action: none; cursor: grab; }
+.af-crop-frame { position: relative; width: min(240px, 100%); aspect-ratio: 1; margin: 0 auto; overflow: hidden; border-radius: var(--af-r-md); touch-action: none; cursor: grab; }
+.af-crop-clip, .af-crop-pic { position: absolute; inset: 0; }
+.af-crop-clip { overflow: hidden; border-radius: inherit; background: #000; }
 .af-crop-frame:active { cursor: grabbing; }
 .af-crop-frame img, .af-crop-frame canvas { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; user-select: none; -webkit-user-drag: none; }
-.af-crop-ring { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.5); border: 2px solid rgba(255,255,255,.85); pointer-events: none; }
+.af-crop-ring { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 60px rgba(0,0,0,.5); border: 2px solid rgba(255,255,255,.85); pointer-events: none; transform-origin: 50% 0; }
 .af-notice-body { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
 .af-warn .af-sign { color: var(--af-sound); }
 .af-bad .af-sign { color: var(--af-bad); }
@@ -16227,10 +16229,16 @@ export function setup(ctx, overrides) {
             change();
         }
     }
+    // Slow at both ends, so the circle neither starts nor stops with a jerk.
+    const STRETCH_IN_MS = 460;
+    const STRETCH_OUT_MS = 340;
+    const STRETCH_CURVE = [0.35, 0, 0.25, 1];
     function cropIn(parent, crop, before) {
         const show = () => {
             const old = parent.querySelector('[data-af-crop]:not([data-af-leaving])');
             if (old) {
+                if (old._afSlide)
+                    old._afSlide.stop();
                 old.replaceWith(crop);
                 crop._afPaint();
                 arrive(crop, true);
@@ -16238,13 +16246,125 @@ export function setup(ctx, overrides) {
             }
             crop.hidden = true;
             parent.insertBefore(crop, before);
-            reveal(crop, true);
+            if (!cropSlide(crop, true)) {
+                crop._afStretch.at = 0;
+                reveal(crop, true);
+            }
             crop._afPaint();
         };
         crop._afReady.then(show);
     }
     function cropOut(crop) {
-        void leave(crop).then(() => crop.remove());
+        if (!cropSlide(crop, false))
+            void leave(crop).then(() => crop.remove());
+    }
+    // Opens or closes the crop box with transforms and opacity only, which the
+    // browser draws apart from the page, so a busy page does not hold it up. The
+    // box has its full height throughout, and what is below it slides. Returns
+    // false where that would show, such as a card's bottom edge in sight, and
+    // the box then moves by its height.
+    function cropSlide(crop, open) {
+        const any = crop;
+        if (any._afSlide) {
+            // Canceled partway through the opening: back from where it is.
+            if (!open)
+                any._afSlide.back();
+            return true;
+        }
+        const frame = crop.querySelector('.af-crop-frame');
+        const parent = crop.parentElement;
+        const scroller = scrollBoxOf(crop) || document.scrollingElement;
+        if (calm() || !frame || !parent || !scroller || typeof crop.animate !== 'function')
+            return false;
+        const tall = (hidden) => {
+            crop.hidden = hidden;
+            return parent.getBoundingClientRect().height;
+        };
+        const at = scroller.scrollTop;
+        const less = tall(true);
+        const held = Math.abs(scroller.scrollTop - at) < 1;
+        const room = tall(false) - less;
+        const put = (ok) => {
+            if (!ok && open)
+                crop.hidden = true;
+            return ok;
+        };
+        if (!held) {
+            scroller.scrollTop = at;
+            return put(false);
+        }
+        const sight = Math.min(window.innerHeight, scroller.getBoundingClientRect().bottom) + room;
+        const foot = crop.getBoundingClientRect().bottom;
+        const below = [];
+        for (let n = crop; n !== scroller; n = n.parentElement) {
+            for (let s = n.nextElementSibling; s; s = s.nextElementSibling) {
+                const r = s.getBoundingClientRect();
+                if (!r.height || r.top >= sight)
+                    continue;
+                if (r.top < foot - 1)
+                    return put(false);
+                below.push(s);
+            }
+            const p = n.parentElement;
+            if (p === scroller || p.getBoundingClientRect().bottom >= sight)
+                continue;
+            const how = getComputedStyle(p);
+            if (parseFloat(how.borderBottomWidth) || how.boxShadow !== 'none' || how.backgroundImage !== 'none' || !/^(transparent|rgba\(.*, 0\))$/.test(how.backgroundColor))
+                return put(false);
+        }
+        const px = room / uiScale();
+        const side = frame.offsetWidth;
+        const runs = [];
+        // frames go from closed to open.
+        const move = (node, frames) => {
+            const way = open ? frames : frames.slice().reverse().map((f) => (f.offset == null ? f : Object.assign({}, f, { offset: 1 - Number(f.offset) })));
+            runs.push(node.animate(way, { duration: open ? STRETCH_IN_MS : STRETCH_OUT_MS, easing: 'cubic-bezier(' + STRETCH_CURVE.join(',') + ')', fill: 'both' }));
+        };
+        const shift = (from) => [{ transform: 'translateY(' + from + 'px)' }, { transform: 'translateY(0px)' }];
+        // The clip and the picture in it move opposite ways, so the picture stands
+        // still while the edge over it moves.
+        move(frame.querySelector('.af-crop-clip'), shift(-side));
+        move(frame.querySelector('.af-crop-pic'), shift(side));
+        move(frame.querySelector('.af-crop-ring'), [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }]);
+        move(frame, [{ opacity: 0, offset: 0 }, { opacity: 1, offset: 0.35 }, { opacity: 1, offset: 1 }]);
+        // Zoom and the buttons cross what is below them until most of the room is
+        // open, so they fade in after that.
+        for (let s = frame.nextElementSibling; s; s = s.nextElementSibling) {
+            move(s, shift(-side));
+            move(s, [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1, offset: 1 }]);
+        }
+        for (const s of below)
+            move(s, shift(-px));
+        let closing = !open;
+        const leaving = () => {
+            crop.style.pointerEvents = 'none';
+            crop.setAttribute('data-af-leaving', '');
+        };
+        if (closing)
+            leaving();
+        const stop = () => {
+            if (!any._afSlide)
+                return;
+            any._afSlide = null;
+            if (closing)
+                crop.remove();
+            for (const r of runs)
+                r.cancel();
+        };
+        any._afSlide = {
+            stop,
+            back: () => {
+                if (closing)
+                    return;
+                closing = true;
+                leaving();
+                for (const r of runs)
+                    r.reverse();
+                runs[0].onfinish = stop;
+            },
+        };
+        runs[0].onfinish = stop;
+        return true;
     }
     // A busy page can start a transition late, so its fallback timer can fire
     // mid-run. This waits for the run to end and returns true if it waits.
@@ -16328,6 +16448,15 @@ export function setup(ctx, overrides) {
         // Only the visible part moves: opening stops at the visible edge and snaps
         // to full at the end; closing removes what is below sight first.
         const tall = moves.find((m) => m[0] === 'height');
+        // A part with a picture that opens with it, at a pace of its own. A close
+        // partway through the opening starts from where the picture is.
+        const stretch = tall ? any._afStretch : null;
+        const shareFrom = stretch ? stretch.at : 0;
+        const shareTo = tall && tall[2] > tall[1] ? 1 : 0;
+        if (stretch) {
+            ms = shareTo ? STRETCH_IN_MS : STRETCH_OUT_MS;
+            curve = STRETCH_CURVE;
+        }
         let scroller = null;
         // For an opening capped to what is visible: its full height and its box's
         // scroll.
@@ -16384,6 +16513,8 @@ export function setup(ctx, overrides) {
             }
             for (const [name, a, b] of moves)
                 box.style[name] = a + (b - a) * e + 'px';
+            if (stretch)
+                stretch.draw(shareFrom + (shareTo - shareFrom) * e);
             if (drive) {
                 scroller.scrollTop = drive.from + (drive.to - drive.from) * e;
                 drive.last = scroller.scrollTop;
@@ -21390,17 +21521,15 @@ export function setup(ctx, overrides) {
     function cropPicture(pic, file, done) {
         const w = pic.naturalWidth;
         const h = pic.naturalHeight;
-        const wrap = el('<div class="af-crop" data-af-crop><div class="af-crop-frame" role="img" aria-label="Drag to move the picture"><span class="af-crop-ring"></span></div></div>');
+        const wrap = el('<div class="af-crop" data-af-crop><div class="af-crop-frame" role="img" aria-label="Drag to move the picture"><div class="af-crop-clip"><div class="af-crop-pic"><span class="af-crop-ring"></span></div></div></div></div>');
         const frame = wrap.firstElementChild;
-        // What the frame shows. A large photo holds the page still when it is first
-        // drawn, in the middle of the opening, so a smaller copy is shown and the
-        // crop is cut from the photo itself, which stays out of the frame: moved to
-        // another document, a picture loads again and draws nothing until then.
+        // What the frame shows: a canvas, which needs no unpacking as the box opens,
+        // and no larger than it has to be. The crop is cut from the photo itself,
+        // which stays out of the frame: moved to another document, a picture loads
+        // again and draws nothing until then.
         let shown = pic;
         const copy = async () => {
             const k = Math.min(1, CROP_SIDE / Math.min(w, h), (4 * CROP_SIDE) / Math.max(w, h));
-            if (k === 1)
-                return;
             const small = await createImageBitmap(file, { resizeWidth: Math.round(w * k), resizeHeight: Math.round(h * k), resizeQuality: 'high' });
             const cv = canvasOf(small.width, small.height);
             const g = cv.getContext('bitmaprenderer');
@@ -21410,7 +21539,7 @@ export function setup(ctx, overrides) {
             shown = cv;
         };
         pic.alt = '';
-        const fill = () => frame.prepend(shown);
+        const fill = () => frame.querySelector('.af-crop-pic').prepend(shown);
         wrap._afReady = copy().then(fill, fill);
         let zoom = 1;
         // The picture point at the frame's middle, 0 to 1.
@@ -21488,6 +21617,16 @@ export function setup(ctx, overrides) {
         row.appendChild(button('Cancel', () => done(null)));
         wrap.appendChild(row);
         wrap._afPaint = paint;
+        // The frame opens from a thin oval to the full circle, and closes the same
+        // way. The picture itself keeps its size and place.
+        const stretch = {
+            at: 1,
+            draw: (share) => {
+                stretch.at = share;
+                frame.style.height = share < 1 ? frame.offsetWidth * share + 'px' : '';
+            },
+        };
+        wrap._afStretch = stretch;
         return wrap;
     }
     function pictureRow(m, paintName) {

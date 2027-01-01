@@ -20,8 +20,7 @@ _2027-01-01_
 
 ### Fixed
 
-- **A chosen picture was squashed while its box opened and closed** on the Cast tab, for the main picture and for **Pictures for moods**. The circle started as a thin oval, and Zoom came before the picture. Now the picture keeps its shape while the box opens over it.
-- **A large photo could hold the box still for a moment while it opened.** Now the box shows a smaller copy, made before it opens. The picture saved is still cut from the photo itself.
+- **The crop box of a chosen picture stuttered as it opened and closed** on the Cast tab, for the main picture and for **Pictures for moods**. Zoom came before the picture, and a large photo or a busy page held the box still for a moment. Now the circle opens from a thin oval and closes back to one in one smooth move, and it keeps moving while the page is busy.
 - **Choosing another picture while the box was open made it close and open again.** Now the new picture fades in where the first one was.
 
 ---

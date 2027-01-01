@@ -17,6 +17,13 @@ are the defaults. An effect the owner asks for overrides them.
 - Fades and slides come first. Anything that appears or goes, such as a
   pop-up, a card, an editor, a notice or a description, fades in and out and
   slides a little. It never grows or zooms.
+- The crop box of a chosen picture is an effect the owner asked for: its
+  circle opens from a thin oval and closes back to one, and the picture in it
+  stands still. `cropSlide` moves it with transforms and opacity only, which
+  the browser draws apart from the page, so a busy phone does not hold it up.
+  Where a card's bottom edge would show the trick, it falls back to
+  `stepFold`, which opens the circle with the height (`_afStretch`). The
+  checks "picture motion" and "crop box while busy" guard it.
 - Toggles, such as a switch or a tick box, may zoom, bounce or use whatever
   effect the owner asks for.
 - Widgets, such as the floating button, are more complex, and these rules do

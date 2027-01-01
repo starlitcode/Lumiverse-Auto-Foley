@@ -7670,12 +7670,12 @@ if (section("picture motion")) {
       await page.waitForTimeout(300);
       await page.locator('.af-person[data-person="a"] .af-person-head').click();
       await page.waitForTimeout(600);
-      // Heights of the crop box frame by frame, from the press.
+      // Heights of the circle frame by frame, from the press.
       const frames = (sel) => page.evaluate(async (sel) => {
         const out = [];
         for (let k = 0; k < 30; k++) {
           await new Promise((r) => requestAnimationFrame(r));
-          const n = document.querySelector(sel);
+          const n = document.querySelector(sel + " .af-crop-ring");
           out.push(n && n.isConnected ? Math.round(n.getBoundingClientRect().height) : -1);
         }
         return out;
@@ -7689,8 +7689,9 @@ if (section("picture motion")) {
       await page.locator(crop + " .af-btn", { hasText: "Cancel" }).click();
       const closing = await frames(crop);
       check(closing.some((h) => h > 0 && h < top - 4) && closing[closing.length - 1] === -1, where + ": Cancel closes it over several frames, then it is gone (" + closing.slice(0, 16).join(",") + ")");
-      // The picture keeps its shape while its box moves, and a second one
-      // takes its place with the box as tall as it was.
+      // The circle opens from a thin oval and closes back to one in small
+      // steps, with the picture in it at one size. A second picture takes its
+      // place with the box as tall as it was.
       for (const at of ["castPicture", "mood"]) {
         const got = await page.evaluate(async (at) => {
           const card = document.querySelector('.af-person[data-person="a"]');
@@ -7704,35 +7705,62 @@ if (section("picture motion")) {
           const choose = at === "mood" ? part.querySelector("[data-af-moodchoose]") : Array.from(part.querySelectorAll("button")).find((b) => /Choose a picture/.test(b.textContent));
           const watch = async () => {
             const out = [];
-            for (let k = 0; k < 45; k++) {
+            for (let k = 0; k < 60; k++) {
               await tick();
               const box = part.querySelector("[data-af-crop]");
               if (!box) continue;
-              const f = box.querySelector(".af-crop-frame");
-              const i = box.querySelector("img");
-              out.push({ tall: box.offsetHeight, w: f.offsetWidth, h: f.offsetHeight, full: i.offsetWidth >= f.offsetWidth && i.offsetHeight >= f.offsetHeight });
+              const r = box.querySelector(".af-crop-ring").getBoundingClientRect();
+              const i = box.querySelector(".af-crop-frame canvas").getBoundingClientRect();
+              out.push({ tall: box.offsetHeight, w: r.width, h: r.height, pw: i.width, ph: i.height, py: i.top - part.getBoundingClientRect().top });
             }
             return out;
           };
           const press = (words) => Array.from(part.querySelectorAll("[data-af-crop] button")).find((b) => b.textContent === words).click();
+          // Whatever is next below the box, and where it is before and after.
+          const under = () => { let n = part; while (n && !n.nextElementSibling) n = n.parentElement; return n.nextElementSibling.getBoundingClientRect().top - part.getBoundingClientRect().top; };
+          const before = under();
           choose.click();
           const opening = await watch();
           await wait(200);
-          const first = part.querySelector("[data-af-crop] img").src;
+          const first = part.querySelector("[data-af-crop] canvas");
+          const marks = part.querySelectorAll("[data-af-crop]").length;
           choose.click();
           const again = await watch();
           const count = part.querySelectorAll("[data-af-crop]").length;
-          const second = part.querySelector("[data-af-crop] img").src;
+          const second = part.querySelector("[data-af-crop] canvas");
           await wait(300);
           press("Cancel");
           const closing = await watch();
-          return { opening, again, closing, count, swapped: first !== second };
+          await wait(200);
+          const after = under();
+          // Canceled partway through the opening, it goes back from there.
+          choose.click();
+          const partway = [];
+          for (let k = 0, hit = false; k < 90; k++) {
+            await tick();
+            const ring = part.querySelector("[data-af-crop] .af-crop-ring");
+            if (!ring) { if (hit) break; continue; }
+            const box = ring.closest("[data-af-crop]");
+            const share = ring.getBoundingClientRect().height / ring.getBoundingClientRect().width;
+            partway.push(share);
+            if (!hit && share > 0.3) { hit = true; Array.from(box.querySelectorAll("button")).find((b) => b.textContent === "Cancel").click(); }
+          }
+          await wait(400);
+          const left = part.querySelectorAll("[data-af-crop]").length;
+          return { opening, again, closing, count, marks, partway, left, before, after, settled: under(), swapped: first !== second };
         }, at);
-        const odd = (l) => l.filter((x) => x.w < 100 || Math.abs(x.w - x.h) > 1 || !x.full);
-        check(got.opening.length > 5 && !odd(got.opening).length, where + ", " + at + ": the picture is a full square in every frame as its box opens (" + JSON.stringify(odd(got.opening)[0] || "") + ")");
-        check(got.closing.length > 3 && !odd(got.closing).length, where + ", " + at + ": and as it closes (" + JSON.stringify(odd(got.closing)[0] || "") + ")");
+        const shares = (l) => l.map((x) => x.h / x.w);
+        const even = (l, way) => l.every((x, k) => !k || ((x - l[k - 1]) * way > -0.01 && Math.abs(x - l[k - 1]) < 0.34));
+        const still = (l) => l.every((x) => x.w > 100 && Math.abs(x.pw - l[0].pw) < 1 && Math.abs(x.ph - l[0].ph) < 1);
+        const say = (l) => shares(l).slice(0, 30).map((x) => x.toFixed(2)).join(",");
+        const o = shares(got.opening), c = shares(got.closing);
+        check(o.length > 8 && o[0] < 0.2 && o.filter((x) => x > 0.05 && x < 0.95).length >= 5 && even(o, 1) && Math.abs(o[o.length - 1] - 1) < 0.01 && still(got.opening), where + ", " + at + ": the circle opens from a thin oval in small steps, and the picture in it keeps its size (" + say(got.opening) + ")");
+        check(c.length > 5 && c[c.length - 1] < 0.2 && c.filter((x) => x > 0.05 && x < 0.95).length >= 4 && even(c, -1) && still(got.closing), where + ", " + at + ": and closes the same way (" + say(got.closing) + ")");
+        check(Math.abs(got.after - got.before) < 1 && Math.abs(got.settled - got.before) < 1 && got.left === 0, where + ", " + at + ": what is below ends where it was (" + [got.before, got.after, got.settled, got.left].join(", ") + ")");
+        const turn = Math.max(...got.partway);
+        check(turn > 0.3 && turn < 0.85 && got.partway[got.partway.length - 1] < 0.2, where + ", " + at + ": canceled while it opens, it goes back from there (" + got.partway.map((x) => x.toFixed(2)).join(",") + ")");
         const most = Math.max(...got.again.map((x) => x.tall));
-        check(got.swapped && got.count === 1 && got.again.every((x) => x.tall >= most - 1), where + ", " + at + ": a second picture takes the first one's place, and the box stays open (" + Math.min(...got.again.map((x) => x.tall)) + " of " + most + ")");
+        check(got.swapped && got.count === 1 && got.marks === 1 && got.again.every((x) => x.tall >= most - 1), where + ", " + at + ": a second picture takes the first one's place, and the box stays open (" + Math.min(...got.again.map((x) => x.tall)) + " of " + most + ")");
         await page.waitForTimeout(300);
       }
       // Take it out: the picture fades out, and the letter fades in.
@@ -7768,6 +7796,55 @@ if (section("picture motion")) {
   check(gone, "with Reduce motion, Cancel takes the crop box away at once");
   check(!errors.length, "reduce motion: no page errors. " + errors.slice(0, 2).join(" | "));
   await context.close();
+}
+
+if (section("crop box while busy")) {
+  console.log("The crop box keeps opening and closing while the page is held still");
+  const { createHash } = await import("node:crypto");
+  for (const what of ["Choose a picture", "Cancel"]) {
+    const { context, page, errors } = await open(THEMES[0], SIZES[0]);
+    await page.evaluate(() => (window.__stripes = true));
+    await toTab(page, "cast");
+    await page.waitForTimeout(250);
+    const head = page.locator('.af-person[data-person="a"]');
+    await head.locator(".af-person-head").click();
+    await page.waitForTimeout(500);
+    await head.evaluate((n) => { n.querySelector(".af-person-head").scrollIntoView({ block: "start" }); document.scrollingElement.scrollTop -= 70; });
+    await page.waitForTimeout(200);
+    const press = (w) => head.evaluate((n, w) => Array.from(n.querySelectorAll("button")).find((b) => b.textContent === w).click(), w);
+    if (what === "Cancel") {
+      await press("Choose a picture");
+      await page.waitForTimeout(900);
+    }
+    const cdp = await context.newCDPSession(page);
+    const shots = [];
+    cdp.on("Page.screencastFrame", (f) => {
+      shots.push([f.metadata.timestamp * 1000, createHash("md5").update(f.data).digest("hex")]);
+      cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+    });
+    await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+    // Held for 200 ms once the row below has moved a little.
+    await head.evaluate((n) => {
+      const row = n.querySelector("[data-af-videopic]");
+      const was = row.getBoundingClientRect().top;
+      window.__held = null;
+      const tick = () => {
+        if (Math.abs(row.getBoundingClientRect().top - was) <= 15) return requestAnimationFrame(tick);
+        const a = Date.now();
+        while (Date.now() - a < 200);
+        window.__held = [a, Date.now()];
+      };
+      requestAnimationFrame(tick);
+    });
+    await press(what);
+    await page.waitForTimeout(1300);
+    const held = await page.evaluate(() => window.__held);
+    await cdp.send("Page.stopScreencast");
+    const drawn = held ? new Set(shots.filter((x) => x[0] > held[0] + 20 && x[0] < held[1] - 5).map((x) => x[1])).size : 0;
+    check(drawn >= 3, what + ": new frames are drawn while the page is held for 200 ms (" + drawn + ")");
+    check(!errors.length, what + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
 }
 
 if (section("player at the press")) {
@@ -19384,7 +19461,7 @@ if (section("pictures")) {
     const m0 = await page.evaluate(MEASURE, size.touch);
     // The picture inside the frame is larger than the frame on purpose: the
     // frame clips it, so it is left out of this.
-    const spill = m0.overflow.filter((x) => !/^IMG /.test(x));
+    const spill = m0.overflow.filter((x) => !/^(IMG|CANVAS) /.test(x));
     check(!spill.length, size.name + ": the crop fits. " + spill.slice(0, 2).join("; "));
     const frameFits = await page.evaluate(() => { const r = document.querySelector(".af-crop-frame").getBoundingClientRect(); return r.left >= -0.5 && r.right <= document.documentElement.clientWidth + 0.5; });
     check(frameFits, size.name + ": the crop frame stays on screen");
@@ -19398,7 +19475,7 @@ if (section("pictures")) {
     await page.mouse.move(box.x + box.width / 2 + 200, box.y + box.height / 2, { steps: 6 });
     await page.mouse.up();
     await head.locator(".af-btn", { hasText: "Use this" }).click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(700);
     check((await head.locator("[data-af-crop]").count()) === 0, size.name + ": Use this closes the crop");
     check((await head.locator(".af-person-head .af-avatar img").count()) === 1, size.name + ": a chosen picture is shown");
     const color = await page.evaluate(async () => {
