@@ -94,7 +94,7 @@ Auto Foley keeps the list of voices until Lumiverse is opened again. Open the pe
 
 **What happens when I delete a voice someone in the cast uses?**
 
-Their card on the Cast tab shows a warning that names the voice, and a line they speak fails with a message that says the same. Pick another voice on their card. If a voice you deleted is still in the list, press **Refresh voices**. See [When a voice is deleted](cast.md#when-a-voice-is-deleted).
+Their card on the Cast tab shows a warning that names the voice, and a line they speak fails with a message that says the same. Pick another voice on their card. A voice known to be gone is not among the choices. If one you deleted still is, press **Refresh voices**. See [When a voice is deleted](cast.md#when-a-voice-is-deleted).
 
 **Does turning someone off in the floating player turn them off in every chat?**
 

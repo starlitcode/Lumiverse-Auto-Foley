@@ -61,13 +61,15 @@ What to do:
 
 **Refresh voices** also takes deleted voices out of the list on every open card that uses the same connection. A deleted voice nobody has goes with no warning.
 
+A voice known to be gone cannot be picked from **Voice** or **Voices for moods** on any card. Someone who still has it sees its name in the closed box, with the warning, and it is not among the choices when the box is opened. Once they have another voice, it is not shown at all. If the voice comes back, **Refresh voices** offers it again. Auto Foley does not give a voice known to be gone to someone who joins the cast.
+
 For example, Orsolya uses a cloned voice named Copper Bell. You delete Copper Bell on the voice service's website and open Lumiverse again. Her card says that the voice “Copper Bell” is not in this connection’s list of voices, and that it may have been deleted. You pick Low Tide, and the warning goes.
 
 What to know:
 
 - The list of voices is read once each time you open Lumiverse, when the Cast tab opens. A voice you delete after that is found when a line fails, or when you press **Refresh voices** or **Check my setup**.
 - The warning says "may have been deleted" because a voice can leave the list for another reason, such as a different key on the connection.
-- When Google does not answer, Lumiverse lists only Gemini's own voices. The warning on a custom Gemini voice says so.
+- When Google does not answer, Lumiverse lists only Gemini's own voices. The warning on a custom Gemini voice says so, and the voice can still be picked on the card of someone who has it.
 - Lumiverse lists up to 100 Fish Audio voices. A Fish Audio voice that is not in the list is looked up on Fish Audio, and the warning shows only when its page is gone. This needs the **CORS proxy** permission. It is not done with 100 voices in the list, or for a connection that goes through a proxy. There, a deleted voice is found when a line fails.
 - A voice you typed in by its ID has no warning on the card until a line fails, unless the list has shown its name before. A custom Gemini voice is the exception.
 

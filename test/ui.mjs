@@ -203,7 +203,7 @@ function answer(msg) {
     case 'clip_has': if (msg.sample && (window.__clips || {})[msg.sigs[0]]) window.__clips[msg.sigs[0]].sample = window.__clips[msg.sigs[0]].sample || msg.sample; return reply({ type: 'clip_has', found: (msg.sigs || []).filter((x) => (window.__clips || {})[x]) });
     case 'clip_put': window.__clips = Object.assign(window.__clips || {}, { [msg.sig]: { base64: msg.base64, mime: msg.mime, sample: msg.sample } }); return reply({ type: 'clip_kept', ok: true });
     case 'clip_drop': if (window.__dropFails) return; (window.__clipDrops = window.__clipDrops || []).push(msg.sig); delete (window.__clips || {})[msg.sig]; return reply({ type: 'clip_dropped', ok: true });
-    case 'samples_list': return reply({ type: 'samples_list', list: Object.entries(window.__clips || {}).filter(([, c]) => c.sample).map(([sig, c]) => Object.assign({ sig, at: 1767300000000, bytes: 64 }, c.sample)).reverse() });
+    case 'samples_list': { const r = { type: 'samples_list', list: Object.entries(window.__clips || {}).filter(([, c]) => c.sample).map(([sig, c]) => Object.assign({ sig, at: 1767300000000, bytes: 64 }, c.sample)).reverse() }; return window.__samplesMs ? void setTimeout(() => reply(r), window.__samplesMs) : reply(r); }
     // A long line in parts, put together as the backend does.
     case 'clip_part': {
       window.__partMsgs = (window.__partMsgs || 0) + 1;
@@ -4969,6 +4969,49 @@ if (section("saved samples")) {
   await context.close();
 }
 
+// The list is read from the account, which takes a moment, so a drop-down that
+// reads it on the press opens to one height and then jumps to another.
+if (section("saved samples open smoothly")) {
+  console.log("Saved samples opens, closes and changes height a little each frame");
+  const clips = () => {
+    window.__samplesMs = 120;
+    window.__clips = {};
+    for (let n = 0; n < 7; n++) window.__clips["smooth00" + n] = { base64: btoa("x"), mime: "audio/mpeg", sample: { id: "p" + (n % 3), who: ["Teasel", "Orrin", "Quill"][n % 3], text: "Line " + n + " about the weir.", voice: "Hollow Bell" } };
+  };
+  for (const size of [{ name: "phone", width: 390, height: 4000, touch: true }, { name: "laptop", width: 1280, height: 4000, touch: false }]) {
+    // Pressed once the list is there, and pressed before it is.
+    for (const early of [false, true]) {
+      const { context, page, errors } = await open(THEMES[0], size, 1, clips);
+      await toTab(page, "settings");
+      await page.waitForTimeout(700);
+      const where = size.name + (early ? ", pressed before the list is read" : "");
+      if (early) await page.evaluate(() => { window.__samplesMs = 400; });
+      if (early) { await toTab(page, "cast"); await page.waitForTimeout(300); await page.evaluate(() => { window.__clips.smooth009 = { base64: btoa("x"), mime: "audio/mpeg", sample: { id: "p4", who: "Maren", text: "A late one.", voice: "Grit" } }; }); await toTab(page, "settings"); }
+      const rec = () => page.evaluate(async () => {
+        const wrap = document.querySelector("[data-af-samplesfold]");
+        const ys = [wrap.getBoundingClientRect().height];
+        wrap.querySelector(".af-fold").click();
+        const t0 = performance.now();
+        while (performance.now() - t0 < 1300) {
+          await new Promise((r) => requestAnimationFrame(r));
+          ys.push(wrap.getBoundingClientRect().height);
+        }
+        return { ys, rows: wrap.querySelectorAll("[data-af-samplerow]").length };
+      });
+      for (const way of early ? ["opening"] : ["opening", "closing", "opening again"]) {
+        const { ys, rows } = await rec();
+        const steps = ys.slice(1).map((v, i) => v - ys[i]).filter((d) => Math.abs(d) > 0.5);
+        const travel = Math.abs(ys[ys.length - 1] - ys[0]);
+        const biggest = steps.length ? Math.max(...steps.map(Math.abs)) : 0;
+        check(rows === (early ? 8 : 7) && travel > 400 && steps.length >= 6 && biggest <= travel * 0.4, where + ": " + way + ", it moves a little each frame (" + rows + " rows, " + steps.map(Math.round).join(",") + ")");
+        if (!early) check(steps.every((d) => d > 0) || steps.every((d) => d < 0), where + ": " + way + ", it moves one way only");
+      }
+      check(!errors.length, where + ": no errors. " + errors.slice(0, 2).join("; "));
+      await context.close();
+    }
+  }
+}
+
 if (section("sample made again")) {
   console.log("Make it again asks for a new take of the same sample, and the old one stays until the new one is made");
   for (const size of SIZES) {
@@ -9303,8 +9346,18 @@ if (section("voices that are gone")) {
     await page.waitForTimeout(1200);
     const after = await lists();
     check(after[1] === "e1 picked e1", size.name + ": both are gone from the other open card (" + after[1] + ")");
-    check(after[0] === "e1,e9 picked e9", size.name + ": the picked one stays on its own card until another is picked (" + after[0] + ")");
+    check(after[0] === "e1,e9 picked e9", size.name + ": the picked one stays named on its own card until another is picked (" + after[0] + ")");
     check((await warned()) === "tm", size.name + ": only the person who has it is warned about (" + (await warned()) + ")");
+    const offered = (id) => page.evaluate((id) => { const s = document.querySelector('.af-person[data-person="' + id + '"] [data-af-row="castVoice"] select'); return Array.from(s.options).filter((o) => o.value && !o.disabled && getComputedStyle(o).display !== "none").map((o) => o.value).join() + " shows " + s.selectedOptions[0].textContent; }, id);
+    check((await offered("tm")) === "e1 shows Soft Reed (female)", size.name + ": but its own menu does not offer it (" + (await offered("tm")) + ")");
+    await page.locator('.af-person[data-person="tm"] [data-af-row="castVoice"] select').selectOption("e1");
+    await page.waitForTimeout(500);
+    check(/^e1 shows Grit/.test(await offered("tm")), size.name + ": and it is not offered after another is picked (" + (await offered("tm")) + ")");
+    // Back at the service, Refresh voices offers it again.
+    await page.evaluate(() => { window.__voiceList = window.__voiceList.concat([{ id: "e9", name: "Soft Reed", gender: "female" }]); });
+    await page.locator('.af-person[data-person="tm"] [data-af-voicesagain]').click();
+    await page.waitForTimeout(1200);
+    check(/^e1,e9 /.test(await offered("tm")) && /^e1,e9 /.test(await offered("br")), size.name + ": a voice that is back is offered again (" + (await offered("tm")) + ")");
     check(!errors.length, size.name + ": no console errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
@@ -9327,13 +9380,29 @@ if (section("voices that are gone")) {
     const got = await says(page);
     check(got.length === 1 && got[0] === "bad: ElevenLabs could not find the voice “Soft Reed”. It may have been deleted there. Pick another one.", size.name + ": the card says it in red (" + got.join(" | ") + ")");
     check((await page.evaluate(() => window.__voiceErrorAsks)) === 1, size.name + ": the line is asked for once");
+    const menu = () => page.evaluate(() => { const o = Array.from(document.querySelector('.af-person[data-person="tm"] [data-af-row="castVoice"] select').options).find((x) => x.value === "e9"); return !!o && !o.disabled; });
+    check(!(await menu()), size.name + ": the menu does not offer it, though the old list has it");
     // Restored at the service: the next line that speaks takes it away.
     await page.evaluate(() => { window.__voiceErrors = null; });
     await page.locator('.af-person[data-person="tm"] [data-af-hear]').click();
     await page.waitForTimeout(1200);
     const after = await says(page);
     check(!after.length, size.name + ": a line that speaks takes the warning away (" + after.join(" | ") + ")");
+    check(await menu(), size.name + ": and the menu offers the voice again");
     check(!errors.length, size.name + ": no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // Soft Reed fits Wren best, and the list read earlier still has it. Wren
+    // has the name of the message's first speaker, so the message gives a voice.
+    const { context, page } = await start(SIZES[0], ELEVEN, [{ id: "e9", name: "Soft Reed", gender: "female" }, { id: "e1", name: "Grit", gender: "male" }], named("e9", "Soft Reed"), `window.__voiceErrors = ${JSON.stringify({ e9: ANSWERS.eleven })}; window.__settings.cast.push(Object.assign({}, window.__settings.cast[window.__settings.cast.length - 1], { id: "wr", name: SCRIPT.lines.find((l) => l.kind === "speech").speaker, voices: {} }));`);
+    await sample(page);
+    await page.waitForTimeout(900);
+    await page.evaluate(() => { window.__synth = []; });
+    await pressMessage(page);
+    await page.waitForTimeout(2500);
+    const voice = await page.evaluate(() => { const b = (window.__synth || []).find((x) => /You are late/.test(x.text)); return b ? b.voice : "no line was sent"; });
+    check(voice === "e1", "a voice the service could not find is not given to someone new (" + voice + ")");
     await context.close();
   }
   {

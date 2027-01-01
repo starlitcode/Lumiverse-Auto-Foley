@@ -4430,6 +4430,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     const listed = new Set(got.voices.map((v: any) => String((v && v.id) || '')));
     const own = got.voices.some(ownGeminiVoice);
     const missing = new Map<string, Gone>();
+    // A new list that has the voice again outweighs an old answer.
+    if (fresh) for (const id of listed) goneVoices.delete(goneKey(conn.id, id));
     for (const m of (S.cast || []) as Member[])
       for (const p of picksOn(m, conn)) {
         const key = goneKey(conn.id, p.voice);
@@ -4471,7 +4473,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     worksAnyway.delete(key);
     let on = goneAsks.get(conn.id);
     if (!on || Date.now() - on.at > 60000) {
-      on = { at: Date.now(), asked: loadVoices(conn.id, conn.model, true).then((got) => got.checked).catch(() => {}) };
+      on = { at: Date.now(), asked: loadVoices(conn.id, conn.model, true).then((got) => got.checked).then(() => refillVoiceLists(conn.id)).catch(() => {}) };
       goneAsks.set(conn.id, on);
     }
     await Promise.race([on.asked, pause(12000, signal)]);
@@ -4499,8 +4501,31 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     return out;
   }
+  // A voice that is gone cannot be picked from any Voice menu. Someone who still
+  // has it sees its name in the closed box. 'maybe' stays, since Google may only
+  // have left it out.
+  const voiceMenus = new WeakMap<Element, string>();
+  function isGone(connId: string, voice: string): boolean {
+    const how = voice ? goneVoices.get(goneKey(connId, voice)) : undefined;
+    return how === 'said' || how === 'list';
+  }
+  function hideGone(s: HTMLSelectElement) {
+    const connId = voiceMenus.get(s);
+    if (!connId) return;
+    for (const o of Array.from(s.options)) {
+      const gone = isGone(connId, o.value);
+      if (o.hidden !== gone) o.hidden = o.disabled = gone;
+    }
+  }
+  function refillVoiceLists(connId: string) {
+    for (const s of Array.from(page.querySelectorAll('[data-af-row="castVoice"] select'))) {
+      const refill = voiceLists.get(s);
+      if (refill && s !== document.activeElement) refill(connId);
+    }
+  }
   const goneAreas = new WeakMap<Element, (list: Say[]) => void>();
   function paintGone() {
+    for (const s of Array.from(page.querySelectorAll('.af-person select'))) hideGone(s as HTMLSelectElement);
     for (const c of Array.from(page.querySelectorAll('.af-person'))) {
       const area = goneAreas.get(c);
       const m = ((S.cast || []) as Member[]).find((x) => x.id === c.getAttribute('data-person'));
@@ -4907,7 +4932,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (!conn || pickOf(m, conn).voice) return;
     const got = await loadVoices(conn.id, pickOf(m, conn).model || conn.model);
     await got.more;
-    if (!got.voices.length) return;
+    const there = got.voices.filter((v: any) => !isGone(conn.id, String(v.id)));
+    if (!there.length) return;
     const used = new Set((S.cast || []).map((c: Member) => pickOf(c, conn).voice).filter(Boolean));
     if (conn.voice) used.add(conn.voice);
     const give = (v: any) => {
@@ -4920,7 +4946,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const names = [m.name, m.display || ''].concat(m.aliases || []);
     let mine: any = null;
     let fit = 0;
-    for (const v of got.voices.filter(ownGeminiVoice)) {
+    for (const v of there.filter(ownGeminiVoice)) {
       const n = others.has(v.id) ? 0 : voiceNameFit(v.name, names);
       if (n > fit) {
         fit = n;
@@ -4934,7 +4960,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const about = describeWords(m.note);
     let best: any[] = [];
     let top = -Infinity;
-    for (const v of got.voices) {
+    for (const v of there) {
       if (ownGeminiVoice(v)) continue;
       const has = voiceGenderOf(v);
       let score = used.has(v.id) ? 0 : 4;
@@ -20902,10 +20928,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           again.disabled = false;
           if (!said.isConnected) return;
           if (!got.voices.length) return sayWrong(said, got.why || 'The connection gave no voices.', { area: voiceField });
-          for (const box of Array.from(page.querySelectorAll('[data-af-row="castVoice"] select'))) {
-            const refill = voiceLists.get(box);
-            if (refill) refill(cn.id);
-          }
+          refillVoiceLists(cn.id);
           sayLine(said, 'The list has ' + inUnits(got.voices.length, 'voice') + ' now.', false, { area: voiceField });
         });
         again.setAttribute('data-af-voicesagain', '');
@@ -20951,10 +20974,12 @@ export function setup(ctx: Ctx, overrides?: any) {
         );
         if (now.voice && !opts.some((o) => o.id === now.voice)) opts.push({ id: now.voice, label: kept });
         vs.innerHTML = optionsHtml(opts, now.voice);
+        hideGone(vs);
         vh.textContent = got.why;
         vh.hidden = !got.why;
       };
       if (cn) {
+        voiceMenus.set(vs, cn.id);
         const vModel = pickOf(m, cn).model || cn.model;
         voiceLists.set(vs, (connId) => {
           const kept = voiceCache[voiceKey(cn.id, vModel)];
@@ -21148,6 +21173,8 @@ export function setup(ctx: Ctx, overrides?: any) {
               inner.appendChild(row);
               const s3 = row.querySelector('select') as HTMLSelectElement;
               rows.push({ id: md.id, s: s3 });
+              voiceMenus.set(s3, cn.id);
+              hideGone(s3);
               // A match on name or ID picks the voice; anything else is sent as
               // typed.
               const typed = text('Or type a voice name or ID', '', () => {}, '', 'For a voice the list does not show, such as one you made or cloned. It replaces the voice picked above for this mood.');
@@ -21164,6 +21191,7 @@ export function setup(ctx: Ctx, overrides?: any) {
                   setMood(md.id, hit ? { voice: String(hit.id), voiceName: String(hit.name || hit.id) } : { voice: t, voiceName: t });
                   box.value = '';
                   s3.innerHTML = optionsHtml(optsFor(md.id), (byMood()[md.id] || { voice: '' }).voice);
+                  hideGone(s3);
                   paintHead();
                 });
               }
@@ -21175,7 +21203,11 @@ export function setup(ctx: Ctx, overrides?: any) {
           }
           // Open moods refill when the voice list arrives, keeping their pick.
           const refill = () => {
-            for (const r of rows) if (r.s.isConnected) r.s.innerHTML = optionsHtml(optsFor(r.id), (byMood()[r.id] || { voice: '' }).voice);
+            for (const r of rows) {
+              if (!r.s.isConnected) continue;
+              r.s.innerHTML = optionsHtml(optsFor(r.id), (byMood()[r.id] || { voice: '' }).voice);
+              hideGone(r.s);
+            }
           };
           refills.push(refill);
           if (!voiceCache[voiceKey(cn.id, moodModel)]) loadVoices(cn.id, moodModel).then(refill);
@@ -34904,11 +34936,19 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Reads Kept now again after something was deleted elsewhere in the panel.
   let keptAgain = () => {};
 
+  // The saved samples, read when the Settings tab is drawn, so the list is ready
+  // before it is opened. Null until read.
+  let samplesKnown: any[] | null = null;
+  let samplesFailed = false;
+  let sampleDay: Intl.DateTimeFormat | null = null;
+  const samplesMark = () => (samplesKnown ? samplesKnown.map((e) => [e.sig, e.id, e.who, e.text, e.voice].join('|')).join('\n') : samplesFailed ? 'failed' : 'reading');
   // One saved sample: its line, the voice it was made with, and Play, Stop and
   // Delete.
-  function sampleRow(e: any, gone: () => void): HTMLElement {
+  function sampleRow(e: any, gone: (row: HTMLElement) => void): HTMLElement {
     const row = el('<div class="af-col af-quick" data-af-samplerow="' + esc(String(e.sig)) + '"></div>');
-    const when = e.at ? new Date(e.at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+    // Made once, since each new one is slow on a phone.
+    if (!sampleDay) sampleDay = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    const when = e.at ? sampleDay.format(new Date(e.at)) : '';
     const text = el('<p class="af-sampletext"></p>');
     text.textContent = '“' + String(e.text || '') + '”';
     const about = plainNote('');
@@ -34961,10 +35001,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       sampleClips.delete(e.id);
       sampleSaved.delete(e.id);
       log('A saved sample was deleted.', '', 'setting');
+      gone(row);
       keptAgain();
-      await leave(row);
-      row.remove();
-      gone();
     }, 'af-danger');
     const btns = el('<div class="af-row"></div>');
     btns.appendChild(playB);
@@ -34977,36 +35015,43 @@ export function setup(ctx: Ctx, overrides?: any) {
     paint();
     return row;
   }
-  // The saved samples under the name of the person each was made for.
-  async function fillSamples(box: HTMLElement) {
-    let list: any[];
-    try {
-      const r = await rpc({ type: 'samples_list' }, 15000);
-      if (!r || !Array.isArray(r.list)) throw new Error('no');
-      list = r.list;
-    } catch (_) {
-      box.replaceChildren(notice('bad', 'Your saved samples could not be read: the backend did not answer. Close this and open it again.'));
-      return;
-    }
-    const empty = () => plainNote('No samples are saved. One kept by an older version shows here once you open its person on the Cast tab.');
+  // The saved samples under the name of the person each was made for. A change
+  // while the list is open moves it to its new height.
+  function fillSamples(box: HTMLElement) {
+    const mark = samplesMark();
+    if (box.dataset.mark === mark) return;
+    const sub = box.isConnected ? (box.closest('.af-sub') as HTMLElement | null) : null;
+    const open = !!sub && !sub.hidden;
+    if (open && !calm()) sub!.style.height = sub!.offsetHeight + 'px';
+    box.dataset.mark = mark;
+    box.replaceChildren(...sampleGroups(box));
+    if (open) reveal(sub!, true);
+  }
+  function sampleGroups(box: HTMLElement): HTMLElement[] {
+    if (!samplesKnown) return [samplesFailed ? notice('bad', 'Your saved samples could not be read: the backend did not answer. Close this and open it again.') : plainNote('Reading your saved samples.')];
+    if (!samplesKnown.length) return [plainNote('No samples are saved. One kept by an older version shows here once you open its person on the Cast tab.')];
     const groups = new Map<string, HTMLElement>();
-    for (const e of list) {
+    for (const e of samplesKnown) {
       const key = String(e.id || e.who || '');
-      let g = groups.get(key);
-      if (!g) {
+      let group = groups.get(key);
+      if (!group) {
         const m = (S.cast || []).find((x) => x.id === e.id);
-        g = el('<div class="af-col" data-af-samplesof><h4 class="af-quickh"></h4></div>');
-        (g.firstElementChild as HTMLElement).textContent = m ? shownName(m) : String(e.who || 'No name');
-        groups.set(key, g);
+        group = el('<div class="af-col" data-af-samplesof><h4 class="af-quickh"></h4></div>');
+        (group.firstElementChild as HTMLElement).textContent = m ? shownName(m) : String(e.who || 'No name');
+        groups.set(key, group);
       }
-      const group = g;
-      group.appendChild(sampleRow(e, () => {
-        if (!group.querySelector('[data-af-samplerow]')) group.remove();
-        if (!box.querySelector('[data-af-samplerow]')) box.replaceChildren(empty());
+      const of = group;
+      of.appendChild(sampleRow(e, async (row) => {
+        samplesKnown = (samplesKnown || []).filter((x) => x.sig !== e.sig);
+        if (!samplesKnown.length) return fillSamples(box);
+        box.dataset.mark = samplesMark();
+        row.setAttribute('data-af-samplegone', '');
+        const last = !of.querySelector('[data-af-samplerow]:not([data-af-samplegone])');
+        await leave(last ? of : row);
+        (last ? of : row).remove();
       }));
     }
-    if (groups.size) box.replaceChildren(...groups.values());
-    else box.replaceChildren(empty());
+    return Array.from(groups.values());
   }
 
   function keptAudioBox(): HTMLElement {
@@ -35046,7 +35091,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         savedForget('all');
         keptState = r;
         showKept(r);
-        drawSamples();
+        readSamples();
         // Reread what is left, so the button stays usable.
         if (r && r.error) paintKept();
       } catch (_) {
@@ -35057,14 +35102,25 @@ export function setup(ctx: Ctx, overrides?: any) {
     row.appendChild(said);
     row.appendChild(clear);
     box.appendChild(row);
-    let drawSamples = () => {};
+    let samplesBox: HTMLElement | null = null;
+    const drawSamples = () => {
+      if (samplesBox) fillSamples(samplesBox);
+    };
+    const readSamples = () => {
+      rpc({ type: 'samples_list' }, 15000).then((r: any) => {
+        samplesKnown = r && Array.isArray(r.list) ? r.list : samplesKnown;
+        samplesFailed = !samplesKnown;
+      }, () => {
+        samplesFailed = !samplesKnown;
+      }).then(drawSamples);
+    };
     const samples = fold('Saved samples', (body) => {
       body.appendChild(hint('Each line kept from Hear a sample on the Cast tab. Delete removes that one only.'));
-      const list = el('<div class="af-col" data-af-samples></div>');
-      body.appendChild(list);
-      drawSamples = () => void fillSamples(list);
+      samplesBox = el('<div class="af-col" data-af-samples></div>');
+      body.appendChild(samplesBox);
+      drawSamples();
     }, (open) => {
-      if (open) drawSamples();
+      if (open && samplesFailed) readSamples();
     });
     samples.setAttribute('data-af-samplesfold', '');
     box.appendChild(samples);
@@ -35082,6 +35138,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         keptState = r;
         if (said.isConnected) showKept(r);
       }, () => {});
+      readSamples();
     };
     keptAgain = () => {
       if (said.isConnected) paintKept();
