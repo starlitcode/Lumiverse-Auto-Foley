@@ -19,6 +19,8 @@ _2027-01-02_
 
 - **A removed person who speaks again comes back with their voice, settings and pictures.** Before, they were added as someone new with no voice picked. The Log says who came back.
 - **Find someone** on the Cast tab also finds removed people.
+- **Use the built-in text**, under **Test their voice** on a person's card, asks first. Before, one press took out the sample line you wrote.
+- **Two groups on the Cast tab can no longer have the same name.** **Save** says so and keeps what you typed. Groups that already share a name stay as they are.
 - **Questions come in a pop-up of Auto Foley's own**, in place of Lumiverse's. It follows your theme, and a fast double tap does not answer it. **Cancel**, Escape and a tap outside change nothing.
 
 ---

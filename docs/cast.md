@@ -311,7 +311,7 @@ Odile Varga is a made-up character. In Lumiverse she has these expressions: `neu
 - **Make it again** asks the voice service for a new take of the same line. See [The same line said another way](#the-same-line-said-another-way).
 - **Stop** calls off a sample still being made, or stops one playing.
 - **Download** saves the sample last heard as a file, such as for a bug report. After a reload, it saves their sample from saved audio. It asks the voice service nothing.
-- **Use the built-in text** empties the box, so the gray line is used again.
+- **Use the built-in text** asks first, then empties the box, so the gray line is used again.
 - A line under the heading says what it sends on their engine.
 - The line under the buttons says what was sent, word for word, and how many characters. It names each instruction sent with the line, and says it is not read aloud.
 
@@ -423,6 +423,7 @@ Groups sort the cast on the Cast tab, such as one group for each story. They cha
 5. Tap a group's name to open or close it.
 
 - **Edit** opens the same editor to change the name or who is in it.
+- Two groups cannot have the same name, and capitals do not make a name different. **Save** says so and keeps what you typed. Groups that shared a name before this keep it until you rename one.
 - You can also open a person and pick their group under **Group**.
 - Nothing in the editor is selected when it opens, so a phone keeps its keyboard down until you tap the name box.
 - **Delete** asks first. The people in it stay in the cast, outside any group.

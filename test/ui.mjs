@@ -4877,6 +4877,11 @@ if (section("sample after a reload")) {
       await box.evaluate((t) => t.blur());
       await page.waitForTimeout(1000);
       check(await down.isDisabled(), where + ": with a new sample line, Download is gray until it is heard");
+      await page.evaluate(() => { window.__asked = 0; window.__confirmNo = true; });
+      await page.locator(".af-person [data-af-samplebuiltin]").first().click();
+      await page.waitForTimeout(500);
+      check((await page.evaluate(() => window.__asked + window.__askedVariant)) === "1danger" && (await box.inputValue()) === "Mind the third step, it creaks.", where + ": Use the built-in text asks first, and no keeps the line you wrote");
+      await page.evaluate(() => { window.__confirmNo = false; });
       await page.locator(".af-person [data-af-samplebuiltin]").first().click();
       await page.waitForTimeout(1000);
       check(!(await down.isDisabled()), where + ": back on the built-in line, the kept sample can be downloaded again");
@@ -5717,6 +5722,50 @@ if (section("groups")) {
       check(!r.error && r.out.length <= 1 && r.inn.length > 0 && r.inn[0].o > 0.99 && Math.abs(r.inn[0].h - r.end) <= 1, "Reduce motion: " + step.text + " swaps at once (" + (r.error || "out " + r.out.length + " frames, first opacity " + (r.inn[0] ? r.inn[0].o : "none")) + ")");
     }
     check(!errors.length, "Reduce motion: no console errors. " + errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+}
+
+if (section("group names")) {
+  console.log("Two groups cannot be given the same name, and ones that already share it can still be edited");
+  for (const size of SIZES) {
+    const many = Array.from({ length: 30 }, (_, i) => `window.__settings.cast.push(Object.assign({}, window.__settings.cast[1], { id: "x${i}", name: "Person ${i}", aliases: [], group: "" }));`).join("");
+    const { context, page, errors } = await open(THEMES[0], size, 1, many + `document.getElementById("drawer").style.cssText += ";height:100vh;overflow-y:auto"; window.__settings.groups = [{ id: "g1", name: "Quay  Side", open: false }, { id: "g2", name: "Mill", open: false }, { id: "g3", name: "mill", open: false }];`);
+    await toTab(page, "cast");
+    await page.waitForTimeout(250);
+    const ed = page.locator("[data-af-group-edit]");
+    const names = () => page.evaluate(() => window.__settings.groups.map((g) => g.name).join("|"));
+    const save = async () => { await ed.locator(".af-btn", { hasText: "Save" }).click(); await page.waitForTimeout(1100); };
+    const edit = async (id) => { await page.locator('.af-group[data-group="' + id + '"] .af-group-head .af-btn', { hasText: "Edit" }).click(); await page.waitForTimeout(500); };
+    const SAID = "There is already a group called that. Pick another name.";
+    await page.locator(".af-btn", { hasText: "New group" }).click();
+    await page.waitForTimeout(400);
+    for (const typed of ["Mill", " quay side "]) {
+      await ed.locator('input[type="text"]').fill(typed);
+      await save();
+      const seen = await page.evaluate(() => {
+        const line = document.querySelector("[data-af-group-edit] [data-af-already]");
+        const r = line && line.getBoundingClientRect();
+        return { said: line && !line.hidden ? line.textContent : "", inView: !!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight, box: document.querySelector('[data-af-group-edit] input[type="text"]').value };
+      });
+      check(seen.said === SAID && seen.inView && seen.box === typed && (await names()) === "Quay  Side|Mill|mill", size.name + ": a new group called '" + typed + "' is not saved, and it says why in view, with what was typed kept (" + JSON.stringify(seen) + ")");
+    }
+    await ed.locator('input[type="text"]').fill("Ferry");
+    await save();
+    check((await names()).endsWith("|Ferry") && (await ed.count()) === 0, size.name + ": another name saves");
+    // g2 and g3 share a name from before.
+    await edit("g3");
+    await ed.locator('input[role="switch"]').nth(1).click();
+    await save();
+    check((await ed.count()) === 0 && (await page.evaluate(() => window.__settings.cast.some((m) => m.group === "g3"))), size.name + ": a group that already shares its name can still be edited");
+    await edit("g3");
+    await ed.locator('input[type="text"]').fill("FERRY");
+    await save();
+    check((await ed.count()) === 1 && (await names()) === "Quay  Side|Mill|mill|Ferry", size.name + ": renaming one to a taken name is not saved");
+    await ed.locator('input[type="text"]').fill("MILL");
+    await save();
+    check((await names()) === "Quay  Side|Mill|MILL|Ferry", size.name + ": changing only its capitals is saved (" + (await names()) + ")");
+    check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join("; "));
     await context.close();
   }
 }

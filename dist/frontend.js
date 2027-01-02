@@ -20854,6 +20854,11 @@ export function setup(ctx, overrides) {
     const KIND_LABEL = { narrator: 'Narrator', character: 'Character', persona: 'Persona', npc: 'NPC' };
     const ADDED_LABEL = { ai: 'Added by AI', found: 'Found in the text' };
     const groups = () => (Array.isArray(S.groups) ? S.groups : []);
+    // Capitals and extra spaces do not make a name different.
+    const sameName = (a, b) => {
+        const plain = (x) => x.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+        return plain(a) === plain(b);
+    };
     // The open group editor: id or 'new', unsaved until Save.
     let groupDraft = null;
     // Nothing is focused on open, so a phone does not raise its keyboard.
@@ -20886,11 +20891,27 @@ export function setup(ctx, overrides) {
         if (!S.cast.length)
             list.appendChild(plainNote('Nobody is in the cast yet.'));
         c.appendChild(list);
+        // By Save, since a long cast puts the name box off the screen.
+        c.appendChild(el('<p class="af-note" role="status" data-af-already hidden></p>'));
         const row = el('<div class="af-row"></div>');
+        const notYet = (why) => {
+            alreadyLine(c, why, false);
+            // The line opens above Save, which can push it past the bottom edge.
+            const t = setTimeout(() => {
+                timers.delete(t);
+                if (row.isConnected)
+                    row.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+            }, 340);
+            timers.add(t);
+        };
         row.appendChild(button('Save', async () => {
             const nm = d.name.trim().slice(0, 60);
             if (!nm)
-                return alreadyLine(name, 'Type a name for the group first.', false);
+                return notYet('Type a name for the group first.');
+            // A name it already has stays, so a group from before can still be edited.
+            const was = groups().find((g) => g.id === d.id);
+            if (!(was && sameName(was.name, nm)) && groups().some((g) => g.id !== d.id && sameName(g.name, nm)))
+                return notYet('There is already a group called that. Pick another name.');
             if (isNew)
                 await leave(c);
             let id = d.id;
@@ -23331,7 +23352,9 @@ export function setup(ctx, overrides) {
             }
         }, '', ICON_DOWNLOAD);
         downB.setAttribute('data-af-downsample', '');
-        const builtB = button('Use the built-in text', () => {
+        const builtB = button('Use the built-in text', async () => {
+            if (!(await askSure('Use the built-in text', 'The sample line you wrote for ' + shownName(m) + ' is replaced by the built-in one. There is no undo.', 'Use the built-in text', true)))
+                return;
             const ta = sampleBox.querySelector('textarea');
             if (ta && ta.value) {
                 ta.value = '';
