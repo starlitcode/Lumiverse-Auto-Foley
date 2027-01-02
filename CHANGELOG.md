@@ -8,7 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ## 1.44.0
 
-_2027-01-01_
+_2027-01-02_
 
 ### Added
 
@@ -19,6 +19,7 @@ _2027-01-01_
 
 - **A removed person who speaks again comes back with their voice, settings and pictures.** Before, they were added as someone new with no voice picked. The Log says who came back.
 - **Find someone** on the Cast tab also finds removed people.
+- **Questions come in a pop-up of Auto Foley's own**, in place of Lumiverse's. It follows your theme, and a fast double tap does not answer it. **Cancel**, Escape and a tap outside change nothing.
 
 ---
 

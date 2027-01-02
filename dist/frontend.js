@@ -2506,7 +2506,7 @@ textarea.af-tall { min-height: 260px; }
 .af-crop-ring { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 60px rgba(0,0,0,.5); border: 2px solid rgba(255,255,255,.85); pointer-events: none; transform-origin: 50% 0; }
 .af-notice-body { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
 .af-warn .af-sign { color: var(--af-sound); }
-.af-bad .af-sign { color: var(--af-bad); }
+.af-bad .af-sign { color: var(--af-bad); color: color-mix(in srgb, var(--af-bad) 75%, var(--af-text)); }
 .af-good .af-sign { color: var(--af-good); }
 
 /* Sliders. Lumiverse styles range inputs on every page, so these carry the
@@ -2685,9 +2685,12 @@ html[data-af-still] .af-making-room { transition: none; }
 .af-over { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; background: var(--lumiverse-modal-backdrop, rgba(0,0,0,.6)); animation: af-dim-in 200ms ease-out backwards; }
 .af-bigbox { display: flex; flex-direction: column; gap: 10px; width: min(760px, 96vw); height: min(82vh, 700px); max-width: none; margin: 0; padding: 14px; border-radius: var(--lumiverse-radius-lg, 12px); border: 1px solid var(--lumiverse-border, rgba(147,112,219,.12)); background-color: var(--lumiverse-card-bg-solid, rgb(24,20,34)); background-image: linear-gradient(var(--lumiverse-bg-elevated, rgba(35,30,48,.9)), var(--lumiverse-bg-elevated, rgba(35,30,48,.9))); box-shadow: var(--lumiverse-shadow-xl, 0 20px 60px rgba(0,0,0,.5)); animation: af-card-in 220ms cubic-bezier(.2,.8,.28,1) both; }
 textarea.af-bigta { flex: 1; min-height: 0; resize: none; }
-.af-bigbox.af-askbox { width: min(420px, 96vw); height: auto; max-height: calc(100vh - 32px); overflow-y: auto; border-color: var(--af-bad); border-left-width: 3px; }
-.af-askbox .af-asktitle { font-size: 14px; font-weight: 600; color: var(--af-bad); color: color-mix(in srgb, var(--af-bad) 75%, var(--af-text)); }
-.af-askbox .af-askwords { font-size: 13px; line-height: 1.5; color: var(--af-text); }
+.af-bigbox.af-askbox { --af-ask: var(--af-accent); width: min(420px, 96vw); height: auto; max-height: calc(100vh - 32px); overflow-y: auto; border-color: var(--af-ask); border-left-width: 3px; }
+.af-askbox[data-af-ask="danger"] { --af-ask: var(--af-bad); }
+.af-askbox[data-af-ask="warning"] { --af-ask: var(--lumiverse-warning, #f59e0b); }
+.af-askbox .af-asktitle { font-size: 14px; font-weight: 600; color: var(--af-text); overflow-wrap: anywhere; }
+.af-askbox:not([data-af-ask="info"]) .af-asktitle { color: color-mix(in srgb, var(--af-ask) 75%, var(--af-text)); }
+.af-askbox .af-askwords { font-size: 13px; line-height: 1.5; color: var(--af-text); overflow-wrap: anywhere; }
 /* The dim fades its color, not its opacity, and the box in it fades on its
    own. While a box's opacity moves, Chrome draws it as a layer of its own,
    and a blur in it, such as the box's with Liquid glass or the dim's under
@@ -17184,6 +17187,18 @@ export function setup(ctx, overrides) {
         // Only Cancel discards, so a stray tap never loses an edit.
         const shut = showOver(over, keep);
     }
+    function dropOver(over) {
+        if (calm()) {
+            over.remove();
+            return;
+        }
+        over.classList.add('af-leaving');
+        const t = setTimeout(() => {
+            timers.delete(t);
+            over.remove();
+        }, 180);
+        timers.add(t);
+    }
     // Shows a box over the page and returns its closer. Escape and a tap outside
     // call away. One at a time.
     function showOver(over, away) {
@@ -17195,16 +17210,7 @@ export function setup(ctx, overrides) {
             document.removeEventListener('keydown', onKey, true);
             if (closeBig === shut)
                 closeBig = null;
-            if (calm()) {
-                over.remove();
-                return;
-            }
-            over.classList.add('af-leaving');
-            const t = setTimeout(() => {
-                timers.delete(t);
-                over.remove();
-            }, 180);
-            timers.add(t);
+            dropOver(over);
         }
         over.addEventListener('click', (e) => {
             if (e && e.target === over)
@@ -23351,15 +23357,7 @@ export function setup(ctx, overrides) {
             dup.setAttribute('data-af-persondup', '');
             actions.appendChild(dup);
             actions.appendChild(button('Remove', async () => {
-                let ok = true;
-                try {
-                    const r = await ctx.ui.showConfirm({ title: 'Remove ' + m.name, message: REMOVE_SAYS, variant: 'danger', confirmLabel: 'Remove' });
-                    ok = !!(r && r.confirmed);
-                }
-                catch (_) {
-                    ok = confirm('Remove ' + m.name + ' from the cast?');
-                }
-                if (!ok)
+                if (!(await askSure('Remove ' + m.name, REMOVE_SAYS, 'Remove', true)))
                     return;
                 await leave(inner.closest('[data-person]'));
                 removeFromCast([m]);
@@ -37051,7 +37049,6 @@ export function setup(ctx, overrides) {
     let resetSaid = '';
     // So its line is not shown as done.
     let resetNothing = false;
-    let resetArmed = false;
     function partsPicker(key, parts) {
         const wrap = el('<div class="af-col" style="gap:8px"></div>');
         for (const p of parts) {
@@ -37211,15 +37208,11 @@ export function setup(ctx, overrides) {
         c.appendChild(rrow);
         if (resetSaid) {
             const st = el('<p class="af-status"></p>');
-            st.dataset.kind = resetArmed ? 'bad' : resetNothing ? '' : 'good';
+            st.dataset.kind = resetNothing ? '' : 'good';
             st.setAttribute('role', 'status');
             c.appendChild(st);
-            // The confirm has its own timer; results show briefly, and anything else
-            // clears at the next press or edit.
-            if (resetArmed)
-                st.textContent = resetSaid;
-            else
-                sayLine(st, resetSaid, resetNothing || /^Put back: [^]*\.$/.test(resetSaid) && resetSaid.indexOf(' Already at') < 0, { area: c, since: resetAt, forget: () => (resetSaid = '') });
+            // Results show briefly, and anything else clears at the next press or edit.
+            sayLine(st, resetSaid, resetNothing || /^Put back: [^]*\.$/.test(resetSaid) && resetSaid.indexOf(' Already at') < 0, { area: c, since: resetAt, forget: () => (resetSaid = '') });
         }
         c.appendChild(fold('What to put back', (b) => {
             b.appendChild(hint('Only what is switched on here is reset. Everything else is left exactly as it is, so you can put your settings back to their defaults and keep your cast and their voices.'));
@@ -38532,51 +38525,79 @@ export function setup(ctx, overrides) {
             setTimeout(done, 3000);
         };
     }
-    async function askSure(title, message, confirmLabel, variant, cancelLabel) {
-        const kind = variant === true ? 'danger' : variant === 'warning' || variant === 'danger' ? variant : 'info';
-        try {
-            if (ctx.ui && typeof ctx.ui.showConfirm === 'function') {
-                const r = await ctx.ui.showConfirm(Object.assign({ title, message, variant: kind, confirmLabel }, cancelLabel ? { cancelLabel } : {}));
-                return !!(r && r.confirmed);
-            }
-        }
-        catch (_) { }
-        try {
-            return confirm(title + '\n\n' + message);
-        }
-        catch (_) {
-            return false;
-        }
-    }
-    // Asked second, and only with every part picked. Not Lumiverse's own dialog,
-    // which takes Escape, its X and a tap outside as its left button, where
-    // Delete everything stands.
-    const REALLY_SAYS = 'Everything goes: your settings, cast, sounds, saved audio and keys. Without a file you exported, I cannot bring any of it back, and neither can the person who made Auto Foley, since they cannot see your data. Not even if you ask nicely. I can do rain, a fistfight and every voice in your cast. I cannot do undo.';
-    function askReally() {
+    let closeAsk = null;
+    disposers.push(() => {
+        if (closeAsk)
+            closeAsk();
+    });
+    function askBox(q) {
         return new Promise((resolve) => {
-            if (closeBig)
-                closeBig();
+            if (closeAsk)
+                closeAsk();
+            const from = document.activeElement;
             const over = el('<div class="af-over"></div>');
-            const box = el('<div class="af-bigbox af-askbox af" role="alertdialog" aria-modal="true" aria-label="Okay, but really?" data-af-glass data-af-really><div class="af-asktitle">Okay, but really?</div><div class="af-askwords"></div></div>');
-            box.querySelector('.af-askwords').textContent = REALLY_SAYS;
+            const box = el('<div class="af-bigbox af-askbox af" role="alertdialog" aria-modal="true" data-af-glass><div class="af-asktitle"></div><div class="af-askwords"></div></div>');
+            box.setAttribute('aria-label', q.title);
+            box.setAttribute('data-af-ask', q.kind);
+            if (q.keep)
+                box.setAttribute('data-af-really', '');
+            box.querySelector('.af-asktitle').textContent = q.title;
+            const words = box.querySelector('.af-askwords');
+            words.textContent = q.message;
+            words.id = rid('ask');
+            box.setAttribute('aria-describedby', words.id);
             const opened = Date.now();
-            const answer = (yes) => {
-                // A double tap on the first question must not answer this one too.
-                if (yes && Date.now() - opened < 300)
+            const answer = (said) => {
+                // The second tap of a double tap must not answer it.
+                if (said && Date.now() - opened < 300)
                     return;
+                window.removeEventListener('keydown', onKey, true);
+                closeAsk = null;
                 shut();
-                resolve(yes);
+                // On a touch screen, focus in a text box would open the keyboard.
+                const types = !!from && /^(TEXTAREA|INPUT)$/.test(from.tagName) && matchMedia('(pointer: coarse)').matches;
+                if (from && from !== document.body && from.isConnected && !types)
+                    from.focus({ preventScroll: true });
+                resolve(said);
             };
-            const keep = button('Keep my stuff', () => answer(false), 'af-primary');
+            const yes = button(q.yes, () => answer(true), q.kind === 'danger' ? 'af-danger' : 'af-primary');
+            const no = button(q.no || 'Cancel', () => answer(false), q.keep ? 'af-primary' : '');
+            const pair = q.keep ? [yes, no] : [no, yes];
+            // On the window, so Lumiverse's pop-up behind it gets no key.
+            const onKey = (e) => {
+                e.stopImmediatePropagation();
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    answer(false);
+                }
+                else if (e.key === 'Tab') {
+                    e.preventDefault();
+                    pair[document.activeElement === pair[0] ? 1 : 0].focus();
+                }
+                else if (e.repeat || !box.contains(document.activeElement)) {
+                    e.preventDefault();
+                }
+            };
             const row = el('<div class="af-row" style="justify-content:flex-end"></div>');
-            row.appendChild(button('Delete everything', () => answer(true), 'af-danger'));
-            row.appendChild(keep);
+            pair.forEach((b) => row.appendChild(b));
             box.appendChild(row);
             over.appendChild(box);
-            const shut = showOver(over, () => answer(false));
-            keep.focus({ preventScroll: true });
+            over.addEventListener('click', (e) => {
+                if (e && e.target === over)
+                    answer(false);
+            });
+            window.addEventListener('keydown', onKey, true);
+            (document.body || document.documentElement).appendChild(over);
+            closeAsk = () => answer(false);
+            const shut = () => dropOver(over);
+            (q.kind === 'info' ? yes : no).focus({ preventScroll: true });
         });
     }
+    function askSure(title, message, confirmLabel, variant, cancelLabel) {
+        return askBox({ title, message, yes: confirmLabel, no: cancelLabel, kind: variant === true ? 'danger' : variant || 'info' });
+    }
+    const REALLY_SAYS = 'Everything goes: your settings, cast, sounds, saved audio and keys. Without a file you exported, I cannot bring any of it back, and neither can the person who made Auto Foley, since they cannot see your data. You gave everyone in your cast a voice. Even the guard with one line.';
+    const askReally = () => askBox({ title: 'Okay, but really?', message: REALLY_SAYS, yes: 'Delete everything', no: 'Keep my stuff', kind: 'danger', keep: true });
     async function resetAll() {
         let chosen = S.resetParts || [];
         if (!chosen.length)
@@ -38595,7 +38616,6 @@ export function setup(ctx, overrides) {
         const sameNote = already.length ? ' Already at their defaults, so not changed: ' + nameOf(already) + '.' : '';
         chosen = chosen.filter((x) => already.indexOf(x) < 0);
         if (!chosen.length) {
-            resetArmed = false;
             resetNothing = true;
             resetSaid = (already.length === 1 ? 'That part is' : 'Those parts are') + ' already at ' + (already.length === 1 ? 'its' : 'their') + ' defaults. Nothing changed.';
             resetAt = Date.now();
@@ -38604,39 +38624,7 @@ export function setup(ctx, overrides) {
         }
         const names = nameOf(chosen);
         resetNothing = false;
-        let yes = null;
-        try {
-            if (ctx.ui && typeof ctx.ui.showConfirm === 'function') {
-                const r = await ctx.ui.showConfirm({
-                    title: chosen.length === RESETS.length ? 'Reset everything' : 'Reset these?',
-                    message: 'This puts back the defaults for: ' + names + '. There is no undo.',
-                    variant: 'danger',
-                    confirmLabel: 'Reset',
-                });
-                yes = !!(r && r.confirmed);
-            }
-        }
-        catch (_) { }
-        if (yes === null) {
-            // Press twice instead of a confirm dialog.
-            if (!resetArmed) {
-                resetArmed = true;
-                resetSaid = 'Press it again to confirm. There is no undo.';
-                resetAt = Date.now();
-                renderTab();
-                const t = setTimeout(() => {
-                    timers.delete(t);
-                    resetArmed = false;
-                    resetSaid = '';
-                    if (tab === 'settings')
-                        renderTab();
-                }, 6000);
-                timers.add(t);
-                return;
-            }
-            yes = true;
-        }
-        resetArmed = false;
+        let yes = await askSure(chosen.length === RESETS.length ? 'Reset everything' : 'Reset these?', 'This puts back the defaults for: ' + names + '. There is no undo.', 'Reset', true);
         if (yes && everything)
             yes = await askReally();
         if (!yes)

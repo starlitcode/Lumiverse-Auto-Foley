@@ -411,6 +411,29 @@ class FakeAudio {
 }
 FakeAudio.all = [];
 window.__Audio = FakeAudio;
+// Answers a question as it opens, as __confirmNo says, and notes what it asked.
+// __askStay leaves it open. The clock is moved on for the press, since a press
+// in the first 300 ms is taken as the end of a double tap.
+window.__answer = (yes) => {
+  const b = [...document.querySelectorAll("[data-af-ask] button")];
+  const keep = b.length && b[0].closest("[data-af-really]");
+  const real = Date.now;
+  Date.now = () => real() + 400;
+  try { b[yes === !keep ? 1 : 0].click(); } finally { Date.now = real; }
+};
+new MutationObserver((list) => {
+  for (const rec of list) for (const n of rec.addedNodes) {
+    const box = n.querySelector && n.querySelector("[data-af-ask]:not([data-af-really])");
+    if (!box) continue;
+    const b = [...box.querySelectorAll("button")].map((x) => x.textContent.trim());
+    window.__asked = (window.__asked || 0) + 1;
+    window.__askedTitle = box.querySelector(".af-asktitle").textContent;
+    window.__askedText = box.querySelector(".af-askwords").textContent;
+    window.__askedLabels = [b[1], b[0]];
+    window.__askedVariant = box.getAttribute("data-af-ask");
+    if (!window.__askStay) window.__answer(!window.__confirmNo);
+  }
+}).observe(document.body, { childList: true });
 window.__ctx = {
   // Lumiverse's own downloads for extensions, only when a check turns them on.
   host: { get capabilities() { return window.__hostFiles ? { 'file-transfers-v1': 1 } : {}; } },
@@ -474,7 +497,8 @@ window.__ctx = {
       const handle = { root: r, dismiss() { if (!backdrop.isConnected) return; backdrop.remove(); window.__modals--; gone.forEach((f) => f()); }, setTitle() {}, onDismiss(f) { gone.add(f); return () => gone.delete(f); } };
       return handle;
     },
-    showConfirm: async (o) => { window.__asked = (window.__asked || 0) + 1; window.__askedTitle = o && o.title; window.__askedText = o && o.message; window.__askedLabels = [o && o.confirmLabel, o && o.cancelLabel]; window.__askedVariant = o && o.variant; return { confirmed: !window.__confirmNo }; },
+// Nothing may ask through Lumiverse any more, so a use of it is counted.
+    showConfirm: async () => { window.__hostAsked = (window.__hostAsked || 0) + 1; return { confirmed: !window.__confirmNo }; },
     showContextMenu: async (o) => { window.__menu = o; return { selectedKey: window.__menuPick || null }; },
     registerInputBarAction: (o) => {
       const fns = [];
@@ -791,15 +815,17 @@ async function showTab(page, id) {
 // against the nearest painted surface behind each piece of text.
 const MEASURE = (touch) => {
   const out = { overflow: [], small: [], contrast: [], cut: [] };
-  // The Studio's workspace, while it is open, or else the drawer.
-  const af = document.querySelector('[data-af-ws]') || document.querySelector('.af');
+  // A question, the Studio's workspace, or else the drawer.
+  const af = document.querySelector('[data-af-ask]') || document.querySelector('[data-af-ws]') || document.querySelector('.af');
   const box = af.getBoundingClientRect();
   if (document.documentElement.scrollWidth > window.innerWidth + 1) out.overflow.push('page scrolls sideways: ' + document.documentElement.scrollWidth + ' > ' + window.innerWidth);
   const parse = (c) => {
-    const m = c.match(/rgba?\(([^)]+)\)/);
+    const m = c.match(/rgba?\(([^)]+)\)/) || c.match(/color\(srgb ([^)]+)\)/);
     if (!m) return null;
     const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
-    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+    // A mixed color is written from 0 to 1.
+    const by = c.indexOf('color(') === 0 ? 255 : 1;
+    return { r: p[0] * by, g: p[1] * by, b: p[2] * by, a: p.length > 3 ? p[3] : 1 };
   };
   const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
   const lum = (c) => {
@@ -809,6 +835,9 @@ const MEASURE = (touch) => {
   const behind = (el) => {
     const layers = [];
     for (let n = el; n; n = n.parentElement) {
+      // A box over the page is one flat color laid over another as a gradient.
+      const over = n.matches('.af-bigbox') && parse(getComputedStyle(n).backgroundImage);
+      if (over) layers.push(over);
       const c = parse(getComputedStyle(n).backgroundColor);
       if (c && c.a > 0) layers.push(c);
       if (c && c.a >= 1) break;
@@ -18701,30 +18730,24 @@ if (section("reset everything asks twice")) {
   const resets = (page) => page.evaluate(() => window.__sent.filter((m) => m.type === "reset").length);
   const go = (page) => page.evaluate(() => [...document.querySelectorAll(".af button")].find((x) => /^Reset (everything|the \d+ chosen)$/.test(x.textContent.trim())).click());
   const CASES = [
-    // what, parts, answers to Lumiverse's dialog, press in the pop-up, resets
-    ["every part, Delete everything", ALL, [true], "Delete everything", 1],
-    ["every part, Keep my stuff", ALL, [true], "Keep my stuff", 0],
-    ["every part, Escape", ALL, [true], "Escape", 0],
-    ["every part, a tap outside", ALL, [true], "outside", 0],
-    ["every part, No the first time", ALL, [false], "", 0],
-    ["all parts but one", LESS, [true], "", 1],
-    ["no dialog, every part", ALL, null, "Delete everything", 1],
-    ["no dialog, all parts but one", LESS, null, "", 1],
+    // what, parts, the first answer, press in the second pop-up, resets
+    ["every part, Delete everything", ALL, true, "Delete everything", 1],
+    ["every part, Keep my stuff", ALL, true, "Keep my stuff", 0],
+    ["every part, Escape", ALL, true, "Escape", 0],
+    ["every part, a tap outside", ALL, true, "outside", 0],
+    ["every part, No the first time", ALL, false, "", 0],
+    ["all parts but one", LESS, true, "", 1],
   ];
   for (const size of SIZES) {
     await Promise.all(CASES.map(async ([what, parts, say, press, done]) => {
       const where = size.name + ", " + what;
-      const host = say ? `async (o) => { window.__specs.push(o); return { confirmed: ${say[0]} }; }` : "undefined";
-      const { context, page, errors } = await open(THEMES[0], size, 1, `window.__settings.resetParts = ${JSON.stringify(parts)}; window.__specs = []; window.__ctx.ui.showConfirm = ${host};`);
+      const { context, page, errors } = await open(THEMES[0], size, 1, `window.__settings.resetParts = ${JSON.stringify(parts)}; window.__confirmNo = ${!say};`);
       await toTab(page, "settings");
       await page.waitForTimeout(400);
       await go(page);
       await page.waitForTimeout(500);
-      if (!say) {
-        check((await resets(page)) === 0, where + ": one press resets nothing");
-        await go(page);
-        await page.waitForTimeout(500);
-      }
+      const first = await page.evaluate(() => ({ n: window.__asked, host: window.__hostAsked || 0, kind: window.__askedVariant }));
+      check(first.n === 1 && !first.host && first.kind === "danger", where + ": the first question is the extension's own (" + JSON.stringify(first) + ")");
       const seen = await page.evaluate((mark) => {
         const box = document.querySelector("[" + mark + "]");
         if (!box) return null;
@@ -18756,7 +18779,7 @@ if (section("reset everything asks twice")) {
       await context.close();
     }));
     // The press that lands as it opens is the end of a double tap.
-    const { context, page } = await open(THEMES[0], size, 1, `window.__settings.resetParts = ${JSON.stringify(ALL)}; window.__ctx.ui.showConfirm = async () => ({ confirmed: true });`);
+    const { context, page } = await open(THEMES[0], size, 1, `window.__settings.resetParts = ${JSON.stringify(ALL)}`);
     await toTab(page, "settings");
     await page.waitForTimeout(400);
     await go(page);
@@ -18768,6 +18791,71 @@ if (section("reset everything asks twice")) {
       return { tried: !!b, open: !!document.querySelector("[data-af-really]") };
     });
     check(quick.tried && quick.open && (await resets(page)) === 0, size.name + ": a double tap does not answer the second question (" + JSON.stringify(quick) + ")");
+    await context.close();
+  }
+}
+
+if (section("questions are our own")) {
+  console.log("A question is a pop-up of our own: its look, its keys, and where the focus goes");
+  const LONG = "Ysoldemarrowkestrelofthelowerquays".repeat(3);
+  for (const theme of THEMES) for (const size of SIZES) {
+    const where = theme.name + ", " + size.name;
+    const { context, page, errors } = await open(theme, size, 1, `window.__askStay = true; window.__settings.cast = [{ id: "n", name: "Narrator", kind: "narrator", aliases: [] }, { id: "a", name: "${LONG}", kind: "character", aliases: [] }];`);
+    await toTab(page, "cast");
+    await page.waitForTimeout(300);
+    const people = () => page.evaluate(() => window.__settings.cast.length);
+    const shown = () => page.evaluate(() => !!document.querySelector(".af-over:not(.af-leaving) [data-af-ask]"));
+    await page.locator('.af-person[data-person="a"] .af-person-head').click();
+    await page.waitForTimeout(600);
+    const press = () => page.evaluate(() => {
+      const b = [...document.querySelectorAll('[data-person="a"] button')].find((x) => x.textContent.trim() === "Remove");
+      b.focus();
+      b.click();
+    });
+    const settled = () => page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.target && a.effect.target.closest(".af-over")).map((a) => a.finished.catch(() => {}))));
+    await press();
+    await settled();
+    const seen = await page.evaluate(() => {
+      const box = document.querySelector("[data-af-ask]");
+      if (!box) return null;
+      const r = box.getBoundingClientRect();
+      const b = [...box.querySelectorAll("button")];
+      const hit = b.every((x) => { const q = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); });
+      return { labels: b.map((x) => x.textContent.trim()).join(), kind: box.getAttribute("data-af-ask"), onNo: document.activeElement === b[0], hit, tall: Math.min(...b.map((x) => x.getBoundingClientRect().height)), fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && box.scrollWidth <= box.clientWidth + 1, host: window.__hostAsked || 0 };
+    });
+    check(!!seen && seen.labels === "Cancel,Remove" && seen.kind === "danger" && seen.onNo && !seen.host, where + ": Remove asks in our own pop-up, Cancel in focus (" + JSON.stringify(seen) + ")");
+    check(!!seen && seen.fits && seen.hit && seen.tall >= (size.touch ? 32 : 24), where + ": a very long name stays inside it, and its buttons can be pressed");
+    for (const kind of ["warning", "info", "danger"]) {
+      await page.evaluate((k) => document.querySelector("[data-af-ask]").setAttribute("data-af-ask", k), kind);
+      const m = await page.evaluate(MEASURE, size.touch);
+      const bad = [].concat(m.contrast, m.overflow, m.small, m.cut);
+      check(!bad.length, where + ": a question drawn as " + kind + " can be read. " + bad.slice(0, 3).join("; "));
+    }
+    // Tab stays in the pop-up, and no key reaches what is behind it.
+    await page.evaluate(() => { window.__through = 0; document.addEventListener("keydown", () => window.__through++); });
+    await page.keyboard.press("Tab");
+    const one = await page.evaluate(() => document.activeElement.textContent.trim());
+    await page.keyboard.press("Tab");
+    const two = await page.evaluate(() => document.activeElement.textContent.trim());
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    const after = await page.evaluate(() => ({ through: window.__through, back: document.activeElement.textContent.trim() }));
+    check(one === "Remove" && two === "Cancel" && after.through === 0, where + ": Tab stays in it, and the page behind gets no key (" + JSON.stringify([one, two, after]) + ")");
+    check(!(await shown()) && (await people()) === 2 && after.back === "Remove", where + ": Escape keeps the person, and the focus goes back to the button");
+    await press();
+    await settled();
+    await page.mouse.click(3, 3);
+    await page.waitForTimeout(400);
+    check(!(await shown()) && (await people()) === 2, where + ": a tap outside keeps the person");
+    // A tap as it opens is the end of a double tap.
+    await press();
+    await page.evaluate(() => [...document.querySelectorAll("[data-af-ask] button")].pop().click());
+    await page.waitForTimeout(500);
+    check((await shown()) && (await people()) === 2, where + ": a double tap does not answer it");
+    await page.click('[data-af-ask] button:has-text("Remove")');
+    await page.waitForTimeout(900);
+    check((await people()) === 1 && !(await page.evaluate(() => document.querySelector(".af-over"))), where + ": Remove removes, and the pop-up is gone");
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
 }
