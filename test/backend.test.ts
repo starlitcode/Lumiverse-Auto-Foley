@@ -24,6 +24,8 @@ function host(opts: {
   answers?: (string | Error | { content: string; finish_reason: string })[];
   slowMs?: number;
   hangMacros?: boolean;
+  // Filling in the macros takes this many milliseconds.
+  macrosMs?: number;
   decide?: (input: any) => any;
   noDecisions?: boolean;
   cors?: (url: string, init: any) => any;
@@ -73,6 +75,7 @@ function host(opts: {
       async resolve(text: string, o: any) {
         (calls as any).macros = ((calls as any).macros || []).concat([{ text, o }]);
         // A Lumiverse that never answers.
+        if (opts.macrosMs) await new Promise((r) => setTimeout(r, opts.macrosMs));
         if (opts.hangMacros) return await new Promise(() => {});
         // {{roll}} comes out different each time, as {{random}} can.
         const roll = (calls as any).macros.length;
@@ -224,7 +227,7 @@ function host(opts: {
     };
   }
   // Waits run at once here, so a test of a busy provider does not take a minute.
-  const box: any = { spindle, console, Date, Math, JSON, Promise, setTimeout: (fn: any) => setTimeout(fn, 0), clearTimeout };
+  const box: any = { spindle, console, Date, Math, JSON, Promise, setTimeout: (fn: any, ms: number) => setTimeout(fn, opts.macrosMs && ms === 15000 ? ms : 0), clearTimeout };
   // Lumiverse's runtime has AbortController. Here it is only given to a check
   // that holds the Director's answer, since every wait runs at once and a
   // time limit would cancel every other call straight away.
@@ -2693,6 +2696,84 @@ describe("a cast member added while a message is directed", () => {
     const directing = out.findIndex((m: any) => m.type === "directing");
     expect(told).toBeGreaterThan(-1);
     expect(directing).toBeGreaterThan(told);
+  });
+});
+
+describe("two things at once on one account", () => {
+  const savedOf = (h: any) => JSON.parse(h.files.get("u1/settings.json"));
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  test("settings changed while a new author's message is prepared are kept", async () => {
+    const h = host({ answers: [JSON.stringify({ lines: [] })], macrosMs: 60 });
+    await h.ask({ type: "save", settings: { voiceVolume: 0.9, cast: [{ id: "p", name: "Pell", kind: "npc" }] } });
+    const run = h.ask({ type: "direct", chatId: "c", messageId: "m", swipeId: 0, name: "Wren", text: "{{user}} sat." });
+    await wait(20);
+    await h.ask({ type: "save", settings: { voiceVolume: 0.3, cast: [{ id: "p", name: "Pell", kind: "npc", note: "New note" }] } });
+    await run;
+    const s = savedOf(h);
+    expect([s.voiceVolume, s.cast.find((c: any) => c.id === "p").note, s.cast.some((c: any) => c.name === "Wren")]).toEqual([0.3, "New note", true]);
+  });
+
+  test("Stop before the message is read through asks no model", async () => {
+    const h = host({ answers: [JSON.stringify({ lines: [] })], macrosMs: 40 });
+    await h.ask({ type: "save", settings: { directorOn: true, decisionsOn: true } });
+    const run = h.ask({ type: "direct", chatId: "c", messageId: "m", swipeId: 0, name: "Wren", text: '{{user}} "Sat."', tab: "t" });
+    await wait(10);
+    await h.ask({ type: "direct_stop", tab: "t" });
+    await run;
+    expect([h.calls.generate.length, h.calls.decisions.length]).toEqual([0, 0]);
+  });
+
+  test("a save made over an older copy is refused with the newer one, and a tab's own saves never are", async () => {
+    const h = host({});
+    const ask = async (m: any) => (await h.ask(m, "u1")).pop();
+    const first = (await ask({ type: "load" })).settings;
+    const markOf = h.box.copyMark;
+    expect((await ask({ type: "save", settings: first, tab: "phone", base: markOf(first) })).ok).toBe(true);
+    const phone = savedOf(h);
+    const desk = await ask({ type: "save", settings: Object.assign({}, phone, { voiceVolume: 0.2 }), tab: "desk", base: markOf(phone) });
+    expect(desk.ok).toBe(true);
+    const old = await ask({ type: "save", settings: Object.assign({}, phone, { autoplay: true }), tab: "phone", base: markOf(phone) });
+    expect([old.ok, old.newer, old.settings.voiceVolume, savedOf(h).voiceVolume]).toEqual([false, true, 0.2, 0.2]);
+    // Two quick saves from one tab, the second sent before the first is answered.
+    const now = savedOf(h);
+    await Promise.all([0.5, 0.6].map((v) => h.ask({ type: "save", settings: Object.assign({}, now, { voiceVolume: v }), tab: "phone", base: markOf(now) }, "u1")));
+    expect(savedOf(h).voiceVolume).toBe(0.6);
+    // A copy read back gives the same sum, so nothing is refused for no reason.
+    expect(markOf((await ask({ type: "settings_now" })).settings)).toBe(markOf(savedOf(h)));
+  });
+
+  test("two lines kept right after a restart are both on the list", async () => {
+    const files = new Map<string, any>([["u1/clips/index.json", JSON.stringify([{ sig: "oldold1", mime: "audio/mpeg", bytes: 3, at: 1 }])], ["u1/settings.json", JSON.stringify({ keepAudio: 200 })]]);
+    const h = host({ readMs: 5, files });
+    const put = (sig: string) => h.ask({ type: "clip_put", sig, mime: "audio/mpeg", base64: "YWJj" }, "u1");
+    await Promise.all([put("aaaaaa1"), wait(3).then(() => put("bbbbbb1"))]);
+    const sigs = JSON.parse(h.files.get("u1/clips/index.json")).map((x: any) => x.sig);
+    expect([sigs.includes("aaaaaa1"), sigs.includes("bbbbbb1")]).toEqual([true, true]);
+  });
+
+  test("the same new sound asked for twice at once is made once", async () => {
+    const urls: string[] = [];
+    const h = host({ cors: async (u: string) => { urls.push(u); await wait(20); return { status: 200, headers: {}, body: Buffer.alloc(200, 1).toString("base64") }; } } as any);
+    await h.ask({ type: "save", settings: { soundsOn: true, makeSounds: true, soundFrom: "eleven" } }, "u1");
+    await h.ask({ type: "key_save", key: "k12345" }, "u1");
+    urls.length = 0;
+    const ask = () => h.ask({ type: "sound", description: "a heavy gate slams" }, "u1");
+    await Promise.all([ask(), ask()]);
+    expect(urls.length).toBe(1);
+    expect(JSON.parse(h.files.get("u1/sounds/index.json")).sounds.length).toBe(1);
+  });
+
+  test("someone removed who wrote a kept message is back in the panel too when it is played", async () => {
+    const h = host({ answers: [JSON.stringify({ lines: [] })] });
+    const live = { id: "o1", name: "Odile Brask", kind: "character" };
+    const play = { type: "direct", chatId: "c", messageId: "m", swipeId: 0, name: "Odile Brask", text: "The rope was cold." };
+    await h.ask({ type: "save", settings: { keepAudio: 200, retryDirector: 0, cast: [live] } }, "u1");
+    await h.ask(play, "u1");
+    await h.ask({ type: "save", settings: { keepAudio: 200, cast: [], castRemoved: [Object.assign({ removedAt: 5, place: 1 }, live)] } }, "u1");
+    const out = await h.ask(play, "u1");
+    expect(out.some((m: any) => m.type === "state_changed" && m.settings.cast.some((c: any) => c.id === "o1"))).toBe(true);
+    expect(out.find((m: any) => m.type === "script").script.log.join(" ")).toContain("Brought back from Removed people");
   });
 });
 

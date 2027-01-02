@@ -23,6 +23,17 @@ _2027-01-02_
 - **Two groups on the Cast tab can no longer have the same name.** **Save** says so and keeps what you typed. Groups that already share a name stay as they are.
 - **Questions come in a pop-up of Auto Foley's own**, in place of Lumiverse's. It follows your theme, and a fast double tap does not answer it. **Cancel**, Escape and a tap outside change nothing.
 
+### Fixed
+
+- **A tab left open could undo changes made on another device.** When it saved, its older settings went over the newer ones, such as people you added or a full reset. Now it takes in the newer settings first, and a save keeps both changes. If the same setting was changed in both places, the one saved last stays.
+- **A change made while a message was being prepared could be lost**, when its author was new to the cast. Now it is kept.
+- **Stop, pressed right after Play, did not stop the Director**, so it was still asked and paid for. Now it is not asked.
+- **Next part did nothing while a line was still being made.** Now the next part plays at once.
+- **The same new sound could be made and paid for twice**, when two lines asked for it at the same time.
+- **Two lines kept at the same moment, right after Lumiverse started, could leave one out of the saved audio list.**
+- **A reply prepared in one chat could show as ready in the next chat you opened.**
+- **A change to a Studio project could be lost when the page was closed right after it.**
+
 ---
 
 ## 1.43.0

@@ -150,7 +150,13 @@ function answer(msg) {
     // The server's branch: nothing unless a check sets one, so no other
     // check meets the notice for a Lumiverse on main.
     case 'lumiverse_branch': return reply({ type: 'lumiverse_branch', branch: window.__branch || null });
-    case 'save': window.__saves = (window.__saves || 0) + 1; window.__hold = msg.hold; window.__settings = msg.settings; return reply({ type: 'saved', ok: true, settings: msg.settings });
+    case 'settings_now': return reply({ type: 'settings_now', settings: JSON.parse(JSON.stringify(window.__settings)) });
+    case 'save':
+      // As the backend does: a save made over an older copy is refused, unless
+      // this tab made the last change. Only for the checks that turn it on.
+      if (window.__newerSaid && msg.base && window.__lastSaver !== msg.tab && window.__mark(window.__settings) !== msg.base) return reply({ type: 'saved', ok: false, newer: true, settings: JSON.parse(JSON.stringify(window.__settings)), tab: msg.tab });
+      window.__lastSaver = msg.tab;
+      window.__saves = (window.__saves || 0) + 1; window.__hold = msg.hold; window.__settings = msg.settings; return reply({ type: 'saved', ok: true, settings: msg.settings });
     case 'direct': {
       // Each ask's id, so a check can see an ask sent again under its own id.
       window.__directIds = (window.__directIds || []).concat(msg.requestId);
@@ -14455,6 +14461,141 @@ if (section("one press at a time")) {
   }
 }
 
+if (section("settings on two devices")) {
+  console.log("A change made on another device is never undone by this one, and what is typed here is never lost");
+  const PIC = "data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=";
+  const pre = `window.__newerSaid = true;
+    window.__mark = (v) => { const t = JSON.stringify(v); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return t.length.toString(36) + "." + h.toString(36); };
+    window.__elsewhere = (change) => { const d = JSON.parse(JSON.stringify(window.__settings)); change(d); window.__settings = d; window.__lastSaver = "another"; return JSON.parse(JSON.stringify(d)); };
+    Object.assign(window.__settings.cast.find((m) => m.id === "b"), { moodPics: ["tense"], note: "Old note" });
+    window.__moodPics = { "b:tense": "${PIC}" };`;
+  const account = (page) => page.evaluate(() => ({ cast: window.__settings.cast.map((m) => m.id + ":" + (m.note || "")), removed: (window.__settings.castRemoved || []).map((m) => m.id), muted: window.__settings.cast.filter((m) => m.muted).map((m) => m.id) }));
+  const openCard = (page, id) => page.evaluate((id) => { const c = document.querySelector('.af-person[data-person="' + id + '"]'); if (!c.querySelector("[data-af-speak]")) c.querySelector(".af-person-head").click(); }, id);
+  const changes = `(d) => { d.cast.find((m) => m.id === "b").note = "Written elsewhere"; d.cast.push({ ...d.cast.find((m) => m.id === "b"), id: "zz", name: "Newcomer" }); d.castRemoved = [{ ...d.cast.find((m) => m.id === "c"), removedAt: 5, place: 1 }]; d.cast = d.cast.filter((m) => m.id !== "c"); }`;
+  // wakes: the page is told it is back, so it asks. Otherwise the save itself
+  // is refused and the two are put together.
+  for (const wakes of [true, false]) {
+    const where = wakes ? "back after being away" : "not told it was away";
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, pre);
+    await toTab(page, "cast");
+    await openCard(page, "a");
+    await page.waitForTimeout(900);
+    await page.evaluate("window.__elsewhere(" + changes + ")");
+    if (wakes) await page.evaluate(() => window.__emit("CONNECTED", { role: "owner" }));
+    await page.waitForTimeout(500);
+    await page.evaluate(() => document.querySelector('.af-person[data-person="a"] [data-af-row="castMuted"] input').click());
+    await page.waitForTimeout(1500);
+    const got = await account(page);
+    check(got.cast.includes("b:Written elsewhere") && got.cast.some((x) => x.startsWith("zz:")) && !got.cast.some((x) => x.startsWith("c:")) && got.removed.join() === "c" && got.muted.join() === "a", where + ": a change here keeps the new person, the note and the removal made elsewhere (" + JSON.stringify(got) + ")");
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, pre);
+    await toTab(page, "cast");
+    await page.waitForTimeout(900);
+    await page.evaluate(() => {
+      const settings = window.__elsewhere((d) => { d.cast = d.cast.filter((m) => m.kind === "narrator"); d.castRemoved = []; });
+      window.__toPanel({ type: "reset", requestId: "another-tab", ok: true, settings });
+    });
+    await page.waitForTimeout(600);
+    const shown = await page.evaluate(() => [...document.querySelectorAll(".af-person[data-person]")].length);
+    await toTab(page, "settings");
+    await page.evaluate(() => document.querySelector('[data-af-row="autoplay"] .af-box').click());
+    await page.waitForTimeout(1200);
+    const got = await account(page);
+    check(shown === 1 && got.cast.length === 1, "everything deleted in another tab stays deleted after a change here (" + shown + " shown, " + JSON.stringify(got.cast) + ")");
+    check(!errors.length, "deleted elsewhere: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  {
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, pre);
+    await toTab(page, "cast");
+    await openCard(page, "b");
+    await page.waitForTimeout(900);
+    const box = page.locator('.af-person[data-person="b"] [data-af-speak] textarea');
+    await box.click();
+    await page.evaluate(() => window.__toPanel({ type: "saved", ok: true, tab: "another", settings: window.__elsewhere((d) => { d.voiceVolume = 0.42; }) }));
+    await page.waitForTimeout(200);
+    await box.fill("Typed here just now");
+    await page.waitForTimeout(1200);
+    const got = await page.evaluate(() => [window.__settings.cast.find((m) => m.id === "b").note, window.__settings.voiceVolume]);
+    check(got.join() === "Typed here just now,0.42", "a note typed while another device saves is kept, and so is its change (" + got.join() + ")");
+    await box.evaluate((t) => t.blur());
+    // Someone who speaks while the question to delete them is open.
+    await page.locator('.af-person[data-person="b"]').getByRole("button", { name: "Remove", exact: true }).last().click();
+    await page.waitForTimeout(1500);
+    await page.locator("[data-af-removed] .af-fold").click();
+    await page.waitForTimeout(600);
+    await page.evaluate(() => { window.__askStay = true; });
+    await page.locator('[data-af-removedrow="b"] .af-btn', { hasText: "Delete for good" }).click();
+    await page.waitForTimeout(600);
+    await page.evaluate(() => {
+      const settings = window.__elsewhere((d) => {
+        const { removedAt, place, ...m } = d.castRemoved.find((x) => x.id === "b");
+        d.castRemoved = d.castRemoved.filter((x) => x.id !== "b");
+        d.cast.push({ ...m, backFrom: removedAt });
+      });
+      window.__toPanel({ type: "state_changed", settings });
+    });
+    await page.waitForTimeout(600);
+    await page.evaluate(() => window.__answer(true));
+    await page.waitForTimeout(1500);
+    const kept = await page.evaluate(() => ({ here: window.__settings.cast.some((m) => m.id === "b"), pic: (window.__moodPics["b:tense"] || "").length }));
+    check(kept.here && kept.pic > 0, "someone who came back while the question to delete them was open keeps their pictures (" + JSON.stringify(kept) + ")");
+    check(!errors.length, "typing: no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
+if (section("a press in the middle")) {
+  console.log("Stop, Next part and a change of chat are all heard while something is still loading");
+  const toPlayer = async (page) => {
+    await toTab(page, "settings");
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(700);
+    await page.evaluate(() => window.__widget.querySelector(".af-float").click());
+    await page.waitForTimeout(700);
+  };
+  {
+    const slow = `{ const f0 = window.__fetch; window.__fetch = async (u, i) => { if (/messages/.test(String(u))) await new Promise((r) => setTimeout(r, 700)); return f0(u, i); }; }`;
+    const { context, page } = await open(THEMES[0], SIZES[1], 1, slow);
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => { window.__sent.length = 0; });
+    await pressMessage(page);
+    await page.waitForTimeout(150);
+    await pressMessage(page);
+    await page.waitForTimeout(2200);
+    const asked = await page.evaluate(() => window.__sent.filter((m) => /^direct/.test(m.type)).map((m) => m.type).join());
+    check(asked === "direct_stop", "Stop while the message is still being read keeps the Director from being asked (" + asked + ")");
+    await context.close();
+  }
+  {
+    const pre = `{ const f0 = window.__fetch; let n = 0; window.__fetch = async (u, i) => { if (/tts.synthesize/.test(String(u)) && ++n === 1) await new Promise((r) => setTimeout(r, 6000)); return f0(u, i); }; const p0 = window.__Audio.prototype.play; window.__playAt = []; window.__Audio.prototype.play = function () { window.__playAt.push(performance.now()); return p0.call(this); }; window.__clipMs = 3000; }`;
+    const { context, page } = await open(THEMES[0], SIZES[1], 1, pre);
+    await toPlayer(page);
+    await page.evaluate(() => window.__widget.querySelector('[data-p="play"]').click());
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => { window.__nextAt = performance.now(); window.__widget.querySelector('[data-p="next"]').click(); });
+    await page.waitForTimeout(2500);
+    const late = await page.evaluate(() => (window.__playAt[0] || Infinity) - window.__nextAt);
+    check(late < 1500, "Next part on a line still being made plays the next one at once (" + Math.round(late) + " ms)");
+    await context.close();
+  }
+  {
+    const pre = `{ const sb = window.__ctx.sendToBackend; window.__held = []; window.__ctx.sendToBackend = (m) => { if (m && m.type === "direct") { window.__held.push(m); return; } return sb(m); }; window.__letGo = () => { for (const m of window.__held.splice(0)) sb(m); }; window.__chat = "chat1"; window.__ctx.getActiveChat = () => ({ chatId: window.__chat, characterId: "c" }); window.__settings.prepareAhead = true; }`;
+    const { context, page } = await open(THEMES[0], SIZES[1], 1, pre);
+    await toTab(page, "stage");
+    await page.evaluate(() => window.__emit("GENERATION_ENDED", { chatId: "chat1", messageId: "m1" }));
+    await page.waitForFunction(() => window.__held.length === 1, null, { timeout: 12000 });
+    await page.evaluate(() => { window.__chat = "chat2"; window.__letGo(); });
+    await page.waitForTimeout(1200);
+    const ready = await page.evaluate(() => /Ready\. Press Play/.test(document.querySelector(".af").textContent));
+    check(!ready, "a reply prepared in the last chat is not shown as ready in the next one");
+    await context.close();
+  }
+}
+
 if (section("undo kept")) {
   console.log("Undo is kept after the Studio closes and after a reload, a picture taken away is kept until the Studio closes, and a waiting save goes out when the page is hidden");
   // The test page is blank, so it has no storage of its own. A copy in
@@ -14541,6 +14682,20 @@ if (section("undo kept")) {
       return window.__saves || 0;
     });
     check(n1 > n0, say + ": a save still waiting goes out at once when the page is left (" + n0 + " to " + n1 + ")");
+    await wsSec(page, "Projects");
+    await page.locator("[data-af-ws]").getByRole("button", { name: /New project/ }).first().click();
+    await page.waitForTimeout(1500);
+    await wsSec(page, "Templates");
+    await page.click('[data-af-tpl="paper"]');
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.__sent.length = 0; });
+    await page.click("[data-af-tpluse]");
+    const sent = await page.evaluate(async () => {
+      window.dispatchEvent(new Event("pagehide"));
+      await Promise.resolve().then(() => {}).then(() => {});
+      return window.__sent.map((m) => m.type);
+    });
+    check(sent.includes("project_put"), say + ": so does a change to the open project (" + sent.join() + ")");
     check(!errors.length, say + ": no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();
   }
@@ -18892,15 +19047,15 @@ if (section("questions are our own")) {
     check(one === "Remove" && two === "Cancel" && after.through === 0, where + ": Tab stays in it, and the page behind gets no key (" + JSON.stringify([one, two, after]) + ")");
     check(!(await shown()) && (await people()) === 2 && after.back === "Remove", where + ": Escape keeps the person, and the focus goes back to the button");
     await press();
-    await settled();
+    await page.waitForTimeout(450);
     await page.mouse.click(3, 3);
     await page.waitForTimeout(400);
     check(!(await shown()) && (await people()) === 2, where + ": a tap outside keeps the person");
     // A tap as it opens is the end of a double tap.
     await press();
-    await page.evaluate(() => [...document.querySelectorAll("[data-af-ask] button")].pop().click());
+    await page.evaluate(() => { const box = document.querySelector("[data-af-ask]"); for (const b of [...box.querySelectorAll("button"), box.parentElement]) b.click(); });
     await page.waitForTimeout(500);
-    check((await shown()) && (await people()) === 2, where + ": a double tap does not answer it");
+    check((await shown()) && (await people()) === 2, where + ": a double tap does not answer it, on a button or outside");
     await page.click('[data-af-ask] button:has-text("Remove")');
     await page.waitForTimeout(900);
     check((await people()) === 1 && !(await page.evaluate(() => document.querySelector(".af-over"))), where + ": Remove removes, and the pop-up is gone");

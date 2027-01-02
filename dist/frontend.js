@@ -3726,16 +3726,11 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    function copyMark(v) {
-        if (v == null)
+    const asText = (v) => (v == null ? '' : JSON.stringify(v));
+    // The same sum as copyMark in the backend.
+    function copyMark(text) {
+        if (!text)
             return '';
-        let text = '';
-        try {
-            text = JSON.stringify(v);
-        }
-        catch (_) {
-            return '';
-        }
         let h = 0x811c9dc5;
         for (let i = 0; i < text.length; i++) {
             h ^= text.charCodeAt(i);
@@ -3743,13 +3738,100 @@ export function setup(ctx, overrides) {
         }
         return text.length.toString(36) + '.' + h.toString(36);
     }
-    function sawOnAccount(settings) {
-        seenOnAccount = copyMark(settings);
-        unsentBase = null;
+    // That copy in full, to tell what changed here from what changed elsewhere.
+    let seenText = '';
+    function sawOnAccount(settings, unsent = false) {
+        seenText = asText(settings);
+        seenOnAccount = copyMark(seenText);
+        unsentBase = unsent ? seenOnAccount : null;
         keepUnsent();
+    }
+    const same = (a, b) => a === b || asText(a) === asText(b);
+    // Two copies of a list of items with ids, both made from was. An item changed
+    // in one copy only is taken from that copy, field by field. Items keep their
+    // objects, since an open card still writes to them.
+    function mergeList(mine, was, theirs, backAnyway) {
+        const byId = (list) => new Map(list.filter((x) => x && x.id).map((x) => [String(x.id), x]));
+        const [m, w, t] = [byId(mine), byId(was), byId(theirs)];
+        const moved = mine.some((x, i) => !was[i] || was[i].id !== x.id);
+        const order = new Set([...(moved ? m : t).keys(), ...(moved ? t : m).keys()]);
+        const out = [];
+        for (const id of order) {
+            const [a, b, c] = [m.get(id), w.get(id), t.get(id)];
+            if (a && c) {
+                if (b)
+                    for (const k of new Set([...Object.keys(a), ...Object.keys(c)]))
+                        if (same(a[k], b[k])) {
+                            if (k in c)
+                                a[k] = c[k];
+                            else
+                                delete a[k];
+                        }
+                out.push(a);
+            }
+            else if (a ? !b || !same(a, b) : !b || backAnyway(c))
+                out.push(a || c);
+        }
+        return out;
+    }
+    // Takes the account's copy. Whatever was changed here and not sent yet stays,
+    // and goes up with the next save.
+    function takeAccount(settings) {
+        const unsent = !!saveTimer || unsentBase !== null;
+        const was = seenText ? JSON.parse(seenText) : {};
+        const next = Object.assign({}, DEFAULTS, settings);
+        const removedHere = removedList();
+        for (const k of Object.keys(next)) {
+            // The look before a tried template is the one that is kept.
+            const at = trying && k in trying.before ? trying.before : S;
+            const before = k in was ? was[k] : DEFAULTS[k];
+            if (k === 'cast' || k === 'castRemoved' || k === 'groups') {
+                // Someone removed here comes back only if they spoke since.
+                const spoke = (x) => k === 'cast' && !!x.backFrom && removedHere.some((r) => r.id === x.id && r.removedAt === x.backFrom);
+                at[k] = mergeList(at[k] || [], unsent ? before || [] : at[k] || [], next[k] || [], unsent ? spoke : () => true).filter((x) => !goneForGood.has(x.id));
+            }
+            else if (!unsent || same(at[k], before))
+                at[k] = next[k];
+        }
+        const inCast = new Set((S.cast || []).map((x) => x.id));
+        S.castRemoved = removedList().filter((x) => !inCast.has(x.id));
+        sawOnAccount(settings, unsent);
+        if (unsent)
+            save();
+    }
+    function accountChanged() {
+        keepLocal();
+        if (ws && !historyFits()) {
+            undoStart();
+            paintUndo();
+        }
+        // A box being typed in is not redrawn under the reader.
+        if (!(page.contains(document.activeElement) && typingIn(document.activeElement)))
+            renderTab();
+        syncSlots();
+        syncWidget();
+        syncExtras();
+    }
+    // A page that was asleep or cut off missed what other devices saved, and
+    // Lumiverse does not send it again.
+    let accountAsking = false;
+    function checkAccount() {
+        if (!alive || !accountAnswered || accountAsking || pageHidden())
+            return;
+        accountAsking = true;
+        rpc({ type: 'settings_now' }, 15000)
+            .then((r) => {
+            if (!alive || !r || r.type !== 'settings_now' || !r.settings || copyMark(asText(r.settings)) === seenOnAccount)
+                return;
+            takeAccount(r.settings);
+            accountChanged();
+        }, () => { })
+            .then(() => (accountAsking = false));
     }
     let saveCount = 0;
     let unsentTries = 0;
+    // Saves in a row refused for a newer copy. The third goes through as it is.
+    let newerRuns = 0;
     let saveWarned = false;
     let bigWarned = false;
     // Pictures the Studio's Undo or Redo can restore, sent with saves so files
@@ -3796,7 +3878,18 @@ export function setup(ctx, overrides) {
             log(why, 'bad', 'setting');
             notify('warning', why);
         }
-        rpc({ type: 'save', settings: kept, hold: heldPics(), tab: TAB }, 15000).then((r) => {
+        rpc({ type: 'save', settings: kept, hold: heldPics(), tab: TAB, base: newerRuns < 3 ? unsentBase === null ? seenOnAccount : unsentBase : '' }, 15000).then((r) => {
+            if (r && r.newer && r.settings) {
+                newerRuns++;
+                fromFile = took;
+                if (unsentBase === null)
+                    unsentBase = seenOnAccount;
+                takeAccount(r.settings);
+                accountChanged();
+                log('Your settings were changed on another device or tab too, so both changes were kept.', '', 'setting');
+                return;
+            }
+            newerRuns = 0;
             if (r && r.type === 'failed') {
                 lost(String(r.error || 'Your settings could not be saved to your account.'));
                 again();
@@ -3808,8 +3901,7 @@ export function setup(ctx, overrides) {
             else {
                 saveWarned = false;
                 unsentTries = 0;
-                if (n === saveCount && !saveTimer)
-                    sawOnAccount(r.settings);
+                sawOnAccount(r.settings, n !== saveCount || !!saveTimer);
             }
             if (took && r && r.settings && typeof r.settings === 'object') {
                 for (const k of took)
@@ -3820,6 +3912,8 @@ export function setup(ctx, overrides) {
                 renderTab();
             }
         }, () => {
+            if (!alive)
+                return;
             lost('Auto Foley could not save your settings to your account: the backend did not answer. ' + (localWhole ? 'They are kept in this browser, sent again, and sent up the next time Lumiverse loads.' : 'They are sent again. They are too large for this browser to keep, so do not close this page yet.'));
             again();
         });
@@ -3956,9 +4050,12 @@ export function setup(ctx, overrides) {
             for (const p of Array.from(pending.values()))
                 if (p.away)
                     backAgain(p);
+            checkAccount();
         };
         document.addEventListener('visibilitychange', onShown);
         disposers.push(() => document.removeEventListener('visibilitychange', onShown));
+        // Also sent when the connection opens, before the server knows the account.
+        disposers.push(ctx.events.on('CONNECTED', (p) => void (p && (p.userId || p.role) && checkAccount())));
     }
     catch (_) { }
     try {
@@ -4100,45 +4197,22 @@ export function setup(ctx, overrides) {
                 paintFloat();
             }
         }
-        else if (msg.settings && accountAnswered && (msg.type === 'state_changed' || (msg.type === 'saved' && msg.ok && msg.tab && msg.tab !== TAB))) {
-            // With an unsaved change or a template being tried, only new cast
-            // members are taken. Otherwise the backend's copy is newer.
-            const waitingSave = !!saveTimer || unsentBase !== null || !!trying;
-            if (waitingSave && Array.isArray(msg.settings.cast)) {
-                const have = new Set((S.cast || []).map((m) => m && m.id));
-                // Someone taken out here since is left out, unless that very removal
-                // was undone by them speaking.
-                const fresh = msg.settings.cast.filter((m) => {
-                    if (!m || !m.id || have.has(m.id) || goneForGood.has(m.id))
-                        return false;
-                    const out = removedList().find((x) => x.id === m.id);
-                    return !out || (!!m.backFrom && m.backFrom === out.removedAt);
-                });
-                if (fresh.length) {
-                    const back = new Set(fresh.map((m) => m.id));
-                    S.cast = (S.cast || []).concat(fresh);
-                    S.castRemoved = removedList().filter((m) => !back.has(m.id));
-                    save();
+        else if (msg.settings && accountAnswered && (msg.type === 'state_changed' || msg.type === 'reset' || (msg.type === 'saved' && msg.ok && msg.tab && msg.tab !== TAB))) {
+            takeAccount(msg.settings);
+            if (msg.type !== 'state_changed') {
+                if (msg.type === 'reset') {
+                    if (Array.isArray(msg.sounds))
+                        sounds = msg.sounds;
+                    if (typeof msg.hasKey === 'boolean')
+                        hasKey = msg.hasKey;
+                    if (typeof msg.hasFsKey === 'boolean')
+                        hasFsKey = msg.hasFsKey;
+                    keyNotes(msg);
                 }
-            }
-            else {
-                S = Object.assign({}, DEFAULTS, msg.settings);
-                sawOnAccount(msg.settings);
+                return accountChanged();
             }
             keepLocal();
-            if (msg.type === 'saved') {
-                if (ws && !historyFits()) {
-                    undoStart();
-                    paintUndo();
-                }
-                // A box being typed in is not redrawn under the reader.
-                if (!(page.contains(document.activeElement) && typingIn(document.activeElement)))
-                    renderTab();
-                syncSlots();
-                syncWidget();
-                syncExtras();
-            }
-            else if (tab === 'cast') {
+            if (tab === 'cast') {
                 const came = arriveNew('.af-person[data-person]', 'data-person');
                 renderTab();
                 came();
@@ -11872,14 +11946,15 @@ export function setup(ctx, overrides) {
                 timedPhase('Getting line ' + (at + 1) + ' from ' + mainEngine().label);
                 paintStage();
             }
-            const got = await coming;
+            const got = await Promise.race([coming, new Promise((r) => (sh.moved = () => r(null)))]);
+            sh.moved = undefined;
             if (show !== sh)
                 return;
             if (phaseBase && phase.startsWith(phaseBase)) {
                 phaseBase = '';
                 phase = sh.items[at].kind === 'voice' ? 'Speaking' : phase;
             }
-            if (sh.index !== at)
+            if (!got || sh.index !== at)
                 continue;
             paintPlayers();
             if (!got.blob && got.halt) {
@@ -12213,6 +12288,8 @@ export function setup(ctx, overrides) {
         show.index = to;
         show.jumped = true;
         paused = false;
+        if (show.moved)
+            show.moved();
         stopAudio();
     }
     function skip() {
@@ -12220,6 +12297,8 @@ export function setup(ctx, overrides) {
             return;
         show.index++;
         paused = false;
+        if (show.moved)
+            show.moved();
         // The loop sees the moved index and plays the next part, or finishes.
         stopAudio();
     }
@@ -12409,6 +12488,7 @@ export function setup(ctx, overrides) {
         busyMessage = '';
         waiting.length = 0;
         performs++;
+        directStops++;
         preparing.clear();
         try {
             ctx.sendToBackend({ type: 'direct_stop', tab: TAB });
@@ -12417,6 +12497,9 @@ export function setup(ctx, overrides) {
         fillPlayers();
         paintPlayers();
     }
+    // Counts the stops, so one pressed while the message is still being read also
+    // keeps the Director from being asked.
+    let directStops = 0;
     // Each message's text when directed, to notice later edits.
     const directedText = new Map();
     function directorEngine(eng) {
@@ -12505,6 +12588,7 @@ export function setup(ctx, overrides) {
         }
     }
     async function getScript(chatId, messageId, fresh, again = 0) {
+        const stops = directStops;
         const got = await readMessage(chatId, messageId);
         if (!got.msg)
             return { why: got.why };
@@ -12527,6 +12611,8 @@ export function setup(ctx, overrides) {
         const engine = directorEngine(eng);
         const temporary = await isTemporaryChat(chatId);
         const key = messageId + ':' + swipeId + ':' + eng.id + (fresh ? ':fresh' : '');
+        if (stops !== directStops)
+            return { stopped: true };
         let p = preparing.get(key);
         if (!p) {
             p = rpc({ type: 'direct', chatId, messageId, swipeId, text: said, name: String(m.name || ''), isUser: !!m.is_user, temporary, fresh, engine, tab: TAB, members: chatId === activeChatId() ? groupMembers() : [] }, directWait(), true);
@@ -12543,7 +12629,7 @@ export function setup(ctx, overrides) {
                 return { why: (r && r.error) || 'The backend sent back no script.' };
             // An edit while the Director worked removes the text from directedText,
             // so direct again, twice at most.
-            if (directedText.get(messageId) !== String(m.content || '') && again < 2) {
+            if (directedText.get(messageId) !== String(m.content || '') && again < 2 && stops === directStops) {
                 log('This message was edited while it was directed, so it is directed again.', '', 'director');
                 return getScript(chatId, messageId, fresh, again + 1);
             }
@@ -12672,7 +12758,7 @@ export function setup(ctx, overrides) {
         const got = await getScript(chatId, messageId, false);
         if (run === aheadRun)
             aheadBusy = false;
-        if (run !== aheadRun || !S.prepareAhead)
+        if (run !== aheadRun || !S.prepareAhead || got.stopped || activeChatId() !== chatId)
             return;
         if (got.script) {
             for (const line of got.script.log || [])
@@ -18255,10 +18341,11 @@ export function setup(ctx, overrides) {
         aheadId = id;
         timedPhase('Directing it ahead');
         paintFloat();
-        const got = await getScript(activeChatId(), id, false);
+        const chatId = activeChatId();
+        const got = await getScript(chatId, id, false);
         if (run === aheadRun)
             aheadBusy = false;
-        if (run !== aheadRun || !S.prepareAhead)
+        if (run !== aheadRun || !S.prepareAhead || got.stopped || activeChatId() !== chatId)
             return;
         phase = got.script ? 'Ready. Press Play.' : got.why || '';
         if (!got.script)
@@ -18387,6 +18474,8 @@ export function setup(ctx, overrides) {
         show.index = k;
         show.jumped = true;
         paused = false;
+        if (show.moved)
+            show.moved();
         stopAudio();
     }
     function drawFloat() {
@@ -21253,7 +21342,13 @@ export function setup(ctx, overrides) {
         renderTab();
         showPerson(m.id);
     }
-    async function deleteForGood(who) {
+    async function deleteForGood(asked) {
+        // Someone can speak, and so be back in the cast, while the question is open.
+        const who = removedList().filter((m) => asked.some((a) => a.id === m.id));
+        if (who.length < asked.length)
+            notify('info', who.length ? 'Someone you picked is back in the cast, so they were not deleted.' : shownName(asked[0]) + ' is back in the cast, so nothing was deleted.');
+        if (!who.length)
+            return;
         const gone = new Set(who.map((m) => m.id));
         for (const id of gone)
             goneForGood.add(id);
@@ -34197,6 +34292,8 @@ export function setup(ctx, overrides) {
             saveDesignSoon(true);
         if (historyTimer)
             keepHistory();
+        if (projectTimer)
+            void projectSave();
         saveNow();
     }
     const onHide = () => {
@@ -37311,6 +37408,10 @@ export function setup(ctx, overrides) {
             S.cast = body.cast;
             // Added to the list here, so nobody under Removed people is lost.
             const here = new Set(body.cast.map((m) => m && m.id));
+            if (Array.isArray(body.castRemoved))
+                for (const m of body.castRemoved)
+                    if (m && typeof m === 'object' && !m.id)
+                        m.id = rid('c');
             S.castRemoved = removedList()
                 .concat(Array.isArray(body.castRemoved) ? body.castRemoved : [])
                 .filter((m) => m && typeof m === 'object' && !here.has(m.id) && !!here.add(m.id));
@@ -38571,9 +38672,6 @@ export function setup(ctx, overrides) {
             box.setAttribute('aria-describedby', words.id);
             const opened = Date.now();
             const answer = (said) => {
-                // The second tap of a double tap must not answer it.
-                if (said && Date.now() - opened < 300)
-                    return;
                 window.removeEventListener('keydown', onKey, true);
                 closeAsk = null;
                 shut();
@@ -38583,8 +38681,13 @@ export function setup(ctx, overrides) {
                     from.focus({ preventScroll: true });
                 resolve(said);
             };
-            const yes = button(q.yes, () => answer(true), q.kind === 'danger' ? 'af-danger' : 'af-primary');
-            const no = button(q.no || 'Cancel', () => answer(false), q.keep ? 'af-primary' : '');
+            // The second tap of a double tap must not answer it, yes or no.
+            const tap = (said) => {
+                if (Date.now() - opened >= 300)
+                    answer(said);
+            };
+            const yes = button(q.yes, () => tap(true), q.kind === 'danger' ? 'af-danger' : 'af-primary');
+            const no = button(q.no || 'Cancel', () => tap(false), q.keep ? 'af-primary' : '');
             const pair = q.keep ? [yes, no] : [no, yes];
             // On the window, so Lumiverse's pop-up behind it gets no key.
             const onKey = (e) => {
@@ -38607,7 +38710,7 @@ export function setup(ctx, overrides) {
             over.appendChild(box);
             over.addEventListener('click', (e) => {
                 if (e && e.target === over)
-                    answer(false);
+                    tap(false);
             });
             window.addEventListener('keydown', onKey, true);
             (document.body || document.documentElement).appendChild(over);
@@ -38656,6 +38759,7 @@ export function setup(ctx, overrides) {
             const r = await rpc({ type: 'reset', parts: chosen }, 30000);
             if (r && r.settings) {
                 S = Object.assign({}, DEFAULTS, r.settings);
+                sawOnAccount(r.settings);
                 keepLocal();
             }
             if (r && Array.isArray(r.sounds))
@@ -39004,8 +39108,10 @@ export function setup(ctx, overrides) {
         accountAnswered = true;
         // A local change that never reached an otherwise unchanged account copy
         // is sent up; else the account's copy wins.
-        const ours = unsentBase !== null && copyMark(r.settings) === unsentBase;
-        if (!ours) {
+        const ours = unsentBase !== null && copyMark(asText(r.settings)) === unsentBase;
+        if (ours)
+            sawOnAccount(r.settings, true);
+        else {
             S = Object.assign({}, DEFAULTS, r.settings || {});
             sawOnAccount(r.settings);
         }
@@ -39062,7 +39168,8 @@ export function setup(ctx, overrides) {
     }, () => loadAgain(LOAD_FAILED, false));
     loadAccount();
     return () => {
-        // Save pending changes while the backend can still be reached.
+        // Lumiverse refuses messages by now, so this only keeps the last change in
+        // the browser. It goes up at the next load.
         try {
             flushAll();
         }

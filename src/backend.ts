@@ -5335,6 +5335,8 @@ async function loadClips(userId: string | undefined): Promise<ClipEntry[]> {
   const uid = userId || '';
   if (clipLists[uid]) return clipLists[uid];
   const raw = await readJsonStrict(CLIP_INDEX, userId, 'The list of your kept audio could not be read from your account. Nothing was changed.');
+  // Another line can have read it meanwhile, and added itself.
+  if (clipLists[uid]) return clipLists[uid];
   const list: ClipEntry[] = Array.isArray(raw)
     ? raw
         .filter((e: any) => e && /^[a-z0-9]{6,40}$/.test(String(e.sig)) && /^audio\/[a-z0-9.+-]+$/i.test(String(e.mime)))
@@ -5423,29 +5425,31 @@ async function addSpeakers(userId: string | undefined, found: { name: string; ge
   const added: string[] = [];
   const back: { asked: string; name: string }[] = [];
   if (!found.length) return { added, back };
-  const s = await loadSettings(userId);
-  for (const f of found) {
-    if (findMember(s.cast, f.name)) continue;
-    const was = bringBack(s, f.name);
-    if (was) {
-      back.push({ asked: f.name, name: was.name });
-      continue;
+  await settingsTurn(userId, async () => {
+    const s = await loadSettings(userId);
+    for (const f of found) {
+      if (findMember(s.cast, f.name)) continue;
+      const was = bringBack(s, f.name);
+      if (was) {
+        back.push({ asked: f.name, name: was.name });
+        continue;
+      }
+      const m = narrator();
+      m.id = newId();
+      m.name = f.name;
+      m.kind = f.role === 'main' ? 'character' : 'npc';
+      m.addedBy = by;
+      m.note = f.about;
+      m.gender = f.gender;
+      s.cast.push(m);
+      added.push(f.name);
     }
-    const m = narrator();
-    m.id = newId();
-    m.name = f.name;
-    m.kind = f.role === 'main' ? 'character' : 'npc';
-    m.addedBy = by;
-    m.note = f.about;
-    m.gender = f.gender;
-    s.cast.push(m);
-    added.push(f.name);
-  }
-  if (added.length || back.length) {
-    if (!(await saveSettings(userId, s))) logWarn('the new cast members ' + added.concat(back.map((b) => b.name)).join(', ') + ' could not be saved to your account, so they are found again next time');
-    // Told at once, so a save the panel sends meanwhile includes the new cast.
-    else send(userId, { type: 'state_changed', settings: s });
-  }
+    if (added.length || back.length) {
+      if (!(await saveSettings(userId, s))) logWarn('the new cast members ' + added.concat(back.map((b) => b.name)).join(', ') + ' could not be saved to your account, so they are found again next time');
+      // Told at once, so a save the panel sends meanwhile includes the new cast.
+      else send(userId, { type: 'state_changed', settings: s });
+    }
+  });
   return { added, back };
 }
 
@@ -5858,7 +5862,18 @@ async function fillMacros(text: string, chatId: string, userId?: string): Promis
 }
 
 async function direct(userId: string | undefined, p: any): Promise<Script> {
-  const s = await loadSettings(userId);
+  const uid = userId || '';
+  // Made before anything is read, so a Stop at any point is seen.
+  const run: DirectRun = { stopped: false, ctl: null, tab: str(p.tab, 80) };
+  (directRuns[uid] = directRuns[uid] || new Set()).add(run);
+  try {
+    return await directRun(userId, p, run);
+  } finally {
+    directRuns[uid].delete(run);
+  }
+}
+async function directRun(userId: string | undefined, p: any, run: DirectRun): Promise<Script> {
+  let s = await loadSettings(userId);
   // The message as sent with on-screen names. Macros such as {{random}} vary,
   // so kept scripts are keyed by this text.
   const given = str(p.text, 40000);
@@ -5878,20 +5893,29 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   // holds that cast. Temporary chats add nobody, since their authors are
   // stand-ins such as Assistant.
   const temporary = p.temporary === true;
-  const authorAdded = !outside && !temporary && !findMember(s.cast, author) && author !== 'Someone';
-  const authorBack = authorAdded ? bringBack(s, author) : null;
-  if (authorAdded) {
-    if (!authorBack) {
-      const m = narrator();
-      m.id = newId();
-      m.name = author;
-      m.kind = isUser ? 'persona' : 'character';
-      m.addedBy = 'chat';
-      m.note = '';
-      s.cast.push(m);
-    }
-    if (!(await saveSettings(userId, s))) logWarn('the new cast member ' + author + ' could not be saved to your account, so they are found again next time');
+  let authorAdded = false;
+  let authorBack: CastMember | null = null;
+  if (!outside && !temporary && author !== 'Someone' && !findMember(s.cast, author)) {
+    await settingsTurn(userId, async () => {
+      // Read again, since the macros can take seconds to fill in.
+      s = await loadSettings(userId);
+      if (findMember(s.cast, author)) return;
+      authorAdded = true;
+      authorBack = bringBack(s, author);
+      if (!authorBack) {
+        const m = narrator();
+        m.id = newId();
+        m.name = author;
+        m.kind = isUser ? 'persona' : 'character';
+        m.addedBy = 'chat';
+        m.note = '';
+        s.cast.push(m);
+      }
+      if (!(await saveSettings(userId, s))) logWarn('the new cast member ' + author + ' could not be saved to your account, so they are found again next time');
+    });
   }
+  const cameIn = authorAdded ? [author] : [];
+  const cameInLog = authorBack ? [backWords([authorBack])] : [];
   await readKeptScripts(uid, s);
   const skip = s.skipOn ? skipsFor(s.skipPatterns) : { list: [], bad: [] };
   const splitOpts = { extra: s.extraThinkTags, bound: await boundPairs(userId), skips: skip.list, marks: s.speechMarks, asterisks: s.asterisks, parens: s.parens, quoted: s.quotedText, quotedWords: s.quotedWords, plain: s.plainText, backticks: s.backticks, emojis: s.emojisOn, ownFaces: s.ownFaces, ooc: s.oocRead, boxes: s.boxRead };
@@ -5909,13 +5933,13 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     }
     if (kept) {
       if (kept.key !== key) keepScript(uid, Object.assign({}, kept, { key }));
-      return Object.assign({}, kept, { key, added: [], fromKept: true, log: kept.log.concat('Played from the copy directed before.') });
+      return Object.assign({}, kept, { key, added: cameIn, fromKept: true, log: kept.log.concat(cameInLog, 'Played from the copy directed before.') });
     }
   }
   const script: Script = {
-    key, readKey, engine: engine.id, messageId, chatId: str(p.chatId, 80), author, lines: [], log: readNow ? ['The words to read changed since it was directed, such as after a change to what is left out, so it is directed again.'] : [], directed: false, added: authorAdded ? [author] : [], inScene: [], isUser, model: '', cost: 0, sent: 0, back: 0, counted: true,
+    key, readKey, engine: engine.id, messageId, chatId: str(p.chatId, 80), author, lines: [], log: readNow ? ['The words to read changed since it was directed, such as after a change to what is left out, so it is directed again.'] : [], directed: false, added: cameIn, inScene: [], isUser, model: '', cost: 0, sent: 0, back: 0, counted: true,
   };
-  if (authorBack) script.log.push(backWords([authorBack]));
+  script.log.push(...cameInLog);
 
   if (!segs.length) {
     script.log.push('This message has nothing to read aloud.');
@@ -6019,11 +6043,8 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     }
     await cameBack(back);
   }
-  // Made here, so a Stop during the Decision call also prevents the Director
-  // call.
-  const run: DirectRun = { stopped: false, ctl: null, tab: str(p.tab, 80) };
-  (directRuns[uid] = directRuns[uid] || new Set()).add(run);
-  if (s.decisionsOn) {
+  const stoppedEarly = run.stopped;
+  if (s.decisionsOn && !stoppedEarly) {
     const left = segs.filter((g) => g.kind === 'narration' || !fixed[g.i]);
     const members = Array.isArray(p.members) ? p.members.slice(0, 16).map((n: any) => str(n, 80)).filter(Boolean) : [];
     const d = await askDecisions(userId, s, left.length ? segs : [], author, fixed, members, scene.beats);
@@ -6045,8 +6066,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
     script.lines = s.joinNarration ? joinNarration(whole) : whole;
     script.log.push('The Director is off, so the message is read as written.');
     if (used) script.log.push('A clue in the text points at the speaker of ' + used + (used === 1 ? ' more quoted line.' : ' more quoted lines.'));
-    directRuns[uid].delete(run);
-    if (!outside) keepScript(uid, script);
+    if (!outside && !stoppedEarly) keepScript(uid, script);
     return script;
   }
 
@@ -6094,21 +6114,17 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   // Asked again when a busy provider answers (up to the Wait out limit) or the
   // answer cannot be used (up to Ask again). The message is read either way.
   let answer: any = null;
-  try {
-    if (run.stopped) script.log.push('Stopped before the Director was asked.');
-    else {
-      send(userId, { type: 'directing', messageId });
-      answer = (await askDirector(userId, s, payload, s.directorConnection, script, run)).answer;
-    }
-    // The second Director gets the same request with a fresh ask count and its
-    // own samplers if set. If it also fails, the message is read as written.
-    if (!answer && !run.stopped && s.backupOn && s.backupConnection !== s.directorConnection) {
-      script.log.push('The second Director was asked.');
-      answer = (await askDirector(userId, s, payload, s.backupConnection, script, run, s.backupOwnSamplers ? s.backupSamplers : s.samplers)).answer;
-      if (answer) script.log.push('The second Director directed the message.');
-    }
-  } finally {
-    directRuns[uid].delete(run);
+  if (run.stopped) script.log.push('Stopped before the Director was asked.');
+  else {
+    send(userId, { type: 'directing', messageId });
+    answer = (await askDirector(userId, s, payload, s.directorConnection, script, run)).answer;
+  }
+  // The second Director gets the same request with a fresh ask count and its
+  // own samplers if set. If it also fails, the message is read as written.
+  if (!answer && !run.stopped && s.backupOn && s.backupConnection !== s.directorConnection) {
+    script.log.push('The second Director was asked.');
+    answer = (await askDirector(userId, s, payload, s.backupConnection, script, run, s.backupOwnSamplers ? s.backupSamplers : s.samplers)).answer;
+    if (answer) script.log.push('The second Director directed the message.');
   }
   if (!answer) script.log.push('The message is read as written.');
 
@@ -6534,8 +6550,26 @@ async function loadSettings(userId: string | undefined): Promise<Settings> {
   return cleanSettings(await readJsonStrict(SETTINGS_FILE, userId));
 }
 
-async function saveSettings(userId: string | undefined, s: Settings): Promise<boolean> {
+// The tab whose save was the last change to each account's settings.
+const lastSaver = new Map<string, string>();
+async function saveSettings(userId: string | undefined, s: Settings, tab = ''): Promise<boolean> {
+  lastSaver.set(String(userId || ''), tab);
   return writeJson(SETTINGS_FILE, cleanSettings(s), userId);
+}
+// One read and write of the settings at a time for each account.
+const settingsTurns = new Map<string, Promise<void>>();
+function settingsTurn<T>(userId: string | undefined, work: () => Promise<T>): Promise<T> {
+  return inTurn(settingsTurns, userId, work);
+}
+// A short sum of a copy of the settings, the same as copyMark in the panel.
+function copyMark(v: any): string {
+  const text = JSON.stringify(v);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return text.length.toString(36) + '.' + h.toString(36);
 }
 
 function logWarn(text: string) {
@@ -6711,19 +6745,22 @@ async function saveSounds(userId: string | undefined, list: SoundEntry[]): Promi
 // One library change at a time per account, each on a fresh read, so two slow
 // saves do not overwrite each other.
 const soundTurns = new Map<string, Promise<void>>();
-async function soundTurn<T>(userId: string | undefined, work: () => Promise<T>): Promise<T> {
+function soundTurn<T>(userId: string | undefined, work: () => Promise<T>): Promise<T> {
+  return inTurn(soundTurns, userId, work);
+}
+async function inTurn<T>(turns: Map<string, Promise<void>>, userId: string | undefined, work: () => Promise<T>): Promise<T> {
   const k = String(userId || '');
-  const before = soundTurns.get(k) || Promise.resolve();
+  const before = turns.get(k) || Promise.resolve();
   let done: () => void = () => {};
   const mine = new Promise<void>((r) => (done = r));
   const tail = before.then(() => mine);
-  soundTurns.set(k, tail);
+  turns.set(k, tail);
   await before;
   try {
     return await work();
   } finally {
     done();
-    if (soundTurns.get(k) === tail) soundTurns.delete(k);
+    if (turns.get(k) === tail) turns.delete(k);
   }
 }
 async function changeSounds(userId: string | undefined, change: (list: SoundEntry[]) => boolean | void): Promise<{ ok: boolean; list: SoundEntry[] }> {
@@ -7169,8 +7206,20 @@ async function chatterboxSpeak(base: string, p: any): Promise<{ base64?: string;
 
 // A sound for a description, from the library or else found or made and added.
 // With again set to a library id, a new take replaces it, keeping name and
-// triggers.
-async function soundFor(userId: string | undefined, description: string, again?: string): Promise<{ id?: string; base64?: string; url?: string; mime?: string; name?: string; credit?: Credit; error?: string; made?: boolean; notKept?: string }> {
+// triggers. Two lines asking for the same new sound share one request, so it is
+// made and paid for once.
+const soundAsks = new Map<string, ReturnType<typeof findSound>>();
+function soundFor(userId: string | undefined, description: string, again?: string): ReturnType<typeof findSound> {
+  const key = [userId || '', again || '', cleanSound(description).toLowerCase()].join('\u0001');
+  const had = soundAsks.get(key);
+  if (had) return had;
+  const ask = findSound(userId, description, again);
+  soundAsks.set(key, ask);
+  const done = () => void soundAsks.delete(key);
+  ask.then(done, done);
+  return ask;
+}
+async function findSound(userId: string | undefined, description: string, again?: string): Promise<{ id?: string; base64?: string; url?: string; mime?: string; name?: string; credit?: Credit; error?: string; made?: boolean; notKept?: string }> {
   const desc = cleanSound(description);
   if (!desc) return { error: 'No sound description.' };
   const list = await loadSounds(userId);
@@ -7719,15 +7768,34 @@ async function panelRequest(p: any, userId: string | undefined) {
       }
       case 'save': {
         const clean = cleanSettings(p.settings);
-        const ok = await saveSettings(userId, clean);
+        const tab = str(p.tab, 80);
+        const base = str(p.base, 40);
+        let newer: Settings | null = null;
+        const ok = await settingsTurn(userId, async () => {
+          // Made over an older copy than the account now has, such as by a
+          // phone that was asleep. The panel puts the two together.
+          if (base && lastSaver.get(String(userId || '')) !== tab) {
+            const now = await loadSettings(userId).catch(() => null);
+            if (now && copyMark(now) !== base) newer = now;
+          }
+          return !newer && (await saveSettings(userId, clean, tab));
+        });
+        if (newer) {
+          answer({ type: 'saved', ok: false, newer: true, settings: newer, tab });
+          return;
+        }
         // Every page of the account hears this. The others take the settings
         // from it, so a later save there does not undo this one.
-        answer({ type: 'saved', ok, settings: clean, tab: str(p.tab, 80), why: ok ? '' : writeWhy.get(String(userId || '')) || '' });
+        answer({ type: 'saved', ok, settings: clean, tab, why: ok ? '' : writeWhy.get(String(userId || '')) || '' });
         // After a backup being put back, whose pictures arrive before the
         // projects that use them. The settings are read again, since a later
         // save can have added a picture by then.
         if (ok) await projectTurn(userId, async () => dropLeftBgs(await loadSettings(userId), userId, cleanHeld(p.hold))).catch(() => {});
         if (!ok) notify('warning', 'Your Auto Foley settings could not be saved. They will be lost when the page reloads.' + writeSaid(userId), userId);
+        return;
+      }
+      case 'settings_now': {
+        answer({ type: 'settings_now', settings: await loadSettings(userId) });
         return;
       }
       case 'direct_stop': {
@@ -8742,7 +8810,7 @@ async function panelRequest(p: any, userId: string | undefined) {
           s.moodList = [];
         }
         if (parts.indexOf('chats') >= 0) s.chatsOff = [];
-        let ok = await saveSettings(userId, s);
+        let ok = await settingsTurn(userId, () => saveSettings(userId, s));
         const settingsSaved = ok;
         if (parts.indexOf('settings') >= 0) {
           ok = bgsOk && ok;
