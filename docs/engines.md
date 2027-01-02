@@ -450,8 +450,13 @@ Waiting cannot fix a limit per day or an account out of credits. It also cannot 
 A voice service can now and then send back a line with little or no voice in it, so the line is skipped or cut short. Auto Foley checks each new line:
 
 - A line of 6 words or more needs at least one second of voice for every 10 words. Nobody speaks faster than that, even at double speed.
+- A shorter line needs some voice in it. A short line with a word missing at the end is not noticed.
 - A line with less is made again once, and the Log says so.
 - If it comes back short again, it plays as it came, and the Log says so. It is not kept, so the next play asks for it again.
+
+A voice can also leave out the first words and send silence in their place. A new line that starts with a second or more of silence is made again once, and the Log says so. The take that starts sooner is played and kept. This does not apply when the line starts with a tag, dots or a dash, or when its note asks for a pause or a breath.
+
+Each line made again is paid for again. When words are missing and the Log says nothing about it, press **Make this line again** on the Stage tab while that line plays.
 
 ### When your connection does not show
 

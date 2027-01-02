@@ -192,6 +192,10 @@ What a listener would hear: how fast they talk, how loud, where they stop. Commo
 
 Yes, in all three. **Acting notes** keeps the line breaks. **Gemini style** and **Fish Audio direction** are sent as one line, so end each of yours with a comma or a period. See [How much a box holds](cast.md#how-much-a-box-holds).
 
+**Why did the voice skip a word?**
+
+The voice service left it out. Auto Foley sends every word, and the Stage tab shows what was sent. A line that starts with a long silence, or has no voice in it, is made again once by itself. For any other missing word, press **Make this line again** on the Stage tab while that line plays. See [When a line comes back with too little voice](engines.md#when-a-line-comes-back-with-too-little-voice).
+
 **Why is one voice much louder than the others?**
 
 **Even out voice levels**, in the Mixer on the Stage tab, turns louder voices down. It is on by default. See [Even out voice levels](stage.md#even-out-voice-levels).

@@ -707,8 +707,8 @@ function syllablesOf(samples: ArrayLike<number>, rate: number, voiced: boolean[]
 }
 
 // A line with under a second of voice per MOST_WORDS_PER_SEC words was likely
-// skipped or cut, so it is made again once. Lines under SHORT_LINE_WORDS words
-// are not checked.
+// skipped or cut, so it is made again once. A line under SHORT_LINE_WORDS words
+// can be said very fast, so only one with no voice at all counts.
 const SHORT_LINE_WORDS = 6;
 const MOST_WORDS_PER_SEC = 10;
 function spokenWords(text: string): number {
@@ -718,7 +718,23 @@ function spokenWords(text: string): number {
     .filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 }
 function tooShort(words: number, voicedSecs: number): boolean {
-  return words >= SHORT_LINE_WORDS && voicedSecs * MOST_WORDS_PER_SEC < words;
+  if (words < SHORT_LINE_WORDS) return words > 0 && voicedSecs < NO_VOICE_SECS;
+  return voicedSecs * MOST_WORDS_PER_SEC < words;
+}
+// Less than a syllable.
+const NO_VOICE_SECS = 0.06;
+
+// A voice can leave out the first words and send silence in their place. The
+// seconds of quiet a take starts with, or 0 when it is under LATE_START_SECS or
+// the line asks for it with a tag, a note about a pause, or dots.
+const LATE_START_SECS = 1;
+function lateStart(voiced: boolean[], text: string, how: string): number {
+  const first = voiced.indexOf(true);
+  const secs = Math.max(0, first) * FRAME_SECS;
+  if (secs < LATE_START_SECS) return 0;
+  if (/^[\s"'\u201c\u2018]*(?:[\[<]|\.\.|\u2026|[-\u2013\u2014])/u.test(String(text || ''))) return 0;
+  if (/\b(paus\w*|beat|silen\w*|wait\w*|hesita\w*|breath\w*|inhal\w*|exhal\w*|sigh\w*)\b/i.test(String(how || ''))) return 0;
+  return secs;
 }
 
 // Speech loudness in dBFS from voiced frames only, so silence does not lower
@@ -3355,7 +3371,7 @@ interface SampleLabel {
 }
 interface SampleAsk {
   fresh: boolean;
-  label: SampleLabel;
+  label?: SampleLabel;
 }
 // The same limit as the backend's. Short, since a sample is paid for.
 const SAMPLE_MAX = 300;
@@ -5337,7 +5353,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     const req = await voiceRequest(line, false, lines);
     if (!req.body) return { why: req.why };
     const got: { blob?: Blob | string; why?: string; saved?: boolean; chars?: number; sent?: string; how?: string; dir?: string; halt?: string } = await madeVoiceClip(line, signal, onWait, req, of, sample);
-    if (got && got.blob && !got.saved) got.chars = Array.from(String(req.body.text || '')).length;
+    if (got && got.blob && !got.saved) {
+      got.chars = Array.from(String(req.body.text || '')).length;
+      if (await saidAgain(line, got, signal, onWait, req, of, sample)) got.chars *= 2;
+    }
     if (got && got.blob) {
       got.sent = String(req.body.text || '');
       got.how = String((req.body.parameters && req.body.parameters.speech_style) || '');
@@ -5350,6 +5369,37 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     if (got && got.blob && line.kind === 'speech' && Array.isArray(line.together) && line.together.length) return await saidTogether(line, got, signal, onWait, lines, of);
     return got;
+  }
+
+  // A new take that starts with a long silence is made once more, and the one
+  // that starts sooner is played and kept. Returns whether it was asked for.
+  async function saidAgain(line: Line, got: { blob?: Blob | string }, signal: AbortSignal, onWait: ((ms: number, n: number) => void) | undefined, req: any, of: string, sample?: SampleAsk): Promise<boolean> {
+    const one = got.blob;
+    if (!(one instanceof Blob) || signal.aborted) return false;
+    const body = req.body;
+    const words = spokenWords(body.text);
+    const params = body.parameters || {};
+    const how = [params.speech_style, params.instructions, params.voice_direction, req.dir].filter(Boolean).join(' ');
+    const lateBy = async (blob: Blob) => {
+      const heard = await voicedOf(blob);
+      const secs = heard ? heard.voiced.filter(Boolean).length * FRAME_SECS : 0;
+      return heard && !tooShort(words, secs) ? lateStart(heard.voiced, body.text, how) : null;
+    };
+    const first = words ? await lateBy(one) : 0;
+    if (!first || signal.aborted) return false;
+    const at = 'line ' + (line.i + 1);
+    log(serviceName(req.conn) + ' sent back ' + first.toFixed(1) + ' s of silence before the first word of ' + at + '. Words can be missing there, so it is made again.', 'bad');
+    const again = await madeVoiceClip(line, signal, onWait, req, of, { fresh: true, label: sample && sample.label });
+    const two = again && again.blob;
+    if (!(two instanceof Blob)) {
+      if (!signal.aborted) log('The second take of ' + at + ' could not be made, so the first one plays.', 'bad');
+      return false;
+    }
+    const second = await lateBy(two);
+    if (second !== null && second < first) got.blob = two;
+    else if (S.keepAudio && req.sig && !signal.aborted) keepClip(req.sig, one, line.i + 1, of, sample && sample.label);
+    if (second !== 0) log('The second take of ' + at + ' is no better. If words are missing, press ' + (sample ? 'Make it again' : 'Make this line again') + '.', 'bad');
+    return true;
   }
 
   // A line several people say: made and kept per voice, then mixed into one
@@ -5511,13 +5561,13 @@ export function setup(ctx: Ctx, overrides?: any) {
           }
           if (blob.size) {
             const words = spokenWords(body.text);
-            const heard = words >= SHORT_LINE_WORDS ? await voicedOf(blob) : null;
+            const heard = words ? await voicedOf(blob) : null;
             const secs = heard ? heard.voiced.filter(Boolean).length * FRAME_SECS : 0;
             if (heard && tooShort(words, secs)) {
               const Who = who.charAt(0).toUpperCase() + who.slice(1);
               if (!madeAgain) {
                 madeAgain = true;
-                log(Who + ' sent back ' + secs.toFixed(1) + ' s of voice for the ' + words + ' words of line ' + (line.i + 1) + ', so it is made again.', 'bad');
+                log(Who + ' sent back ' + secs.toFixed(1) + ' s of voice for the ' + words + (words === 1 ? ' word' : ' words') + ' of line ' + (line.i + 1) + ', so it is made again.', 'bad');
                 if (signal.aborted) return { why: what + ' was stopped.' };
                 // Not a busy wait, so it is not counted.
                 wait--;
@@ -37106,7 +37156,7 @@ function fillShownNames(text: string, user: string, char: string): string {
     .join('');
 }
 
-export const __testing = { timeToRead, saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, namesOut, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceGenderOf, voiceLabel, voiceNameFit, voiceGroup, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, voiceTrouble, voiceTroubleWhy, notListedWhy, KNOWN_NO_TAGS, proxyNote, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
+export const __testing = { lateStart, timeToRead, saidWords, inUnits, fillShownNames, untilPacificMidnight, fileName, faceHtml, keyTaken, mixTogether, sceneMoodOf, sayList, sayWith, namesOut, wordCount, faceGroups, readTrouble, bodyWords, markOfTemplates, templateMarksBefore, revealPart, wordShown, bezier, animAt, BUILT_IN_ANIMS, ANIM_PLACES, EASES, feelingOf, BUILT_IN_MOODS, expressionLabel, characterNamed, plainWord, hideList, hiddenWords, geminiStyle, sortCast, CAST_SORTS, keyCombo, PAUSE_KEY_DEFAULT, wavBlob, noConnectionWhy, perSentence, clipLevel, levelGain, voiceGender, voiceGenderFromWords, voiceGenderOf, voiceLabel, voiceNameFit, voiceGroup, describeWords, markText, movedFor, movedRowMark, MOVED_DEFAULTS, looksLikeDate, voicedFrames, syllablesOf, syllableTimes, spokenWords, tooShort, wordWeight, letterCount, partTimes, phraseEnd, engineOf, maybeOldChatterbox, noTagsWhy, runsFor, modelTrouble, modelTroubleWhy, voiceTrouble, voiceTroubleWhy, notListedWhy, KNOWN_NO_TAGS, proxyNote, vertexRegionNote, openRouterVoices, colorCode, hexHsl, hslHex, computedHex, fitTag, tagSound, textFor, styleFor, tagsAsStyle, stripTags, stabilityFor, ENGINES, audioExt, typedFor, builtInSample, sampleHelp, sampleSends };
 
 // The built-in cheer: "Cheering and clapping crowd 1" by freesound_community,
 // a free sound from Pixabay (pixabay.com/sound-effects/people-cheering-and-clapping-crowd-1-5995/),

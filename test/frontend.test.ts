@@ -1080,8 +1080,27 @@ describe("a line with far too little voice for its words", () => {
     expect(tooShort(24, 2.5)).toBe(false);
     expect(tooShort(24, 9)).toBe(false);
   });
-  test("a short line is never checked", () => {
-    expect(tooShort(5, 0)).toBe(false);
+  test("a short line counts only with no voice at all", () => {
+    expect(tooShort(5, 0)).toBe(true);
+    expect(tooShort(1, 0)).toBe(true);
+    expect(tooShort(5, 0.1)).toBe(false);
+    expect(tooShort(1, 0.1)).toBe(false);
+    expect(tooShort(0, 0)).toBe(false);
+  });
+});
+
+describe("a take that starts with a long silence", () => {
+  const { lateStart } = __testing;
+  const take = (quiet: number, voice = 50) => new Array(Math.round(quiet * 50)).fill(false).concat(new Array(voice).fill(true));
+  test("a second or more before the first word counts", () => {
+    expect(lateStart(take(1.5), "Hush. Keep rowing.", "")).toBe(1.5);
+    expect(lateStart(take(0.9), "Hush. Keep rowing.", "")).toBe(0);
+    expect(lateStart(new Array(100).fill(false), "Hush.", "")).toBe(0);
+  });
+  test("a silence the line asks for does not", () => {
+    for (const text of ["[sighs] Keep rowing.", "<breath> Keep rowing.", "...Keep rowing.", "\u2026Keep rowing.", '"\u2014keep rowing."']) expect([text, lateStart(take(1.5), text, "")]).toEqual([text, 0]);
+    for (const how of ["a long pause first", "takes a beat, then flat", "silence, then quick", "a slow breath before it"]) expect([how, lateStart(take(1.5), "Keep rowing.", how)]).toEqual([how, 0]);
+    expect(lateStart(take(1.5), "Keep rowing.", "flat and fast")).toBe(1.5);
   });
 });
 

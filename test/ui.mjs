@@ -386,8 +386,9 @@ window.__fetch = async (url, init) => {
   if (u.includes('/tts/synthesize') && window.__synthMs) await new Promise((r) => setTimeout(r, window.__synthMs));
   if (u.includes('/tts/synthesize') && window.__bigClip) { window.__synth = (window.__synth || []).concat(JSON.parse(init.body)); const b = new Uint8Array(window.__bigClip); for (let k = 0; k < b.length; k++) b[k] = k % 251; return new Response(new Blob([b], { type: 'audio/wav' }), { status: 200 }); }
   // window.__silentFirst: that many clips for the line holding
-  // window.__silentText come back with no voice in them.
-  if (u.includes('/tts/synthesize') && window.__silentFirst && JSON.parse(init.body).text.includes(window.__silentText || '')) { window.__silentFirst--; window.__synth = (window.__synth || []).concat(JSON.parse(init.body)); return new Response(window.__makeWav(2, 0), { status: 200 }); }
+  // window.__silentText come back with no voice in them, or as
+  // window.__silentWav, which is seconds of quiet, then of a tone.
+  if (u.includes('/tts/synthesize') && window.__silentFirst && JSON.parse(init.body).text.includes(window.__silentText || '')) { window.__silentFirst--; window.__synth = (window.__synth || []).concat(JSON.parse(init.body)); const w = window.__silentWav || [2, 0]; return new Response(window.__makeWav(w[0], w[1]), { status: 200 }); }
   if (u.includes('/tts/synthesize')) { window.__synthAt = (window.__synthAt || []).concat(Date.now()); window.__synth = (window.__synth || []).concat(JSON.parse(init.body)); const body = JSON.parse(init.body); return new Response(window.__wav ? window.__makeWav(window.__wav[0], window.__wav[1], (window.__amps || {})[body.voice || '']) : new Blob([new Uint8Array(64)], { type: 'audio/mpeg' }), { status: 200 }); }
   return new Response('{}', { status: 404 });
 };
@@ -7677,6 +7678,53 @@ if (section("too little voice")) {
       check(!errors.length, where + ", " + label + ": no page errors. " + errors.slice(0, 2).join(" | "));
       await context.close();
     }
+  }
+}
+
+if (section("late first word")) {
+  console.log("A take that starts with a long silence is made again once, and the one that starts sooner is kept");
+  for (const size of SIZES) {
+    for (const [label, late, wav, asks] of [["once", 1, [1.5, 3], 2], ["twice", 2, [1.5, 3], 2], ["a short pause", 1, [0.7, 3], 1]]) {
+      const where = size.name + ", " + label;
+      const { context, page, errors } = await open(THEMES[0], size);
+      await page.evaluate(([late, wav]) => { window.__wav = [0.1, 3]; window.__clipMs = 150; window.__synth = []; window.__silentFirst = late; window.__silentWav = wav; window.__silentText = "She set the cup down"; window.__clips = {}; }, [late, wav]);
+      await pressMessage(page);
+      await page.waitForTimeout(5000);
+      const got = await page.evaluate(() => {
+        const mine = (window.__synth || []).filter((b) => /She set the cup down/.test(b.text));
+        // The size of each kept clip, which grows with its length.
+        return { asks: mine.length, kept: Object.values(window.__clips || {}).map((c) => JSON.stringify(c).length) };
+      });
+      await page.click('.af-tab[data-tab="stage"]').catch(() => {});
+      await page.waitForTimeout(300);
+      const said = await page.evaluate(() => Array.from(document.querySelectorAll(".af-log-line")).map((n) => n.textContent).join(" | "));
+      check(got.asks === asks, where + ": the line is asked for " + asks + " time(s) (" + got.asks + ")");
+      check(/1\.5 s of silence before the first word of line 1\. Words can be missing there, so it is made again/.test(said) === (asks === 2), where + ": the Log says so when it is made again (" + said.slice(0, 300) + ")");
+      check(/The second take of line 1 is no better/.test(said) === (label === "twice"), where + ": the Log says when the second take is no better");
+      // Every other clip is the plain 3.1 s one, so a kept late take is longer.
+      const longer = got.kept.filter((n) => n > Math.min(...got.kept) * 1.1).length;
+      check(got.kept.length > 0 && longer === (label === "twice" ? 1 : label === "once" ? 0 : 1), where + ": the take that starts sooner is the one kept (" + longer + " of " + got.kept.length + " start late)");
+      check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+}
+
+if (section("silent short line")) {
+  console.log("A short line with no voice in it is made again once, and is not kept silent");
+  for (const size of SIZES) {
+    const { context, page, errors } = await open(THEMES[0], size);
+    await page.evaluate(() => { window.__wav = [0.1, 3]; window.__clipMs = 150; window.__synth = []; window.__silentFirst = 1; window.__silentText = "You are late"; window.__clips = {}; });
+    await pressMessage(page);
+    await page.waitForTimeout(5000);
+    const asks = await page.evaluate(() => (window.__synth || []).filter((b) => /You are late/.test(b.text)).length);
+    await page.click('.af-tab[data-tab="stage"]').catch(() => {});
+    await page.waitForTimeout(300);
+    const said = await page.evaluate(() => Array.from(document.querySelectorAll(".af-log-line")).map((n) => n.textContent).join(" | "));
+    check(asks === 2, size.name + ": a silent line of 4 words is asked for again, once (" + asks + " asks)");
+    check(/0\.0 s of voice for the 4 words of line 2, so it is made again/.test(said), size.name + ": the Log says why (" + said.slice(0, 300) + ")");
+    check(!errors.length, size.name + ": no page errors");
+    await context.close();
   }
 }
 

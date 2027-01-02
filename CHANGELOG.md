@@ -14,6 +14,8 @@ _2027-01-02_
 
 - **A line could be read by the person who reacts to it in the next paragraph.** When someone asked `"You lost it?"` and the next paragraph began with `Wren sighed`, Wren was taken for the speaker, and neither model was asked. Now a new paragraph names the speaker only when it can belong to the quote, such as `"Hold on,"` and then `Wren said`.
 - **A line of someone not in the cast yet could be given to the person who spoke before them.** This was when the new person did something first, as in `"I did," Wren said. Maud snorted. "Sure you did."` Now the models pick the speaker.
+- **A short line with no voice in it was played and kept as silence.** Only lines of 6 words or more were checked. Now a shorter one with no voice at all is made again once too.
+- **A line could lose its first word.** A voice can leave it out and send silence in its place. Now a new line that starts with a second or more of silence is made again once, unless the line asks for a pause. A line kept from before is not checked, so press **Make this line again** on it. See [When a line comes back with too little voice](docs/engines.md#when-a-line-comes-back-with-too-little-voice).
 
 ---
 

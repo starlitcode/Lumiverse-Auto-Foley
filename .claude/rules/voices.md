@@ -93,6 +93,9 @@ paths:
   cannot read is taken out, or the voice reads it aloud.
 - The backend's `fitTag` and `TAG_WORDS` match the frontend's. A test checks
   that both fit the same tags the same way. A change goes into both.
+- A voice can leave words out. `tooShort` finds a take with too little voice,
+  and `lateStart` one with silence in place of its first words. Each makes a
+  line again once at most, since every take is paid for.
 - Gemini 3.8 takes a note on how a line is said, sent as `speech_style`.
 - Only ElevenLabs v3 and v4 make a sound inside a line. On every other engine
   sounds are played as separate effects, and the panel warns while **In the
