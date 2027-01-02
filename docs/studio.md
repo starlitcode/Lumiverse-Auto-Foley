@@ -762,6 +762,8 @@ Shapes and stickers are placed by dragging them on the preview. See [A design of
 
 Every choice in the Studio is a setting, kept on your account. **Start again** in the Settings tab, with **Settings** ticked, puts them all back: the look, the notes, the words to hide, the background pictures, your own fonts, your projects and the list of videos you made. A setup file carries the settings too, but not the background pictures, your fonts or the pictures for moods.
 
+It asks before it resets anything. With every part ticked, it asks a second time, since only a file you exported can bring your setup back. **Keep my stuff** changes nothing.
+
 ### A full backup
 
 In the Settings tab, under **Your whole setup**, tick **Pictures, fonts and projects, for a full backup** under what to save, then press **Export to file**.

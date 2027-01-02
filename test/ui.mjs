@@ -18694,6 +18694,64 @@ if (section("removed people")) {
   }
 }
 
+if (section("reset everything asks twice")) {
+  console.log("Start again asks a second time when every part is picked, and only then");
+  const ALL = ["settings", "prompt", "cast", "chats", "sounds", "audio", "key"];
+  const pre = (parts, more = "") => `window.__settings.resetParts = ${JSON.stringify(parts)}; window.__specs = []; window.__ctx.ui.showConfirm = async (o) => { window.__specs.push(o); return { confirmed: (window.__say || []).length ? window.__say.shift() : true }; }; ${more}`;
+  const resets = (page) => page.evaluate(() => window.__sent.filter((m) => m.type === "reset").length);
+  const go = (page) => page.evaluate(() => [...document.querySelectorAll(".af button")].find((x) => /^Reset (everything|the \d+ chosen)$/.test(x.textContent.trim())).click());
+  for (const size of SIZES) {
+    for (const [what, parts, say, asked, done] of [["every part, Yes twice", ALL, [true, true], 2, 1], ["every part, No the second time", ALL, [true, false], 2, 0], ["every part, No the first time", ALL, [false], 1, 0], ["all parts but one", ALL.slice(1), [true], 1, 1]]) {
+      const { context, page, errors } = await open(THEMES[0], size, 1, pre(parts, `window.__say = ${JSON.stringify(say)};`));
+      await toTab(page, "settings");
+      await page.waitForTimeout(400);
+      await go(page);
+      await page.waitForTimeout(900);
+      const specs = await page.evaluate(() => window.__specs);
+      const where = size.name + ", " + what;
+      check(specs.length === asked && (await resets(page)) === done, where + ": asks " + asked + " and resets " + done + " (" + specs.length + ", " + (await resets(page)) + ")");
+      if (asked === 2) check(!!specs[1] && specs[1].title === "Okay, but really?" && /I cannot bring any of it back, and neither can/.test(specs[1].message) && specs[1].confirmLabel === "Delete everything" && specs[1].cancelLabel === "Keep my stuff" && specs[1].variant === "danger", where + ": the second says it cannot be brought back, with plain buttons (" + JSON.stringify(specs[1]) + ")");
+      check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+    // With no confirm dialog the button is pressed again, once more for
+    // everything.
+    for (const [parts, presses] of [[ALL, 3], [ALL.slice(1), 2]]) {
+      const { context, page, errors } = await open(THEMES[0], size, 1, pre(parts, "window.__ctx.ui.showConfirm = undefined;"));
+      await toTab(page, "settings");
+      await page.waitForTimeout(400);
+      const seen = [];
+      for (let i = 0; i < presses; i++) {
+        await go(page);
+        await page.waitForTimeout(400);
+        seen.push(await resets(page));
+        if (presses === 3 && !i) {
+          // Two taps in a row stop at the second question.
+          await page.evaluate(() => {
+            const press = () => [...document.querySelectorAll(".af button")].find((x) => /^Reset everything$/.test(x.textContent.trim())).click();
+            press();
+            press();
+          });
+          await page.waitForTimeout(400);
+          seen.push(await resets(page));
+          i++;
+        }
+      }
+      check(seen.join() === Array(presses - 1).fill(0).concat(1).join(), size.name + ": with no dialog, " + parts.length + " parts take " + presses + " presses (" + seen.join() + ")");
+      if (presses === 3) {
+        await go(page);
+        await page.waitForTimeout(200);
+        await go(page);
+        await page.waitForTimeout(400);
+        const m = await page.evaluate(MEASURE, size.touch);
+        check(!m.overflow.length && (await page.evaluate(() => /Okay, but really\?/.test(document.querySelector(".af").textContent))), size.name + ": the second question is in the panel and fits. " + m.overflow.slice(0, 2).join("; "));
+      }
+      check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
+      await context.close();
+    }
+  }
+}
+
 if (section("story cues")) {
   console.log("A scene's time of day or weather picks a background, and Show rain and snow draws calm rain that Reduce motion holds still");
   // Red for every other scene, blue for night, green for tense. The first

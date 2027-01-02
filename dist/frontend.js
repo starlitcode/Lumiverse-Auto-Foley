@@ -37042,7 +37042,8 @@ export function setup(ctx, overrides) {
     let resetSaid = '';
     // So its line is not shown as done.
     let resetNothing = false;
-    let resetArmed = false;
+    // How many times the button has been pressed with no confirm dialog to ask.
+    let resetArmed = 0;
     function partsPicker(key, parts) {
         const wrap = el('<div class="af-col" style="gap:8px"></div>');
         for (const p of parts) {
@@ -38539,10 +38540,14 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
+    // Asked second, and only with every part picked.
+    const REALLY_TITLE = 'Okay, but really?';
+    const REALLY_SAYS = 'Everything goes: your settings, cast, sounds, saved audio and keys. Without a file you exported, I cannot bring any of it back, and neither can the person who made Auto Foley, since they cannot see your data. Not even if you ask nicely. The narrator asked me to read this part slowly.';
     async function resetAll() {
         let chosen = S.resetParts || [];
         if (!chosen.length)
             return;
+        const everything = RESETS.every((p) => chosen.indexOf(p.id) >= 0);
         // Parts already at defaults are skipped and reported.
         let already = [];
         try {
@@ -38556,7 +38561,7 @@ export function setup(ctx, overrides) {
         const sameNote = already.length ? ' Already at their defaults, so not changed: ' + nameOf(already) + '.' : '';
         chosen = chosen.filter((x) => already.indexOf(x) < 0);
         if (!chosen.length) {
-            resetArmed = false;
+            resetArmed = 0;
             resetNothing = true;
             resetSaid = (already.length === 1 ? 'That part is' : 'Those parts are') + ' already at ' + (already.length === 1 ? 'its' : 'their') + ' defaults. Nothing changed.';
             resetAt = Date.now();
@@ -38578,26 +38583,36 @@ export function setup(ctx, overrides) {
             }
         }
         catch (_) { }
+        if (yes && everything) {
+            // A double tap on Reset must not answer this one too.
+            await new Promise((r) => setTimeout(r, 300));
+            yes = await askSure(REALLY_TITLE, REALLY_SAYS, 'Delete everything', 'danger', 'Keep my stuff');
+        }
         if (yes === null) {
-            // Press twice instead of a confirm dialog.
-            if (!resetArmed) {
-                resetArmed = true;
-                resetSaid = 'Press it again to confirm. There is no undo.';
+            // Press again instead of a confirm dialog, and once more for everything.
+            // A fast extra tap must not answer the second question.
+            if (resetArmed === 2 && Date.now() - resetAt < 300)
+                return;
+            if (resetArmed < (everything ? 2 : 1)) {
+                const step = ++resetArmed;
+                resetSaid = step === 1 ? 'Press it again to confirm. There is no undo.' : REALLY_TITLE + ' ' + REALLY_SAYS + ' Press it one last time to delete everything.';
                 resetAt = Date.now();
                 renderTab();
                 const t = setTimeout(() => {
                     timers.delete(t);
-                    resetArmed = false;
+                    if (resetArmed !== step)
+                        return;
+                    resetArmed = 0;
                     resetSaid = '';
                     if (tab === 'settings')
                         renderTab();
-                }, 6000);
+                }, timeToRead(resetSaid, 6000));
                 timers.add(t);
                 return;
             }
             yes = true;
         }
-        resetArmed = false;
+        resetArmed = 0;
         if (!yes)
             return;
         try {

@@ -352,6 +352,12 @@ The Studio has its own list of questions and answers. See [Questions people ask,
 
 ## Privacy
 
+**I deleted everything by accident. Can you get it back?**
+
+No. Your data is kept by the Lumiverse you use, and none of it reaches me, so I have no copy to send you. If you exported a file before, press **Import from file** on the Settings tab. A file does not hold saved audio or your keys. Exporting one now and then is the only backup this extension makes. That is why deleting everything asks twice. See [Start again](studio.md#start-again).
+
+**Something is missing and I did not delete it.** That is a bug, so please tell me. Say what is gone, what you pressed last and which version you have. See [Reporting a problem](getting-started.md#reporting-a-problem).
+
 **What does Auto Foley send, and where?**
 
 Your message goes to the Director's connection. Each line goes to your voice service. Earlier messages in the chat are not sent. See [What is sent, and where](privacy.md#what-is-sent-and-where).

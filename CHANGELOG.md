@@ -13,6 +13,7 @@ _2027-01-01_
 ### Added
 
 - **Removed people, at the bottom of the Cast tab.** **Remove** now moves someone there with everything you set for them, in place of deleting it. **Restore** brings them back as they were, and **Delete for good** deletes them. People removed before this version are not in the list. See [Removing and restoring people](docs/cast.md#removing-and-restoring-people).
+- **A second question before everything is deleted.** **Reset everything**, on the Settings tab, asks twice when every part is picked. It says that only a file you exported can bring your data back, since I cannot see it. **Keep my stuff** changes nothing. Resetting only some parts asks once, as before. See [Start again](docs/studio.md#start-again).
 
 ### Changed
 
