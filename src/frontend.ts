@@ -2470,7 +2470,7 @@ textarea.af-tall { min-height: 260px; }
 .af-play:focus-visible, .af-round:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--af-accent-soft), 0 0 8px 0 var(--af-accent-soft); }
 .af-now-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 140px; }
 .af-now-title { font-weight: 600; overflow-wrap: anywhere; }
-.af-now-sub { color: var(--af-muted); font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-height: 2.8em; }
+.af-now-sub { color: var(--af-muted); font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; white-space: pre-line; min-height: 2.8em; }
 .af-scene { display: flex; flex-wrap: wrap; gap: 6px; }
 .af-scene span { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--af-second); color: var(--af-text); }
 
@@ -11540,7 +11540,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       );
       await Promise.race([coming.catch(() => {}), new Promise((r) => setTimeout(r, 150))]);
       if (!settled && show === sh && sh.items[at].kind === 'voice' && !paused) {
-        timedPhase('Getting line ' + (at + 1) + ' from ' + mainEngine().label);
+        timedPhase('Getting line ' + (at + 1));
         paintStage();
       }
       const got = await Promise.race([coming, new Promise<null>((r) => (sh.moved = () => r(null)))]);
@@ -19034,10 +19034,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       titleSaid = show.script.author ? show.script.author + '’s script' : 'This script';
       const w = show.waiting.get(show.index);
       const said = w
-        ? 'The voice service is busy. Trying again in ' + Math.max(0, Math.ceil((w.until - Date.now()) / 1000)) + '\u00a0s (wait ' + w.n + ' of ' + S.rateWaits + ')'
+        ? 'Busy. Next try in ' + Math.max(0, Math.ceil((w.until - Date.now()) / 1000)) + '\u00a0s (' + w.n + ' of ' + S.rateWaits + ')'
         : phase || 'Playing';
-      // A no-break space keeps the s with its number.
-      subSaid = said + ' · part ' + Math.min(show.index + 1, show.items.length) + ' of ' + show.items.length + ' · ' + secs + '\u00a0s';
+      // The count comes first, so it stays in place when the words change. A
+      // no-break space keeps the s with its number.
+      subSaid = 'Part ' + Math.min(show.index + 1, show.items.length) + ' of ' + show.items.length + ' · ' + secs + '\u00a0s\n' + said;
     } else {
       titleSaid = script ? (script.author ? script.author + '’s script' : 'This script') : 'Nothing playing';
       subSaid = phase || (script ? 'Ready. Press Play.' : chatInfo.kind === 'none' ? 'Open a chat, then press Play.' : 'Press Play to start.');
@@ -19048,6 +19049,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     const put = () => {
       setText(title, titleSaid);
       setText(sub, subSaid);
+      // In a wide font some words take one more line. The room stays until the
+      // end, so the rows below do not move again each time.
+      if (!show) sub.style.minHeight = '';
+      else if (sub.offsetHeight > (parseFloat(sub.style.minHeight) || 0)) sub.style.minHeight = sub.offsetHeight + 'px';
       if (wrong) sub.dataset.kind = 'bad';
       else delete sub.dataset.kind;
     };

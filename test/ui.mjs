@@ -8181,6 +8181,46 @@ if (section("player on delete")) {
   }
 }
 
+if (section("steady while it waits")) {
+  console.log("On the Stage, a wait for a busy voice service does not move what is under the status line");
+  const runs = [[SIZES[0], 1, false], [SIZES[0], 1.25, false], [SIZES[1], 1, false], [SIZES[0], 1, true]];
+  await Promise.all(runs.map(async ([size, zoom, wide]) => {
+    const where = size.name + ", zoom " + zoom + (wide ? ", a wide font" : "");
+    const { context, page, errors } = await open(THEMES[0], size, zoom, () => { window.__settings.guideSeen = true; });
+    if (wide) await page.addStyleTag({ content: '.af-now-sub { font-family: "DejaVu Sans Mono", monospace !important; letter-spacing: 1px; }' });
+    await toTab(page, "stage");
+    await page.waitForTimeout(150);
+    await page.evaluate(() => {
+      window.__wav = [0.1, 1.2];
+      window.__clipMs = 1200;
+      window.__quota429 = 2;
+      window.__tops = [];
+      const tick = () => {
+        const sub = document.querySelector('[data-af="sub"]');
+        const box = document.querySelector('[data-af="theater"]');
+        const row = document.querySelector(".af-transport");
+        if (sub && box && row && /part \d/i.test(sub.textContent)) window.__tops.push({ at: performance.now(), y: Math.round(box.getBoundingClientRect().top - row.getBoundingClientRect().top), text: sub.textContent });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await pressMessage(page);
+    await page.waitForFunction(() => window.__tops.some((t) => /busy/i.test(t.text)) && window.__tops.filter((t) => /Speaking/.test(t.text)).length > 20, null, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const tops = await page.evaluate(() => window.__tops);
+    const waits = tops.filter((t) => /busy/i.test(t.text));
+    const speaks = tops.filter((t) => /Speaking/.test(t.text));
+    check(waits.length > 5 && speaks.length > 5, where + ": a wait and a spoken line were both seen (" + waits.length + ", " + speaks.length + ")");
+    // The title opens first. A wide font may also take one more line then.
+    const seen = Array.from(new Set(tops.filter((t) => t.at - tops[0].at > 700).map((t) => t.y)));
+    check(seen.length > 0 && Math.max(...seen) - Math.min(...seen) <= 1, where + ": the line box stays where it is (" + seen.join(", ") + ")");
+    check(tops.every((t) => /^Part \d+ of \d+ · \d+\u00a0s\n/.test(t.text)), where + ": the count is on its own line, first (" + JSON.stringify((waits[0] || {}).text) + ")");
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    if (process.env.UI_SHOTS && waits.length) await page.screenshot({ path: process.env.UI_SHOTS + "/wait-" + size.name + "-" + zoom + (wide ? "-wide" : "") + ".png" });
+    await context.close();
+  }));
+}
+
 if (section("rate limit")) {
   console.log("A rate limit is waited out, with every line waiting, and is never called being out of credits");
   const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => {
@@ -13383,9 +13423,9 @@ if (section("error handling")) {
     const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, () => { window.__synthMs = 2600; window.__clipMs = 200; });
     await pressMessage(page);
     await page.waitForTimeout(1200);
-    const a = await page.evaluate(() => (document.querySelector(".af").textContent || "").match(/Getting line \d+ from [^,]*, \d+ s/));
+    const a = await page.evaluate(() => (document.querySelector(".af").textContent || "").match(/Getting line \d+, \d+ s/));
     await page.waitForTimeout(1100);
-    const b = await page.evaluate(() => (document.querySelector(".af").textContent || "").match(/Getting line \d+ from [^,]*, \d+ s/));
+    const b = await page.evaluate(() => (document.querySelector(".af").textContent || "").match(/Getting line \d+, \d+ s/));
     check(!!a && !!b && a[0] !== b[0], "a line still being made says so, with seconds that move (" + (a && a[0]) + " then " + (b && b[0]) + ")");
     check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
     await context.close();

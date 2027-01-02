@@ -16,6 +16,7 @@ _2027-01-02_
 - **A line of someone not in the cast yet could be given to the person who spoke before them.** This was when the new person did something first, as in `"I did," Wren said. Maud snorted. "Sure you did."` Now the models pick the speaker.
 - **A short line with no voice in it was played and kept as silence.** Only lines of 6 words or more were checked. Now a shorter one with no voice at all is made again once too.
 - **A line could lose its first word.** A voice can leave it out and send silence in its place. Now a new line that starts with a second or more of silence is made again once, unless the line asks for a pause. A line kept from before is not checked, so press **Make this line again** on it. See [When a line comes back with too little voice](docs/engines.md#when-a-line-comes-back-with-too-little-voice).
+- **The Stage moved up and down while a busy voice service was waited for.** The part and the seconds now have a line of their own above the status, and the wait fits on one line.
 
 ---
 
