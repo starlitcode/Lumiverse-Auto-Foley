@@ -54,6 +54,10 @@ paths:
   same paragraph (`goesOn`). The pick is dropped and the Director gets the clue.
   `goesOn` stays strict, since anyone else between the quotes can be the one
   answering.
+- `readScene` names a speaker with no model asked, so a wrong name there is
+  never corrected. A name from another paragraph counts only when the tag can
+  belong to nothing but the quote (`tagsQuote`). Test a change to it with
+  someone who is not in the cast too, since nothing matches their name.
 - The optional Decision model, with `spindle.decisions.evaluate`, picks
   speakers and gives the chance a line describes a sound. Every reason it
   cannot be asked is said in plain words in the Log, and the Director then

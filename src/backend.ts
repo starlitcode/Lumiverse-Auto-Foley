@@ -9,7 +9,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.44.0';
+const VERSION = '1.44.1';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -5523,6 +5523,32 @@ function saysName(text: string, name: string): boolean {
 
 const SUBJECTS: Record<string, string> = { he: 'he', his: 'he', him: 'he', she: 'she', her: 'she', hers: 'she', i: 'i', my: 'i', you: 'you', your: 'you' };
 
+// A speech tag in a paragraph of its own.
+const LONE_TAG = new RegExp("^\\s*\\p{Lu}[\\p{L}'\u2019 -]*\\s(?:said|says|asked|asks|whispered|whispers|murmured|murmurs|muttered|mutters)(?:\\s\\p{L}+ly)?[.!]?\\s*$", 'u');
+// A new paragraph after a quote is often the other person reacting, as in
+// "You lost it?" and then Wren sighed. Its tag counts only when the quote runs
+// into it with a comma, the tag starts small, or the tag is all there is.
+function tagsQuote(segs: Segment[], quote: Segment, next: Segment): boolean {
+  if (next.para === quote.para) return true;
+  if (/[,\uFF0C]$/.test(quote.text.trim()) || /^\s*\p{Ll}/u.test(next.text)) return true;
+  const after = segs[next.i + 1];
+  return LONE_TAG.test(next.text) && !(after && after.para === next.para);
+}
+
+// Names in the narration that nobody in the cast has. The first word of a
+// sentence is always capitalized, so a name has to be capitalized inside one
+// too, or stand with 's, and never be written small.
+function strangersIn(segs: Segment[], cast: CastMember[]): Set<string> {
+  const text = segs.filter((g) => g.kind === 'narration').map((g) => g.text).join('\n');
+  const small = new Set((text.match(/[\p{L}'\u2019-]+/gu) || []).filter((w) => /^\p{Ll}/u.test(w)));
+  const out = new Set<string>();
+  for (const m of text.matchAll(/(^|[^\p{L}'\u2019-])(\p{Lu}[\p{L}-]+)(['\u2019]s(?!\p{L}))?/gu)) {
+    const inside = /[\p{L}\p{N},;]\s*$/u.test(text.slice(Math.max(0, m.index - 3), m.index) + m[1]);
+    if ((inside || m[3]) && looksLikeName(m[2]) && !small.has(m[2].toLowerCase()) && !findMember(cast, m[2])) out.add(m[2]);
+  }
+  return out;
+}
+
 // goesOn is whether a quote is the one before it going on, as in "Row," he
 // said, taking the oar. "Harder." Only a speech tag and that person's own
 // actions may stand between, since anyone else there may be the one answering.
@@ -5610,7 +5636,7 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
       take(g.i, m[1], true);
       continue;
     }
-    if (next && next.kind === 'narration' && ((m = next.text.match(AFTER_A)) || (m = next.text.match(AFTER_B)))) {
+    if (next && next.kind === 'narration' && tagsQuote(segs, g, next) && ((m = next.text.match(AFTER_A)) || (m = next.text.match(AFTER_B)))) {
       take(g.i, m[1], true);
       continue;
     }
@@ -5644,6 +5670,8 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
   const castNames = nameable.map((c) => [c.name, c.name.split(/\s+/)[0]].concat(c.aliases).filter(nameToFind));
   const namesSomeone = (text: string, but: string) =>
     castNames.some((ns, k) => nameable[k].name !== but && ns.some((n) => saysName(text, n)));
+  const strangers = strangersIn(segs, cast);
+  const strangerActs = (text: string) => text.split(/[.!?\u2026]+\s+/).some((x) => strangers.has((x.match(/^\s*(\p{Lu}[\p{L}-]+)/u) || ['', ''])[1]));
   // A user name line is never guessed, and no guess reaches back past one.
   for (const g of segs) {
     if (g.kind !== 'speech' || known(g.i) || out.handles[g.i]) continue;
@@ -5652,7 +5680,7 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
       const was = known(k);
       if (segs[k].kind === 'speech' && was) {
         let other = false;
-        for (let j = k + 1; j < g.i; j++) if (segs[j].kind === 'narration' && namesSomeone(segs[j].text, was)) other = true;
+        for (let j = k + 1; j < g.i; j++) if (segs[j].kind === 'narration' && (namesSomeone(segs[j].text, was) || strangerActs(segs[j].text))) other = true;
         if (!other) out.likely[g.i] = was;
         break;
       }
@@ -5669,7 +5697,9 @@ function readScene(segs: Segment[], cast: CastMember[], author: string): SceneRe
   for (const g of segs) {
     if (g.kind !== 'speech' || known(g.i) || out.handles[g.i] || g.para === undefined || g.para < 2) continue;
     const firstInPara = !segs.some((x) => x.para === g.para && x.i < g.i && x.kind === 'speech');
-    const narrated = segs.some((x) => x.para === g.para && x.i < g.i && x.kind === 'narration' && namesSomeone(x.text, ''));
+    const narrated = segs.some((x) => x.para === g.para && x.i < g.i && x.kind === 'narration' && (namesSomeone(x.text, '') || strangerActs(x.text)));
+    const after = segs[g.i + 1];
+    if (after && after.para === g.para && after.kind === 'narration' && strangerActs(after.text.split(/[.!?\u2026]+\s+/)[0])) continue;
     if (!firstInPara || narrated) continue;
     const a = paraSpeaker[g.para - 1];
     const b = paraSpeaker[g.para - 2];

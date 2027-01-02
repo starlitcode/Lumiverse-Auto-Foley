@@ -2667,6 +2667,45 @@ describe("who is in the scene, read on this device", () => {
     expect(r.likely[segs.find((x: any) => x.text === "Lead on.").i]).toBe("Wren Halloway");
   });
 
+  const scene =
+    '"-Quit that! It is rude!" Maud, sixty or so, stepped right in front of Wren. "I told you to *please* mind my crate. And you let it float off?"\n\n' +
+    'Wren breathed in slow through her nose. It did not help.\n\n"I was busy. Sorry."\n\nMaud\'s mouth went thin. "You always say that."';
+  const says = (r: any, segs: any[], start: string) => {
+    const i = segs.find((x: any) => x.kind === "speech" && x.text.startsWith(start)).i;
+    return r.named[i] ? "named " + r.named[i] : r.likely[i] ? "likely " + r.likely[i] : "";
+  };
+  test("a line is not given to whoever reacts to it in the next paragraph", () => {
+    const segs = h.box.splitSegments(scene);
+    const alone = h.box.readScene(segs, cast, "Wren Halloway");
+    expect(says(alone, segs, "I told you")).toBe("");
+    expect(alone.found).toEqual([]);
+    const withMaud = cast.concat(h.box.cleanSettings({ cast: [{ id: "m", name: "Maud", kind: "npc" }] }).cast.filter((c: any) => c.name === "Maud"));
+    const both = h.box.readScene(segs, withMaud, "Wren Halloway");
+    expect(says(both, segs, "I told you")).toBe("likely Maud");
+    expect(says(both, segs, "You always")).toBe("likely Maud");
+    for (const next of ["Wren sighed and put the rope down.", "Wren laughed.", 'Wren said, "No."', "Odile asked Wren for the lamp.", "Maud sighed."]) {
+      const r = read('"You lost it?"\n\n' + next);
+      expect([next, r.named[0], r.found]).toEqual([next, undefined, []]);
+    }
+  });
+
+  test("a speech tag in the next paragraph still names the speaker when it can only belong to the quote", () => {
+    expect(read('"Hold on,"\n\nWren said, and ran.').named).toEqual({ 0: "Wren Halloway" });
+    expect(read('"Hold on."\n\nWren said quietly.').named).toEqual({ 0: "Wren Halloway" });
+    expect(read('"Hold on."\n\nsaid Wren, and ran.').named).toEqual({ 0: "Wren Halloway" });
+    expect(read('"Hold on."\nWren said.').named).toEqual({ 0: "Wren Halloway" });
+    expect(read('"Hold on." Wren breathed in slow.').named).toEqual({ 0: "Wren Halloway" });
+  });
+
+  test("no line is guessed past someone who is not in the cast", () => {
+    const look = " Nobody looked at Maud.";
+    expect(read('"I did," Wren said. Maud snorted. "Sure you did."' + look).likely).toEqual({});
+    expect(read('"Ready?" Odile asked.\n\n"Always," Wren said.\n\nMaud shook her head. "Not me."' + look).likely).toEqual({});
+    expect(read('"Ready?" Odile asked.\n\n"Always," Wren said.\n\n"Not me." Maud shook her head.' + look).likely).toEqual({});
+    // The first word of a sentence is not a name by itself.
+    expect(Object.values(read('"Go," Odile said. Slowly she turned. "Now."').likely)).toEqual(["Odile"]);
+  });
+
   test("everyone named in the message is in the scene, the author first", () => {
     expect(read('The courier waved. "Morning."', "Wren Halloway").inScene).toEqual(["Wren Halloway", "Odile"]);
   });
@@ -4555,6 +4594,11 @@ describe("the Decision model and the reader's own characters", () => {
     // A name in the tag is not needed for the third quote either.
     const three = await spoken('"One," she said. "Two," she added. "Three."', ["Mara", "Wren", "Wren"]);
     expect(three.sent.map((l: any) => l.speaker || l.likely_speaker)).toEqual(["Mara Vell", "Mara Vell", "Mara Vell"]);
+  });
+  test("the models are asked about a line the next paragraph only reacts to", async () => {
+    const got = await spoken('"Quit that!" Maud stepped in front of Mara. "I told you to mind my crate."\n\nMara breathed in slow through her nose.', ["Wren", "Wren"]);
+    expect(got.sent[1].speaker).toBe("Wren");
+    expect(got.script.log.join(" ")).not.toContain("The text names the speaker");
   });
   test("a pick for someone who can be answering is still used", async () => {
     for (const text of [

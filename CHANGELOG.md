@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.44.1
+
+_2027-01-02_
+
+### Fixed
+
+- **A line could be read by the person who reacts to it in the next paragraph.** When someone asked `"You lost it?"` and the next paragraph began with `Wren sighed`, Wren was taken for the speaker, and neither model was asked. Now a new paragraph names the speaker only when it can belong to the quote, such as `"Hold on,"` and then `Wren said`.
+- **A line of someone not in the cast yet could be given to the person who spoke before them.** This was when the new person did something first, as in `"I did," Wren said. Maud snorted. "Sure you did."` Now the models pick the speaker.
+
+---
+
 ## 1.44.0
 
 _2027-01-02_

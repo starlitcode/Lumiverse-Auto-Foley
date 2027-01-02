@@ -4,7 +4,7 @@
 // button on each message that directs it in the backend and plays the script
 // through the reader's TTS connections. Lines go through Lumiverse's TTS route,
 // so this file never sees the speech key.
-const VERSION = '1.44.0';
+const VERSION = '1.44.1';
 // Marks on another extension's UI. Nothing inside is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
 // The identifier from spindle.json, which Lumiverse puts on those marks.

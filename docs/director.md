@@ -207,8 +207,10 @@ Before the Director is asked, Auto Foley reads the message for clues. A sure clu
 
 - An action just before the quote, in the same paragraph, such as `Odile set the cup down. "Not tonight."`
 - An action just after the quote, in the same paragraph, such as `"Not tonight." Odile set the cup down.` Only the first sentence after the quote counts, and it has to start with the name.
-- The same speaker going on in a paragraph, when nobody else is named in between.
+- The same speaker going on in a paragraph, when nobody else is named in between. Someone who is not in the cast yet counts too.
 - Two people taking turns: a paragraph that opens with a quote nobody is named for goes to whoever did not speak in the paragraph before.
+
+A speech tag names the speaker only from the same paragraph. In the next one, it is often the other person reacting, such as `"You lost it?"` and then a paragraph that starts with `Wren sighed`. Three kinds still count from there: a quote that ends with a comma, such as `"Hold on,"` and then `Wren said`, a tag that starts with a small letter, such as `said Wren`, and a paragraph that is only the tag, such as `Wren said quietly.`
 
 **A clue only:**
 
