@@ -2685,6 +2685,9 @@ html[data-af-still] .af-making-room { transition: none; }
 .af-over { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; background: var(--lumiverse-modal-backdrop, rgba(0,0,0,.6)); animation: af-dim-in 200ms ease-out backwards; }
 .af-bigbox { display: flex; flex-direction: column; gap: 10px; width: min(760px, 96vw); height: min(82vh, 700px); max-width: none; margin: 0; padding: 14px; border-radius: var(--lumiverse-radius-lg, 12px); border: 1px solid var(--lumiverse-border, rgba(147,112,219,.12)); background-color: var(--lumiverse-card-bg-solid, rgb(24,20,34)); background-image: linear-gradient(var(--lumiverse-bg-elevated, rgba(35,30,48,.9)), var(--lumiverse-bg-elevated, rgba(35,30,48,.9))); box-shadow: var(--lumiverse-shadow-xl, 0 20px 60px rgba(0,0,0,.5)); animation: af-card-in 220ms cubic-bezier(.2,.8,.28,1) both; }
 textarea.af-bigta { flex: 1; min-height: 0; resize: none; }
+.af-bigbox.af-askbox { width: min(420px, 96vw); height: auto; max-height: calc(100vh - 32px); overflow-y: auto; border-color: var(--af-bad); border-left-width: 3px; }
+.af-askbox .af-asktitle { font-size: 14px; font-weight: 600; color: var(--af-bad); color: color-mix(in srgb, var(--af-bad) 75%, var(--af-text)); }
+.af-askbox .af-askwords { font-size: 13px; line-height: 1.5; color: var(--af-text); }
 /* The dim fades its color, not its opacity, and the box in it fades on its
    own. While a box's opacity moves, Chrome draws it as a layer of its own,
    and a blur in it, such as the box's with Liquid glass or the dim's under
@@ -17179,9 +17182,14 @@ export function setup(ctx, overrides) {
         box.appendChild(row);
         over.appendChild(box);
         // Only Cancel discards, so a stray tap never loses an edit.
+        const shut = showOver(over, keep);
+    }
+    // Shows a box over the page and returns its closer. Escape and a tap outside
+    // call away. One at a time.
+    function showOver(over, away) {
         const onKey = (e) => {
             if (e && e.key === 'Escape')
-                keep();
+                away();
         };
         function shut() {
             document.removeEventListener('keydown', onKey, true);
@@ -17200,11 +17208,12 @@ export function setup(ctx, overrides) {
         }
         over.addEventListener('click', (e) => {
             if (e && e.target === over)
-                keep();
+                away();
         });
         document.addEventListener('keydown', onKey, true);
         (document.body || document.documentElement).appendChild(over);
         closeBig = shut;
+        return shut;
     }
     disposers.push(() => {
         if (closeBig)
@@ -37042,8 +37051,7 @@ export function setup(ctx, overrides) {
     let resetSaid = '';
     // So its line is not shown as done.
     let resetNothing = false;
-    // How many times the button has been pressed with no confirm dialog to ask.
-    let resetArmed = 0;
+    let resetArmed = false;
     function partsPicker(key, parts) {
         const wrap = el('<div class="af-col" style="gap:8px"></div>');
         for (const p of parts) {
@@ -38540,9 +38548,35 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // Asked second, and only with every part picked.
-    const REALLY_TITLE = 'Okay, but really?';
-    const REALLY_SAYS = 'Everything goes: your settings, cast, sounds, saved audio and keys. Without a file you exported, I cannot bring any of it back, and neither can the person who made Auto Foley, since they cannot see your data. Not even if you ask nicely. The narrator asked me to read this part slowly.';
+    // Asked second, and only with every part picked. Not Lumiverse's own dialog,
+    // which takes Escape, its X and a tap outside as its left button, where
+    // Delete everything stands.
+    const REALLY_SAYS = 'Everything goes: your settings, cast, sounds, saved audio and keys. Without a file you exported, I cannot bring any of it back, and neither can the person who made Auto Foley, since they cannot see your data. Not even if you ask nicely. I can do rain, a fistfight and every voice in your cast. I cannot do undo.';
+    function askReally() {
+        return new Promise((resolve) => {
+            if (closeBig)
+                closeBig();
+            const over = el('<div class="af-over"></div>');
+            const box = el('<div class="af-bigbox af-askbox af" role="alertdialog" aria-modal="true" aria-label="Okay, but really?" data-af-glass data-af-really><div class="af-asktitle">Okay, but really?</div><div class="af-askwords"></div></div>');
+            box.querySelector('.af-askwords').textContent = REALLY_SAYS;
+            const opened = Date.now();
+            const answer = (yes) => {
+                // A double tap on the first question must not answer this one too.
+                if (yes && Date.now() - opened < 300)
+                    return;
+                shut();
+                resolve(yes);
+            };
+            const keep = button('Keep my stuff', () => answer(false), 'af-primary');
+            const row = el('<div class="af-row" style="justify-content:flex-end"></div>');
+            row.appendChild(button('Delete everything', () => answer(true), 'af-danger'));
+            row.appendChild(keep);
+            box.appendChild(row);
+            over.appendChild(box);
+            const shut = showOver(over, () => answer(false));
+            keep.focus({ preventScroll: true });
+        });
+    }
     async function resetAll() {
         let chosen = S.resetParts || [];
         if (!chosen.length)
@@ -38561,7 +38595,7 @@ export function setup(ctx, overrides) {
         const sameNote = already.length ? ' Already at their defaults, so not changed: ' + nameOf(already) + '.' : '';
         chosen = chosen.filter((x) => already.indexOf(x) < 0);
         if (!chosen.length) {
-            resetArmed = 0;
+            resetArmed = false;
             resetNothing = true;
             resetSaid = (already.length === 1 ? 'That part is' : 'Those parts are') + ' already at ' + (already.length === 1 ? 'its' : 'their') + ' defaults. Nothing changed.';
             resetAt = Date.now();
@@ -38583,36 +38617,28 @@ export function setup(ctx, overrides) {
             }
         }
         catch (_) { }
-        if (yes && everything) {
-            // A double tap on Reset must not answer this one too.
-            await new Promise((r) => setTimeout(r, 300));
-            yes = await askSure(REALLY_TITLE, REALLY_SAYS, 'Delete everything', 'danger', 'Keep my stuff');
-        }
         if (yes === null) {
-            // Press again instead of a confirm dialog, and once more for everything.
-            // A fast extra tap must not answer the second question.
-            if (resetArmed === 2 && Date.now() - resetAt < 300)
-                return;
-            if (resetArmed < (everything ? 2 : 1)) {
-                const step = ++resetArmed;
-                resetSaid = step === 1 ? 'Press it again to confirm. There is no undo.' : REALLY_TITLE + ' ' + REALLY_SAYS + ' Press it one last time to delete everything.';
+            // Press twice instead of a confirm dialog.
+            if (!resetArmed) {
+                resetArmed = true;
+                resetSaid = 'Press it again to confirm. There is no undo.';
                 resetAt = Date.now();
                 renderTab();
                 const t = setTimeout(() => {
                     timers.delete(t);
-                    if (resetArmed !== step)
-                        return;
-                    resetArmed = 0;
+                    resetArmed = false;
                     resetSaid = '';
                     if (tab === 'settings')
                         renderTab();
-                }, timeToRead(resetSaid, 6000));
+                }, 6000);
                 timers.add(t);
                 return;
             }
             yes = true;
         }
-        resetArmed = 0;
+        resetArmed = false;
+        if (yes && everything)
+            yes = await askReally();
         if (!yes)
             return;
         try {

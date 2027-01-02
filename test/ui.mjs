@@ -18695,60 +18695,80 @@ if (section("removed people")) {
 }
 
 if (section("reset everything asks twice")) {
-  console.log("Start again asks a second time when every part is picked, and only then");
+  console.log("Start again asks a second time when every part is picked, and only Delete everything goes ahead");
   const ALL = ["settings", "prompt", "cast", "chats", "sounds", "audio", "key"];
-  const pre = (parts, more = "") => `window.__settings.resetParts = ${JSON.stringify(parts)}; window.__specs = []; window.__ctx.ui.showConfirm = async (o) => { window.__specs.push(o); return { confirmed: (window.__say || []).length ? window.__say.shift() : true }; }; ${more}`;
+  const LESS = ALL.slice(1);
   const resets = (page) => page.evaluate(() => window.__sent.filter((m) => m.type === "reset").length);
   const go = (page) => page.evaluate(() => [...document.querySelectorAll(".af button")].find((x) => /^Reset (everything|the \d+ chosen)$/.test(x.textContent.trim())).click());
+  const CASES = [
+    // what, parts, answers to Lumiverse's dialog, press in the pop-up, resets
+    ["every part, Delete everything", ALL, [true], "Delete everything", 1],
+    ["every part, Keep my stuff", ALL, [true], "Keep my stuff", 0],
+    ["every part, Escape", ALL, [true], "Escape", 0],
+    ["every part, a tap outside", ALL, [true], "outside", 0],
+    ["every part, No the first time", ALL, [false], "", 0],
+    ["all parts but one", LESS, [true], "", 1],
+    ["no dialog, every part", ALL, null, "Delete everything", 1],
+    ["no dialog, all parts but one", LESS, null, "", 1],
+  ];
   for (const size of SIZES) {
-    for (const [what, parts, say, asked, done] of [["every part, Yes twice", ALL, [true, true], 2, 1], ["every part, No the second time", ALL, [true, false], 2, 0], ["every part, No the first time", ALL, [false], 1, 0], ["all parts but one", ALL.slice(1), [true], 1, 1]]) {
-      const { context, page, errors } = await open(THEMES[0], size, 1, pre(parts, `window.__say = ${JSON.stringify(say)};`));
+    await Promise.all(CASES.map(async ([what, parts, say, press, done]) => {
+      const where = size.name + ", " + what;
+      const host = say ? `async (o) => { window.__specs.push(o); return { confirmed: ${say[0]} }; }` : "undefined";
+      const { context, page, errors } = await open(THEMES[0], size, 1, `window.__settings.resetParts = ${JSON.stringify(parts)}; window.__specs = []; window.__ctx.ui.showConfirm = ${host};`);
       await toTab(page, "settings");
       await page.waitForTimeout(400);
       await go(page);
-      await page.waitForTimeout(900);
-      const specs = await page.evaluate(() => window.__specs);
-      const where = size.name + ", " + what;
-      check(specs.length === asked && (await resets(page)) === done, where + ": asks " + asked + " and resets " + done + " (" + specs.length + ", " + (await resets(page)) + ")");
-      if (asked === 2) check(!!specs[1] && specs[1].title === "Okay, but really?" && /I cannot bring any of it back, and neither can/.test(specs[1].message) && specs[1].confirmLabel === "Delete everything" && specs[1].cancelLabel === "Keep my stuff" && specs[1].variant === "danger", where + ": the second says it cannot be brought back, with plain buttons (" + JSON.stringify(specs[1]) + ")");
+      await page.waitForTimeout(500);
+      if (!say) {
+        check((await resets(page)) === 0, where + ": one press resets nothing");
+        await go(page);
+        await page.waitForTimeout(500);
+      }
+      const seen = await page.evaluate((mark) => {
+        const box = document.querySelector("[" + mark + "]");
+        if (!box) return null;
+        const r = box.getBoundingClientRect();
+        const b = [...box.querySelectorAll("button")];
+        return {
+          text: box.textContent,
+          labels: b.map((x) => x.textContent.trim()),
+          onKeep: document.activeElement === b[1],
+          right: b[1].getBoundingClientRect().left >= b[0].getBoundingClientRect().right,
+          tall: Math.min(...b.map((x) => x.getBoundingClientRect().height)),
+          fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1,
+        };
+      }, "data-af-really");
+      check(!!seen === !!press, where + ": the second question " + (press ? "comes up" : "does not come up"));
+      if (press && seen) {
+        check((await resets(page)) === 0, where + ": nothing is reset while it asks");
+        check(/Okay, but really\?/.test(seen.text) && /I cannot bring any of it back, and neither can/.test(seen.text) && seen.labels.join() === "Delete everything,Keep my stuff", where + ": it says it cannot be brought back, with plain buttons (" + JSON.stringify(seen) + ")");
+        check(seen.right && seen.onKeep, where + ": Keep my stuff is on the right and has the focus");
+        check(seen.fits && seen.tall >= (size.touch ? 32 : 24), where + ": it fits, and its buttons are large enough (" + JSON.stringify(seen) + ")");
+        if (press === "Escape") await page.keyboard.press("Escape");
+        else if (press === "outside") await page.mouse.click(3, 3);
+        else await page.click('[data-af-really] button:has-text("' + press + '")');
+        await page.waitForTimeout(600);
+        check(!(await page.evaluate(() => !!document.querySelector("[data-af-really]"))), where + ": it closes");
+      }
+      check((await resets(page)) === done, where + ": resets " + done);
       check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
       await context.close();
-    }
-    // With no confirm dialog the button is pressed again, once more for
-    // everything.
-    for (const [parts, presses] of [[ALL, 3], [ALL.slice(1), 2]]) {
-      const { context, page, errors } = await open(THEMES[0], size, 1, pre(parts, "window.__ctx.ui.showConfirm = undefined;"));
-      await toTab(page, "settings");
-      await page.waitForTimeout(400);
-      const seen = [];
-      for (let i = 0; i < presses; i++) {
-        await go(page);
-        await page.waitForTimeout(400);
-        seen.push(await resets(page));
-        if (presses === 3 && !i) {
-          // Two taps in a row stop at the second question.
-          await page.evaluate(() => {
-            const press = () => [...document.querySelectorAll(".af button")].find((x) => /^Reset everything$/.test(x.textContent.trim())).click();
-            press();
-            press();
-          });
-          await page.waitForTimeout(400);
-          seen.push(await resets(page));
-          i++;
-        }
-      }
-      check(seen.join() === Array(presses - 1).fill(0).concat(1).join(), size.name + ": with no dialog, " + parts.length + " parts take " + presses + " presses (" + seen.join() + ")");
-      if (presses === 3) {
-        await go(page);
-        await page.waitForTimeout(200);
-        await go(page);
-        await page.waitForTimeout(400);
-        const m = await page.evaluate(MEASURE, size.touch);
-        check(!m.overflow.length && (await page.evaluate(() => /Okay, but really\?/.test(document.querySelector(".af").textContent))), size.name + ": the second question is in the panel and fits. " + m.overflow.slice(0, 2).join("; "));
-      }
-      check(!errors.length, size.name + ": no page errors. " + errors.slice(0, 2).join(" | "));
-      await context.close();
-    }
+    }));
+    // The press that lands as it opens is the end of a double tap.
+    const { context, page } = await open(THEMES[0], size, 1, `window.__settings.resetParts = ${JSON.stringify(ALL)}; window.__ctx.ui.showConfirm = async () => ({ confirmed: true });`);
+    await toTab(page, "settings");
+    await page.waitForTimeout(400);
+    await go(page);
+    const quick = await page.evaluate(async () => {
+      for (let i = 0; i < 200 && !document.querySelector("[data-af-really]"); i++) await new Promise((r) => setTimeout(r, 5));
+      const b = document.querySelector("[data-af-really] button");
+      if (b) b.click();
+      await new Promise((r) => setTimeout(r, 250));
+      return { tried: !!b, open: !!document.querySelector("[data-af-really]") };
+    });
+    check(quick.tried && quick.open && (await resets(page)) === 0, size.name + ": a double tap does not answer the second question (" + JSON.stringify(quick) + ")");
+    await context.close();
   }
 }
 
