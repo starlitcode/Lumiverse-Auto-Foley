@@ -107,7 +107,7 @@ Auto Foley is for adults, 18 and older. It is not for sexual content involving m
 - **starlitcode**: built and maintains the extension
 - **[Claude](https://claude.ai)** (Anthropic): wrote the code, directed and tested by starlitcode
 - **[Choir](https://github.com/patatasbravasch-arch/Choir)**: the extension that showed a voice for every character, with sound effects, was worth having, and inspired the floating player. Auto Foley is written from scratch and shares no code with it
-- **[Chat Voice](https://github.com/WanderingMonk8/custom_voice)** by WanderingMonk8: the extension that showed a TTS voice for each speaker in a chat was worth having. Auto Foley is written from scratch and shares no code with it
+- **[Chat Voice](https://github.com/WanderingMonk8/custom_voice)**: the extension that showed a TTS voice for each speaker in a chat was worth having. Auto Foley is written from scratch and shares no code with it
 - **[Mousepad](https://github.com/AMousePad)**: their Lumiverse update guard showed how to tell people on Lumiverse's main version how to switch to staging, in one window that several extensions share. The staging notice here is written from scratch and shares no code with it
 - Everyone who has reported a bug or suggested something that turned into a fix
 
