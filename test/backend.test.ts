@@ -2696,6 +2696,100 @@ describe("a cast member added while a message is directed", () => {
   });
 });
 
+describe("people taken out of the cast", () => {
+  const PIC = "data:image/png;base64,iVBORw0KGgo=";
+  const odile = { id: "o1", name: "Odile Brask", kind: "character", aliases: ["Bellwether"], note: "Counts under her breath.", muted: true, group: "g1", picture: PIC, voices: { c1: { voice: "v9", voiceName: "Low Tide", model: "" } }, removedAt: 1700000000123, place: 1 };
+  const removed = (more: any = {}) => ({ groups: [{ id: "g1", name: "Belfry", open: true }], castRemoved: [Object.assign({}, odile, more)] });
+  const savedOf = (h: any) => JSON.parse(h.files.get("u1/settings.json"));
+  const say = (h: any, text: string, name = "Wren Halloway", more: any = {}) => h.ask(Object.assign({ type: "direct", chatId: "c", messageId: "m", swipeId: 0, name, text }, more), "u1");
+  const scriptOf = (out: any[]) => out.map((m: any) => m.script).filter(Boolean).pop();
+
+  for (const [how, text] of [["their name", '"Ring it," Odile Brask said.'], ["another name", '"Ring it," Bellwether said.'], ["a first name", '"Ring it," Odile said.']]) {
+    test("come back with all they had when the text names them by " + how, async () => {
+      const h = host({ answers: [JSON.stringify({ lines: [{ i: 0, speaker: "Odile Brask", text: "Ring it," }] })] });
+      await h.ask({ type: "save", settings: removed() }, "u1");
+      const out = await say(h, text);
+      const s = savedOf(h);
+      const back = s.cast.filter((c: any) => c.id === "o1");
+      expect(back.length).toBe(1);
+      expect([back[0].name, back[0].note, back[0].muted, back[0].group, back[0].picture, back[0].voices.c1.voice]).toEqual(["Odile Brask", odile.note, true, "g1", PIC, "v9"]);
+      expect([back[0].backFrom, "removedAt" in back[0], "place" in back[0]]).toEqual([odile.removedAt, false, false]);
+      expect(s.cast.indexOf(back[0])).toBe(1);
+      expect(s.castRemoved).toEqual([]);
+      expect(s.cast.filter((c: any) => /Odile|Bell/.test(c.name)).length).toBe(1);
+      const script = scriptOf(out);
+      expect(script.lines.find((l: any) => l.kind === "speech").speaker).toBe("Odile Brask");
+      expect(script.log.join("\n")).toContain("Brought back from Removed people, with the settings they had: Odile Brask.");
+      expect(out.some((m: any) => m.type === "state_changed" && m.settings.cast.some((c: any) => c.id === "o1"))).toBe(true);
+    });
+  }
+
+  test("come back when the Director finds them, and the line is theirs", async () => {
+    const h = host({ answers: [JSON.stringify({ lines: [{ i: 0, speaker: "Odile", text: "Ring it." }], new_speakers: [{ name: "Odile", voice_type: "female", about: "New." }] })] });
+    await h.ask({ type: "save", settings: removed() }, "u1");
+    const script = scriptOf(await say(h, '"Ring it."'));
+    const s = savedOf(h);
+    expect(s.cast.find((c: any) => c.id === "o1").note).toBe(odile.note);
+    expect(s.cast.some((c: any) => c.name === "Odile")).toBe(false);
+    expect(script.lines.find((l: any) => l.kind === "speech").speaker).toBe("Odile Brask");
+  });
+
+  test("come back when they write a message", async () => {
+    const h = host({ answers: [JSON.stringify({ lines: [] })] });
+    await h.ask({ type: "save", settings: removed() }, "u1");
+    const script = scriptOf(await say(h, "The rope was cold.", "Odile Brask"));
+    const s = savedOf(h);
+    expect(s.cast.filter((c: any) => c.name === "Odile Brask").map((c: any) => c.id)).toEqual(["o1"]);
+    expect(s.castRemoved).toEqual([]);
+    expect(script.log.join("\n")).toContain("Brought back from Removed people");
+  });
+
+  test("stay where they are in a temporary chat, when nobody names them, and when new speakers are off", async () => {
+    for (const [text, set, more] of [['"Ring it," Odile Brask said.', {}, { temporary: true }], ['"Ring it," Pell said.', {}, {}], ['"Ring it," Odile Brask said.', { findSpeakers: false }, {}]] as any) {
+      const h = host({ answers: [JSON.stringify({ lines: [] })] });
+      await h.ask({ type: "save", settings: Object.assign(removed(), set) }, "u1");
+      await say(h, text, "Wren Halloway", more);
+      const s = savedOf(h);
+      expect(s.castRemoved.map((c: any) => c.id)).toEqual(["o1"]);
+      expect(s.cast.some((c: any) => c.id === "o1")).toBe(false);
+    }
+  });
+
+  test("a copy that was never renamed is not brought back for the person it copies", async () => {
+    const h = host({ answers: [JSON.stringify({ lines: [] })] });
+    await h.ask({ type: "save", settings: removed({ name: "Odile 2", copyName: "Odile 2", aliases: [] }) }, "u1");
+    await say(h, '"Ring it," Odile said.');
+    const s = savedOf(h);
+    expect(s.castRemoved.map((c: any) => c.id)).toEqual(["o1"]);
+    expect(s.cast.find((c: any) => c.name === "Odile").id).not.toBe("o1");
+  });
+
+  test("a save keeps them, and leaves out the narrator and anyone who is in the cast", async () => {
+    const h = host();
+    await h.ask({ type: "save", settings: { cast: [{ id: "a", name: "Pell" }], castRemoved: [odile, { id: "a", name: "Pell" }, { id: "n2", name: "N", kind: "narrator" }, odile, null] } }, "u1");
+    const s = savedOf(h);
+    expect(s.castRemoved.map((c: any) => [c.id, c.removedAt, c.place])).toEqual([["o1", odile.removedAt, 1]]);
+    // Their group is gone.
+    expect(s.castRemoved[0].group).toBe("");
+  });
+
+  test("a full backup holds their mood pictures, and Start again with the cast deletes both", async () => {
+    const h = host();
+    await h.ask({ type: "save", settings: removed({ moodPics: ["tense"] }) }, "u1");
+    await h.ask({ type: "mood_pic_put", member: "o1", feeling: "tense", picture: PIC }, "u1");
+    const got = (await h.ask({ type: "backup_files" }, "u1")).find((m: any) => m.type === "backup_files");
+    expect(Object.keys(got.files.moods)).toEqual(["o1:tense"]);
+    const check = async () => (await h.ask({ type: "reset_check", parts: ["cast", "settings"] }, "u1")).find((m: any) => m.already).already;
+    expect(await check()).not.toContain("cast");
+    await h.ask({ type: "reset", parts: ["settings"] }, "u1");
+    expect(savedOf(h).castRemoved.length).toBe(1);
+    await h.ask({ type: "reset", parts: ["cast"] }, "u1");
+    expect(savedOf(h).castRemoved).toEqual([]);
+    expect(Array.from(h.files.keys()).filter((k: any) => /o1/.test(k))).toEqual([]);
+    expect(await check()).toContain("cast");
+  });
+});
+
 describe("a script is kept after people join the cast", () => {
   // Someone found in the text joins the cast while the message is directed.
   // The script is kept under the cast as it is after that, so the same

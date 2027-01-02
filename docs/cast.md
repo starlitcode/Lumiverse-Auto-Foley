@@ -14,6 +14,7 @@
 | They wrote the message | Character, or Persona for your own messages | The first time one of their messages is performed |
 | The Director found them | NPC, with an **Added by AI** badge | **Find new speakers** is on, and someone speaks who is not in the cast |
 | You added them | Whatever you pick | You press **Add someone** |
+| You removed them, and they speak again | As they were | See [Removing and restoring people](#removing-and-restoring-people) |
 | They are in the chat on screen | Character, Persona or NPC | You press their microphone in **Who is voiced**, which adds them with **Do not voice** on |
 
 Nobody joins the cast from one of Lumiverse's temporary chats. A temporary chat is for trying out a connection: it has no character or persona, and its replies come from a stand-in called Assistant. Their lines are read in the connection's own voice.
@@ -107,7 +108,7 @@ What to know:
 - **Do not voice.** Their lines are skipped.
 - **Test their voice.** A block with **Sample line**, **Hear a sample**, **Make it again**, **Stop**, **Download** and **Use the built-in text**. **Hear a sample** speaks the sample line with these settings. It costs a few credits. See [Test their voice](#test-their-voice).
 - **Duplicate** makes a copy of them. The narrator has none. See [Duplicating a person](#duplicating-a-person).
-- **Remove** takes them out of the cast. The narrator cannot be removed, since it reads everything outside quotes. If it were taken out, it would be added back at once. To skip narration, set **Narration** in the Settings tab to **Skip**.
+- **Remove** takes them out of the cast and keeps them under **Removed people**. See [Removing and restoring people](#removing-and-restoring-people). The narrator cannot be removed, since it reads everything outside quotes. If it were taken out, it would be added back at once. To skip narration, set **Narration** in the Settings tab to **Skip**.
 - The narrator has no **Voice type**. A voice type is only used to pick a voice for someone new, and the narrator uses the connection's voice until you pick one.
 
 ### Fish Audio settings
@@ -447,6 +448,33 @@ What to know:
 
 For example, Mara and her sister Ilse sound alike. You press **Duplicate** on Mara's card, name the copy Ilse, and raise her **Speed** a little. Mara stays as she was.
 
+## Removing and restoring people
+
+In short:
+
+- **Remove** does not delete anyone. They go to **Removed people**, at the bottom of the Cast tab, with everything you set for them.
+- **Restore** brings them back. So does speaking again.
+- **Delete for good** is the one that deletes them.
+
+**Removed people** shows once someone is in it. Press it to open the list. Each person has their name, their picture, the day they were removed and two buttons:
+
+- **Restore** puts them back in the cast, near their old place, and opens their card. Their voices, settings, notes, other names, group and pictures are as they were, **Pictures for moods** and a color picked for them in the Studio included. Nothing is sent anywhere and it costs nothing.
+- **Delete for good** deletes all of that. It asks first, and there is no undo. With two or more people in the list, **Delete all for good** is below them.
+
+**When a removed person speaks again.** They come back by themselves with all they had, and the Log says so. This works the same way as [joining](#how-people-join): when they write a message, or when the text or the Director names them as the speaker. If **Do not voice** was on for them, it still is. With **Find new speakers** off, they come back only when they write a message, or when an out-of-character note names them and is read in their voice. To start over with someone, press **Delete for good**, and they are added as new the next time they speak.
+
+What to know:
+
+- If someone in the cast has the same name now, **Restore** asks whether to swap the two. The one in the cast goes to **Removed people**, so neither is lost.
+- If their group was deleted, they come back in no group.
+- **Find someone** searches the removed people too.
+- There is no limit on how many are kept. They go with the cast in an export, a full backup and **Start again**. A file you import adds its removed people to yours.
+- People removed in a version before 1.44.0 were deleted, so they are not in the list.
+
+For example, you remove Odile after her part of the story ends. Ten messages later the reply says, "Ring it," Odile said. Her card is back in the cast with the voice you picked, and the Log says, "Brought back from Removed people, with the settings they had: Odile."
+
+If you only want someone to be silent for a while, turn on **Do not voice** on their card.
+
 ## Picking several people
 
 **Select**, next to **New group**, lets you pick several people at once.
@@ -454,7 +482,7 @@ For example, Mara and her sister Ilse sound alike. You press **Duplicate** on Ma
 1. Press **Select**. A tick box shows beside each person, in place of the dots.
 2. Tick the box for each person you want. **Select all** picks everyone, and **Select none** clears it.
 3. Press **Put them in it** to put them all in the group picked above it. **No group** takes them out of their groups.
-4. Or press **Remove** to take them all out of the cast. It asks first.
+4. Or press **Remove** to move them all to **Removed people**. It asks first.
 5. **Done** ends picking without changing anything.
 
 The narrator has no tick box, since it cannot be removed.

@@ -18486,6 +18486,214 @@ if (section("duplicate person")) {
   }
 }
 
+if (section("removed people")) {
+  console.log("Someone removed from the cast is listed under Removed people with all they had, and can be restored or deleted for good");
+  const PIC = "data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=";
+  const pre = `{
+    const f = window.__settings.cast.find((m) => m.id === "b");
+    Object.assign(f, { aliases: ["Old Tam"], moodPics: ["tense"], note: "Hums between words.", muted: true, group: "g1", voices: { c1: { voice: "v1", voiceName: "Hollow Bell", model: "" } } });
+    window.__settings.groups = [{ id: "g1", name: "The harbor", open: false }];
+    window.__moodPics = { "b:tense": "${PIC}" };
+  }`;
+  const settled = (page) => page.waitForTimeout(900);
+  const now = (page) => page.evaluate(() => ({
+    cast: window.__settings.cast.map((m) => m.id).join(),
+    removed: (window.__settings.castRemoved || []).map((m) => m.id).join(),
+    fold: (document.querySelector("[data-af-removed] .af-fold > span:last-child") || {}).textContent || "",
+    open: (document.querySelector("[data-af-removed] .af-fold") || { getAttribute: () => "" }).getAttribute("aria-expanded"),
+    rows: [...document.querySelectorAll("[data-af-removedrow]")].map((r) => r.getAttribute("data-af-removedrow")).join(),
+    asked: window.__askedTitle + "|" + window.__askedText,
+  }));
+  const remove = async (page, id) => {
+    const card = page.locator(`.af-person[data-person="${id}"]`);
+    if ((await card.getAttribute("data-open")) !== "true") await card.locator(".af-person-head").click();
+    await page.waitForTimeout(500);
+    await card.getByRole("button", { name: "Remove", exact: true }).last().click();
+    await settled(page);
+  };
+  const press = async (page, id, name) => {
+    await page.locator(`[data-af-removedrow="${id}"] .af-btn`, { hasText: name }).click();
+    await page.waitForTimeout(1300);
+  };
+  for (const size of SIZES) {
+    const where = size.name;
+    const { context, page, errors } = await open(THEMES[0], size, 1, pre);
+    await showTab(page, "cast");
+    await page.waitForTimeout(400);
+    const start = await now(page);
+    check(!start.fold, where + ": with nobody removed there is no Removed people");
+    await page.locator('.af-group-toggle').click();
+    await page.waitForTimeout(500);
+    const before = await page.evaluate(() => JSON.stringify(window.__settings.cast.find((m) => m.id === "b")));
+    await remove(page, "b");
+    const out = await now(page);
+    check(out.cast === start.cast.split(",").filter((x) => x !== "b").join() && out.removed === "b" && out.fold === "Removed people (1)" && out.open === "false", where + ": Remove moves them to Removed people, closed at the bottom (" + JSON.stringify(out) + ")");
+    check(/Removed people at the bottom of this tab/.test(out.asked), where + ": the question says where they go (" + out.asked + ")");
+    check((await page.evaluate(() => window.__moodPics["b:tense"])) === PIC, where + ": their mood picture is kept");
+    check(await page.evaluate(() => { const c = document.querySelector("[data-af-removed]"); return !c.nextElementSibling; }), where + ": the list is the last thing on the tab");
+    await page.locator("[data-af-removed] .af-fold").click();
+    await page.waitForTimeout(600);
+    const row = await page.locator('[data-af-removedrow="b"]').innerText();
+    check(/Ferryman/.test(row) && /removed \w+ \d+, \d{4}/.test(row), where + ": their row has the name and the day (" + row.replace(/\n/g, " ") + ")");
+    const m = await page.evaluate(MEASURE, true);
+    check(!m.overflow.length && (!size.touch || !m.small.length), where + ": the list fits. " + m.overflow.concat(m.small).slice(0, 2).join("; "));
+    check((await page.locator("[data-af-removedall]").isHidden()), where + ": one person has no Delete all for good");
+    if (process.env.RM_SHOT) { await page.locator("[data-af-removed]").scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.RM_SHOT + "-" + where + ".png" }); }
+    // Restore: the same person, at the same place, open and in view, even in
+    // a closed group.
+    await page.evaluate(() => { window.__settings.groups[0].open = false; });
+    await page.locator('.af-group-toggle').click();
+    await page.waitForTimeout(400);
+    await press(page, "b", "Restore");
+    const back = await page.evaluate(() => {
+      const c = document.querySelector('.af-person[data-person="b"]');
+      if (!c) return null;
+      const h = c.querySelector(".af-person-head").getBoundingClientRect();
+      const at = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2);
+      return { person: JSON.stringify(window.__settings.cast.find((x) => x.id === "b")), open: c.getAttribute("data-open"), seen: !!at && c.contains(at), list: !!document.querySelector("[data-af-removed]") };
+    });
+    const after = await now(page);
+    check(!!back && back.person === before && after.cast === start.cast && after.removed === "", where + ": Restore puts them back in their place exactly as they were (" + JSON.stringify(after) + ")");
+    check(!!back && back.open === "true" && back.seen && !back.list, where + ": their card is open and in view, and the empty list is gone (" + JSON.stringify(back && [back.open, back.seen, back.list]) + ")");
+    // Several at once, then a search, then each way to delete.
+    await page.click("[data-af-select]");
+    await page.waitForTimeout(400);
+    await page.click("[data-af-pickall]");
+    await page.click("[data-af-pickremove]");
+    await settled(page);
+    const many = await now(page);
+    check(many.cast === "n" && many.removed.split(",").sort().join() === "a,b,c" && many.fold === "Removed people (3)", where + ": removing several moves them all there (" + JSON.stringify(many) + ")");
+    check(many.open === "true" || many.open === "false", where + ": the list is there after a redraw");
+    if (many.open !== "true") { await page.locator("[data-af-removed] .af-fold").click(); await page.waitForTimeout(600); }
+    await page.fill("[data-af-castfind]", "old tam");
+    await page.waitForTimeout(500);
+    const found = await now(page);
+    check(found.fold === "Removed people (1)" && found.rows === "b" && found.open === "true", where + ": Find someone also finds a removed person, by another name, and the list stays open (" + JSON.stringify(found) + ")");
+    await page.fill("[data-af-castfind]", "");
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { window.__confirmNo = true; });
+    await press(page, "b", "Delete for good");
+    check((await now(page)).removed.includes("b"), where + ": Delete for good asks first, and No keeps them");
+    await page.evaluate(() => { window.__confirmNo = false; });
+    await press(page, "b", "Delete for good");
+    const less = await now(page);
+    check(!less.removed.includes("b") && less.fold === "Removed people (2)" && !less.rows.includes("b") && less.open === "true", where + ": then only they go, and the count follows (" + JSON.stringify(less) + ")");
+    check((await page.evaluate(() => window.__moodPics["b:tense"])) === "", where + ": with their mood picture");
+    await page.click("[data-af-removedall]");
+    await page.waitForTimeout(1300);
+    const none = await now(page);
+    check(none.cast === "n" && none.removed === "" && !none.fold, where + ": Delete all for good empties the list and it goes (" + JSON.stringify(none) + ")");
+    check(!errors.length, where + ": no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // Someone else has the name now, so the two are swapped after a question.
+  {
+    const gone = { id: "old", name: "Ferryman", kind: "npc", addedBy: "you", aliases: [], voice: "", voiceName: "", model: "", voices: {}, note: "The first one.", group: "", removedAt: 1700000000123, place: 2 };
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, `window.__settings.castRemoved = [${JSON.stringify(gone)}];`);
+    await showTab(page, "cast");
+    await page.waitForTimeout(400);
+    await page.locator("[data-af-removed] .af-fold").click();
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { window.__confirmNo = true; });
+    await press(page, "old", "Restore");
+    const no = await now(page);
+    check(no.removed === "old" && /in the cast now\. Restore swaps the two/.test(no.asked), "a name that is taken asks first, and No changes nothing (" + JSON.stringify(no) + ")");
+    await page.evaluate(() => { window.__confirmNo = false; });
+    await press(page, "old", "Restore");
+    const yes = await now(page);
+    check(yes.cast.split(",").includes("old") && !yes.cast.split(",").includes("b") && yes.removed === "b", "Swap them restores one and moves the other to the list (" + JSON.stringify(yes) + ")");
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // A removal the account has not saved yet, and a push with an older cast.
+  {
+    const store = {};
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, `(() => {
+      const m = ${JSON.stringify(store)};
+      window.__store = m;
+      Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } } });
+      const send = window.__ctx.sendToBackend;
+      window.__ctx.sendToBackend = (msg) => { if (msg && msg.type === "save") return; return send(msg); };
+    })()`);
+    await showTab(page, "cast");
+    await page.waitForTimeout(400);
+    const local = () => page.evaluate(() => { const s = JSON.parse(window.__store["lv-auto-foley:settings:v1"] || "{}"); return { cast: s.cast.map((m) => m.id).join(), removed: (s.castRemoved || []).map((m) => m.id).join(), at: ((s.castRemoved || []).find((m) => m.id === "b") || {}).removedAt }; });
+    const push = (backFrom) => page.evaluate(async (backFrom) => {
+      const cast = JSON.parse(JSON.stringify(window.__settings.cast));
+      if (backFrom) cast.find((m) => m.id === "b").backFrom = backFrom;
+      window.__toPanel({ type: "state_changed", settings: Object.assign({}, window.__settings, { cast }) });
+      await new Promise((r) => setTimeout(r, 300));
+    }, backFrom);
+    await remove(page, "b");
+    const at = (await local()).at;
+    await push(0);
+    const stale = await local();
+    check(!stale.cast.split(",").includes("b") && stale.removed === "b", "an older copy of the cast does not put back someone just removed (" + JSON.stringify(stale) + ")");
+    await push(at - 5);
+    check((await local()).removed === "b", "and neither does one that came back from an earlier removal");
+    await push(at);
+    const spoke = await local();
+    check(spoke.cast.split(",").includes("b") && spoke.removed === "", "someone the backend brought back after they spoke is put back (" + JSON.stringify(spoke) + ")");
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // The floating player lists someone removed who is in this chat.
+  {
+    const gone = { id: "old", name: "Corvin Ashdown", kind: "character", addedBy: "you", aliases: [], voices: {}, note: "Kept.", removedAt: 1700000000123, place: 1 };
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, `window.__settings.castRemoved = [${JSON.stringify(gone)}]; window.__charNames = { z9: "Corvin Ashdown" }; window.__chatRecord = { id: "chat1", name: "A chat", character_id: "z9", metadata: {} }; window.__onlyMessages = [];`);
+    await toTab(page, "settings");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => document.querySelector('[data-af-row="widgetOn"] .af-box').click());
+    await page.waitForTimeout(250);
+    await page.evaluate(() => { window.__widget.querySelector(".af-float").click(); });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.__widget.querySelector('[data-p="fold"]').click());
+    await page.waitForTimeout(900);
+    const row = await page.evaluate(() => { const r = window.__widget.querySelector('.af-pl-ch[data-new-person="Corvin Ashdown"]'); if (!r) return ""; const t = r.querySelector(".af-pl-state").textContent; r.querySelector("button").click(); return t; });
+    await page.waitForTimeout(600);
+    const got = await page.evaluate(() => ({ who: window.__settings.cast.filter((m) => m.name === "Corvin Ashdown").map((m) => [m.id, m.muted, m.note].join()), removed: window.__settings.castRemoved.length }));
+    check(row === "Removed from the cast" && got.who.join("|") === "old,true,Kept." && got.removed === 0, "the floating player says they were removed, and turning them off there brings back the same person, not voiced (" + row + " " + JSON.stringify(got) + ")");
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+  // Debug info counts them and names nobody. An export carries them.
+  {
+    const gone = { id: "old", name: "Quillon Dray", kind: "npc", addedBy: "you", aliases: ["Drayman"], voices: {}, removedAt: 1700000000123, place: 2 };
+    const { context, page, errors } = await open(THEMES[0], SIZES[1], 1, `window.__settings.castRemoved = [${JSON.stringify(gone)}];`);
+    await showTab(page, "settings");
+    await page.waitForTimeout(500);
+    const report = await page.evaluate(async () => {
+      const card = document.querySelector('textarea[aria-label="Debug info"]').closest(".af-card");
+      const b = [...card.querySelectorAll(".af-btn")].find((x) => /Build/.test(x.textContent));
+      if (b) b.click();
+      await new Promise((r) => setTimeout(r, 1500));
+      return document.querySelector('textarea[aria-label="Debug info"]').value;
+    });
+    check(/castRemoved: 1 person/.test(report) && !/Quillon|Dray/.test(report), "Debug info counts removed people and names none (" + (report.match(/castRemoved.*/) || ["not listed"])[0] + ")");
+    const body = await page.evaluate(async () => {
+      let text = "";
+      const real = URL.createObjectURL;
+      URL.createObjectURL = (b) => { b.text().then((t) => (text = t)); return real.call(URL, b); };
+      document.querySelector('[data-af-row="exportParts"]');
+      [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Export to file").click();
+      await new Promise((r) => setTimeout(r, 1200));
+      return text;
+    });
+    const parsed = body ? JSON.parse(body) : {};
+    check(!parsed.cast || (parsed.castRemoved || []).map((m) => m.name).join() === "Quillon Dray", "an export with the cast holds them (" + Object.keys(parsed).filter((k) => /cast/.test(k)).join() + ")");
+    check(!!parsed.cast, "and this export had the cast in it");
+    // A file's removed people join the ones here, and nobody in its cast is
+    // also in the list.
+    const file = { app: parsed.app, kind: parsed.kind, cast: [{ id: "n", name: "Narrator", kind: "narrator" }, { id: "x1", name: "Hesper", kind: "npc" }], groups: [], castRemoved: [{ id: "x2", name: "Brindle", kind: "npc", removedAt: 5 }, { id: "x1", name: "Hesper", kind: "npc", removedAt: 5 }] };
+    await page.locator('.af input[type="file"][accept*="json"]').first().setInputFiles({ name: "setup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(Object.assign({}, parsed, file))) });
+    await page.waitForTimeout(1500);
+    const took = await now(page);
+    check(took.cast === "n,x1" && took.removed === "old,x2", "importing a cast adds its removed people to yours (" + JSON.stringify([took.cast, took.removed]) + ")");
+    check(!errors.length, "no page errors. " + errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+}
+
 if (section("story cues")) {
   console.log("A scene's time of day or weather picks a background, and Show rain and snow draws calm rain that Reduce motion holds still");
   // Red for every other scene, blue for night, green for tense. The first

@@ -7,7 +7,7 @@
 
 type Ctx = any;
 
-const VERSION = '1.43.0';
+const VERSION = '1.44.0';
 // Marks on another extension's UI. Nothing inside is read, written or pressed.
 const OTHER_UI = '[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]';
 // The identifier from spindle.json, which Lumiverse puts on those marks.
@@ -2747,6 +2747,9 @@ html[data-af-still] .af-ws-sec.af-ws-in, .af-ws[data-af-still] .af-ws-sec.af-ws-
 .af-cmp-tile[aria-current="true"] .af-cmp-said { color: var(--af-text); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .af-cmp-slot.af-cmp-in { animation: none; } .af-cmp-pic img { transition: none; } }
 .af-quick { gap: 8px; padding-top: 10px; border-top: 1px solid var(--af-line); }
+.af-removedwho { flex-wrap: nowrap; }
+.af-removedwho .af-avatar { flex: none; }
+.af-removedwho .af-grow { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .af-sampletext { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; color: var(--af-text); }
 .af-quickh { margin: 0; font-size: 13px; font-weight: 600; color: var(--af-text); }
 .af-ws-sec > .af-card > .af-cardh { display: none; }
@@ -3212,6 +3215,12 @@ interface Member {
   moodVoices?: Record<string, Record<string, { voice: string; voiceName: string }>>;
   // Their group on the Cast tab, or empty.
   group?: string;
+  // Set by the backend on someone who came back by speaking: the removedAt of
+  // that removal.
+  backFrom?: number;
+  // On someone under Removed people: when, and where they were in the cast.
+  removedAt?: number;
+  place?: number;
   // A data URL. Empty shows the first letter.
   picture?: string;
   // Feelings with their own picture, each a file on the account.
@@ -3458,6 +3467,7 @@ const DEFAULTS: any = {
   connModels: {},
   modelRuns: {},
   engineNotes: {},
+  castRemoved: [],
   groups: [],
   castSort: 'kind',
   logShow: {},
@@ -3772,7 +3782,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     };
     const was = localWhole;
     localWhole = put(all);
-    if (!localWhole) put(Object.assign({}, all, { cast: (all.cast || []).map((m: any) => Object.assign({}, m, { picture: '' })) }));
+    if (!localWhole) {
+      const bare = (list: any) => (list || []).map((m: any) => Object.assign({}, m, { picture: '' }));
+      put(Object.assign({}, all, { cast: bare(all.cast), castRemoved: bare(all.castRemoved) }));
+    }
     if (was !== localWhole) keepUnsent();
   }
 
@@ -4140,9 +4153,17 @@ export function setup(ctx: Ctx, overrides?: any) {
       const waitingSave = !!saveTimer || unsentBase !== null || !!trying;
       if (waitingSave && Array.isArray(msg.settings.cast)) {
         const have = new Set((S.cast || []).map((m: any) => m && m.id));
-        const fresh = msg.settings.cast.filter((m: any) => m && m.id && !have.has(m.id));
+        // Someone taken out here since is left out, unless that very removal
+        // was undone by them speaking.
+        const fresh = msg.settings.cast.filter((m: any) => {
+          if (!m || !m.id || have.has(m.id) || goneForGood.has(m.id)) return false;
+          const out = removedList().find((x) => x.id === m.id);
+          return !out || (!!m.backFrom && m.backFrom === out.removedAt);
+        });
         if (fresh.length) {
+          const back = new Set(fresh.map((m: any) => m.id));
           S.cast = (S.cast || []).concat(fresh);
+          S.castRemoved = removedList().filter((m) => !back.has(m.id));
           save();
         }
       } else {
@@ -4484,7 +4505,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const missing = new Map<string, Gone>();
     // A new list that has the voice again outweighs an old answer.
     if (fresh) for (const id of listed) goneVoices.delete(goneKey(conn.id, id));
-    for (const m of (S.cast || []) as Member[])
+    for (const m of ((S.cast || []) as Member[]).concat(removedList()))
       for (const p of picksOn(m, conn)) {
         const key = goneKey(conn.id, p.voice);
         if (listed.has(p.voice)) {
@@ -16330,7 +16351,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // While the Studio draws into the workspace, its folds become sections and a
   // fold returns nothing to place.
   let foldSink: ((title: string, build: (body: HTMLElement) => void, onToggle?: (open: boolean) => void) => void) | null = null;
-  function fold(title: string, build: (body: HTMLElement) => void, onToggle?: (open: boolean) => void): HTMLElement {
+  function fold(title: string, build: (body: HTMLElement) => void, onToggle?: (open: boolean) => void, startOpen = false): HTMLElement {
     if (foldSink) {
       foldSink(title, build, onToggle);
       return document.createDocumentFragment() as unknown as HTMLElement;
@@ -16351,6 +16372,12 @@ export function setup(ctx: Ctx, overrides?: any) {
       reveal(box, open);
       if (onToggle) onToggle(open);
     });
+    if (startOpen) {
+      built = true;
+      build(box.firstElementChild as HTMLElement);
+      head.setAttribute('aria-expanded', 'true');
+      box.hidden = false;
+    }
     wrap.appendChild(head);
     wrap.appendChild(box);
     return wrap;
@@ -17881,7 +17908,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const ch = el(
       '<div class="af-pl-ch" data-new-person="' + esc(name) + '" data-speaking="false">' +
         '<span class="af-pl-face"><span class="af-avatar">' + faceHtml(null, name) + '</span></span>' +
-        '<span class="af-pl-who"><span class="af-pl-name"></span><span class="af-pl-state">Not in the cast yet</span></span>' +
+        '<span class="af-pl-who"><span class="af-pl-name"></span><span class="af-pl-state">' + (removedFor(name) ? 'Removed from the cast' : 'Not in the cast yet') + '</span></span>' +
         '<button type="button" class="af-round">' + ICON_MIC + '</button></div>',
     );
     (ch.querySelector('.af-pl-name') as HTMLElement).textContent = name;
@@ -17891,11 +17918,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     b.title = said;
     b.addEventListener('click', () => {
       if (memberFor(name)) return;
-      const m: Member = {
+      const was = removedFor(name);
+      const m: Member = was ? returnToCast(was) : {
         id: rid('c'), name, kind, addedBy: 'chat', aliases: [], voice: '', voiceName: '', model: '', connection: '', voices: {}, group: '',
         stability: 0.5, similarity: 0.75, style: 0, speed: 1, note: '', gender: 'unknown', muted: true,
       };
-      S.cast.push(m);
+      m.muted = true;
+      if (!was) S.cast.push(m);
       if (heard) heard.ids.add(m.id);
       save();
       const cast = floatBox ? (floatBox.querySelector('[data-p="cast"]') as HTMLElement | null) : null;
@@ -19703,12 +19732,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       const who = pickable().filter((m) => castPicked.has(m.id));
       if (!who.length) return;
       const n = who.length;
-      const ok = await askSure('Remove ' + n + (n === 1 ? ' person' : ' people'), 'They are taken out of the cast. If they speak again, they are added back with no voice picked.', 'Remove', true);
+      const ok = await askSure('Remove ' + n + (n === 1 ? ' person' : ' people'), REMOVE_SAYS, 'Remove', true);
       if (!ok) return;
       await leaveAll(who.map((m) => root.querySelector('[data-person="' + (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(String(m.id)) : String(m.id)) + '"]')));
-      const gone = new Set(who.map((m) => m.id));
-      S.cast = (S.cast as Member[]).filter((m) => !gone.has(m.id));
-      for (const id of gone) openPeople.delete(id);
+      removeFromCast(who);
       castPicked.clear();
       castSelecting = false;
       save();
@@ -19879,6 +19906,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         el('<p class="af-note" data-af-castfound role="status">' + esc(hits.length ? hits.length + ' of ' + people.length + (people.length === 1 ? ' person' : ' people') + ' match. Clear the box to see everyone.' : 'Nobody in the cast matches that. Clear the box to see everyone.') + '</p>'),
       );
       for (const m of hits) page.appendChild(personCard(m));
+      removedSection(q);
       return;
     }
     if (groupDraft && groupDraft.id === 'new') page.appendChild(groupEditor());
@@ -19886,6 +19914,129 @@ export function setup(ctx: Ctx, overrides?: any) {
     for (const f of groups())
       page.appendChild(groupDraft && groupDraft.id === f.id ? groupEditor() : groupSection(f, people.filter((m) => m.group === f.id)));
     for (const m of people) if (!m.group || !known.has(m.group)) page.appendChild(personCard(m));
+    removedSection('');
+  }
+
+  // ---- removed people ----
+  const REMOVE_SAYS = 'They go to Removed people at the bottom of this tab, with everything you set for them. Restore brings them back, and so does speaking again.';
+  function removedList(): Member[] {
+    return Array.isArray(S.castRemoved) ? S.castRemoved : [];
+  }
+  // Deleted here for good, so an older copy of the cast does not add them back.
+  const goneForGood = new Set<string>();
+  let removedOpen = false;
+  function removeFromCast(who: Member[]) {
+    const cast = S.cast as Member[];
+    const at = Date.now();
+    const gone = new Set(who.map((m) => m.id));
+    const out: Member[] = cast.map((m, place) => Object.assign({}, m, { removedAt: at, place })).filter((m) => gone.has(m.id));
+    for (const m of out) delete m.backFrom;
+    S.cast = cast.filter((m) => !gone.has(m.id));
+    S.castRemoved = out.concat(removedList().filter((m) => !gone.has(m.id)));
+    for (const id of gone) openPeople.delete(id);
+  }
+  function returnToCast(was: Member): Member {
+    const m: Member = Object.assign({}, was);
+    const place = Number(m.place) || 0;
+    delete m.removedAt;
+    delete m.place;
+    if (m.group && !groups().some((g) => g.id === m.group)) m.group = '';
+    S.castRemoved = removedList().filter((x) => x.id !== m.id);
+    S.cast.splice(Math.min(place, S.cast.length), 0, m);
+    return m;
+  }
+  // By name or other name, as memberFor finds someone in the cast.
+  function removedFor(name: string): Member | null {
+    const n = String(name || '').trim().toLowerCase();
+    const list = removedList().filter((m) => !(m.copyName && m.copyName === m.name));
+    return (n && (list.find((m) => m.name.toLowerCase() === n) || list.find((m) => (m.aliases || []).some((a) => a.toLowerCase() === n)))) || null;
+  }
+  // Two people with one name cannot both get its lines.
+  const sameNameAs = (m: Member) => (S.cast as Member[]).find((x) => x.kind !== 'narrator' && !!m.name && x.name.trim().toLowerCase() === m.name.trim().toLowerCase()) || null;
+  async function restorePerson(id: string, row: HTMLElement) {
+    const find = () => removedList().find((x) => x.id === id);
+    const was = find();
+    if (!was) return renderTab();
+    const clash = sameNameAs(was);
+    if (clash && !(await askSure('Restore ' + shownName(was), 'Someone named ' + clash.name + ' is in the cast now. Restore swaps the two, and the one in the cast now goes to Removed people.', 'Swap them', 'warning'))) return;
+    await leave(row);
+    const now = find();
+    if (!now) return renderTab();
+    const other = sameNameAs(now);
+    if (other) removeFromCast([other]);
+    const m = returnToCast(now);
+    openPeople.add(m.id);
+    const group = groups().find((g) => g.id === m.group);
+    if (group) group.open = true;
+    save();
+    renderTab();
+    showPerson(m.id);
+  }
+  async function deleteForGood(who: Member[]): Promise<void> {
+    const gone = new Set(who.map((m) => m.id));
+    for (const id of gone) goneForGood.add(id);
+    S.castRemoved = removedList().filter((m) => !gone.has(m.id));
+    save();
+    // Mood pictures are files of their own.
+    let ok = true;
+    for (const m of who) ok = (await dropPersonMoods(m, (m.moodPics || []).slice())) && ok;
+    if (!ok) notify('warning', (who.length === 1 ? shownName(who[0]) + ' was' : 'They were') + ' deleted, but some of their mood pictures could not be taken out of your account.');
+  }
+  // At the bottom, so someone removed does not move the cards above.
+  function removedSection(q: string) {
+    const list = removedList().filter((m) => !q || [m.name, m.display, ...(m.aliases || [])].some((n) => String(n || '').toLowerCase().includes(q)));
+    if (!list.length) return;
+    const c = el('<section class="af-card" data-af-removed></section>');
+    const title = (n: number) => 'Removed people (' + n + ')';
+    const wrap = fold(title(list.length), (body) => {
+      body.appendChild(hint('Everyone taken out of the cast, with all you set for them. <b>Restore</b> brings someone back as they were. They also come back by themselves when they speak again.'));
+      const left = () => Array.from(body.querySelectorAll('[data-af-removedrow]:not([data-af-leaving])')) as HTMLElement[];
+      const drop = async (who: Member[], rows: HTMLElement[]) => {
+        for (const r of rows) r.setAttribute('data-af-leaving', '');
+        const n = left().length;
+        const done = deleteForGood(who);
+        if (!n) {
+          await Promise.all([leave(c), done]);
+          return renderTab();
+        }
+        (wrap.querySelector('.af-fold > span:last-child') as HTMLElement).textContent = title(n);
+        all.hidden = n < 2;
+        await leaveAll(rows);
+        for (const r of rows) r.remove();
+        await done;
+      };
+      for (const m of list) {
+        const row = el('<div class="af-col af-quick" data-af-removedrow="' + esc(m.id) + '"><div class="af-row af-removedwho"><span class="af-avatar" aria-hidden="true">' + faceHtml(m, shownName(m)) + '</span><span class="af-grow"><b></b><span class="af-note"></span></span></div></div>');
+        (row.querySelector('b') as HTMLElement).textContent = shownName(m);
+        (row.querySelector('.af-note') as HTMLElement).textContent = (KIND_LABEL[m.kind] || 'Character') + (m.removedAt ? ', removed ' + dayOf(m.removedAt) : '');
+        const btns = el('<div class="af-row"></div>');
+        const back = button('Restore', () => restorePerson(m.id, row));
+        back.setAttribute('aria-label', 'Restore ' + shownName(m));
+        const del = button('Delete for good', async () => {
+          if (!(await askSure('Delete ' + shownName(m) + ' for good', 'Their voice, settings, notes and pictures are deleted. If they speak again, they are added as someone new. There is no undo.', 'Delete', true))) return;
+          await drop([m], [row]);
+        }, 'af-danger');
+        del.setAttribute('aria-label', 'Delete ' + shownName(m) + ' for good');
+        btns.appendChild(back);
+        btns.appendChild(del);
+        row.appendChild(btns);
+        body.appendChild(row);
+      }
+      const all = button('Delete all for good', async () => {
+        const rows = left();
+        const ids = new Set(rows.map((r) => r.getAttribute('data-af-removedrow')));
+        const who = removedList().filter((m) => ids.has(m.id));
+        if (!who.length || !(await askSure('Delete ' + who.length + ' people for good', 'Their voices, settings, notes and pictures are deleted. If they speak again, they are added as someone new. There is no undo.', 'Delete', true))) return;
+        await drop(who, rows);
+      }, 'af-danger');
+      all.setAttribute('data-af-removedall', '');
+      all.hidden = list.length < 2;
+      body.appendChild(all);
+    }, (open) => {
+      removedOpen = open;
+    }, removedOpen);
+    c.appendChild(wrap);
+    page.appendChild(c);
   }
 
   let castFind = '';
@@ -20087,7 +20238,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   function nameForCopy(m: Member): string {
     const own = String(m.name || '').trim() || 'New person';
     const base = (m.copyName && m.copyName === m.name ? own.replace(/ \d+$/, '') : own).slice(0, 74).trim();
-    const taken = new Set((S.cast as Member[]).flatMap((x) => [x.name, x.display, ...(x.aliases || [])]).map((n) => String(n || '').trim().toLowerCase()));
+    const taken = new Set((S.cast as Member[]).concat(removedList()).flatMap((x) => [x.name, x.display, ...(x.aliases || [])]).map((n) => String(n || '').trim().toLowerCase()));
     let n = 2;
     while (taken.has((base + ' ' + n).toLowerCase())) n++;
     return base + ' ' + n;
@@ -20104,15 +20255,22 @@ export function setup(ctx: Ctx, overrides?: any) {
     openPeople.add(copy.id);
     save();
     renderTab();
-    const c = page.querySelector('.af-person[data-person="' + CSS.escape(copy.id) + '"]') as HTMLElement | null;
+    showPerson(copy.id);
+    void copyMoodPics(m.id, copy.id, (m.moodPics || []).slice());
+  }
+  // Brings a card that was just added into view.
+  function showPerson(id: string) {
+    const c = page.querySelector('.af-person[data-person="' + CSS.escape(id) + '"]') as HTMLElement | null;
     if (c) {
       // The row of tabs stays at the top, over whatever scrolls there.
       const strip = root.querySelector('.af-stick') as HTMLElement | null;
       c.style.scrollMarginTop = (strip ? strip.offsetHeight : 0) + 16 + 'px';
-      c.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+      // From far away, such as the bottom of a long cast, every card would rush
+      // past.
+      const far = Math.abs(c.getBoundingClientRect().top) > window.innerHeight * 1.5;
+      c.scrollIntoView({ block: 'start', behavior: far || calm() ? 'auto' : 'smooth' });
     }
     arrive(c, true);
-    void copyMoodPics(m.id, copy.id, (m.moodPics || []).slice());
   }
   // Each mood picture is a file under its person's id, so a copy needs its own.
   // The cast can be replaced or the copy removed while they are saved, so it is
@@ -20503,11 +20661,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   async function dropMoodPictures(ids: string[]): Promise<boolean> {
     let ok = true;
-    for (const m of (S.cast || []) as Member[]) ok = (await dropPersonMoods(m, ids)) && ok;
+    for (const m of ((S.cast || []) as Member[]).concat(removedList())) ok = (await dropPersonMoods(m, ids)) && ok;
     return ok;
   }
   const MOOD_DROP_FAILED = 'Some of the pictures for it could not be taken out of your account. Choose them again and take them out, or try again later.';
-  const picturesOf = (id: string) => ((S.cast || []) as Member[]).filter((m) => (m.moodPics || []).indexOf(id) >= 0).length;
+  const picturesOf = (id: string) => ((S.cast || []) as Member[]).concat(removedList()).filter((m) => (m.moodPics || []).indexOf(id) >= 0).length;
   // On the Cast tab, since moods belong to people, not to one video.
   function moodListFold(): HTMLElement {
     return fold('Moods for pictures', (body) => {
@@ -20583,7 +20741,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             const all = own().filter((x) => x.id !== mood.id);
             S.moodList = all;
             const done = await dropMoodPictures([mood.id]);
-            set({ moodList: all.slice(), cast: S.cast });
+            set({ moodList: all.slice(), cast: S.cast, castRemoved: removedList() });
             for (const f of moodFolds) f();
             draw();
             if (!done) sayWrong(body.querySelector('[data-af-moodsaid]') as HTMLElement, 'The mood was deleted. ' + MOOD_DROP_FAILED);
@@ -20622,7 +20780,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           if (!(await askSure('Back to the built-in moods', 'Put the built-in moods and their words back?' + also + ' There is no undo.', 'Put them back', true))) return;
           const done = await dropMoodPictures(gone);
           S.moodList = [];
-          set({ moodList: [], cast: S.cast });
+          set({ moodList: [], cast: S.cast, castRemoved: removedList() });
           for (const f of moodFolds) f();
           draw();
           if (!done) sayWrong(body.querySelector('[data-af-moodsaid]') as HTMLElement, 'The built-in moods are back. ' + MOOD_DROP_FAILED);
@@ -21799,21 +21957,15 @@ export function setup(ctx: Ctx, overrides?: any) {
         button('Remove', async () => {
           let ok = true;
           try {
-            const r = await ctx.ui.showConfirm({ title: 'Remove ' + m.name, message: 'They are taken out of the cast. If they speak again, they are added back with no voice picked.', variant: 'danger', confirmLabel: 'Remove' });
+            const r = await ctx.ui.showConfirm({ title: 'Remove ' + m.name, message: REMOVE_SAYS, variant: 'danger', confirmLabel: 'Remove' });
             ok = !!(r && r.confirmed);
           } catch (_) {
             ok = confirm('Remove ' + m.name + ' from the cast?');
           }
           if (!ok) return;
           await leave(inner.closest('[data-person]'));
-          S.cast = S.cast.filter((x: Member) => x.id !== m.id);
-          openPeople.delete(m.id);
+          removeFromCast([m]);
           save();
-          // Mood pictures are separate files; the card is gone, so a failure is
-          // a notification.
-          void dropPersonMoods(m, (m.moodPics || []).slice()).then((done) => {
-            if (!done) notify('warning', m.name + ' was taken out of the cast, but some of their mood pictures could not be taken out of your account.');
-          });
           renderTab();
         }, 'af-danger'),
       );
@@ -34893,7 +35045,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     { id: 'key', label: 'The sound keys, for Freesound and ElevenLabs' },
   ]);
   // Which parts are ticked are settings too, but are never exported or reset.
-  const NOT_SETTINGS = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'directorPresets', 'directorPreset', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'stagingSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
+  const NOT_SETTINGS = ['cast', 'castRemoved', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'directorPresets', 'directorPreset', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'stagingSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
   const settingKeys = () => Object.keys(DEFAULTS).filter((k) => NOT_SETTINGS.indexOf(k) < 0);
   let transferSaid = '';
   let transferKind = '';
@@ -34959,6 +35111,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         }
         if (parts.indexOf('cast') >= 0) {
           body.cast = JSON.parse(JSON.stringify(S.cast || []));
+          body.castRemoved = JSON.parse(JSON.stringify(removedList()));
           body.groups = JSON.parse(JSON.stringify(S.groups || []));
           body.moodList = JSON.parse(JSON.stringify(S.moodList || []));
         }
@@ -35128,6 +35281,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     if (want.indexOf('cast') >= 0 && Array.isArray(body.cast)) {
       S.cast = body.cast;
+      // Added to the list here, so nobody under Removed people is lost.
+      const here = new Set(body.cast.map((m: any) => m && m.id));
+      S.castRemoved = removedList()
+        .concat(Array.isArray(body.castRemoved) ? body.castRemoved : [])
+        .filter((m: any) => m && typeof m === 'object' && !here.has(m.id) && !!here.add(m.id));
       S.groups = Array.isArray(body.groups) ? body.groups : [];
       if (Array.isArray(body.moodList)) S.moodList = body.moodList;
       took.push('the cast');
@@ -35211,15 +35369,18 @@ export function setup(ctx: Ctx, overrides?: any) {
   // before it is opened. Null until read.
   let samplesKnown: any[] | null = null;
   let samplesFailed = false;
-  let sampleDay: Intl.DateTimeFormat | null = null;
+  // Made once, since each new one is slow on a phone.
+  let dayFormat: Intl.DateTimeFormat | null = null;
+  function dayOf(at: number): string {
+    if (!dayFormat) dayFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    return dayFormat.format(new Date(at));
+  }
   const samplesMark = () => (samplesKnown ? samplesKnown.map((e) => [e.sig, e.id, e.who, e.text, e.voice].join('|')).join('\n') : samplesFailed ? 'failed' : 'reading');
   // One saved sample: its line, the voice it was made with, and Play, Stop and
   // Delete.
   function sampleRow(e: any, gone: (row: HTMLElement) => void): HTMLElement {
     const row = el('<div class="af-col af-quick" data-af-samplerow="' + esc(String(e.sig)) + '"></div>');
-    // Made once, since each new one is slow on a phone.
-    if (!sampleDay) sampleDay = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-    const when = e.at ? sampleDay.format(new Date(e.at)) : '';
+    const when = e.at ? dayOf(e.at) : '';
     const text = el('<p class="af-sampletext"></p>');
     text.textContent = '“' + String(e.text || '') + '”';
     const about = plainNote('');
@@ -35306,7 +35467,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       const key = String(e.id || e.who || '');
       let group = groups.get(key);
       if (!group) {
-        const m = (S.cast || []).find((x) => x.id === e.id);
+        const m = ((S.cast || []) as Member[]).concat(removedList()).find((x) => x.id === e.id);
         group = el('<div class="af-col" data-af-samplesof><h4 class="af-quickh"></h4></div>');
         (group.firstElementChild as HTMLElement).textContent = m ? shownName(m) : String(e.who || 'No name');
         groups.set(key, group);
@@ -36392,10 +36553,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Maps cast names to roles, so Log lines name roles.
   function roleNames(): { role: string; names: string[] }[] {
     const counts: Record<string, number> = {};
-    return ((S.cast || []) as Member[]).map((m) => {
+    const cast = ((S.cast || []) as Member[]).map((m) => {
       counts[m.kind] = (counts[m.kind] || 0) + 1;
       return { role: m.kind === 'narrator' ? 'narrator' : m.kind + ' ' + counts[m.kind], names: [m.name].concat(m.aliases || []) };
     });
+    return cast.concat(removedList().map((m, i) => ({ role: 'removed person ' + (i + 1), names: [m.name].concat(m.aliases || []) })));
   }
 
   async function buildDebugInfo(): Promise<string> {
@@ -36439,6 +36601,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         decisionQuestions: changedOf,
         videoTitleText: (v) => String(v || '').length + ' characters',
         videoNotes: (v) => (Array.isArray(v) ? v.length : 0) + ' notes',
+        castRemoved: (v) => { const n = Array.isArray(v) ? v.length : 0; return n + (n === 1 ? ' person' : ' people'); },
         groups: (v) => (Array.isArray(v) ? v.length : 0) + ' groups',
         chatsOff: (v) => { const n = Array.isArray(v) ? v.length : 0; return n + (n === 1 ? ' chat' : ' chats'); },
         savedFolders: (v) => (Array.isArray(v) ? v.length : 0) + ' folders',
@@ -36713,7 +36876,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       // own list.
       if (!(Array.isArray(S.moodList) && S.moodList.length)) {
         const gone = (id: string) => !BUILT_IN_MOODS.some((b) => b.id === id) && MOODS_BEFORE.some((b) => b.id === id);
-        const kept = ((S.cast || []) as Member[]).some(
+        const kept = ((S.cast || []) as Member[]).concat(removedList()).some(
           (m) => (m.moodPics || []).some(gone) || Object.values(m.moodVoices || {}).some((byMood) => Object.keys(byMood || {}).some(gone)),
         );
         if (kept) told.moodList = JSON.parse(JSON.stringify(MOODS_BEFORE));

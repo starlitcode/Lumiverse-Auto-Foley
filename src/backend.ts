@@ -9,7 +9,7 @@ declare const spindle: any;
 declare function setTimeout(fn: () => void, ms: number): any;
 declare function clearTimeout(handle: any): void;
 
-const VERSION = '1.43.0';
+const VERSION = '1.44.0';
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -72,6 +72,15 @@ interface CastMember {
   // female, male or unknown; picks a voice for someone the AI added.
   gender: string;
   muted: boolean;
+  // Set on someone who came back by speaking: the removedAt of that removal.
+  backFrom?: number;
+}
+
+// Someone taken out of the cast, kept whole so they can come back.
+interface RemovedMember extends CastMember {
+  removedAt: number;
+  // Where they were in the cast.
+  place: number;
 }
 
 // A shape in a designed background: x and y are its middle as a share of frame
@@ -532,6 +541,7 @@ interface Settings {
   soundCheck: boolean;
   cast: CastMember[];
   // Sorts the Cast tab only.
+  castRemoved: RemovedMember[];
   groups: CastGroup[];
   // 'own' is set by dragging.
   castSort: 'kind' | 'az' | 'za' | 'voice' | 'own';
@@ -804,6 +814,7 @@ const DEFAULT_SETTINGS: Settings = {
   resetParts: ['settings', 'prompt', 'cast', 'chats', 'sounds', 'audio', 'key'],
   chatsOff: [],
   cast: [],
+  castRemoved: [],
   groups: [],
   castSort: 'kind',
 };
@@ -1236,7 +1247,8 @@ function cleanMember(m: any): CastMember | null {
   // A name may be empty while being retyped; the person is kept by id.
   if (!name && !str(m.id, 64)) return null;
   const base = narrator();
-  return {
+  const backFrom = num(m.backFrom, 0, Number.MAX_SAFE_INTEGER, 0);
+  return Object.assign({
     id: str(m.id, 64) || newId(),
     name: name,
     copyName: str(m.copyName, 80).trim(),
@@ -1270,7 +1282,7 @@ function cleanMember(m: any): CastMember | null {
     sample: str(m.sample, SAMPLE_MAX),
     gender: pick(m.gender, ['female', 'male', 'nonbinary', 'unknown'] as const, 'unknown'),
     muted: bool(m.muted, false),
-  };
+  }, backFrom ? { backFrom } : {});
 }
 
 // Storage and panel input is checked field by field, so older or hand-edited
@@ -1527,6 +1539,14 @@ function cleanSettings(raw: any): Settings {
     }
   }
   if (!cast.some((c) => c.kind === 'narrator')) cast.unshift(narrator());
+  const castRemoved: RemovedMember[] = [];
+  for (const m of Array.isArray(r.castRemoved) ? r.castRemoved : []) {
+    const c = cleanMember(m);
+    if (!c || c.kind === 'narrator' || seen[c.id]) continue;
+    seen[c.id] = true;
+    delete c.backFrom;
+    castRemoved.push(Object.assign(c, { removedAt: num(m.removedAt, 0, Number.MAX_SAFE_INTEGER, 0), place: Math.floor(num(m.place, 0, 100000, 0)) }));
+  }
   const groups: CastGroup[] = [];
   if (Array.isArray(r.groups)) {
     for (const f of r.groups) {
@@ -1537,7 +1557,7 @@ function cleanSettings(raw: any): Settings {
     }
   }
   // A person in a group that is gone is in no group.
-  for (const c of cast) if (c.group && !groups.some((f) => f.id === c.group)) c.group = '';
+  for (const c of [...cast, ...castRemoved]) if (c.group && !groups.some((f) => f.id === c.group)) c.group = '';
   return {
     enabled: bool(r.enabled, d.enabled),
     ttsConnection: str(r.ttsConnection, 80),
@@ -1805,6 +1825,7 @@ function cleanSettings(raw: any): Settings {
     resetParts: partList(r.resetParts, RESET_PARTS, d.resetParts),
     chatsOff: cleanChatsOff(r.chatsOff),
     cast: cast,
+    castRemoved,
     groups: groups,
     // castSorted is how 1.5.0 saved this; false meant sorted by hand.
     castSort: pick(r.castSort, ['kind', 'az', 'za', 'voice', 'own'] as const, r.castSorted === false ? 'own' : d.castSort),
@@ -5382,14 +5403,34 @@ function hash(text: string): string {
   return h1.toString(36) + h2.toString(36);
 }
 
+// Someone under Removed people who speaks again goes back in the cast with all
+// they had, near their old place.
+function bringBack(s: Settings, name: string): CastMember | null {
+  const was = findMember(s.castRemoved.filter((c) => !unnamedCopy(c)), name) as RemovedMember | null;
+  if (!was) return null;
+  s.castRemoved = s.castRemoved.filter((c) => c.id !== was.id);
+  const { removedAt, place, ...m } = was;
+  m.backFrom = removedAt;
+  s.cast.splice(Math.min(place, s.cast.length), 0, m);
+  return m;
+}
+
+const backWords = (back: { name: string }[]) => 'Brought back from Removed people, with the settings they had: ' + back.map((b) => b.name).join(', ') + '.';
+
 // Settings can change while directing, so new cast goes into a fresh copy from
 // disk. A main role is added as a character, a minor one as an NPC.
-async function addSpeakers(userId: string | undefined, found: { name: string; gender: string; about: string; role?: string }[], by: AddedBy = 'ai'): Promise<string[]> {
-  if (!found.length) return [];
-  const s = await loadSettings(userId);
+async function addSpeakers(userId: string | undefined, found: { name: string; gender: string; about: string; role?: string }[], by: AddedBy = 'ai'): Promise<{ added: string[]; back: { asked: string; name: string }[] }> {
   const added: string[] = [];
+  const back: { asked: string; name: string }[] = [];
+  if (!found.length) return { added, back };
+  const s = await loadSettings(userId);
   for (const f of found) {
     if (findMember(s.cast, f.name)) continue;
+    const was = bringBack(s, f.name);
+    if (was) {
+      back.push({ asked: f.name, name: was.name });
+      continue;
+    }
     const m = narrator();
     m.id = newId();
     m.name = f.name;
@@ -5400,12 +5441,12 @@ async function addSpeakers(userId: string | undefined, found: { name: string; ge
     s.cast.push(m);
     added.push(f.name);
   }
-  if (added.length) {
-    if (!(await saveSettings(userId, s))) logWarn('the new cast members ' + added.join(', ') + ' could not be saved to your account, so they are found again next time');
+  if (added.length || back.length) {
+    if (!(await saveSettings(userId, s))) logWarn('the new cast members ' + added.concat(back.map((b) => b.name)).join(', ') + ' could not be saved to your account, so they are found again next time');
     // Told at once, so a save the panel sends meanwhile includes the new cast.
     else send(userId, { type: 'state_changed', settings: s });
   }
-  return added;
+  return { added, back };
 }
 
 // ---------------------------------------------------------------------------
@@ -5838,14 +5879,17 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   // stand-ins such as Assistant.
   const temporary = p.temporary === true;
   const authorAdded = !outside && !temporary && !findMember(s.cast, author) && author !== 'Someone';
+  const authorBack = authorAdded ? bringBack(s, author) : null;
   if (authorAdded) {
-    const m = narrator();
-    m.id = newId();
-    m.name = author;
-    m.kind = isUser ? 'persona' : 'character';
-    m.addedBy = 'chat';
-    m.note = '';
-    s.cast.push(m);
+    if (!authorBack) {
+      const m = narrator();
+      m.id = newId();
+      m.name = author;
+      m.kind = isUser ? 'persona' : 'character';
+      m.addedBy = 'chat';
+      m.note = '';
+      s.cast.push(m);
+    }
     if (!(await saveSettings(userId, s))) logWarn('the new cast member ' + author + ' could not be saved to your account, so they are found again next time');
   }
   await readKeptScripts(uid, s);
@@ -5871,6 +5915,7 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   const script: Script = {
     key, readKey, engine: engine.id, messageId, chatId: str(p.chatId, 80), author, lines: [], log: readNow ? ['The words to read changed since it was directed, such as after a change to what is left out, so it is directed again.'] : [], directed: false, added: authorAdded ? [author] : [], inScene: [], isUser, model: '', cost: 0, sent: 0, back: 0, counted: true,
   };
+  if (authorBack) script.log.push(backWords([authorBack]));
 
   if (!segs.length) {
     script.log.push('This message has nothing to read aloud.');
@@ -5943,23 +5988,36 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
       fixed[g.i] = g.ooc;
       if (oocNames.indexOf(g.ooc) < 0) oocNames.push(g.ooc);
     }
+  // Someone found by a first name only is then named as their card is, and the
+  // models are told about them like anyone else in the cast.
+  const cameBack = async (back: { asked: string; name: string }[]) => {
+    if (!back.length) return;
+    s.cast = (await loadSettings(userId)).cast;
+    const nameNow = (n: string) => (back.find((b) => b.asked === n) || { name: n }).name;
+    for (const o of [fixed, scene.named, scene.likely, scene.beats]) for (const k of Object.keys(o)) o[Number(k)] = nameNow(o[Number(k)]);
+    scene.inScene = scene.inScene.map(nameNow);
+    script.added.push(...back.map((b) => b.name));
+    script.log.push(backWords(back));
+  };
   if (oocNames.length && !temporary) {
-    const addedNow = await addSpeakers(userId, oocNames.filter((n) => !findMember(s.cast, n)).map((n) => ({ name: n, gender: 'unknown', about: '', role: 'main' })), 'chat');
+    const { added: addedNow, back } = await addSpeakers(userId, oocNames.filter((n) => !findMember(s.cast, n)).map((n) => ({ name: n, gender: 'unknown', about: '', role: 'main' })), 'chat');
     if (addedNow.length) {
       script.added.push(...addedNow);
       s.cast = (await loadSettings(userId)).cast;
     }
+    await cameBack(back);
     script.log.push('Out-of-character notes are read in the voice of ' + oocNames.join(', ') + (addedNow.length ? ', added to the cast.' : '.'));
   }
   let hints: Record<number, number> = {};
   const namedCount = Object.keys(scene.named).length;
   if (namedCount) script.log.push('The text names the speaker of ' + namedCount + (namedCount === 1 ? ' quoted line.' : ' quoted lines.'));
   if (scene.found.length && s.findSpeakers && !temporary) {
-    const addedNow = await addSpeakers(userId, scene.found.map((n) => ({ name: n, gender: 'unknown', about: '' })), 'found');
+    const { added: addedNow, back } = await addSpeakers(userId, scene.found.map((n) => ({ name: n, gender: 'unknown', about: '' })), 'found');
     if (addedNow.length) {
       script.added.push(...addedNow);
       script.log.push('Found in the text and added to the cast: ' + addedNow.join(', ') + '.');
     }
+    await cameBack(back);
   }
   // Made here, so a Stop during the Decision call also prevents the Director
   // call.
@@ -6074,7 +6132,12 @@ async function direct(userId: string | undefined, p: any): Promise<Script> {
   // lines asked about.
   script.lines = joinSplitQuotes(script.lines, segs);
   if (s.joinNarration) script.lines = joinNarration(script.lines);
-  const added = temporary ? [] : await addSpeakers(userId, done.newSpeakers);
+  const { added, back } = await addSpeakers(userId, temporary ? [] : done.newSpeakers);
+  for (const b of back) for (const l of script.lines) if (l.kind !== 'narration' && l.speaker === b.asked) l.speaker = b.name;
+  if (back.length) {
+    script.added.push(...back.map((b) => b.name));
+    script.log.push(backWords(back));
+  }
   if (added.length) {
     script.added.push(...added);
     script.log.push('Added to the cast: ' + added.join(', ') + '.');
@@ -8203,7 +8266,7 @@ async function panelRequest(p: any, userId: string | undefined) {
             const pic = cleanVideoBg(v && v.picture);
             if (pic) out.stickers[id] = pic;
           }
-          for (const m of s.cast)
+          for (const m of [...s.cast, ...s.castRemoved])
             for (const f of (m as any).moodPics || []) {
               const v = await readJsonStrict(moodPicFile(String(m.id), f), userId, 'A mood picture could not be read from your account.');
               if (v && v.picture) out.moods[String(m.id) + ':' + f] = v.picture;
@@ -8578,7 +8641,7 @@ async function panelRequest(p: any, userId: string | undefined) {
         const parts: string[] = Array.isArray(p.parts) ? p.parts.filter((x: any) => RESET_PARTS.indexOf(x) >= 0) : [];
         const s = await loadSettings(userId);
         const fresh = cleanSettings({});
-        const NOT = ['cast', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'stagingSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
+        const NOT = ['cast', 'castRemoved', 'groups', 'moodList', 'prompt', 'promptRole', 'engineNoteRole', 'askNoteRole', 'promptPlace', 'engineNotePlace', 'askNotePlace', 'askNotes', 'engineNotes', 'decisionQuestions', 'exportParts', 'importParts', 'resetParts', 'guideSeen', 'studioTourSeen', 'lessonMarks', 'builtInSeen', 'movedSeen', 'stagingSeen', 'templatesSeen', 'chatsOff', 'projectFolders'];
         const strip = (x: any) => {
           const o: any = {};
           for (const k of Object.keys(x).sort()) if (NOT.indexOf(k) < 0) o[k] = x[k];
@@ -8596,7 +8659,7 @@ async function panelRequest(p: any, userId: string | undefined) {
             else if (part === 'prompt')
               same = !s.prompt && !s.directorPresets.length && empty(s.askNotes) && empty(s.engineNotes) && empty(s.decisionQuestions) &&
                 s.promptRole === fresh.promptRole && s.engineNoteRole === fresh.engineNoteRole && s.askNoteRole === fresh.askNoteRole && s.promptPlace === fresh.promptPlace && s.engineNotePlace === fresh.engineNotePlace && s.askNotePlace === fresh.askNotePlace;
-            else if (part === 'cast') same = JSON.stringify(s.cast) === JSON.stringify(fresh.cast) && !(s.groups || []).length && !(s.moodList || []).length;
+            else if (part === 'cast') same = JSON.stringify(s.cast) === JSON.stringify(fresh.cast) && !s.castRemoved.length && !(s.groups || []).length && !(s.moodList || []).length;
             else if (part === 'chats') same = !(s.chatsOff || []).length;
             else if (part === 'sounds') same = !(await loadSounds(userId)).length;
             else if (part === 'audio') {
@@ -8649,7 +8712,7 @@ async function panelRequest(p: any, userId: string | undefined) {
           bgsOk = (await dropVideoBgs(s, userId)) && (await dropMarkPics(s, userId)) && (await dropStickers(s, userId)) && bgsOk;
         }
         if (parts.indexOf('settings') >= 0) {
-          const keep = { cast: s.cast, groups: s.groups, moodList: s.moodList, prompt: s.prompt, promptRole: s.promptRole, engineNoteRole: s.engineNoteRole, askNoteRole: s.askNoteRole, promptPlace: s.promptPlace, engineNotePlace: s.engineNotePlace, askNotePlace: s.askNotePlace, askNotes: s.askNotes, engineNotes: s.engineNotes, decisionQuestions: s.decisionQuestions, directorPresets: s.directorPresets, directorPreset: s.directorPreset, exportParts: s.exportParts, importParts: s.importParts, resetParts: s.resetParts, builtInSeen: s.builtInSeen, movedSeen: s.movedSeen, chatsOff: s.chatsOff };
+          const keep = { cast: s.cast, castRemoved: s.castRemoved, groups: s.groups, moodList: s.moodList, prompt: s.prompt, promptRole: s.promptRole, engineNoteRole: s.engineNoteRole, askNoteRole: s.askNoteRole, promptPlace: s.promptPlace, engineNotePlace: s.engineNotePlace, askNotePlace: s.askNotePlace, askNotes: s.askNotes, engineNotes: s.engineNotes, decisionQuestions: s.decisionQuestions, directorPresets: s.directorPresets, directorPreset: s.directorPreset, exportParts: s.exportParts, importParts: s.importParts, resetParts: s.resetParts, builtInSeen: s.builtInSeen, movedSeen: s.movedSeen, chatsOff: s.chatsOff };
           Object.assign(s, fresh, keep);
         }
         if (parts.indexOf('prompt') >= 0) {
@@ -8667,13 +8730,14 @@ async function panelRequest(p: any, userId: string | undefined) {
           s.directorPreset = '';
         }
         if (parts.indexOf('cast') >= 0) {
-          for (const m of s.cast || [])
+          for (const m of [...s.cast, ...s.castRemoved])
             for (const f of m.moodPics || []) {
               try {
                 await spindle.userStorage.delete(moodPicFile(memberId(m.id), f), userId);
               } catch (_) {}
             }
           s.cast = fresh.cast;
+          s.castRemoved = [];
           s.groups = [];
           s.moodList = [];
         }

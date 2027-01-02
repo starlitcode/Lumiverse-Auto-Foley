@@ -6,6 +6,21 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.44.0
+
+_2027-01-01_
+
+### Added
+
+- **Removed people, at the bottom of the Cast tab.** **Remove** now moves someone there with everything you set for them, in place of deleting it. **Restore** brings them back as they were, and **Delete for good** deletes them. People removed before this version are not in the list. See [Removing and restoring people](docs/cast.md#removing-and-restoring-people).
+
+### Changed
+
+- **A removed person who speaks again comes back with their voice, settings and pictures.** Before, they were added as someone new with no voice picked. The Log says who came back.
+- **Find someone** on the Cast tab also finds removed people.
+
+---
+
 ## 1.43.0
 
 _2027-01-01_

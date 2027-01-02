@@ -43,6 +43,7 @@ With **Change the character’s expression as they speak** on, the expressions s
 All of this is kept by Lumiverse, under your account, in the storage Lumiverse gives each extension (`spindle.userStorage`):
 
 - Your settings and your cast, with any pictures you picked for it, made small on your device first.
+- People you removed from the cast, with the same things, until you press **Delete for good**.
 - The ids of the chats you switched Auto Foley off in. A temporary chat is never kept.
 - The background pictures for videos in the Studio, if you choose them, at most 1920 pixels on the long side, one file for each background.
 - Fonts you add in the Studio, each up to 3 MB. A font is read only to draw your videos on your device.
